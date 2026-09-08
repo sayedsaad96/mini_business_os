@@ -3,11 +3,29 @@ import '../database/app_database.dart';
 import '../../features/activation/data/repositories/activation_repository_impl.dart';
 import '../../features/activation/domain/repositories/activation_repository.dart';
 import '../../features/activation/presentation/cubit/activation_cubit.dart';
+import '../../features/products/data/repositories/product_repository_impl.dart';
+import '../../features/products/domain/repositories/product_repository.dart';
+import '../../features/products/presentation/cubit/products_cubit.dart';
+import '../../features/inventory/data/repositories/inventory_repository_impl.dart';
+import '../../features/inventory/domain/repositories/inventory_repository.dart';
+import '../../features/inventory/presentation/cubit/inventory_cubit.dart';
 
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<InventoryCubit>()) {
+    await getIt.unregister<InventoryCubit>();
+  }
+  if (getIt.isRegistered<InventoryRepository>()) {
+    await getIt.unregister<InventoryRepository>();
+  }
+  if (getIt.isRegistered<ProductsCubit>()) {
+    await getIt.unregister<ProductsCubit>();
+  }
+  if (getIt.isRegistered<ProductRepository>()) {
+    await getIt.unregister<ProductRepository>();
+  }
   if (getIt.isRegistered<ActivationCubit>()) {
     await getIt.unregister<ActivationCubit>();
   }
@@ -27,5 +45,21 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<ActivationCubit>(
     () => ActivationCubit(getIt<ActivationRepository>()),
+  );
+
+  // Feature: Products
+  getIt.registerLazySingleton<ProductRepository>(
+    () => ProductRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerFactory<ProductsCubit>(
+    () => ProductsCubit(getIt<ProductRepository>()),
+  );
+
+  // Feature: Inventory
+  getIt.registerLazySingleton<InventoryRepository>(
+    () => InventoryRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerFactory<InventoryCubit>(
+    () => InventoryCubit(getIt<InventoryRepository>()),
   );
 }
