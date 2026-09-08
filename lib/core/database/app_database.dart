@@ -11,6 +11,10 @@ import 'tables/products_table.dart';
 import 'tables/product_units_table.dart';
 import 'tables/stock_levels_table.dart';
 import 'tables/stock_movements_table.dart';
+import 'tables/customers_table.dart';
+import 'tables/suppliers_table.dart';
+import 'tables/money_accounts_table.dart';
+import 'tables/party_transactions_table.dart';
 
 part 'app_database.g.dart';
 
@@ -26,6 +30,10 @@ part 'app_database.g.dart';
   ProductUnits,
   StockLevels,
   StockMovements,
+  Customers,
+  Suppliers,
+  MoneyAccounts,
+  PartyTransactions,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? impl.connect());

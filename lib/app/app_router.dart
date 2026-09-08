@@ -7,6 +7,11 @@ import '../features/activation/presentation/screens/activation_screen.dart';
 import '../features/products/presentation/screens/products_list_screen.dart';
 import '../features/products/presentation/screens/product_form_screen.dart';
 import '../features/inventory/presentation/screens/inventory_screen.dart';
+import '../features/parties/domain/models/party_transaction.dart';
+import '../features/parties/presentation/screens/parties_list_screen.dart';
+import '../features/parties/presentation/screens/customer_form_screen.dart';
+import '../features/parties/presentation/screens/supplier_form_screen.dart';
+import '../features/parties/presentation/screens/party_detail_screen.dart';
 import 'app_theme.dart';
 
 GoRouter createAppRouter({String initialLocation = '/'}) {
@@ -36,6 +41,29 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
       GoRoute(
         path: '/inventory',
         builder: (context, state) => const InventoryScreen(),
+      ),
+      GoRoute(
+        path: '/parties',
+        builder: (context, state) => const PartiesListScreen(),
+      ),
+      GoRoute(
+        path: '/parties/customers/new',
+        builder: (context, state) => const CustomerFormScreen(),
+      ),
+      GoRoute(
+        path: '/parties/suppliers/new',
+        builder: (context, state) => const SupplierFormScreen(),
+      ),
+      GoRoute(
+        path: '/parties/details/:type/:id',
+        builder: (context, state) {
+          final typeStr = state.pathParameters['type'] ?? 'customer';
+          final partyId = state.pathParameters['id'] ?? '';
+          return PartyDetailScreen(
+            partyId: partyId,
+            partyType: typeStr == 'supplier' ? PartyType.supplier : PartyType.customer,
+          );
+        },
       ),
     ],
   );
@@ -258,6 +286,39 @@ class MerchantHomeScreen extends StatelessWidget {
                     Text('المخزون وسجل الحركات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     SizedBox(height: 2),
                     Text('متابعة الأرصدة، جرد الأصناف، التسويات وتسجيل التوالف', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: () => context.push('/parties'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: Color(0xFFFEF3C7),
+                radius: 24,
+                child: Icon(Icons.people_alt_rounded, color: Color(0xFFD97706), size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('العملاء والموردين والحسابات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('إدارة ديون العملاء، مستحقات الموردين، الخزائن، وسندات القبض والدفع', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
                   ],
                 ),
               ),

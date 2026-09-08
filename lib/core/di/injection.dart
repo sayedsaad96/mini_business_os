@@ -9,11 +9,20 @@ import '../../features/products/presentation/cubit/products_cubit.dart';
 import '../../features/inventory/data/repositories/inventory_repository_impl.dart';
 import '../../features/inventory/domain/repositories/inventory_repository.dart';
 import '../../features/inventory/presentation/cubit/inventory_cubit.dart';
+import '../../features/parties/data/repositories/party_repository_impl.dart';
+import '../../features/parties/domain/repositories/party_repository.dart';
+import '../../features/parties/presentation/cubit/parties_cubit.dart';
 
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<PartiesCubit>()) {
+    await getIt.unregister<PartiesCubit>();
+  }
+  if (getIt.isRegistered<PartyRepository>()) {
+    await getIt.unregister<PartyRepository>();
+  }
   if (getIt.isRegistered<InventoryCubit>()) {
     await getIt.unregister<InventoryCubit>();
   }
@@ -61,5 +70,13 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<InventoryCubit>(
     () => InventoryCubit(getIt<InventoryRepository>()),
+  );
+
+  // Feature: Parties & Money Accounts
+  getIt.registerLazySingleton<PartyRepository>(
+    () => PartyRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerFactory<PartiesCubit>(
+    () => PartiesCubit(getIt<PartyRepository>()),
   );
 }

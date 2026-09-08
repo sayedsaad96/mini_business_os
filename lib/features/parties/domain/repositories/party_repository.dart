@@ -1,0 +1,66 @@
+import '../../../../core/money/money.dart';
+import '../models/customer.dart';
+import '../models/supplier.dart';
+import '../models/money_account.dart';
+import '../models/party_transaction.dart';
+
+/// Contract for managing Customers, Suppliers, Money Accounts, and Statement of Account Ledgers.
+abstract class PartyRepository {
+  // Customer Operations
+  Future<List<Customer>> getCustomers({
+    String? merchantId,
+    String? searchQuery,
+    bool? onlyWithBalance,
+  });
+
+  Future<Customer?> getCustomerById(String id);
+
+  Future<void> saveCustomer(
+    Customer customer, {
+    Money? initialBalance,
+    TransactionDirection? initialDirection,
+    String? branchId,
+  });
+
+  Future<void> deleteCustomer(String id);
+
+  // Supplier Operations
+  Future<List<Supplier>> getSuppliers({
+    String? merchantId,
+    String? searchQuery,
+    bool? onlyWithBalance,
+  });
+
+  Future<Supplier?> getSupplierById(String id);
+
+  Future<void> saveSupplier(
+    Supplier supplier, {
+    Money? initialBalance,
+    TransactionDirection? initialDirection,
+    String? branchId,
+  });
+
+  Future<void> deleteSupplier(String id);
+
+  // Money Accounts Operations
+  Future<List<MoneyAccount>> getMoneyAccounts({
+    String? merchantId,
+    String? branchId,
+  });
+
+  Future<MoneyAccount?> getMoneyAccountById(String id);
+
+  Future<void> saveMoneyAccount(MoneyAccount account);
+
+  // Statement of Account / Ledger Operations
+  Future<void> recordPartyTransaction(PartyTransaction transaction);
+
+  Future<List<PartyTransaction>> getPartyTransactions(String partyId, PartyType partyType);
+
+  Future<Money> getTotalReceivables({String? merchantId});
+
+  Future<Money> getTotalPayables({String? merchantId});
+
+  // Seeds Beachhead defaults (e.g. "عميل نقدي عام" and "درج الكاشير الرئيسي")
+  Future<void> seedDefaultPartiesIfEmpty(String merchantId, String branchId);
+}
