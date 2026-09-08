@@ -1,0 +1,188 @@
+# Mini Business OS — Payments, Receivables & Payables
+
+# 1. Money Accounts
+
+Examples:
+- Cash Drawer
+- NBE Bank
+- CIB Bank
+- Vodafone Cash
+- InstaPay
+- Wallet
+- Cheques Pending
+- Custom
+
+---
+
+# 2. Payment Method vs Money Account
+
+Example:
+
+Payment Method:
+InstaPay
+
+Destination Money Account:
+NBE Bank
+
+---
+
+# 3. Split Payment
+
+Invoice 10,000:
+
+- Cash 3,000
+- Wallet 2,000
+- InstaPay 1,000
+- Due 4,000
+
+---
+
+# 4. Internal Transfer
+
+Cash to bank deposit:
+- Cash -20,000
+- Bank +20,000
+
+Not expense.
+Not revenue.
+
+---
+
+# 5. Cheques
+
+Cheque fields:
+- cheque number
+- bank
+- due date
+- amount
+- status
+
+Statuses:
+- pending
+- cleared
+- bounced
+- cancelled
+
+---
+
+# 6. Supplier Payables
+
+Purchase invoice:
+- total
+- paid
+- remaining
+- due date
+- schedule
+
+---
+
+# 7. Customer Receivables
+
+Sale invoice:
+- total
+- paid
+- remaining
+- due date
+- schedule
+
+---
+
+# 8. Payment Schedules
+
+Types:
+- weekly
+- monthly
+- net 30
+- net 60
+- custom
+- open credit
+
+---
+
+# 9. Payment Allocation
+
+Payment can be allocated:
+- automatic oldest first
+- manual across invoices
+
+---
+
+# 10. Supplier Profile
+
+Show:
+- total purchases
+- paid
+- outstanding
+- overdue
+- due this week
+- invoice list
+- payment schedule
+
+---
+
+# 11. Customer Profile
+
+Show:
+- total sales
+- paid
+- outstanding
+- overdue
+- due this week
+- invoice list
+- collection schedule
+
+---
+
+# 12. Aging
+
+User-friendly buckets:
+- due today
+- 1–7 days late
+- 8–30
+- 30+
+
+---
+
+# 13. Owner Cash Forecast
+
+Later:
+- expected collections
+- supplier payments
+- expected expenses
+- expected net cash
+
+---
+
+# 14. Reminder System
+
+Examples:
+- supplier payment tomorrow
+- customer collection due
+- overdue invoice
+
+---
+# 15. MVP Digital Payment Boundary
+
+In V1/MVP, these are manual bookkeeping payment methods:
+
+- InstaPay
+- Vodafone Cash
+- Other wallets
+- Bank transfer
+- Card/manual terminal record
+
+The user records that payment occurred.
+
+The system does not automatically:
+- confirm transfer settlement
+- query bank balance
+- access wallet balance
+- initiate transfer
+- reconcile bank statements
+
+Optional fields:
+- transaction reference
+- sender/account note
+- proof attachment later
+
+Live integrations belong to future roadmap.
