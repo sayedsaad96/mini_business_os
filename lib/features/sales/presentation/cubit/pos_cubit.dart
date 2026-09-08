@@ -1,0 +1,422 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+import '../../../parties/domain/models/customer.dart';
+import '../../../parties/domain/models/money_account.dart';
+import '../../../parties/domain/repositories/party_repository.dart';
+import '../../../products/domain/models/product.dart';
+import '../../../products/domain/models/unit.dart';
+import '../../../products/domain/repositories/product_repository.dart';
+import '../../domain/models/cart.dart';
+import '../../domain/models/sale_invoice.dart';
+import '../../domain/models/sale_item.dart';
+import '../../domain/models/sale_payment.dart';
+import '../../domain/repositories/sale_repository.dart';
+import 'pos_state.dart';
+
+class PosCubit extends Cubit<PosState> {
+  final SaleRepository _saleRepo;
+  final ProductRepository _productRepo;
+  final PartyRepository _partyRepo;
+  static const _uuid = Uuid();
+
+  PosCubit({
+    required SaleRepository saleRepository,
+    required ProductRepository productRepository,
+    required PartyRepository partyRepository,
+  })  : _saleRepo = saleRepository,
+        _productRepo = productRepository,
+        _partyRepo = partyRepository,
+        super(PosState.initial());
+
+  Future<void> init({String? merchantId, String? branchId}) async {
+    emit(state.copyWith(status: PosStatus.loading));
+    try {
+      final products = await _productRepo.getProducts();
+      final categories = await _productRepo.getCategories(merchantId: merchantId);
+      final customers = await _partyRepo.getCustomers(merchantId: merchantId);
+      final accounts = await _partyRepo.getMoneyAccounts(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+
+      final defaultDrawer = accounts.firstWhere(
+        (a) => a.isDefault && a.type == MoneyAccountType.cash,
+        orElse: () => accounts.firstWhere(
+          (a) => a.type == MoneyAccountType.cash,
+          orElse: () => accounts.isNotEmpty
+              ? accounts.first
+              : MoneyAccount(
+                  id: 'acc-drawer-default',
+                  merchantId: merchantId ?? 'm-default',
+                  name: 'درج الكاشير',
+                  type: MoneyAccountType.cash,
+                  openingBalance: Money.zero(),
+                  currentBalance: Money.zero(),
+                  isDefault: true,
+                  isActive: true,
+                ),
+        ),
+      );
+
+      emit(state.copyWith(
+        status: PosStatus.ready,
+        products: products,
+        categories: categories,
+        customers: customers,
+        moneyAccounts: accounts,
+        defaultCashDrawer: defaultDrawer,
+      ));
+    } catch (e) {
+      emit(state.copyWith(
+        status: PosStatus.failure,
+        errorMessage: 'فشل تحميل بيانات نقطة البيع: $e',
+      ));
+    }
+  }
+
+  void search(String query) {
+    emit(state.copyWith(searchQuery: query));
+  }
+
+  void selectCategory(String? categoryId) {
+    if (state.selectedCategoryId == categoryId) {
+      emit(state.copyWith(clearCategory: true));
+    } else {
+      emit(state.copyWith(selectedCategoryId: categoryId));
+    }
+  }
+
+  void addToCart(
+    Product product, {
+    Unit? unit,
+    Quantity? quantity,
+    Money? customPrice,
+    int baseUnitMultiplier = 1,
+  }) {
+    final effectiveUnit = unit ?? product.baseUnit;
+    final updatedCart = state.cart.addItem(
+      product: product,
+      unit: effectiveUnit,
+      quantity: quantity,
+      customPrice: customPrice,
+      baseUnitMultiplier: baseUnitMultiplier,
+    );
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  /// Handles barcode scanner inputs. Returns true if a product was found and added.
+  bool scanBarcode(String barcode) {
+    final cleanBarcode = barcode.trim();
+    if (cleanBarcode.isEmpty) return false;
+
+    final match = state.products.where(
+      (p) => p.barcode == cleanBarcode || p.sku == cleanBarcode,
+    ).firstOrNull;
+
+    if (match != null) {
+      addToCart(match);
+      return true;
+    }
+    return false;
+  }
+
+  void updateItemQuantity(String itemId, Quantity newQuantity) {
+    final updatedCart = state.cart.updateItemQuantity(itemId, newQuantity);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void updateItemDiscount(String itemId, Money discount) {
+    final updatedCart = state.cart.updateItemDiscount(itemId, discount);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void removeItem(String itemId) {
+    final updatedCart = state.cart.removeItem(itemId);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void applyInvoiceDiscount(Money discount) {
+    final updatedCart = state.cart.applyInvoiceDiscount(discount);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void selectCustomer(Customer? customer) {
+    if (customer == null) {
+      final updatedCart = state.cart.copyWith(
+        customerId: 'cust-general-cash',
+        customerName: 'عميل نقدي عام',
+      );
+      emit(state.copyWith(cart: updatedCart, clearCustomer: true));
+    } else {
+      final updatedCart = state.cart.copyWith(
+        customerId: customer.id,
+        customerName: customer.name,
+      );
+      emit(state.copyWith(cart: updatedCart, selectedCustomer: customer));
+    }
+  }
+
+  void clearCart() {
+    emit(state.copyWith(cart: Cart()));
+  }
+
+  /// 1-Tap Cash Checkout with change calculation
+  Future<void> checkoutCash({
+    required Money tenderedAmount,
+    String? merchantId,
+    String? branchId,
+    String? cashierId,
+  }) async {
+    if (state.cart.isEmpty) {
+      emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
+      return;
+    }
+
+    if (tenderedAmount < state.cart.total) {
+      emit(state.copyWith(errorMessage: 'المبلغ المستلم أقل من إجمالي الفاتورة'));
+      return;
+    }
+
+    final drawer = state.defaultCashDrawer;
+    if (drawer == null) {
+      emit(state.copyWith(errorMessage: 'لم يتم العثور على درج كاشير نشط'));
+      return;
+    }
+
+    final change = tenderedAmount - state.cart.total;
+    final now = DateTime.now();
+    final saleId = _uuid.v4();
+    final mId = merchantId ?? state.products.firstOrNull?.merchantId ?? 'm-default';
+    final bId = branchId ?? drawer.branchId ?? 'b-default';
+
+    final sale = SaleInvoice(
+      id: saleId,
+      merchantId: mId,
+      branchId: bId,
+      cashierId: cashierId,
+      invoiceNumber: '',
+      customerId: state.cart.customerId,
+      customerName: state.cart.customerName,
+      subtotal: state.cart.subtotal,
+      discountAmount: state.cart.invoiceDiscount,
+      taxAmount: state.cart.taxAmount,
+      totalAmount: state.cart.total,
+      paidAmount: state.cart.total,
+      remainingAmount: Money.zero(),
+      paymentStatus: PaymentStatus.paid,
+      status: SaleStatus.completed,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final items = _buildSaleItems(saleId, now);
+
+    final payment = SalePayment(
+      id: _uuid.v4(),
+      merchantId: mId,
+      branchId: bId,
+      saleId: saleId,
+      moneyAccountId: drawer.id,
+      amount: state.cart.total,
+      paymentMethod: PaymentMethod.cash,
+      notes: change.isPositive ? 'تم دفع $tenderedAmount والباقي $change' : null,
+      createdAt: now,
+    );
+
+    await _executeCheckout(sale, items, [payment], changeGiven: change);
+  }
+
+  /// Full Credit Checkout (آجل / شكك)
+  Future<void> checkoutCredit({
+    String? merchantId,
+    String? branchId,
+    String? cashierId,
+    String? notes,
+  }) async {
+    if (state.cart.isEmpty) {
+      emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
+      return;
+    }
+
+    if (state.cart.customerId == 'cust-general-cash') {
+      emit(state.copyWith(errorMessage: 'لا يمكن البيع بالآجل للعميل النقدي العام. الرجاء اختيار عميل أولاً.'));
+      return;
+    }
+
+    final now = DateTime.now();
+    final saleId = _uuid.v4();
+    final mId = merchantId ?? state.products.firstOrNull?.merchantId ?? 'm-default';
+    final bId = branchId ?? state.defaultCashDrawer?.branchId ?? 'b-default';
+
+    final sale = SaleInvoice(
+      id: saleId,
+      merchantId: mId,
+      branchId: bId,
+      cashierId: cashierId,
+      invoiceNumber: '',
+      customerId: state.cart.customerId,
+      customerName: state.cart.customerName,
+      subtotal: state.cart.subtotal,
+      discountAmount: state.cart.invoiceDiscount,
+      taxAmount: state.cart.taxAmount,
+      totalAmount: state.cart.total,
+      paidAmount: Money.zero(),
+      remainingAmount: state.cart.total,
+      paymentStatus: PaymentStatus.unpaid,
+      status: SaleStatus.completed,
+      notes: notes,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final items = _buildSaleItems(saleId, now);
+
+    await _executeCheckout(sale, items, []);
+  }
+
+  /// Multi-Payment & Split Checkout (e.g. Cash + InstaPay + Credit remainder)
+  Future<void> checkoutSplit({
+    required List<SalePayment> payments,
+    String? merchantId,
+    String? branchId,
+    String? cashierId,
+    String? notes,
+  }) async {
+    if (state.cart.isEmpty) {
+      emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
+      return;
+    }
+
+    final totalPaid = payments.fold(Money.zero(), (sum, p) => sum + p.amount);
+    if (totalPaid > state.cart.total) {
+      emit(state.copyWith(errorMessage: 'مجموع المدفوعات أكبر من إجمالي الفاتورة'));
+      return;
+    }
+
+    final remaining = state.cart.total - totalPaid;
+    if (remaining.isPositive && state.cart.customerId == 'cust-general-cash') {
+      emit(state.copyWith(errorMessage: 'يوجد متبقي بالآجل. لا يمكن إبقاء متبقي للعميل النقدي العام.'));
+      return;
+    }
+
+    final now = DateTime.now();
+    final saleId = _uuid.v4();
+    final mId = merchantId ?? state.products.firstOrNull?.merchantId ?? 'm-default';
+    final bId = branchId ?? state.defaultCashDrawer?.branchId ?? 'b-default';
+
+    final paymentStatus = totalPaid >= state.cart.total
+        ? PaymentStatus.paid
+        : (totalPaid.isPositive ? PaymentStatus.partiallyPaid : PaymentStatus.unpaid);
+
+    final sale = SaleInvoice(
+      id: saleId,
+      merchantId: mId,
+      branchId: bId,
+      cashierId: cashierId,
+      invoiceNumber: '',
+      customerId: state.cart.customerId,
+      customerName: state.cart.customerName,
+      subtotal: state.cart.subtotal,
+      discountAmount: state.cart.invoiceDiscount,
+      taxAmount: state.cart.taxAmount,
+      totalAmount: state.cart.total,
+      paidAmount: totalPaid,
+      remainingAmount: remaining,
+      paymentStatus: paymentStatus,
+      status: SaleStatus.completed,
+      notes: notes,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final items = _buildSaleItems(saleId, now);
+
+    // Update payment records with proper saleId and timestamps
+    final mappedPayments = payments
+        .map((p) => SalePayment(
+              id: p.id.isEmpty ? _uuid.v4() : p.id,
+              merchantId: mId,
+              branchId: bId,
+              saleId: saleId,
+              moneyAccountId: p.moneyAccountId,
+              amount: p.amount,
+              paymentMethod: p.paymentMethod,
+              referenceNumber: p.referenceNumber,
+              notes: p.notes,
+              createdAt: now,
+            ))
+        .toList();
+
+    await _executeCheckout(sale, items, mappedPayments);
+  }
+
+  void resetCheckoutSuccess() {
+    emit(state.copyWith(
+      status: PosStatus.ready,
+      lastCheckoutSaleId: null,
+      lastChangeGiven: null,
+    ));
+  }
+
+  List<SaleItem> _buildSaleItems(String saleId, DateTime createdAt) {
+    return state.cart.items.map((item) {
+      return SaleItem(
+        id: _uuid.v4(),
+        saleId: saleId,
+        productId: item.product.id,
+        productName: item.product.name,
+        productBarcode: item.product.barcode,
+        unitId: item.unit.id,
+        unitName: item.unit.name,
+        quantity: item.quantity,
+        baseUnitMultiplier: item.baseUnitMultiplier,
+        unitPrice: item.unitPrice,
+        costPriceSnapshot: item.costPrice,
+        discountAmount: item.lineDiscount,
+        totalPrice: item.netTotal,
+        createdAt: createdAt,
+      );
+    }).toList();
+  }
+
+  Future<void> _executeCheckout(
+    SaleInvoice sale,
+    List<SaleItem> items,
+    List<SalePayment> payments, {
+    Money? changeGiven,
+  }) async {
+    emit(state.copyWith(status: PosStatus.checkingOut));
+    try {
+      final saleId = await _saleRepo.checkoutSale(
+        sale: sale,
+        items: items,
+        payments: payments,
+      );
+
+      // Refresh customers and money accounts in background to reflect updated balances
+      final updatedCustomers = await _partyRepo.getCustomers(merchantId: sale.merchantId);
+      final updatedAccounts = await _partyRepo.getMoneyAccounts(
+        merchantId: sale.merchantId,
+        branchId: sale.branchId,
+      );
+
+      emit(state.copyWith(
+        status: PosStatus.checkoutSuccess,
+        cart: Cart(),
+        clearCustomer: true,
+        customers: updatedCustomers,
+        moneyAccounts: updatedAccounts,
+        lastCheckoutSaleId: saleId,
+        lastChangeGiven: changeGiven,
+      ));
+    } catch (e) {
+      emit(state.copyWith(
+        status: PosStatus.failure,
+        errorMessage: 'فشل إتمام عملية البيع: $e',
+      ));
+    }
+  }
+}

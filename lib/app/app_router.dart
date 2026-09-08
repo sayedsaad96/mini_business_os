@@ -12,6 +12,9 @@ import '../features/parties/presentation/screens/parties_list_screen.dart';
 import '../features/parties/presentation/screens/customer_form_screen.dart';
 import '../features/parties/presentation/screens/supplier_form_screen.dart';
 import '../features/parties/presentation/screens/party_detail_screen.dart';
+import '../features/sales/presentation/screens/pos_screen.dart';
+import '../features/sales/presentation/screens/sales_list_screen.dart';
+import '../features/sales/presentation/screens/sale_detail_screen.dart';
 import 'app_theme.dart';
 
 GoRouter createAppRouter({String initialLocation = '/'}) {
@@ -64,6 +67,20 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
             partyType: typeStr == 'supplier' ? PartyType.supplier : PartyType.customer,
           );
         },
+      ),
+      GoRoute(
+        path: '/pos',
+        builder: (context, state) => const PosScreen(),
+      ),
+      GoRoute(
+        path: '/sales',
+        builder: (context, state) => const SalesListScreen(),
+      ),
+      GoRoute(
+        path: '/sales/:id',
+        builder: (context, state) => SaleDetailScreen(
+          saleId: state.pathParameters['id'] ?? '',
+        ),
       ),
     ],
   );
@@ -367,7 +384,13 @@ class MerchantHomeScreen extends StatelessWidget {
 
   Widget _buildCoreActionButtons(BuildContext context, bool isDesktop) {
     final actions = [
-      _ActionButton(title: 'بعت', subtitle: 'تسجيل بيع جديد', icon: Icons.shopping_cart_checkout, color: AppTheme.emeraldAction),
+      _ActionButton(
+        title: 'بعت',
+        subtitle: 'تسجيل بيع جديد',
+        icon: Icons.shopping_cart_checkout,
+        color: AppTheme.emeraldAction,
+        onTap: () => context.push('/pos'),
+      ),
       _ActionButton(title: 'اشتريت', subtitle: 'فاتورة مشتريات', icon: Icons.add_shopping_cart, color: const Color(0xFF0284C7)),
       _ActionButton(title: 'قبضت', subtitle: 'تحصيل من عميل', icon: Icons.arrow_downward_rounded, color: const Color(0xFF0D9488)),
       _ActionButton(title: 'دفعت', subtitle: 'سداد لمورد', icon: Icons.arrow_upward_rounded, color: AppTheme.amberWarning),
@@ -467,12 +490,14 @@ class _ActionButton extends StatelessWidget {
   final String subtitle;
   final IconData icon;
   final Color color;
+  final VoidCallback? onTap;
 
   const _ActionButton({
     required this.title,
     required this.subtitle,
     required this.icon,
     required this.color,
+    this.onTap,
   });
 
   @override
@@ -485,14 +510,15 @@ class _ActionButton extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('عملية "$title" — سيتم تفعيلها في المراحل القادمة'),
-              duration: const Duration(seconds: 1),
-            ),
-          );
-        },
+        onTap: onTap ??
+            () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('عملية "$title" — سيتم تفعيلها في المراحل القادمة'),
+                  duration: const Duration(seconds: 1),
+                ),
+              );
+            },
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(

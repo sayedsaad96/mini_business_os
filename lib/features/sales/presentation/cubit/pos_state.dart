@@ -1,0 +1,117 @@
+import 'package:equatable/equatable.dart';
+
+import '../../../../core/money/money.dart';
+import '../../../parties/domain/models/customer.dart';
+import '../../../parties/domain/models/money_account.dart';
+import '../../../products/domain/models/category.dart';
+import '../../../products/domain/models/product.dart';
+import '../../domain/models/cart.dart';
+
+enum PosStatus { initial, loading, ready, checkingOut, checkoutSuccess, failure }
+
+class PosState extends Equatable {
+  final PosStatus status;
+  final Cart cart;
+  final List<Product> products;
+  final List<Category> categories;
+  final String? selectedCategoryId;
+  final String searchQuery;
+  final List<Customer> customers;
+  final Customer? selectedCustomer;
+  final List<MoneyAccount> moneyAccounts;
+  final MoneyAccount? defaultCashDrawer;
+  final String? errorMessage;
+  final String? lastCheckoutSaleId;
+  final Money? lastChangeGiven;
+
+  const PosState({
+    this.status = PosStatus.initial,
+    required this.cart,
+    this.products = const [],
+    this.categories = const [],
+    this.selectedCategoryId,
+    this.searchQuery = '',
+    this.customers = const [],
+    this.selectedCustomer,
+    this.moneyAccounts = const [],
+    this.defaultCashDrawer,
+    this.errorMessage,
+    this.lastCheckoutSaleId,
+    this.lastChangeGiven,
+  });
+
+  factory PosState.initial() {
+    return PosState(
+      status: PosStatus.initial,
+      cart: Cart(),
+    );
+  }
+
+  List<Product> get filteredProducts {
+    var result = products;
+    if (selectedCategoryId != null) {
+      result = result.where((p) => p.categoryId == selectedCategoryId).toList();
+    }
+    if (searchQuery.trim().isNotEmpty) {
+      final q = searchQuery.trim().toLowerCase();
+      result = result.where((p) {
+        final matchesName = p.name.toLowerCase().contains(q);
+        final matchesBarcode = p.barcode?.toLowerCase().contains(q) ?? false;
+        final matchesSku = p.sku?.toLowerCase().contains(q) ?? false;
+        return matchesName || matchesBarcode || matchesSku;
+      }).toList();
+    }
+    return result;
+  }
+
+  PosState copyWith({
+    PosStatus? status,
+    Cart? cart,
+    List<Product>? products,
+    List<Category>? categories,
+    String? selectedCategoryId,
+    bool clearCategory = false,
+    String? searchQuery,
+    List<Customer>? customers,
+    Customer? selectedCustomer,
+    bool clearCustomer = false,
+    List<MoneyAccount>? moneyAccounts,
+    MoneyAccount? defaultCashDrawer,
+    String? errorMessage,
+    String? lastCheckoutSaleId,
+    Money? lastChangeGiven,
+  }) {
+    return PosState(
+      status: status ?? this.status,
+      cart: cart ?? this.cart,
+      products: products ?? this.products,
+      categories: categories ?? this.categories,
+      selectedCategoryId: clearCategory ? null : (selectedCategoryId ?? this.selectedCategoryId),
+      searchQuery: searchQuery ?? this.searchQuery,
+      customers: customers ?? this.customers,
+      selectedCustomer: clearCustomer ? null : (selectedCustomer ?? this.selectedCustomer),
+      moneyAccounts: moneyAccounts ?? this.moneyAccounts,
+      defaultCashDrawer: defaultCashDrawer ?? this.defaultCashDrawer,
+      errorMessage: errorMessage,
+      lastCheckoutSaleId: lastCheckoutSaleId ?? this.lastCheckoutSaleId,
+      lastChangeGiven: lastChangeGiven ?? this.lastChangeGiven,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        status,
+        cart,
+        products,
+        categories,
+        selectedCategoryId,
+        searchQuery,
+        customers,
+        selectedCustomer,
+        moneyAccounts,
+        defaultCashDrawer,
+        errorMessage,
+        lastCheckoutSaleId,
+        lastChangeGiven,
+      ];
+}

@@ -15,6 +15,9 @@ import 'tables/customers_table.dart';
 import 'tables/suppliers_table.dart';
 import 'tables/money_accounts_table.dart';
 import 'tables/party_transactions_table.dart';
+import 'tables/sales_table.dart';
+import 'tables/sale_items_table.dart';
+import 'tables/payments_table.dart';
 
 part 'app_database.g.dart';
 
@@ -34,6 +37,9 @@ part 'app_database.g.dart';
   Suppliers,
   MoneyAccounts,
   PartyTransactions,
+  Sales,
+  SaleItems,
+  Payments,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? impl.connect());

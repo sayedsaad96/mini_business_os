@@ -1,0 +1,386 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/database/app_database.dart';
+import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+import '../../domain/models/sale_invoice.dart';
+import '../../domain/models/sale_item.dart';
+import '../../domain/models/sale_payment.dart';
+import '../../domain/repositories/sale_repository.dart';
+
+class SaleRepositoryImpl implements SaleRepository {
+  final AppDatabase _db;
+  static const _uuid = Uuid();
+
+  SaleRepositoryImpl(this._db);
+
+  @override
+  Future<String> checkoutSale({
+    required SaleInvoice sale,
+    required List<SaleItem> items,
+    required List<SalePayment> payments,
+  }) async {
+    return await _db.transaction(() async {
+      // 1. Generate or verify invoice number
+      final invoiceNum = sale.invoiceNumber.isNotEmpty
+          ? sale.invoiceNumber
+          : await generateNextInvoiceNumber(sale.merchantId, sale.branchId);
+
+      // 2. Insert Sale header
+      await _db.into(_db.sales).insert(
+            SalesCompanion.insert(
+              id: sale.id,
+              merchantId: sale.merchantId,
+              branchId: sale.branchId,
+              deviceId: Value(sale.deviceId),
+              cashierId: Value(sale.cashierId),
+              invoiceNumber: invoiceNum,
+              customerId: sale.customerId,
+              subtotal: sale.subtotal.minorUnits,
+              discountAmount: Value(sale.discountAmount.minorUnits),
+              taxAmount: Value(sale.taxAmount.minorUnits),
+              totalAmount: sale.totalAmount.minorUnits,
+              paidAmount: Value(sale.paidAmount.minorUnits),
+              remainingAmount: Value(sale.remainingAmount.minorUnits),
+              paymentStatus: Value(sale.paymentStatus.name),
+              status: Value(sale.status.name),
+              notes: Value(sale.notes),
+              createdAt: Value(sale.createdAt),
+              updatedAt: Value(sale.updatedAt),
+            ),
+          );
+
+      // 3. Process each line item: snapshot cost, insert item, update stock
+      for (final item in items) {
+        // Query product and existing stock level to snapshot MWA cost
+        final prodRow = await (_db.select(_db.products)..where((p) => p.id.equals(item.productId))).getSingleOrNull();
+        final stockRow = await (_db.select(_db.stockLevels)
+              ..where((s) => s.merchantId.equals(sale.merchantId) & s.branchId.equals(sale.branchId) & s.productId.equals(item.productId)))
+            .getSingleOrNull();
+
+        final effectiveCost = (stockRow != null && stockRow.averageCost > 0)
+            ? stockRow.averageCost
+            : (item.costPriceSnapshot.minorUnits > 0
+                ? item.costPriceSnapshot.minorUnits
+                : (prodRow?.purchaseCost ?? 0));
+
+        // Insert SaleItem record
+        await _db.into(_db.saleItems).insert(
+              SaleItemsCompanion.insert(
+                id: item.id,
+                saleId: sale.id,
+                productId: item.productId,
+                productName: item.productName,
+                productBarcode: Value(item.productBarcode),
+                unitId: item.unitId,
+                unitName: item.unitName,
+                quantityValue: item.quantity.rawValue,
+                quantityScale: item.quantity.scale,
+                baseUnitMultiplier: Value(item.baseUnitMultiplier),
+                unitPrice: item.unitPrice.minorUnits,
+                costPriceSnapshot: Value(effectiveCost),
+                discountAmount: Value(item.discountAmount.minorUnits),
+                totalPrice: item.totalPrice.minorUnits,
+                createdAt: Value(sale.createdAt),
+              ),
+            );
+
+        // Deduct inventory if product tracks stock
+        final tracksStock = prodRow?.trackStock ?? true;
+        if (tracksStock) {
+          final totalBaseQty = item.totalBaseQuantity.rawValue;
+
+          if (stockRow != null) {
+            final newQty = stockRow.currentQuantityValue - BigInt.from(totalBaseQty);
+            await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockRow.id))).write(
+              StockLevelsCompanion(
+                currentQuantityValue: Value(newQty),
+                updatedAt: Value(sale.createdAt),
+              ),
+            );
+          } else {
+            await _db.into(_db.stockLevels).insert(
+                  StockLevelsCompanion.insert(
+                    id: _uuid.v4(),
+                    merchantId: sale.merchantId,
+                    branchId: sale.branchId,
+                    productId: item.productId,
+                    currentQuantityValue: -BigInt.from(totalBaseQty),
+                    quantityScale: Value(item.quantity.scale),
+                    averageCost: Value(effectiveCost),
+                    lastCost: Value(effectiveCost),
+                    updatedAt: Value(sale.createdAt),
+                  ),
+                );
+          }
+
+          // Record immutable stock movement
+          await _db.into(_db.stockMovements).insert(
+                StockMovementsCompanion.insert(
+                  id: _uuid.v4(),
+                  merchantId: sale.merchantId,
+                  branchId: sale.branchId,
+                  productId: item.productId,
+                  movementType: 'sale',
+                  quantityValue: -BigInt.from(totalBaseQty),
+                  quantityScale: item.quantity.scale,
+                  costPrice: effectiveCost,
+                  referenceType: const Value('sale_invoice'),
+                  referenceId: Value(sale.id),
+                  notes: Value('فاتورة مبيعات #$invoiceNum'),
+                  createdAt: Value(sale.createdAt),
+                  createdByUserId: Value(sale.cashierId),
+                ),
+              );
+        }
+      }
+
+      // 4. Process payments & update drawer (money accounts)
+      for (final payment in payments) {
+        if (payment.amount > Money.zero()) {
+          await _db.into(_db.payments).insert(
+                PaymentsCompanion.insert(
+                  id: payment.id,
+                  merchantId: sale.merchantId,
+                  branchId: sale.branchId,
+                  saleId: sale.id,
+                  moneyAccountId: payment.moneyAccountId,
+                  amount: payment.amount.minorUnits,
+                  paymentMethod: payment.paymentMethod.name,
+                  referenceNumber: Value(payment.referenceNumber),
+                  notes: Value(payment.notes),
+                  createdAt: Value(sale.createdAt),
+                ),
+              );
+
+          // Inflow into money account (drawer)
+          final account = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(payment.moneyAccountId))).getSingleOrNull();
+          if (account != null) {
+            await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(account.id))).write(
+              MoneyAccountsCompanion(
+                currentBalance: Value(account.currentBalance + payment.amount.minorUnits),
+                updatedAt: Value(sale.createdAt),
+              ),
+            );
+          }
+        }
+      }
+
+      // 5. Update customer credit balance & append party transaction if remaining amount > 0
+      if (sale.remainingAmount > Money.zero()) {
+        final customer = await (_db.select(_db.customers)..where((c) => c.id.equals(sale.customerId))).getSingleOrNull();
+        if (customer != null) {
+          // Debit (+) increases customer debt
+          await (_db.update(_db.customers)..where((c) => c.id.equals(customer.id))).write(
+            CustomersCompanion(
+              currentBalance: Value(customer.currentBalance + sale.remainingAmount.minorUnits),
+              updatedAt: Value(sale.createdAt),
+            ),
+          );
+
+          await _db.into(_db.partyTransactions).insert(
+                PartyTransactionsCompanion.insert(
+                  id: _uuid.v4(),
+                  merchantId: sale.merchantId,
+                  branchId: sale.branchId,
+                  partyType: 'customer',
+                  partyId: customer.id,
+                  transactionType: 'invoice',
+                  amount: sale.remainingAmount.minorUnits,
+                  direction: 'debit',
+                  referenceId: Value(sale.id),
+                  notes: Value('متبقي فاتورة بيع آجل #$invoiceNum'),
+                  createdAt: Value(sale.createdAt),
+                ),
+              );
+        }
+      }
+
+      // 6. Append audit log entry
+      await _db.into(_db.auditLogs).insert(
+            AuditLogsCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: sale.merchantId,
+              branchId: Value(sale.branchId),
+              userId: Value(sale.cashierId ?? 'system'),
+              action: 'sale_completed',
+              entityType: 'sale',
+              entityId: sale.id,
+              detailsJson: Value(
+                '{"invoiceNumber":"$invoiceNum","total":${sale.totalAmount.minorUnits},"paid":${sale.paidAmount.minorUnits},"remaining":${sale.remainingAmount.minorUnits},"items":${items.length}}',
+              ),
+              createdAt: Value(sale.createdAt),
+            ),
+          );
+
+      return sale.id;
+    });
+  }
+
+  @override
+  Future<List<SaleInvoice>> getSales({
+    String? merchantId,
+    String? branchId,
+    DateTime? fromDate,
+    DateTime? toDate,
+    String? customerId,
+    String? searchQuery,
+  }) async {
+    final query = _db.select(_db.sales).join([
+      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_db.sales.customerId)),
+    ]);
+
+    if (merchantId != null) {
+      query.where(_db.sales.merchantId.equals(merchantId));
+    }
+    if (branchId != null) {
+      query.where(_db.sales.branchId.equals(branchId));
+    }
+    if (customerId != null) {
+      query.where(_db.sales.customerId.equals(customerId));
+    }
+    if (fromDate != null) {
+      query.where(_db.sales.createdAt.isBiggerOrEqualValue(fromDate));
+    }
+    if (toDate != null) {
+      query.where(_db.sales.createdAt.isSmallerOrEqualValue(toDate));
+    }
+    if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+      final term = '%${searchQuery.trim().toLowerCase()}%';
+      query.where(_db.sales.invoiceNumber.lower().like(term) | _db.customers.name.lower().like(term));
+    }
+
+    query.orderBy([OrderingTerm.desc(_db.sales.createdAt)]);
+
+    final rows = await query.get();
+    return rows.map((row) {
+      final saleEntry = row.readTable(_db.sales);
+      final customerEntry = row.readTableOrNull(_db.customers);
+      return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name);
+    }).toList();
+  }
+
+  @override
+  Future<SaleInvoice?> getSaleById(String saleId) async {
+    final query = _db.select(_db.sales).join([
+      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_db.sales.customerId)),
+    ])..where(_db.sales.id.equals(saleId));
+
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+
+    final saleEntry = row.readTable(_db.sales);
+    final customerEntry = row.readTableOrNull(_db.customers);
+    return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name);
+  }
+
+  @override
+  Future<List<SaleItem>> getSaleItems(String saleId) async {
+    final rows = await (_db.select(_db.saleItems)..where((s) => s.saleId.equals(saleId))).get();
+    return rows.map(_mapSaleItemEntryToDomain).toList();
+  }
+
+  @override
+  Future<List<SalePayment>> getSalePayments(String saleId) async {
+    final query = _db.select(_db.payments).join([
+      leftOuterJoin(_db.moneyAccounts, _db.moneyAccounts.id.equalsExp(_db.payments.moneyAccountId)),
+    ])..where(_db.payments.saleId.equals(saleId));
+
+    final rows = await query.get();
+    return rows.map((row) {
+      final paymentEntry = row.readTable(_db.payments);
+      final accountEntry = row.readTableOrNull(_db.moneyAccounts);
+      return _mapPaymentEntryToDomain(paymentEntry, moneyAccountName: accountEntry?.name);
+    }).toList();
+  }
+
+  @override
+  Future<String> generateNextInvoiceNumber(String merchantId, String branchId) async {
+    final lastSale = await (_db.select(_db.sales)
+          ..where((s) => s.merchantId.equals(merchantId) & s.branchId.equals(branchId))
+          ..orderBy([(s) => OrderingTerm.desc(s.createdAt)])
+          ..limit(1))
+        .getSingleOrNull();
+
+    int nextSeq = 1;
+    if (lastSale != null) {
+      final match = RegExp(r'\d+').firstMatch(lastSale.invoiceNumber);
+      if (match != null) {
+        final parsed = int.tryParse(match.group(0)!);
+        if (parsed != null) {
+          nextSeq = parsed + 1;
+        }
+      }
+    }
+    return 'INV-${nextSeq.toString().padLeft(4, '0')}';
+  }
+
+  SaleInvoice _mapSaleEntryToDomain(SaleEntry entry, {String? customerName}) {
+    return SaleInvoice(
+      id: entry.id,
+      merchantId: entry.merchantId,
+      branchId: entry.branchId,
+      deviceId: entry.deviceId,
+      cashierId: entry.cashierId,
+      invoiceNumber: entry.invoiceNumber,
+      customerId: entry.customerId,
+      customerName: customerName,
+      subtotal: Money(entry.subtotal),
+      discountAmount: Money(entry.discountAmount),
+      taxAmount: Money(entry.taxAmount),
+      totalAmount: Money(entry.totalAmount),
+      paidAmount: Money(entry.paidAmount),
+      remainingAmount: Money(entry.remainingAmount),
+      paymentStatus: PaymentStatus.values.firstWhere(
+        (e) => e.name == entry.paymentStatus,
+        orElse: () => PaymentStatus.paid,
+      ),
+      status: SaleStatus.values.firstWhere(
+        (e) => e.name == entry.status,
+        orElse: () => SaleStatus.completed,
+      ),
+      notes: entry.notes,
+      createdAt: entry.createdAt,
+      updatedAt: entry.updatedAt,
+    );
+  }
+
+  SaleItem _mapSaleItemEntryToDomain(SaleItemEntry entry) {
+    return SaleItem(
+      id: entry.id,
+      saleId: entry.saleId,
+      productId: entry.productId,
+      productName: entry.productName,
+      productBarcode: entry.productBarcode,
+      unitId: entry.unitId,
+      unitName: entry.unitName,
+      quantity: Quantity(entry.quantityValue, scale: entry.quantityScale),
+      baseUnitMultiplier: entry.baseUnitMultiplier,
+      unitPrice: Money(entry.unitPrice),
+      costPriceSnapshot: Money(entry.costPriceSnapshot),
+      discountAmount: Money(entry.discountAmount),
+      totalPrice: Money(entry.totalPrice),
+      createdAt: entry.createdAt,
+    );
+  }
+
+  SalePayment _mapPaymentEntryToDomain(PaymentEntry entry, {String? moneyAccountName}) {
+    return SalePayment(
+      id: entry.id,
+      merchantId: entry.merchantId,
+      branchId: entry.branchId,
+      saleId: entry.saleId,
+      moneyAccountId: entry.moneyAccountId,
+      moneyAccountName: moneyAccountName,
+      amount: Money(entry.amount),
+      paymentMethod: PaymentMethod.values.firstWhere(
+        (e) => e.name == entry.paymentMethod,
+        orElse: () => PaymentMethod.cash,
+      ),
+      referenceNumber: entry.referenceNumber,
+      notes: entry.notes,
+      createdAt: entry.createdAt,
+    );
+  }
+}

@@ -30,6 +30,12 @@ class Money extends Equatable implements Comparable<Money> {
   bool get isPositive => minorUnits > 0;
   bool get isNegative => minorUnits < 0;
 
+  /// Returns 0 if negative, otherwise returns this.
+  Money clampAtZero() => minorUnits < 0 ? Money.zero(currency: currency) : this;
+
+  /// Returns the absolute value of this Money.
+  Money abs() => Money(minorUnits.abs(), currency: currency);
+
   void _assertSameCurrency(Money other) {
     if (currency.code != other.currency.code) {
       throw ArgumentError(

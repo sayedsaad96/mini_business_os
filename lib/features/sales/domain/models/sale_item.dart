@@ -1,0 +1,43 @@
+import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+
+class SaleItem {
+  final String id;
+  final String saleId;
+  final String productId;
+  final String productName;
+  final String? productBarcode;
+  final String unitId;
+  final String unitName;
+  final Quantity quantity;
+  final int baseUnitMultiplier;
+  final Money unitPrice;
+  final Money costPriceSnapshot;
+  final Money discountAmount;
+  final Money totalPrice;
+  final DateTime createdAt;
+
+  const SaleItem({
+    required this.id,
+    required this.saleId,
+    required this.productId,
+    required this.productName,
+    this.productBarcode,
+    required this.unitId,
+    required this.unitName,
+    required this.quantity,
+    this.baseUnitMultiplier = 1,
+    required this.unitPrice,
+    this.costPriceSnapshot = const Money(0),
+    this.discountAmount = const Money(0),
+    required this.totalPrice,
+    required this.createdAt,
+  });
+
+  Quantity get totalBaseQuantity {
+    return Quantity(
+      quantity.rawValue * baseUnitMultiplier,
+      scale: quantity.scale,
+    );
+  }
+}

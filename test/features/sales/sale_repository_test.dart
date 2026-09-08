@@ -1,0 +1,422 @@
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
+
+void main() {
+  late AppDatabase db;
+  late SaleRepositoryImpl repository;
+
+  const merchantId = 'm-test-1';
+  const branchId = 'b-test-1';
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    repository = SaleRepositoryImpl(db);
+
+    // Setup base merchant and branch
+    await db.into(db.merchants).insert(
+          MerchantsCompanion.insert(
+            id: merchantId,
+            merchantCode: 'M-001',
+            businessName: 'محل البركة للأقمشة',
+            businessPreset: 'textiles',
+          ),
+        );
+
+    await db.into(db.branches).insert(
+          BranchesCompanion.insert(
+            id: branchId,
+            branchCode: 'B-01',
+            merchantId: merchantId,
+            name: 'الفرع الرئيسي',
+          ),
+        );
+
+    // Setup units
+    await db.into(db.units).insert(
+          UnitsCompanion.insert(
+            id: 'unit-piece',
+            merchantId: merchantId,
+            name: 'قطعة',
+            symbol: 'قطعة',
+            scale: const Value(1),
+          ),
+        );
+
+    await db.into(db.units).insert(
+          UnitsCompanion.insert(
+            id: 'unit-meter',
+            merchantId: merchantId,
+            name: 'متر',
+            symbol: 'م',
+            scale: const Value(1000),
+          ),
+        );
+
+    // Setup product with initial stock
+    await db.into(db.products).insert(
+          ProductsCompanion.insert(
+            id: 'prod-1',
+            merchantId: merchantId,
+            name: 'قماش حرير إيطالي',
+            baseUnitId: 'unit-meter',
+            defaultSellingPrice: 15000, // 150.00 EGP
+            purchaseCost: 10000, // 100.00 EGP
+          ),
+        );
+
+    await db.into(db.stockLevels).insert(
+          StockLevelsCompanion.insert(
+            id: 'sl-1',
+            merchantId: merchantId,
+            branchId: branchId,
+            productId: 'prod-1',
+            currentQuantityValue: BigInt.from(100000), // 100.000 meters
+            quantityScale: const Value(1000),
+            averageCost: const Value(10000),
+          ),
+        );
+
+    // Setup customer
+    await db.into(db.customers).insert(
+          CustomersCompanion.insert(
+            id: 'cust-1',
+            merchantId: merchantId,
+            name: 'أتيليه ريم',
+            creditLimit: const Value(1000000), // 10,000 EGP
+            currentBalance: const Value(0),
+          ),
+        );
+
+    // Setup money accounts (Cash Drawer + InstaPay Account)
+    await db.into(db.moneyAccounts).insert(
+          MoneyAccountsCompanion.insert(
+            id: 'acc-cash',
+            merchantId: merchantId,
+            branchId: const Value(branchId),
+            name: 'درج الكاشير',
+            type: 'cash',
+            currentBalance: const Value(50000), // 500.00 EGP
+          ),
+        );
+
+    await db.into(db.moneyAccounts).insert(
+          MoneyAccountsCompanion.insert(
+            id: 'acc-instapay',
+            merchantId: merchantId,
+            branchId: const Value(branchId),
+            name: 'حساب إنستاباي البنك الأهلي',
+            type: 'bank',
+            currentBalance: const Value(200000), // 2,000.00 EGP
+          ),
+        );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('SaleRepositoryImpl Integration Tests', () {
+    test('generateNextInvoiceNumber generates sequential padded invoice numbers', () async {
+      final inv1 = await repository.generateNextInvoiceNumber(merchantId, branchId);
+      expect(inv1, 'INV-0001');
+
+      // Create a sale with INV-0001
+      final now = DateTime.now();
+      await repository.checkoutSale(
+        sale: SaleInvoice(
+          id: 'sale-seq-1',
+          merchantId: merchantId,
+          branchId: branchId,
+          invoiceNumber: 'INV-0001',
+          customerId: 'cust-1',
+          subtotal: const Money(15000),
+          discountAmount: Money.zero(),
+          taxAmount: Money.zero(),
+          totalAmount: const Money(15000),
+          paidAmount: const Money(15000),
+          remainingAmount: Money.zero(),
+          paymentStatus: PaymentStatus.paid,
+          status: SaleStatus.completed,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        items: [],
+        payments: [],
+      );
+
+      final inv2 = await repository.generateNextInvoiceNumber(merchantId, branchId);
+      expect(inv2, 'INV-0002');
+    });
+
+    test('checkoutSale atomic execution: Full Cash Payment updates stock, drawer and audit', () async {
+      final now = DateTime.now();
+      // Customer buys 5 meters at 150.00 EGP = 750.00 EGP
+      final sale = SaleInvoice(
+        id: 'sale-cash-1',
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'INV-0001',
+        customerId: 'cust-1',
+        subtotal: const Money(75000), // 750.00 EGP
+        discountAmount: Money.zero(),
+        taxAmount: Money.zero(),
+        totalAmount: const Money(75000),
+        paidAmount: const Money(75000),
+        remainingAmount: Money.zero(),
+        paymentStatus: PaymentStatus.paid,
+        status: SaleStatus.completed,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final item = SaleItem(
+        id: 'item-1',
+        saleId: 'sale-cash-1',
+        productId: 'prod-1',
+        productName: 'قماش حرير إيطالي',
+        unitId: 'unit-meter',
+        unitName: 'متر',
+        quantity: const Quantity(5000, scale: 1000), // 5.000 meters
+        baseUnitMultiplier: 1,
+        unitPrice: const Money(15000),
+        costPriceSnapshot: const Money(10000),
+        totalPrice: const Money(75000),
+        createdAt: now,
+      );
+
+      final payment = SalePayment(
+        id: 'pay-1',
+        merchantId: merchantId,
+        branchId: branchId,
+        saleId: 'sale-cash-1',
+        moneyAccountId: 'acc-cash',
+        amount: const Money(75000),
+        paymentMethod: PaymentMethod.cash,
+        createdAt: now,
+      );
+
+      final saleId = await repository.checkoutSale(
+        sale: sale,
+        items: [item],
+        payments: [payment],
+      );
+
+      expect(saleId, 'sale-cash-1');
+
+      // 1. Verify Sale header
+      final savedSale = await repository.getSaleById('sale-cash-1');
+      expect(savedSale, isNotNull);
+      expect(savedSale!.totalAmount, const Money(75000));
+      expect(savedSale.customerName, 'أتيليه ريم');
+      expect(savedSale.isFullyPaid, true);
+
+      // 2. Verify Line Items
+      final items = await repository.getSaleItems('sale-cash-1');
+      expect(items.length, 1);
+      expect(items.first.quantity.toDouble(), 5.0);
+      expect(items.first.costPriceSnapshot, const Money(10000)); // Snapshot from average cost
+
+      // 3. Verify Stock level decreased (100 - 5 = 95 meters = 95000 rawValue)
+      final stock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-1'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(95000));
+
+      // 4. Verify Stock Movement recorded
+      final movements = await (db.select(db.stockMovements)..where((m) => m.referenceId.equals('sale-cash-1'))).get();
+      expect(movements.length, 1);
+      expect(movements.first.movementType, 'sale');
+      expect(movements.first.quantityValue, -BigInt.from(5000));
+
+      // 5. Verify Cash Drawer balance increased (500 + 750 = 1,250.00 EGP = 125000 minor units)
+      final drawer = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-cash'))).getSingle();
+      expect(drawer.currentBalance, 125000);
+
+      // 6. Verify Audit Log recorded
+      final audit = await (db.select(db.auditLogs)..where((a) => a.entityId.equals('sale-cash-1'))).get();
+      expect(audit.length, 1);
+      expect(audit.first.action, 'sale_completed');
+    });
+
+    test('checkoutSale atomic execution: Partial Payment & Credit (آجل) updates customer debt', () async {
+      final now = DateTime.now();
+      // Total 1,000.00 EGP -> Paid 400.00 EGP cash, Remaining 600.00 EGP credit
+      final sale = SaleInvoice(
+        id: 'sale-credit-1',
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'INV-0002',
+        customerId: 'cust-1',
+        subtotal: const Money(100000),
+        discountAmount: Money.zero(),
+        taxAmount: Money.zero(),
+        totalAmount: const Money(100000),
+        paidAmount: const Money(40000),
+        remainingAmount: const Money(60000),
+        paymentStatus: PaymentStatus.partiallyPaid,
+        status: SaleStatus.completed,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final item = SaleItem(
+        id: 'item-credit-1',
+        saleId: 'sale-credit-1',
+        productId: 'prod-1',
+        productName: 'قماش حرير إيطالي',
+        unitId: 'unit-meter',
+        unitName: 'متر',
+        quantity: const Quantity(6667, scale: 1000),
+        baseUnitMultiplier: 1,
+        unitPrice: const Money(15000),
+        costPriceSnapshot: const Money(10000),
+        totalPrice: const Money(100000),
+        createdAt: now,
+      );
+
+      final payment = SalePayment(
+        id: 'pay-credit-1',
+        merchantId: merchantId,
+        branchId: branchId,
+        saleId: 'sale-credit-1',
+        moneyAccountId: 'acc-cash',
+        amount: const Money(40000),
+        paymentMethod: PaymentMethod.cash,
+        createdAt: now,
+      );
+
+      await repository.checkoutSale(
+        sale: sale,
+        items: [item],
+        payments: [payment],
+      );
+
+      // 1. Customer debt increased by remainingAmount (600.00 EGP = 60000 minor units)
+      final customer = await (db.select(db.customers)..where((c) => c.id.equals('cust-1'))).getSingle();
+      expect(customer.currentBalance, 60000);
+
+      // 2. Party transaction recorded
+      final partyTx = await (db.select(db.partyTransactions)..where((p) => p.referenceId.equals('sale-credit-1'))).getSingle();
+      expect(partyTx.partyType, 'customer');
+      expect(partyTx.partyId, 'cust-1');
+      expect(partyTx.transactionType, 'invoice');
+      expect(partyTx.direction, 'debit');
+      expect(partyTx.amount, 60000);
+
+      // 3. Cash drawer increased by 400.00 EGP (50000 + 40000 = 90000)
+      final drawer = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-cash'))).getSingle();
+      expect(drawer.currentBalance, 90000);
+    });
+
+    test('checkoutSale atomic execution: Split Multi-Payment (Cash + InstaPay)', () async {
+      final now = DateTime.now();
+      // Total 1,500.00 EGP: 500.00 Cash + 1,000.00 InstaPay
+      final sale = SaleInvoice(
+        id: 'sale-multi-1',
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'INV-0003',
+        customerId: 'cust-1',
+        subtotal: const Money(150000),
+        discountAmount: Money.zero(),
+        taxAmount: Money.zero(),
+        totalAmount: const Money(150000),
+        paidAmount: const Money(150000),
+        remainingAmount: Money.zero(),
+        paymentStatus: PaymentStatus.paid,
+        status: SaleStatus.completed,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final payments = [
+        SalePayment(
+          id: 'pay-m-1',
+          merchantId: merchantId,
+          branchId: branchId,
+          saleId: 'sale-multi-1',
+          moneyAccountId: 'acc-cash',
+          amount: const Money(50000), // 500.00 EGP
+          paymentMethod: PaymentMethod.cash,
+          createdAt: now,
+        ),
+        SalePayment(
+          id: 'pay-m-2',
+          merchantId: merchantId,
+          branchId: branchId,
+          saleId: 'sale-multi-1',
+          moneyAccountId: 'acc-instapay',
+          amount: const Money(100000), // 1000.00 EGP
+          paymentMethod: PaymentMethod.instapay,
+          referenceNumber: 'IP-987654321',
+          createdAt: now,
+        ),
+      ];
+
+      await repository.checkoutSale(
+        sale: sale,
+        items: [],
+        payments: payments,
+      );
+
+      // 1. Cash Drawer updated: 50000 + 50000 = 100000
+      final drawer = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-cash'))).getSingle();
+      expect(drawer.currentBalance, 100000);
+
+      // 2. InstaPay Account updated: 200000 + 100000 = 300000
+      final instapay = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-instapay'))).getSingle();
+      expect(instapay.currentBalance, 300000);
+
+      // 3. Payments retrieved with joined account names
+      final savedPayments = await repository.getSalePayments('sale-multi-1');
+      expect(savedPayments.length, 2);
+      expect(savedPayments.any((p) => p.paymentMethod == PaymentMethod.instapay && p.moneyAccountName == 'حساب إنستاباي البنك الأهلي'), true);
+    });
+
+    test('getSales supports search query and customer filtering', () async {
+      final now = DateTime.now();
+      await repository.checkoutSale(
+        sale: SaleInvoice(
+          id: 'sale-search-1',
+          merchantId: merchantId,
+          branchId: branchId,
+          invoiceNumber: 'INV-9001',
+          customerId: 'cust-1',
+          subtotal: const Money(5000),
+          discountAmount: Money.zero(),
+          taxAmount: Money.zero(),
+          totalAmount: const Money(5000),
+          paidAmount: const Money(5000),
+          remainingAmount: Money.zero(),
+          paymentStatus: PaymentStatus.paid,
+          status: SaleStatus.completed,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        items: [],
+        payments: [],
+      );
+
+      final salesAll = await repository.getSales(merchantId: merchantId);
+      expect(salesAll.length, 1);
+
+      // Search by invoice number
+      final searchByInv = await repository.getSales(searchQuery: '9001');
+      expect(searchByInv.length, 1);
+
+      // Search by customer name
+      final searchByCust = await repository.getSales(searchQuery: 'ريم');
+      expect(searchByCust.length, 1);
+
+      // Search non-existent
+      final searchNone = await repository.getSales(searchQuery: 'غير موجود');
+      expect(searchNone.isEmpty, true);
+    });
+  });
+}

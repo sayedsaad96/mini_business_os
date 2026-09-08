@@ -13,10 +13,24 @@ import '../../features/parties/data/repositories/party_repository_impl.dart';
 import '../../features/parties/domain/repositories/party_repository.dart';
 import '../../features/parties/presentation/cubit/parties_cubit.dart';
 
+import '../../features/sales/data/repositories/sale_repository_impl.dart';
+import '../../features/sales/domain/repositories/sale_repository.dart';
+import '../../features/sales/presentation/cubit/pos_cubit.dart';
+import '../../features/sales/presentation/cubit/sales_cubit.dart';
+
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<SalesCubit>()) {
+    await getIt.unregister<SalesCubit>();
+  }
+  if (getIt.isRegistered<PosCubit>()) {
+    await getIt.unregister<PosCubit>();
+  }
+  if (getIt.isRegistered<SaleRepository>()) {
+    await getIt.unregister<SaleRepository>();
+  }
   if (getIt.isRegistered<PartiesCubit>()) {
     await getIt.unregister<PartiesCubit>();
   }
@@ -78,5 +92,20 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<PartiesCubit>(
     () => PartiesCubit(getIt<PartyRepository>()),
+  );
+
+  // Feature: Sales & POS Engine
+  getIt.registerLazySingleton<SaleRepository>(
+    () => SaleRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerFactory<PosCubit>(
+    () => PosCubit(
+      saleRepository: getIt<SaleRepository>(),
+      productRepository: getIt<ProductRepository>(),
+      partyRepository: getIt<PartyRepository>(),
+    ),
+  );
+  getIt.registerFactory<SalesCubit>(
+    () => SalesCubit(getIt<SaleRepository>()),
   );
 }
