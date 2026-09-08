@@ -1,0 +1,120 @@
+import 'package:equatable/equatable.dart';
+import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+
+enum StockMovementType {
+  opening('رصيد افتتاحي'),
+  purchase('توريد مشتريات'),
+  sale('صرف مبيعات'),
+  saleReturn('مرتجع مبيعات'),
+  purchaseReturn('مرتجع مشتريات'),
+  damage('هالك / تالف'),
+  loss('عجز / مفقود'),
+  adjustmentIn('تسوية بالزيادة'),
+  adjustmentOut('تسوية بالعجز'),
+  transfer('تحويل بين الفروع');
+
+  final String arabicName;
+  const StockMovementType(this.arabicName);
+
+  bool get isIncrement => this == opening || this == purchase || this == saleReturn || this == adjustmentIn;
+  bool get isDecrement => this == sale || this == purchaseReturn || this == damage || this == loss || this == adjustmentOut;
+
+  static StockMovementType fromString(String val) {
+    switch (val) {
+      case 'opening':
+        return StockMovementType.opening;
+      case 'purchase':
+        return StockMovementType.purchase;
+      case 'sale':
+        return StockMovementType.sale;
+      case 'sale_return':
+        return StockMovementType.saleReturn;
+      case 'purchase_return':
+        return StockMovementType.purchaseReturn;
+      case 'damage':
+        return StockMovementType.damage;
+      case 'loss':
+        return StockMovementType.loss;
+      case 'adjustment_in':
+        return StockMovementType.adjustmentIn;
+      case 'adjustment_out':
+        return StockMovementType.adjustmentOut;
+      case 'transfer':
+        return StockMovementType.transfer;
+      default:
+        return StockMovementType.adjustmentIn;
+    }
+  }
+
+  String toDbString() {
+    switch (this) {
+      case StockMovementType.opening:
+        return 'opening';
+      case StockMovementType.purchase:
+        return 'purchase';
+      case StockMovementType.sale:
+        return 'sale';
+      case StockMovementType.saleReturn:
+        return 'sale_return';
+      case StockMovementType.purchaseReturn:
+        return 'purchase_return';
+      case StockMovementType.damage:
+        return 'damage';
+      case StockMovementType.loss:
+        return 'loss';
+      case StockMovementType.adjustmentIn:
+        return 'adjustment_in';
+      case StockMovementType.adjustmentOut:
+        return 'adjustment_out';
+      case StockMovementType.transfer:
+        return 'transfer';
+    }
+  }
+}
+
+class StockMovement extends Equatable {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String productId;
+  final StockMovementType movementType;
+  final Quantity quantity;
+  final Money costPrice;
+  final String? referenceType;
+  final String? referenceId;
+  final String? notes;
+  final DateTime createdAt;
+  final String? createdByUserId;
+
+  const StockMovement({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.productId,
+    required this.movementType,
+    required this.quantity,
+    required this.costPrice,
+    this.referenceType,
+    this.referenceId,
+    this.notes,
+    required this.createdAt,
+    this.createdByUserId,
+  });
+
+  @override
+  List<Object?> get props => [
+        id,
+        merchantId,
+        branchId,
+        productId,
+        movementType,
+        quantity,
+        costPrice,
+        referenceType,
+        referenceId,
+        notes,
+        createdAt,
+        createdByUserId,
+      ];
+}

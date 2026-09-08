@@ -1,0 +1,98 @@
+import 'package:equatable/equatable.dart';
+import '../../../../core/money/money.dart';
+import 'product_packaging_unit.dart';
+import 'unit.dart';
+
+class Product extends Equatable {
+  final String id;
+  final String merchantId;
+  final String name;
+  final String? sku;
+  final String? barcode;
+  final String? categoryId;
+  final String? categoryName;
+  final Unit baseUnit;
+  final List<ProductPackagingUnit> packagingUnits;
+  final Money defaultSellingPrice;
+  final Money purchaseCost;
+  final Money? minSellingPrice;
+  final bool trackStock;
+  final bool isActive;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  const Product({
+    required this.id,
+    required this.merchantId,
+    required this.name,
+    this.sku,
+    this.barcode,
+    this.categoryId,
+    this.categoryName,
+    required this.baseUnit,
+    this.packagingUnits = const [],
+    required this.defaultSellingPrice,
+    required this.purchaseCost,
+    this.minSellingPrice,
+    this.trackStock = true,
+    this.isActive = true,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  Product copyWith({
+    String? id,
+    String? merchantId,
+    String? name,
+    String? sku,
+    String? barcode,
+    String? categoryId,
+    String? categoryName,
+    Unit? baseUnit,
+    List<ProductPackagingUnit>? packagingUnits,
+    Money? defaultSellingPrice,
+    Money? purchaseCost,
+    Money? minSellingPrice,
+    bool? trackStock,
+    bool? isActive,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return Product(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      name: name ?? this.name,
+      sku: sku ?? this.sku,
+      barcode: barcode ?? this.barcode,
+      categoryId: categoryId ?? this.categoryId,
+      categoryName: categoryName ?? this.categoryName,
+      baseUnit: baseUnit ?? this.baseUnit,
+      packagingUnits: packagingUnits ?? this.packagingUnits,
+      defaultSellingPrice: defaultSellingPrice ?? this.defaultSellingPrice,
+      purchaseCost: purchaseCost ?? this.purchaseCost,
+      minSellingPrice: minSellingPrice ?? this.minSellingPrice,
+      trackStock: trackStock ?? this.trackStock,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        id,
+        merchantId,
+        name,
+        sku,
+        barcode,
+        categoryId,
+        categoryName,
+        baseUnit,
+        packagingUnits,
+        defaultSellingPrice,
+        purchaseCost,
+        minSellingPrice,
+        trackStock,
+        isActive,
+      ];
+}
