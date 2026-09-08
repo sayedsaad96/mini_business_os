@@ -5,6 +5,12 @@ import 'tables/branches_table.dart';
 import 'tables/devices_table.dart';
 import 'tables/users_table.dart';
 import 'tables/audit_logs_table.dart';
+import 'tables/categories_table.dart';
+import 'tables/units_table.dart';
+import 'tables/products_table.dart';
+import 'tables/product_units_table.dart';
+import 'tables/stock_levels_table.dart';
+import 'tables/stock_movements_table.dart';
 
 part 'app_database.g.dart';
 
@@ -14,6 +20,12 @@ part 'app_database.g.dart';
   Devices,
   Users,
   AuditLogs,
+  Categories,
+  Units,
+  Products,
+  ProductUnits,
+  StockLevels,
+  StockMovements,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? impl.connect());
