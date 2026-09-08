@@ -478,7 +478,7 @@ class MerchantsCompanion extends UpdateCompanion<Merchant> {
   }
 }
 
-class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branche> {
+class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branch> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -583,7 +583,7 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branche> {
   static const String $name = 'branches';
   @override
   VerificationContext validateIntegrity(
-    Insertable<Branche> instance, {
+    Insertable<Branch> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
@@ -647,9 +647,9 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branche> {
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  Branche map(Map<String, dynamic> data, {String? tablePrefix}) {
+  Branch map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return Branche(
+    return Branch(
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}id'],
@@ -691,7 +691,7 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branche> {
   }
 }
 
-class Branche extends DataClass implements Insertable<Branche> {
+class Branch extends DataClass implements Insertable<Branch> {
   final String id;
   final String merchantId;
   final String branchCode;
@@ -700,7 +700,7 @@ class Branche extends DataClass implements Insertable<Branche> {
   final String? phone;
   final String status;
   final DateTime createdAt;
-  const Branche({
+  const Branch({
     required this.id,
     required this.merchantId,
     required this.branchCode,
@@ -745,12 +745,12 @@ class Branche extends DataClass implements Insertable<Branche> {
     );
   }
 
-  factory Branche.fromJson(
+  factory Branch.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return Branche(
+    return Branch(
       id: serializer.fromJson<String>(json['id']),
       merchantId: serializer.fromJson<String>(json['merchantId']),
       branchCode: serializer.fromJson<String>(json['branchCode']),
@@ -776,7 +776,7 @@ class Branche extends DataClass implements Insertable<Branche> {
     };
   }
 
-  Branche copyWith({
+  Branch copyWith({
     String? id,
     String? merchantId,
     String? branchCode,
@@ -785,7 +785,7 @@ class Branche extends DataClass implements Insertable<Branche> {
     Value<String?> phone = const Value.absent(),
     String? status,
     DateTime? createdAt,
-  }) => Branche(
+  }) => Branch(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
     branchCode: branchCode ?? this.branchCode,
@@ -795,8 +795,8 @@ class Branche extends DataClass implements Insertable<Branche> {
     status: status ?? this.status,
     createdAt: createdAt ?? this.createdAt,
   );
-  Branche copyWithCompanion(BranchesCompanion data) {
-    return Branche(
+  Branch copyWithCompanion(BranchesCompanion data) {
+    return Branch(
       id: data.id.present ? data.id.value : this.id,
       merchantId: data.merchantId.present
           ? data.merchantId.value
@@ -814,7 +814,7 @@ class Branche extends DataClass implements Insertable<Branche> {
 
   @override
   String toString() {
-    return (StringBuffer('Branche(')
+    return (StringBuffer('Branch(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
           ..write('branchCode: $branchCode, ')
@@ -841,7 +841,7 @@ class Branche extends DataClass implements Insertable<Branche> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is Branche &&
+      (other is Branch &&
           other.id == this.id &&
           other.merchantId == this.merchantId &&
           other.branchCode == this.branchCode &&
@@ -852,7 +852,7 @@ class Branche extends DataClass implements Insertable<Branche> {
           other.createdAt == this.createdAt);
 }
 
-class BranchesCompanion extends UpdateCompanion<Branche> {
+class BranchesCompanion extends UpdateCompanion<Branch> {
   final Value<String> id;
   final Value<String> merchantId;
   final Value<String> branchCode;
@@ -887,7 +887,7 @@ class BranchesCompanion extends UpdateCompanion<Branche> {
        merchantId = Value(merchantId),
        branchCode = Value(branchCode),
        name = Value(name);
-  static Insertable<Branche> custom({
+  static Insertable<Branch> custom({
     Expression<String>? id,
     Expression<String>? merchantId,
     Expression<String>? branchCode,
@@ -2913,14 +2913,14 @@ class $$BranchesTableTableManager
         RootTableManager<
           _$AppDatabase,
           $BranchesTable,
-          Branche,
+          Branch,
           $$BranchesTableFilterComposer,
           $$BranchesTableOrderingComposer,
           $$BranchesTableAnnotationComposer,
           $$BranchesTableCreateCompanionBuilder,
           $$BranchesTableUpdateCompanionBuilder,
-          (Branche, BaseReferences<_$AppDatabase, $BranchesTable, Branche>),
-          Branche,
+          (Branch, BaseReferences<_$AppDatabase, $BranchesTable, Branch>),
+          Branch,
           PrefetchHooks Function()
         > {
   $$BranchesTableTableManager(_$AppDatabase db, $BranchesTable table)
@@ -2981,8 +2981,8 @@ class $$BranchesTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable<$BranchesTable, Branche>(table),
-                  BaseReferences<_$AppDatabase, $BranchesTable, Branche>(
+                  e.readTable<$BranchesTable, Branch>(table),
+                  BaseReferences<_$AppDatabase, $BranchesTable, Branch>(
                     db,
                     table,
                     e,
@@ -2999,14 +2999,14 @@ typedef $$BranchesTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
       $BranchesTable,
-      Branche,
+      Branch,
       $$BranchesTableFilterComposer,
       $$BranchesTableOrderingComposer,
       $$BranchesTableAnnotationComposer,
       $$BranchesTableCreateCompanionBuilder,
       $$BranchesTableUpdateCompanionBuilder,
-      (Branche, BaseReferences<_$AppDatabase, $BranchesTable, Branche>),
-      Branche,
+      (Branch, BaseReferences<_$AppDatabase, $BranchesTable, Branch>),
+      Branch,
       PrefetchHooks Function()
     >;
 typedef $$DevicesTableCreateCompanionBuilder = DevicesCompanion Function({
