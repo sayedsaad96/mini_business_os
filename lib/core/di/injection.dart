@@ -18,10 +18,24 @@ import '../../features/sales/domain/repositories/sale_repository.dart';
 import '../../features/sales/presentation/cubit/pos_cubit.dart';
 import '../../features/sales/presentation/cubit/sales_cubit.dart';
 
+import '../../features/purchases/data/repositories/purchase_repository_impl.dart';
+import '../../features/purchases/domain/repositories/purchase_repository.dart';
+import '../../features/purchases/presentation/cubit/purchase_form_cubit.dart';
+import '../../features/purchases/presentation/cubit/purchases_cubit.dart';
+
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<PurchasesCubit>()) {
+    await getIt.unregister<PurchasesCubit>();
+  }
+  if (getIt.isRegistered<PurchaseFormCubit>()) {
+    await getIt.unregister<PurchaseFormCubit>();
+  }
+  if (getIt.isRegistered<PurchaseRepository>()) {
+    await getIt.unregister<PurchaseRepository>();
+  }
   if (getIt.isRegistered<SalesCubit>()) {
     await getIt.unregister<SalesCubit>();
   }
@@ -107,5 +121,20 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<SalesCubit>(
     () => SalesCubit(getIt<SaleRepository>()),
+  );
+
+  // Feature: Purchases & Supplier Invoicing
+  getIt.registerLazySingleton<PurchaseRepository>(
+    () => PurchaseRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerFactory<PurchaseFormCubit>(
+    () => PurchaseFormCubit(
+      purchaseRepository: getIt<PurchaseRepository>(),
+      productRepository: getIt<ProductRepository>(),
+      partyRepository: getIt<PartyRepository>(),
+    ),
+  );
+  getIt.registerFactory<PurchasesCubit>(
+    () => PurchasesCubit(getIt<PurchaseRepository>()),
   );
 }

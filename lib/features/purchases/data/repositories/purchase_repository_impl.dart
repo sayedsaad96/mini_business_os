@@ -1,0 +1,429 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/database/app_database.dart';
+import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+import '../../../sales/domain/models/sale_payment.dart';
+import '../../domain/models/purchase_invoice.dart';
+import '../../domain/models/purchase_item.dart';
+import '../../domain/models/purchase_payment.dart';
+import '../../domain/repositories/purchase_repository.dart';
+
+class PurchaseRepositoryImpl implements PurchaseRepository {
+  final AppDatabase _db;
+  static const _uuid = Uuid();
+
+  PurchaseRepositoryImpl(this._db);
+
+  @override
+  Future<String> receivePurchase({
+    required PurchaseInvoice purchase,
+    required List<PurchaseItem> items,
+    required List<PurchasePayment> payments,
+  }) async {
+    return await _db.transaction(() async {
+      // 1. Determine invoice number
+      final invoiceNum = purchase.invoiceNumber.isNotEmpty
+          ? purchase.invoiceNumber
+          : await generateNextInvoiceNumber(purchase.merchantId, purchase.branchId);
+
+      // 2. Insert Purchases header
+      await _db.into(_db.purchases).insert(
+            PurchasesCompanion.insert(
+              id: purchase.id,
+              merchantId: purchase.merchantId,
+              branchId: purchase.branchId,
+              invoiceNumber: invoiceNum,
+              supplierInvoiceNumber: Value(purchase.supplierInvoiceNumber),
+              supplierId: purchase.supplierId,
+              subtotal: purchase.subtotal.minorUnits,
+              discountAmount: Value(purchase.discountAmount.minorUnits),
+              taxAmount: Value(purchase.taxAmount.minorUnits),
+              totalAmount: purchase.totalAmount.minorUnits,
+              paidAmount: Value(purchase.paidAmount.minorUnits),
+              remainingAmount: Value(purchase.remainingAmount.minorUnits),
+              paymentStatus: Value(purchase.paymentStatus.name),
+              paymentTerms: Value(purchase.paymentTerms.name),
+              dueDate: Value(purchase.dueDate),
+              status: Value(purchase.status.name),
+              notes: Value(purchase.notes),
+              createdAt: Value(purchase.createdAt),
+              updatedAt: Value(purchase.updatedAt),
+            ),
+          );
+
+      // 3. Process line items: MWA recalculation, stock inflow, snapshot insertion
+      for (final item in items) {
+        // Query existing stock level and product
+        final stockRow = await (_db.select(_db.stockLevels)
+              ..where((s) =>
+                  s.merchantId.equals(purchase.merchantId) &
+                  s.branchId.equals(purchase.branchId) &
+                  s.productId.equals(item.productId)))
+            .getSingleOrNull();
+
+        final prodRow = await (_db.select(_db.products)
+              ..where((p) => p.id.equals(item.productId)))
+            .getSingleOrNull();
+
+        final existingStock = stockRow != null
+            ? Quantity(stockRow.currentQuantityValue.toInt(), scale: stockRow.quantityScale)
+            : Quantity.zero(scale: item.quantity.scale);
+
+        final existingAverageCost = (stockRow != null && stockRow.averageCost > 0)
+            ? Money(stockRow.averageCost)
+            : Money(prodRow?.purchaseCost ?? 0);
+
+        // Recalculate MWA cost deterministically
+        final recalculatedMwa = item.calculateMovingWeightedAverage(
+          existingQuantity: existingStock,
+          existingAverageCost: existingAverageCost,
+        );
+
+        // Calculate unit cost per base unit for lastCost
+        final incomingBaseUnits = item.totalBaseQuantity.rawValue;
+        final unitLastCost = incomingBaseUnits > 0
+            ? (item.totalCost.minorUnits * item.quantity.scale) ~/ incomingBaseUnits
+            : item.unitCost.minorUnits;
+
+        // Insert PurchaseItem entry
+        await _db.into(_db.purchaseItems).insert(
+              PurchaseItemsCompanion.insert(
+                id: item.id,
+                purchaseId: purchase.id,
+                productId: item.productId,
+                productName: item.productName,
+                unitId: item.unitId,
+                unitName: item.unitName,
+                quantityValue: item.quantity.rawValue,
+                quantityScale: item.quantity.scale,
+                baseUnitMultiplier: Value(item.baseUnitMultiplier),
+                unitCost: item.unitCost.minorUnits,
+                discountAmount: Value(item.discountAmount.minorUnits),
+                totalCost: item.totalCost.minorUnits,
+                previousAverageCost: Value(existingAverageCost.minorUnits),
+                newAverageCost: Value(recalculatedMwa.minorUnits),
+                createdAt: Value(purchase.createdAt),
+              ),
+            );
+
+        // Inflow into inventory: update or create stock_levels
+        final totalBaseQty = item.totalBaseQuantity.rawValue;
+        if (stockRow != null) {
+          final newQty = stockRow.currentQuantityValue + BigInt.from(totalBaseQty);
+          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockRow.id))).write(
+            StockLevelsCompanion(
+              currentQuantityValue: Value(newQty),
+              averageCost: Value(recalculatedMwa.minorUnits),
+              lastCost: Value(unitLastCost),
+              updatedAt: Value(purchase.createdAt),
+            ),
+          );
+        } else {
+          await _db.into(_db.stockLevels).insert(
+                StockLevelsCompanion.insert(
+                  id: _uuid.v4(),
+                  merchantId: purchase.merchantId,
+                  branchId: purchase.branchId,
+                  productId: item.productId,
+                  currentQuantityValue: BigInt.from(totalBaseQty),
+                  quantityScale: Value(item.quantity.scale),
+                  averageCost: Value(recalculatedMwa.minorUnits),
+                  lastCost: Value(unitLastCost),
+                  updatedAt: Value(purchase.createdAt),
+                ),
+              );
+        }
+
+        // Record immutable stock movement (inflow: positive quantityValue)
+        await _db.into(_db.stockMovements).insert(
+              StockMovementsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: purchase.merchantId,
+                branchId: purchase.branchId,
+                productId: item.productId,
+                movementType: 'purchase',
+                quantityValue: BigInt.from(totalBaseQty),
+                quantityScale: item.quantity.scale,
+                costPrice: recalculatedMwa.minorUnits,
+                referenceType: const Value('purchase_invoice'),
+                referenceId: Value(purchase.id),
+                notes: Value('فاتورة مشتريات #$invoiceNum'),
+                createdAt: Value(purchase.createdAt),
+              ),
+            );
+
+        // Update product master purchase cost to latest MWA
+        await (_db.update(_db.products)..where((p) => p.id.equals(item.productId))).write(
+          ProductsCompanion(
+            purchaseCost: Value(recalculatedMwa.minorUnits),
+            updatedAt: Value(purchase.createdAt),
+          ),
+        );
+      }
+
+      // 4. Process payments: record payment & outflow from money account (drawer)
+      for (final payment in payments) {
+        if (payment.amount > Money.zero()) {
+          await _db.into(_db.purchasePayments).insert(
+                PurchasePaymentsCompanion.insert(
+                  id: payment.id,
+                  merchantId: purchase.merchantId,
+                  branchId: purchase.branchId,
+                  purchaseId: purchase.id,
+                  moneyAccountId: payment.moneyAccountId,
+                  amount: payment.amount.minorUnits,
+                  paymentMethod: payment.paymentMethod.name,
+                  referenceNumber: Value(payment.referenceNumber),
+                  notes: Value(payment.notes),
+                  createdAt: Value(purchase.createdAt),
+                ),
+              );
+
+          // Outflow from drawer / bank
+          final account = await (_db.select(_db.moneyAccounts)
+                ..where((m) => m.id.equals(payment.moneyAccountId)))
+              .getSingleOrNull();
+          if (account != null) {
+            await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(account.id))).write(
+              MoneyAccountsCompanion(
+                currentBalance: Value(account.currentBalance - payment.amount.minorUnits),
+                updatedAt: Value(purchase.createdAt),
+              ),
+            );
+          }
+        }
+      }
+
+      // 5. Update supplier debt / payable if remainingAmount > 0
+      if (purchase.remainingAmount > Money.zero()) {
+        final supplier = await (_db.select(_db.suppliers)
+              ..where((s) => s.id.equals(purchase.supplierId)))
+            .getSingleOrNull();
+
+        if (supplier != null) {
+          // Increase payable balance (credit)
+          await (_db.update(_db.suppliers)..where((s) => s.id.equals(supplier.id))).write(
+            SuppliersCompanion(
+              currentBalance: Value(supplier.currentBalance + purchase.remainingAmount.minorUnits),
+              updatedAt: Value(purchase.createdAt),
+            ),
+          );
+
+          await _db.into(_db.partyTransactions).insert(
+                PartyTransactionsCompanion.insert(
+                  id: _uuid.v4(),
+                  merchantId: purchase.merchantId,
+                  branchId: purchase.branchId,
+                  partyType: 'supplier',
+                  partyId: supplier.id,
+                  transactionType: 'invoice',
+                  amount: purchase.remainingAmount.minorUnits,
+                  direction: 'credit',
+                  referenceId: Value(purchase.id),
+                  notes: Value('متبقي فاتورة مشتريات #$invoiceNum'),
+                  createdAt: Value(purchase.createdAt),
+                ),
+              );
+        }
+      }
+
+      // 6. Audit log entry
+      await _db.into(_db.auditLogs).insert(
+            AuditLogsCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: purchase.merchantId,
+              branchId: Value(purchase.branchId),
+              action: 'purchase_completed',
+              entityType: 'purchase',
+              entityId: purchase.id,
+              detailsJson: Value(
+                '{"invoiceNumber":"$invoiceNum","total":${purchase.totalAmount.minorUnits},"paid":${purchase.paidAmount.minorUnits},"remaining":${purchase.remainingAmount.minorUnits},"items":${items.length}}',
+              ),
+              createdAt: Value(purchase.createdAt),
+            ),
+          );
+
+      return purchase.id;
+    });
+  }
+
+  @override
+  Future<List<PurchaseInvoice>> getPurchases({
+    String? merchantId,
+    String? branchId,
+    String? supplierId,
+    DateTime? fromDate,
+    DateTime? toDate,
+    String? searchQuery,
+  }) async {
+    final query = _db.select(_db.purchases).join([
+      leftOuterJoin(_db.suppliers, _db.suppliers.id.equalsExp(_db.purchases.supplierId)),
+    ]);
+
+    if (merchantId != null) {
+      query.where(_db.purchases.merchantId.equals(merchantId));
+    }
+    if (branchId != null) {
+      query.where(_db.purchases.branchId.equals(branchId));
+    }
+    if (supplierId != null) {
+      query.where(_db.purchases.supplierId.equals(supplierId));
+    }
+    if (fromDate != null) {
+      query.where(_db.purchases.createdAt.isBiggerOrEqualValue(fromDate));
+    }
+    if (toDate != null) {
+      query.where(_db.purchases.createdAt.isSmallerOrEqualValue(toDate));
+    }
+    if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+      final term = '%${searchQuery.trim().toLowerCase()}%';
+      query.where(
+        _db.purchases.invoiceNumber.lower().like(term) |
+        _db.purchases.supplierInvoiceNumber.lower().like(term) |
+        _db.suppliers.name.lower().like(term),
+      );
+    }
+
+    query.orderBy([OrderingTerm.desc(_db.purchases.createdAt)]);
+
+    final rows = await query.get();
+    return rows.map((row) {
+      final purchaseEntry = row.readTable(_db.purchases);
+      final supplierEntry = row.readTableOrNull(_db.suppliers);
+      return _mapPurchaseEntryToDomain(purchaseEntry, supplierName: supplierEntry?.name);
+    }).toList();
+  }
+
+  @override
+  Future<PurchaseInvoice?> getPurchaseById(String purchaseId) async {
+    final query = _db.select(_db.purchases).join([
+      leftOuterJoin(_db.suppliers, _db.suppliers.id.equalsExp(_db.purchases.supplierId)),
+    ])..where(_db.purchases.id.equals(purchaseId));
+
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+
+    final purchaseEntry = row.readTable(_db.purchases);
+    final supplierEntry = row.readTableOrNull(_db.suppliers);
+    return _mapPurchaseEntryToDomain(purchaseEntry, supplierName: supplierEntry?.name);
+  }
+
+  @override
+  Future<List<PurchaseItem>> getPurchaseItems(String purchaseId) async {
+    final rows = await (_db.select(_db.purchaseItems)
+          ..where((s) => s.purchaseId.equals(purchaseId))
+          ..orderBy([(s) => OrderingTerm.asc(s.createdAt)]))
+        .get();
+
+    return rows.map(_mapPurchaseItemEntryToDomain).toList();
+  }
+
+  @override
+  Future<List<PurchasePayment>> getPurchasePayments(String purchaseId) async {
+    final query = _db.select(_db.purchasePayments).join([
+      leftOuterJoin(_db.moneyAccounts, _db.moneyAccounts.id.equalsExp(_db.purchasePayments.moneyAccountId)),
+    ])..where(_db.purchasePayments.purchaseId.equals(purchaseId));
+
+    final rows = await query.get();
+    return rows.map((row) {
+      final paymentEntry = row.readTable(_db.purchasePayments);
+      final accountEntry = row.readTableOrNull(_db.moneyAccounts);
+      return _mapPurchasePaymentEntryToDomain(paymentEntry, moneyAccountName: accountEntry?.name);
+    }).toList();
+  }
+
+  @override
+  Future<String> generateNextInvoiceNumber(String merchantId, String branchId) async {
+    final lastPurchase = await (_db.select(_db.purchases)
+          ..where((s) => s.merchantId.equals(merchantId) & s.branchId.equals(branchId))
+          ..orderBy([(s) => OrderingTerm.desc(s.createdAt)])
+          ..limit(1))
+        .getSingleOrNull();
+
+    int nextSeq = 1;
+    if (lastPurchase != null) {
+      final match = RegExp(r'\d+').firstMatch(lastPurchase.invoiceNumber);
+      if (match != null) {
+        final parsed = int.tryParse(match.group(0)!);
+        if (parsed != null) {
+          nextSeq = parsed + 1;
+        }
+      }
+    }
+    return 'PUR-${nextSeq.toString().padLeft(4, '0')}';
+  }
+
+  PurchaseInvoice _mapPurchaseEntryToDomain(PurchaseEntry entry, {String? supplierName}) {
+    return PurchaseInvoice(
+      id: entry.id,
+      merchantId: entry.merchantId,
+      branchId: entry.branchId,
+      invoiceNumber: entry.invoiceNumber,
+      supplierInvoiceNumber: entry.supplierInvoiceNumber,
+      supplierId: entry.supplierId,
+      supplierName: supplierName,
+      subtotal: Money(entry.subtotal),
+      discountAmount: Money(entry.discountAmount),
+      taxAmount: Money(entry.taxAmount),
+      totalAmount: Money(entry.totalAmount),
+      paidAmount: Money(entry.paidAmount),
+      remainingAmount: Money(entry.remainingAmount),
+      paymentStatus: PurchasePaymentStatus.values.firstWhere(
+        (e) => e.name == entry.paymentStatus,
+        orElse: () => PurchasePaymentStatus.paid,
+      ),
+      paymentTerms: PurchasePaymentTerms.values.firstWhere(
+        (e) => e.name == entry.paymentTerms,
+        orElse: () => PurchasePaymentTerms.immediate,
+      ),
+      dueDate: entry.dueDate,
+      status: PurchaseStatus.values.firstWhere(
+        (e) => e.name == entry.status,
+        orElse: () => PurchaseStatus.received,
+      ),
+      notes: entry.notes,
+      createdAt: entry.createdAt,
+      updatedAt: entry.updatedAt,
+    );
+  }
+
+  PurchaseItem _mapPurchaseItemEntryToDomain(PurchaseItemEntry entry) {
+    return PurchaseItem(
+      id: entry.id,
+      purchaseId: entry.purchaseId,
+      productId: entry.productId,
+      productName: entry.productName,
+      unitId: entry.unitId,
+      unitName: entry.unitName,
+      quantity: Quantity(entry.quantityValue, scale: entry.quantityScale),
+      baseUnitMultiplier: entry.baseUnitMultiplier,
+      unitCost: Money(entry.unitCost),
+      discountAmount: Money(entry.discountAmount),
+      totalCost: Money(entry.totalCost),
+      previousAverageCost: Money(entry.previousAverageCost),
+      newAverageCost: Money(entry.newAverageCost),
+      createdAt: entry.createdAt,
+    );
+  }
+
+  PurchasePayment _mapPurchasePaymentEntryToDomain(PurchasePaymentEntry entry, {String? moneyAccountName}) {
+    return PurchasePayment(
+      id: entry.id,
+      merchantId: entry.merchantId,
+      branchId: entry.branchId,
+      purchaseId: entry.purchaseId,
+      moneyAccountId: entry.moneyAccountId,
+      moneyAccountName: moneyAccountName,
+      amount: Money(entry.amount),
+      paymentMethod: PaymentMethod.values.firstWhere(
+        (e) => e.name == entry.paymentMethod,
+        orElse: () => PaymentMethod.cash,
+      ),
+      referenceNumber: entry.referenceNumber,
+      notes: entry.notes,
+      createdAt: entry.createdAt,
+    );
+  }
+}

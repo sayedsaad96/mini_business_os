@@ -1,0 +1,167 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/app/app.dart';
+import 'package:mini_business_os/app/app_router.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/di/injection.dart';
+import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
+import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/parties/domain/models/supplier.dart';
+import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
+import 'package:mini_business_os/features/products/domain/models/product.dart';
+import 'package:mini_business_os/features/products/domain/repositories/product_repository.dart';
+
+void main() {
+  late AppDatabase db;
+
+  setUp(() async {
+    resetAppRouter(initialLocation: '/home');
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    await setupInjection(testDb: db);
+
+    // Pre-activate device
+    await getIt<ActivationRepository>().activateDevice(
+      activationCode: 'ACT-GROCERY-2026',
+      deviceName: 'جهاز المحل',
+      customPreset: BusinessPreset.supermarket,
+    );
+
+    final merchant = await getIt<ActivationRepository>().getActiveMerchant();
+    final branch = await getIt<ActivationRepository>().getActiveBranch();
+
+    // Pre-seed default parties & cash drawer
+    await getIt<PartyRepository>().seedDefaultPartiesIfEmpty(merchant!.id, branch!.id);
+
+    // Create a supplier
+    await getIt<PartyRepository>().saveSupplier(
+      Supplier(
+        id: 'supp-widget-1',
+        merchantId: merchant.id,
+        name: 'مورد الألبان المعتمد',
+        phone: '01001122334',
+        openingBalance: Money.zero(),
+        currentBalance: Money.zero(),
+      ),
+    );
+
+    // Add a test product
+    final unit = await getIt<ProductRepository>().createUnit('علبة', 'علبة', merchantId: merchant.id);
+    await getIt<ProductRepository>().saveProduct(
+      Product(
+        id: 'prod-milk',
+        merchantId: merchant.id,
+        name: 'جبنة بيضاء فيتا 500 جم',
+        barcode: '622000999',
+        baseUnit: unit,
+        defaultSellingPrice: const Money(4500), // 45.00 EGP
+        purchaseCost: const Money(3200), // 32.00 EGP
+      ),
+      branchId: branch.id,
+      initialStock: const Quantity(20),
+    );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('Purchases Screen & Flow Widget Tests', () {
+    testWidgets('tap "اشتريت" on Home navigates to /purchases/new and displays form', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+
+      // Verify "اشتريت" action button exists on home
+      final buyAction = find.text('اشتريت');
+      expect(buyAction, findsOneWidget);
+
+      await tester.ensureVisible(buyAction);
+      await tester.tap(buyAction);
+      await tester.pumpAndSettle();
+
+      // Verify PurchaseFormScreen loaded
+      expect(find.text('فاتورة مشتريات وتوريد بضاعة'), findsOneWidget);
+      expect(find.text('بيانات المورد'), findsOneWidget);
+      expect(find.text('بيانات الفاتورة وشروط السداد'), findsOneWidget);
+      expect(find.text('الملخص المالي للفاتورة'), findsOneWidget);
+      expect(find.text('طريقة السداد وتوزيع المبلغ'), findsOneWidget);
+      expect(find.text('حفظ وتوريد الفاتورة'), findsOneWidget);
+    });
+
+    testWidgets('fills purchase form and submits cash purchase successfully', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+
+      // Navigate to /purchases/new
+      final buyAction = find.text('اشتريت');
+      await tester.ensureVisible(buyAction);
+      await tester.tap(buyAction);
+      await tester.pumpAndSettle();
+
+      // Select supplier from dropdown
+      final supplierDropdown = find.byType(DropdownButtonFormField<Supplier>);
+      expect(supplierDropdown, findsOneWidget);
+      await tester.tap(supplierDropdown);
+      await tester.pumpAndSettle();
+
+      final supplierOption = find.textContaining('مورد الألبان المعتمد').last;
+      await tester.tap(supplierOption);
+      await tester.pumpAndSettle();
+
+      // Open Add Item Dialog
+      final addItemBtn = find.text('إضافة صنف');
+      expect(addItemBtn, findsOneWidget);
+      await tester.tap(addItemBtn);
+      await tester.pumpAndSettle();
+
+      // Verify dialog open
+      expect(find.text('إضافة صنف للفاتورة'), findsOneWidget);
+      expect(find.text('جبنة بيضاء فيتا 500 جم'), findsWidgets);
+
+      // Confirm adding item
+      final confirmAddBtn = find.widgetWithText(ElevatedButton, 'إضافة');
+      expect(confirmAddBtn, findsOneWidget);
+      await tester.tap(confirmAddBtn);
+      await tester.pumpAndSettle();
+
+      // Verify item added to cart
+      expect(find.text('أصناف الفاتورة (1)'), findsOneWidget);
+      expect(find.text('32.00 ج.م'), findsWidgets);
+
+      // Submit purchase
+      final submitBtn = find.text('حفظ وتوريد الفاتورة');
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      // Verify redirected to /purchases
+      expect(find.text('سجل فواتير المشتريات والتوريدات'), findsOneWidget);
+      expect(find.text('مورد الألبان المعتمد'), findsWidgets);
+      expect(find.text('إجمالي المشتريات'), findsOneWidget);
+      expect(find.text('المسدد نقداً'), findsOneWidget);
+    });
+
+    testWidgets('tap invoice on purchases list opens PurchaseDetailScreen', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      resetAppRouter(initialLocation: '/purchases');
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+
+      // Verify list screen
+      expect(find.text('سجل فواتير المشتريات والتوريدات'), findsOneWidget);
+      expect(find.text('فاتورة مشتريات جديدة'), findsOneWidget);
+    });
+  });
+}

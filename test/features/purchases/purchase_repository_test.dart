@@ -1,0 +1,411 @@
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/purchases/data/repositories/purchase_repository_impl.dart';
+import 'package:mini_business_os/features/purchases/domain/models/purchase_invoice.dart';
+import 'package:mini_business_os/features/purchases/domain/models/purchase_item.dart';
+import 'package:mini_business_os/features/purchases/domain/models/purchase_payment.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
+
+void main() {
+  late AppDatabase db;
+  late PurchaseRepositoryImpl repository;
+
+  const merchantId = 'm-test-1';
+  const branchId = 'b-test-1';
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    repository = PurchaseRepositoryImpl(db);
+
+    // Setup base merchant and branch
+    await db.into(db.merchants).insert(
+          MerchantsCompanion.insert(
+            id: merchantId,
+            merchantCode: 'M-001',
+            businessName: 'بقالة الأمانة',
+            businessPreset: 'grocery',
+          ),
+        );
+
+    await db.into(db.branches).insert(
+          BranchesCompanion.insert(
+            id: branchId,
+            branchCode: 'B-01',
+            merchantId: merchantId,
+            name: 'الفرع الرئيسي',
+          ),
+        );
+
+    // Setup units
+    await db.into(db.units).insert(
+          UnitsCompanion.insert(
+            id: 'unit-piece',
+            merchantId: merchantId,
+            name: 'قطعة',
+            symbol: 'ق',
+            scale: const Value(1),
+          ),
+        );
+
+    await db.into(db.units).insert(
+          UnitsCompanion.insert(
+            id: 'unit-carton',
+            merchantId: merchantId,
+            name: 'كرتونة',
+            symbol: 'كرتونة',
+            scale: const Value(1),
+          ),
+        );
+
+    // Setup product with initial stock: 10 pieces @ 100.00 EGP (10000 minor units)
+    await db.into(db.products).insert(
+          ProductsCompanion.insert(
+            id: 'prod-oil',
+            merchantId: merchantId,
+            name: 'زيت عباد الشمس 1 لتر',
+            baseUnitId: 'unit-piece',
+            defaultSellingPrice: 12000, // 120.00 EGP
+            purchaseCost: 10000, // 100.00 EGP
+          ),
+        );
+
+    await db.into(db.stockLevels).insert(
+          StockLevelsCompanion.insert(
+            id: 'sl-1',
+            merchantId: merchantId,
+            branchId: branchId,
+            productId: 'prod-oil',
+            currentQuantityValue: BigInt.from(10), // 10 pieces
+            quantityScale: const Value(1),
+            averageCost: const Value(10000), // 100.00 EGP
+            lastCost: const Value(10000),
+          ),
+        );
+
+    // Setup supplier
+    await db.into(db.suppliers).insert(
+          SuppliersCompanion.insert(
+            id: 'supp-1',
+            merchantId: merchantId,
+            name: 'شركة الزيوت المتحدة',
+            phone: const Value('01012345678'),
+            openingBalance: const Value(0),
+            currentBalance: const Value(0),
+          ),
+        );
+
+    // Setup money accounts (Cash drawer with initial balance 5,000.00 EGP)
+    await db.into(db.moneyAccounts).insert(
+          MoneyAccountsCompanion.insert(
+            id: 'acc-cash',
+            merchantId: merchantId,
+            branchId: const Value(branchId),
+            name: 'درج الكاشير',
+            type: 'cash',
+            currentBalance: const Value(500000), // 5000.00 EGP
+          ),
+        );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('PurchaseRepositoryImpl Integration Tests', () {
+    test('receivePurchase with full cash payment updates stock, MWA, drawer, and audit', () async {
+      final now = DateTime.now();
+
+      // Incoming: 10 pieces @ 200.00 EGP (20000 minor units)
+      // Existing: 10 pieces @ 100.00 EGP
+      // Expected new MWA: (10*100 + 10*200) / 20 = 150.00 EGP (15000 minor units)
+      final purchase = PurchaseInvoice(
+        id: 'pur-1',
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'PUR-0001',
+        supplierInvoiceNumber: 'SUP-INV-99',
+        supplierId: 'supp-1',
+        subtotal: const Money(200000), // 2,000.00 EGP
+        totalAmount: const Money(200000),
+        paidAmount: const Money(200000),
+        remainingAmount: const Money(0),
+        paymentStatus: PurchasePaymentStatus.paid,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final item = PurchaseItem(
+        id: 'pi-1',
+        purchaseId: 'pur-1',
+        productId: 'prod-oil',
+        productName: 'زيت عباد الشمس 1 لتر',
+        unitId: 'unit-piece',
+        unitName: 'قطعة',
+        quantity: Quantity.integer(10),
+        baseUnitMultiplier: 1,
+        unitCost: const Money(20000),
+        totalCost: const Money(200000),
+        createdAt: now,
+      );
+
+      final payment = PurchasePayment(
+        id: 'pay-1',
+        merchantId: merchantId,
+        branchId: branchId,
+        purchaseId: 'pur-1',
+        moneyAccountId: 'acc-cash',
+        amount: const Money(200000),
+        paymentMethod: PaymentMethod.cash,
+        createdAt: now,
+      );
+
+      final returnedId = await repository.receivePurchase(
+        purchase: purchase,
+        items: [item],
+        payments: [payment],
+      );
+
+      expect(returnedId, equals('pur-1'));
+
+      // Verify Stock Level updated
+      final stockLevel = await (db.select(db.stockLevels)
+            ..where((s) => s.productId.equals('prod-oil')))
+          .getSingle();
+      expect(stockLevel.currentQuantityValue, equals(BigInt.from(20))); // 10 + 10
+      expect(stockLevel.averageCost, equals(15000)); // 150.00 EGP MWA
+      expect(stockLevel.lastCost, equals(20000)); // 200.00 EGP
+
+      // Verify Product updated
+      final product = await (db.select(db.products)
+            ..where((p) => p.id.equals('prod-oil')))
+          .getSingle();
+      expect(product.purchaseCost, equals(15000));
+
+      // Verify Stock Movement inserted
+      final movement = await (db.select(db.stockMovements)
+            ..where((m) => m.referenceId.equals('pur-1')))
+          .getSingle();
+      expect(movement.movementType, equals('purchase'));
+      expect(movement.quantityValue, equals(BigInt.from(10)));
+      expect(movement.costPrice, equals(15000));
+
+      // Verify Money Account deducted
+      final drawer = await (db.select(db.moneyAccounts)
+            ..where((m) => m.id.equals('acc-cash')))
+          .getSingle();
+      expect(drawer.currentBalance, equals(300000)); // 5000.00 - 2000.00 = 3000.00 EGP
+
+      // Verify Audit Log
+      final audit = await (db.select(db.auditLogs)
+            ..where((a) => a.entityId.equals('pur-1')))
+          .getSingle();
+      expect(audit.action, equals('purchase_completed'));
+    });
+
+    test('receivePurchase with credit tracks supplier debt and party transaction', () async {
+      final now = DateTime.now();
+
+      // Invoice total 1,000.00 EGP, paid 300.00 EGP cash, remaining 700.00 EGP on credit
+      final purchase = PurchaseInvoice(
+        id: 'pur-2',
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'PUR-0002',
+        supplierId: 'supp-1',
+        subtotal: const Money(100000),
+        totalAmount: const Money(100000),
+        paidAmount: const Money(30000),
+        remainingAmount: const Money(70000), // 700.00 EGP debt
+        paymentStatus: PurchasePaymentStatus.partiallyPaid,
+        paymentTerms: PurchasePaymentTerms.net30,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final item = PurchaseItem(
+        id: 'pi-2',
+        purchaseId: 'pur-2',
+        productId: 'prod-oil',
+        productName: 'زيت عباد الشمس 1 لتر',
+        unitId: 'unit-piece',
+        unitName: 'قطعة',
+        quantity: Quantity.integer(5),
+        baseUnitMultiplier: 1,
+        unitCost: const Money(20000),
+        totalCost: const Money(100000),
+        createdAt: now,
+      );
+
+      final payment = PurchasePayment(
+        id: 'pay-2',
+        merchantId: merchantId,
+        branchId: branchId,
+        purchaseId: 'pur-2',
+        moneyAccountId: 'acc-cash',
+        amount: const Money(30000),
+        paymentMethod: PaymentMethod.cash,
+        createdAt: now,
+      );
+
+      await repository.receivePurchase(
+        purchase: purchase,
+        items: [item],
+        payments: [payment],
+      );
+
+      // Verify supplier currentBalance increased by remaining debt (700.00 EGP = 70000)
+      final supplier = await (db.select(db.suppliers)
+            ..where((s) => s.id.equals('supp-1')))
+          .getSingle();
+      expect(supplier.currentBalance, equals(70000));
+
+      // Verify party transaction logged
+      final partyTx = await (db.select(db.partyTransactions)
+            ..where((pt) => pt.referenceId.equals('pur-2')))
+          .getSingle();
+      expect(partyTx.partyType, equals('supplier'));
+      expect(partyTx.partyId, equals('supp-1'));
+      expect(partyTx.direction, equals('credit'));
+      expect(partyTx.amount, equals(70000));
+    });
+
+    test('receivePurchase handles bulk packaging multiplier', () async {
+      final now = DateTime.now();
+
+      // Purchase 2 cartons (multiplier 12 pieces per carton) = 24 base pieces
+      final purchase = PurchaseInvoice(
+        id: 'pur-3',
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'PUR-0003',
+        supplierId: 'supp-1',
+        subtotal: const Money(240000),
+        totalAmount: const Money(240000),
+        paidAmount: const Money(240000),
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final item = PurchaseItem(
+        id: 'pi-3',
+        purchaseId: 'pur-3',
+        productId: 'prod-oil',
+        productName: 'زيت عباد الشمس كرتونة',
+        unitId: 'unit-carton',
+        unitName: 'كرتونة',
+        quantity: Quantity.integer(2),
+        baseUnitMultiplier: 12,
+        unitCost: const Money(120000),
+        totalCost: const Money(240000),
+        createdAt: now,
+      );
+
+      await repository.receivePurchase(
+        purchase: purchase,
+        items: [item],
+        payments: [],
+      );
+
+      final stockLevel = await (db.select(db.stockLevels)
+            ..where((s) => s.productId.equals('prod-oil')))
+          .getSingle();
+      // Initial was 10, added 2 * 12 = 24 -> Total 34
+      expect(stockLevel.currentQuantityValue, equals(BigInt.from(34)));
+    });
+
+    test('retrieves purchases, details, items, and payments', () async {
+      final now = DateTime.now();
+      final purchase = PurchaseInvoice(
+        id: 'pur-query',
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'PUR-0010',
+        supplierInvoiceNumber: 'INV-SRC-1',
+        supplierId: 'supp-1',
+        subtotal: const Money(50000),
+        totalAmount: const Money(50000),
+        paidAmount: const Money(50000),
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final item = PurchaseItem(
+        id: 'pi-query',
+        purchaseId: 'pur-query',
+        productId: 'prod-oil',
+        productName: 'زيت عباد الشمس 1 لتر',
+        unitId: 'unit-piece',
+        unitName: 'قطعة',
+        quantity: Quantity.integer(5),
+        unitCost: const Money(10000),
+        totalCost: const Money(50000),
+        createdAt: now,
+      );
+
+      final payment = PurchasePayment(
+        id: 'pay-query',
+        merchantId: merchantId,
+        branchId: branchId,
+        purchaseId: 'pur-query',
+        moneyAccountId: 'acc-cash',
+        amount: const Money(50000),
+        paymentMethod: PaymentMethod.cash,
+        createdAt: now,
+      );
+
+      await repository.receivePurchase(
+        purchase: purchase,
+        items: [item],
+        payments: [payment],
+      );
+
+      final list = await repository.getPurchases(merchantId: merchantId);
+      expect(list.length, equals(1));
+      expect(list.first.invoiceNumber, equals('PUR-0010'));
+      expect(list.first.supplierName, equals('شركة الزيوت المتحدة'));
+
+      final single = await repository.getPurchaseById('pur-query');
+      expect(single, isNotNull);
+      expect(single!.supplierInvoiceNumber, equals('INV-SRC-1'));
+
+      final items = await repository.getPurchaseItems('pur-query');
+      expect(items.length, equals(1));
+      expect(items.first.productName, equals('زيت عباد الشمس 1 لتر'));
+
+      final payments = await repository.getPurchasePayments('pur-query');
+      expect(payments.length, equals(1));
+      expect(payments.first.moneyAccountName, equals('درج الكاشير'));
+    });
+
+    test('generateNextInvoiceNumber generates sequential invoice numbers', () async {
+      final num1 = await repository.generateNextInvoiceNumber(merchantId, branchId);
+      expect(num1, equals('PUR-0001'));
+
+      // Insert purchase with PUR-0001
+      final now = DateTime.now();
+      await repository.receivePurchase(
+        purchase: PurchaseInvoice(
+          id: 'p-seq-1',
+          merchantId: merchantId,
+          branchId: branchId,
+          invoiceNumber: num1,
+          supplierId: 'supp-1',
+          subtotal: const Money(1000),
+          totalAmount: const Money(1000),
+          paidAmount: const Money(1000),
+          createdAt: now,
+          updatedAt: now,
+        ),
+        items: [],
+        payments: [],
+      );
+
+      final num2 = await repository.generateNextInvoiceNumber(merchantId, branchId);
+      expect(num2, equals('PUR-0002'));
+    });
+  });
+}

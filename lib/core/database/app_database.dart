@@ -18,6 +18,9 @@ import 'tables/party_transactions_table.dart';
 import 'tables/sales_table.dart';
 import 'tables/sale_items_table.dart';
 import 'tables/payments_table.dart';
+import 'tables/purchases_table.dart';
+import 'tables/purchase_items_table.dart';
+import 'tables/purchase_payments_table.dart';
 
 part 'app_database.g.dart';
 
@@ -40,6 +43,9 @@ part 'app_database.g.dart';
   Sales,
   SaleItems,
   Payments,
+  Purchases,
+  PurchaseItems,
+  PurchasePayments,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? impl.connect());

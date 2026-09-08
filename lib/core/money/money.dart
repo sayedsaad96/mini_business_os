@@ -125,6 +125,9 @@ class Money extends Equatable implements Comparable<Money> {
     return includeCurrency ? '$numStr ${currency.symbolArabic}' : numStr;
   }
 
+  /// Default formatted string for UI displays in Arabic currency.
+  String get formatted => formatArabic();
+
   @override
   String toString() => formatEnglish();
 

@@ -15,6 +15,9 @@ import '../features/parties/presentation/screens/party_detail_screen.dart';
 import '../features/sales/presentation/screens/pos_screen.dart';
 import '../features/sales/presentation/screens/sales_list_screen.dart';
 import '../features/sales/presentation/screens/sale_detail_screen.dart';
+import '../features/purchases/presentation/screens/purchase_form_screen.dart';
+import '../features/purchases/presentation/screens/purchases_list_screen.dart';
+import '../features/purchases/presentation/screens/purchase_detail_screen.dart';
 import 'app_theme.dart';
 
 GoRouter createAppRouter({String initialLocation = '/'}) {
@@ -80,6 +83,20 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
         path: '/sales/:id',
         builder: (context, state) => SaleDetailScreen(
           saleId: state.pathParameters['id'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/purchases',
+        builder: (context, state) => const PurchasesListScreen(),
+      ),
+      GoRoute(
+        path: '/purchases/new',
+        builder: (context, state) => const PurchaseFormScreen(),
+      ),
+      GoRoute(
+        path: '/purchases/:id',
+        builder: (context, state) => PurchaseDetailScreen(
+          purchaseId: state.pathParameters['id'] ?? '',
         ),
       ),
     ],
@@ -344,6 +361,39 @@ class MerchantHomeScreen extends StatelessWidget {
           ),
         ),
       ),
+      InkWell(
+        onTap: () => context.push('/purchases'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: Color(0xFFE0F2FE),
+                radius: 24,
+                child: Icon(Icons.receipt_long_rounded, color: Color(0xFF0284C7), size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('سجل فواتير المشتريات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('متابعة فواتير التوريد، تسويات الدفع، ومستحقات الموردين الآجلة', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
     ];
 
     if (isDesktop) {
@@ -391,7 +441,13 @@ class MerchantHomeScreen extends StatelessWidget {
         color: AppTheme.emeraldAction,
         onTap: () => context.push('/pos'),
       ),
-      _ActionButton(title: 'اشتريت', subtitle: 'فاتورة مشتريات', icon: Icons.add_shopping_cart, color: const Color(0xFF0284C7)),
+      _ActionButton(
+        title: 'اشتريت',
+        subtitle: 'فاتورة مشتريات',
+        icon: Icons.add_shopping_cart,
+        color: const Color(0xFF0284C7),
+        onTap: () => context.push('/purchases/new'),
+      ),
       _ActionButton(title: 'قبضت', subtitle: 'تحصيل من عميل', icon: Icons.arrow_downward_rounded, color: const Color(0xFF0D9488)),
       _ActionButton(title: 'دفعت', subtitle: 'سداد لمورد', icon: Icons.arrow_upward_rounded, color: AppTheme.amberWarning),
       _ActionButton(title: 'صرفت', subtitle: 'تسجيل مصروف', icon: Icons.receipt_long, color: AppTheme.roseDanger),

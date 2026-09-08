@@ -1,0 +1,318 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+import '../../../parties/domain/models/money_account.dart';
+import '../../../parties/domain/models/supplier.dart';
+import '../../../parties/domain/repositories/party_repository.dart';
+import '../../../products/domain/models/product.dart';
+import '../../../products/domain/models/unit.dart';
+import '../../../products/domain/repositories/product_repository.dart';
+import '../../../sales/domain/models/sale_payment.dart';
+import '../../domain/models/purchase_cart.dart';
+import '../../domain/models/purchase_invoice.dart';
+import '../../domain/models/purchase_item.dart';
+import '../../domain/models/purchase_payment.dart';
+import '../../domain/repositories/purchase_repository.dart';
+import 'purchase_form_state.dart';
+
+class PurchaseFormCubit extends Cubit<PurchaseFormState> {
+  final PurchaseRepository _purchaseRepo;
+  final ProductRepository _productRepo;
+  final PartyRepository _partyRepo;
+  static const _uuid = Uuid();
+
+  PurchaseFormCubit({
+    required PurchaseRepository purchaseRepository,
+    required ProductRepository productRepository,
+    required PartyRepository partyRepository,
+  })  : _purchaseRepo = purchaseRepository,
+        _productRepo = productRepository,
+        _partyRepo = partyRepository,
+        super(PurchaseFormState.initial());
+
+  Future<void> init({String? merchantId, String? branchId}) async {
+    emit(state.copyWith(status: PurchaseFormStatus.loading));
+    try {
+      final products = await _productRepo.getProducts();
+      final suppliers = await _partyRepo.getSuppliers(merchantId: merchantId);
+      final accounts = await _partyRepo.getMoneyAccounts(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+
+      final defaultAccount = accounts.firstWhere(
+        (a) => a.isDefault && a.type == MoneyAccountType.cash,
+        orElse: () => accounts.firstWhere(
+          (a) => a.type == MoneyAccountType.cash,
+          orElse: () => accounts.isNotEmpty
+              ? accounts.first
+              : MoneyAccount(
+                  id: 'acc-drawer-default',
+                  merchantId: merchantId ?? 'm-default',
+                  name: 'درج الكاشير',
+                  type: MoneyAccountType.cash,
+                  openingBalance: Money.zero(),
+                  currentBalance: Money.zero(),
+                  isDefault: true,
+                  isActive: true,
+                ),
+        ),
+      );
+
+      emit(state.copyWith(
+        status: PurchaseFormStatus.ready,
+        products: products,
+        suppliers: suppliers,
+        moneyAccounts: accounts,
+        selectedMoneyAccount: defaultAccount,
+      ));
+    } catch (e) {
+      emit(state.copyWith(
+        status: PurchaseFormStatus.failure,
+        errorMessage: 'فشل تحميل بيانات فاتورة المشتريات: $e',
+      ));
+    }
+  }
+
+  void search(String query) {
+    emit(state.copyWith(searchQuery: query));
+  }
+
+  void setSupplier(Supplier? supplier) {
+    if (supplier == null) {
+      final updatedCart = state.cart.copyWith(
+        supplierId: '',
+        supplierName: '',
+      );
+      emit(state.copyWith(
+        cart: updatedCart,
+        clearSupplier: true,
+      ));
+    } else {
+      final updatedCart = state.cart.setSupplier(supplier.id, supplier.name);
+      emit(state.copyWith(
+        cart: updatedCart,
+        selectedSupplier: supplier,
+      ));
+    }
+  }
+
+  void setSupplierInvoiceNumber(String? number) {
+    final updatedCart = state.cart.setSupplierInvoiceNumber(number);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void setPaymentTerms(PurchasePaymentTerms terms, {DateTime? dueDate}) {
+    final updatedCart = state.cart.setPaymentTerms(terms, dueDate: dueDate);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void addItem(
+    Product product, {
+    Unit? unit,
+    Quantity? quantity,
+    Money? customCost,
+    int baseUnitMultiplier = 1,
+  }) {
+    final effectiveUnit = unit ?? product.baseUnit;
+    final updatedCart = state.cart.addItem(
+      product: product,
+      unit: effectiveUnit,
+      quantity: quantity,
+      customCost: customCost,
+      baseUnitMultiplier: baseUnitMultiplier,
+    );
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void updateItemQuantity(String itemId, Quantity newQuantity) {
+    final updatedCart = state.cart.updateItemQuantity(itemId, newQuantity);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void updateItemCost(String itemId, Money newCost) {
+    final updatedCart = state.cart.updateItemCost(itemId, newCost);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void updateItemDiscount(String itemId, Money discount) {
+    final updatedCart = state.cart.updateItemDiscount(itemId, discount);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void removeItem(String itemId) {
+    final updatedCart = state.cart.removeItem(itemId);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void applyInvoiceDiscount(Money discount) {
+    final updatedCart = state.cart.setInvoiceDiscount(discount);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void setTaxAmount(Money tax) {
+    final updatedCart = state.cart.setTaxAmount(tax);
+    emit(state.copyWith(cart: updatedCart));
+  }
+
+  void setPaymentMode(PurchasePaymentMode mode) {
+    emit(state.copyWith(
+      paymentMode: mode,
+      paidAmount: mode == PurchasePaymentMode.cash ? state.cart.total : Money.zero(),
+    ));
+  }
+
+  void setPaymentMethod(PaymentMethod method) {
+    emit(state.copyWith(paymentMethod: method));
+  }
+
+  void setPaidAmount(Money amount) {
+    emit(state.copyWith(paidAmount: amount));
+  }
+
+  void setMoneyAccount(MoneyAccount account) {
+    emit(state.copyWith(selectedMoneyAccount: account));
+  }
+
+  void clearCart() {
+    emit(state.copyWith(
+      cart: PurchaseCart(),
+      paidAmount: Money.zero(),
+      paymentMode: PurchasePaymentMode.cash,
+    ));
+  }
+
+  Future<void> submitPurchase({
+    required String merchantId,
+    required String branchId,
+    String? notes,
+  }) async {
+    if (state.cart.isEmpty) {
+      emit(state.copyWith(
+        status: PurchaseFormStatus.failure,
+        errorMessage: 'الفاتورة فارغة، يرجى إضافة أصناف أولاً',
+      ));
+      return;
+    }
+
+    final supplierId = state.selectedSupplier?.id ?? state.cart.supplierId;
+    if ((state.paymentMode == PurchasePaymentMode.credit || state.remainingAmount > Money.zero()) &&
+        (supplierId == null || supplierId.isEmpty)) {
+      emit(state.copyWith(
+        status: PurchaseFormStatus.failure,
+        errorMessage: 'يجب اختيار مورد لتسجيل فاتورة مشتريات آجلة أو دفع جزئي',
+      ));
+      return;
+    }
+
+    if (supplierId == null || supplierId.isEmpty) {
+      emit(state.copyWith(
+        status: PurchaseFormStatus.failure,
+        errorMessage: 'يرجى تحديد المورد قبل الحفظ',
+      ));
+      return;
+    }
+
+    final paid = state.effectivePaidAmount;
+    if (paid > Money.zero() && state.selectedMoneyAccount == null) {
+      emit(state.copyWith(
+        status: PurchaseFormStatus.failure,
+        errorMessage: 'يرجى اختيار حساب الخزينة/البنك لدفع المبلغ النقدي',
+      ));
+      return;
+    }
+
+    emit(state.copyWith(status: PurchaseFormStatus.submitting));
+
+    try {
+      final now = DateTime.now();
+      final purchaseId = _uuid.v4();
+      final invoiceNum = await _purchaseRepo.generateNextInvoiceNumber(merchantId, branchId);
+
+      final purchaseInvoice = PurchaseInvoice(
+        id: purchaseId,
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: invoiceNum,
+        supplierInvoiceNumber: state.cart.supplierInvoiceNumber,
+        supplierId: supplierId,
+        supplierName: state.selectedSupplier?.name ?? state.cart.supplierName,
+        subtotal: state.cart.subtotal,
+        discountAmount: state.cart.invoiceDiscount,
+        taxAmount: state.cart.taxAmount,
+        totalAmount: state.cart.total,
+        paidAmount: paid,
+        remainingAmount: state.remainingAmount,
+        paymentStatus: state.paymentStatus,
+        paymentTerms: state.cart.paymentTerms,
+        dueDate: state.cart.dueDate,
+        status: PurchaseStatus.received,
+        notes: notes,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final purchaseItems = state.cart.items.map((item) {
+        return PurchaseItem(
+          id: _uuid.v4(),
+          purchaseId: purchaseId,
+          productId: item.product.id,
+          productName: item.product.name,
+          unitId: item.unit.id,
+          unitName: item.unit.name,
+          quantity: item.quantity,
+          baseUnitMultiplier: item.baseUnitMultiplier,
+          unitCost: item.unitCost,
+          discountAmount: item.lineDiscount,
+          totalCost: item.netTotal,
+          createdAt: now,
+        );
+      }).toList();
+
+      final purchasePayments = <PurchasePayment>[];
+      if (paid > Money.zero() && state.selectedMoneyAccount != null) {
+        purchasePayments.add(
+          PurchasePayment(
+            id: _uuid.v4(),
+            merchantId: merchantId,
+            branchId: branchId,
+            purchaseId: purchaseId,
+            moneyAccountId: state.selectedMoneyAccount!.id,
+            moneyAccountName: state.selectedMoneyAccount!.name,
+            amount: paid,
+            paymentMethod: state.paymentMethod,
+            createdAt: now,
+          ),
+        );
+      }
+
+      await _purchaseRepo.receivePurchase(
+        purchase: purchaseInvoice,
+        items: purchaseItems,
+        payments: purchasePayments,
+      );
+
+      emit(state.copyWith(
+        status: PurchaseFormStatus.success,
+        completedPurchaseId: purchaseId,
+      ));
+    } catch (e) {
+      emit(state.copyWith(
+        status: PurchaseFormStatus.failure,
+        errorMessage: 'فشل حفظ فاتورة المشتريات: $e',
+      ));
+    }
+  }
+
+  void reset() {
+    emit(PurchaseFormState.initial().copyWith(
+      products: state.products,
+      suppliers: state.suppliers,
+      moneyAccounts: state.moneyAccounts,
+      selectedMoneyAccount: state.selectedMoneyAccount,
+      status: PurchaseFormStatus.ready,
+    ));
+  }
+}
