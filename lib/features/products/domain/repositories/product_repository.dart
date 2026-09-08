@@ -15,9 +15,9 @@ abstract class ProductRepository {
     Quantity? initialStock,
     Money? initialCost,
   });
-  Future<List<Category>> getCategories();
-  Future<Category> createCategory(String name, {String? description});
-  Future<List<Unit>> getUnits();
-  Future<Unit> createUnit(String name, String symbol, {int scale = 1});
-  Future<void> seedDefaultsIfEmpty(BusinessPreset preset);
+  Future<List<Category>> getCategories({String? merchantId});
+  Future<Category> createCategory(String name, {String? description, String? merchantId});
+  Future<List<Unit>> getUnits({String? merchantId});
+  Future<Unit> createUnit(String name, String symbol, {int scale = 1, String? merchantId});
+  Future<void> seedDefaultsIfEmpty(BusinessPreset preset, {String? merchantId});
 }

@@ -3,7 +3,8 @@ import 'app_router.dart';
 import 'app_theme.dart';
 
 class MiniBusinessOSApp extends StatelessWidget {
-  const MiniBusinessOSApp({super.key});
+  final RouterConfig<Object>? router;
+  const MiniBusinessOSApp({super.key, this.router});
 
   @override
   Widget build(BuildContext context) {
@@ -13,7 +14,7 @@ class MiniBusinessOSApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.light,
-      routerConfig: appRouter,
+      routerConfig: router ?? appRouter,
     );
   }
 }

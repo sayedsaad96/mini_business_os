@@ -4,25 +4,48 @@ import '../core/database/app_database.dart';
 import '../core/di/injection.dart';
 import '../features/activation/domain/repositories/activation_repository.dart';
 import '../features/activation/presentation/screens/activation_screen.dart';
+import '../features/products/presentation/screens/products_list_screen.dart';
+import '../features/products/presentation/screens/product_form_screen.dart';
+import '../features/inventory/presentation/screens/inventory_screen.dart';
 import 'app_theme.dart';
 
-final appRouter = GoRouter(
-  initialLocation: '/',
-  routes: [
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const SplashScreen(),
-    ),
-    GoRoute(
-      path: '/activation',
-      builder: (context, state) => const ActivationScreen(),
-    ),
-    GoRoute(
-      path: '/home',
-      builder: (context, state) => const MerchantHomeScreen(),
-    ),
-  ],
-);
+GoRouter createAppRouter({String initialLocation = '/'}) {
+  return GoRouter(
+    initialLocation: initialLocation,
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: '/activation',
+        builder: (context, state) => const ActivationScreen(),
+      ),
+      GoRoute(
+        path: '/home',
+        builder: (context, state) => const MerchantHomeScreen(),
+      ),
+      GoRoute(
+        path: '/products',
+        builder: (context, state) => const ProductsListScreen(),
+      ),
+      GoRoute(
+        path: '/products/new',
+        builder: (context, state) => const ProductFormScreen(),
+      ),
+      GoRoute(
+        path: '/inventory',
+        builder: (context, state) => const InventoryScreen(),
+      ),
+    ],
+  );
+}
+
+GoRouter appRouter = createAppRouter();
+
+void resetAppRouter({String initialLocation = '/'}) {
+  appRouter = createAppRouter(initialLocation: initialLocation);
+}
 
 /// Splash / Bootstrap screen to determine activation state
 class SplashScreen extends StatefulWidget {
@@ -155,6 +178,13 @@ class MerchantHomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               _buildCoreActionButtons(context, isDesktop),
+              // Catalog & Inventory Section
+              const Text(
+                'إدارة الأصناف والمخزن',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+              ),
+              const SizedBox(height: 12),
+              _buildCatalogAndInventoryCards(context, isDesktop),
               const SizedBox(height: 24),
 
               // Decision / Attention items placeholder
@@ -166,6 +196,87 @@ class MerchantHomeScreen extends StatelessWidget {
     );
   },
 );
+  }
+
+  Widget _buildCatalogAndInventoryCards(BuildContext context, bool isDesktop) {
+    final cards = [
+      InkWell(
+        onTap: () => context.push('/products'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: AppTheme.emeraldLight,
+                radius: 24,
+                child: Icon(Icons.inventory_2_rounded, color: AppTheme.emeraldAction, size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('المنتجات والأصناف', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('إدارة الكتالوج، الباركود، وحدات التعبئة والأسعار', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: () => context.push('/inventory'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: Color(0xFFE0F2FE),
+                radius: 24,
+                child: Icon(Icons.warehouse_rounded, color: Color(0xFF0284C7), size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('المخزون وسجل الحركات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('متابعة الأرصدة، جرد الأصناف، التسويات وتسجيل التوالف', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
+    ];
+
+    if (isDesktop) {
+      return Row(
+        children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c))).toList(),
+      );
+    } else {
+      return Column(
+        children: cards.map((c) => Padding(padding: const EdgeInsets.only(bottom: 8), child: c)).toList(),
+      );
+    }
   }
 
   Widget _buildPulseCards(bool isDesktop) {
