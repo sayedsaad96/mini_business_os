@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../core/database/app_database.dart';
+import '../core/di/injection.dart';
+import '../features/activation/domain/repositories/activation_repository.dart';
+import '../features/activation/presentation/screens/activation_screen.dart';
 import 'app_theme.dart';
 
 final appRouter = GoRouter(
@@ -37,8 +41,15 @@ class _SplashScreenState extends State<SplashScreen> {
 
   Future<void> _checkInitialState() async {
     await Future.delayed(const Duration(milliseconds: 300));
-    if (mounted) {
-      context.go('/home');
+    if (!mounted) return;
+
+    try {
+      final isActivated = await getIt<ActivationRepository>().isDeviceActivated();
+      if (mounted) {
+        context.go(isActivated ? '/home' : '/activation');
+      }
+    } catch (_) {
+      if (mounted) context.go('/activation');
     }
   }
 
@@ -66,46 +77,6 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 }
 
-/// Placeholder for Phase 1 Activation flow
-class ActivationScreen extends StatelessWidget {
-  const ActivationScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('تفعيل النشاط التجاري')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.qr_code_scanner_rounded, size: 72, color: AppTheme.emeraldAction),
-              const SizedBox(height: 16),
-              const Text(
-                'تفعيل الجهاز التشغيلي',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'أدخل رمز التفعيل الممنوح من إدارة المنصة لتفعيل نقطة البيع والربط بالفرع.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppTheme.slateSecondary),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () => context.go('/home'),
-                icon: const Icon(Icons.check),
-                label: const Text('المتابعة للشاشة الرئيسية'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Merchant Operational Home Shell with Arabic-first UI and the 5 Core Business Actions
 class MerchantHomeScreen extends StatelessWidget {
   const MerchantHomeScreen({super.key});
@@ -114,34 +85,53 @@ class MerchantHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width >= 800;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.store_rounded, color: Colors.white),
-            SizedBox(width: 10),
-            Text('Mini Business OS', style: TextStyle(fontWeight: FontWeight.bold)),
-          ],
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
+    return FutureBuilder<List<dynamic>>(
+      future: Future.wait([
+        getIt<ActivationRepository>().getActiveMerchant(),
+        getIt<ActivationRepository>().getActiveBranch(),
+      ]),
+      builder: (context, snapshot) {
+        final merchant = snapshot.hasData ? snapshot.data![0] as Merchant? : null;
+        final branch = snapshot.hasData ? snapshot.data![1] as Branch? : null;
+
+        final titleText = merchant != null ? merchant.businessName : 'Mini Business OS';
+        final subtitleText = branch != null ? branch.name : 'الفرع التشغيلي';
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Row(
               children: [
-                Icon(Icons.circle, color: Color(0xFF34D399), size: 10),
-                SizedBox(width: 6),
-                Text('الفرع متصل • محلي', style: TextStyle(color: Colors.white, fontSize: 12)),
+                const Icon(Icons.store_rounded, color: Colors.white),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(titleText, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Text(subtitleText, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                  ],
+                ),
               ],
             ),
+            actions: [
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.circle, color: Color(0xFF34D399), size: 10),
+                    SizedBox(width: 6),
+                    Text('الفرع متصل • محلي', style: TextStyle(color: Colors.white, fontSize: 12)),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
       body: Directionality(
         textDirection: TextDirection.rtl,
         child: SingleChildScrollView(
@@ -174,6 +164,8 @@ class MerchantHomeScreen extends StatelessWidget {
         ),
       ),
     );
+  },
+);
   }
 
   Widget _buildPulseCards(bool isDesktop) {
