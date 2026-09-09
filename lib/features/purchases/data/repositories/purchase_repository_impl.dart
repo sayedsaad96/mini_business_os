@@ -383,6 +383,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         (e) => e.name == entry.status,
         orElse: () => PurchaseStatus.received,
       ),
+      cancellationReason: entry.cancellationReason,
+      cancelledAt: entry.cancelledAt,
       notes: entry.notes,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,

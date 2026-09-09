@@ -24,6 +24,9 @@ import '../features/parties/presentation/screens/disbursement_voucher_screen.dar
 import '../features/expenses/presentation/screens/expense_form_screen.dart';
 import '../features/expenses/presentation/screens/expenses_list_screen.dart';
 import '../features/shifts/presentation/screens/cash_shift_screen.dart';
+import '../features/returns/presentation/screens/returns_list_screen.dart';
+import '../features/returns/presentation/screens/return_form_screen.dart';
+import '../features/returns/presentation/screens/exchange_screen.dart';
 import '../features/parties/domain/repositories/party_repository.dart';
 import '../core/money/money.dart';
 import 'app_theme.dart';
@@ -130,6 +133,23 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
       GoRoute(
         path: '/shifts',
         builder: (context, state) => const CashShiftScreen(),
+      ),
+      GoRoute(
+        path: '/returns',
+        builder: (context, state) => const ReturnsListScreen(),
+      ),
+      GoRoute(
+        path: '/returns/new',
+        builder: (context, state) => ReturnFormScreen(
+          saleId: state.uri.queryParameters['saleId'],
+          purchaseId: state.uri.queryParameters['purchaseId'],
+        ),
+      ),
+      GoRoute(
+        path: '/exchanges/new',
+        builder: (context, state) => ExchangeScreen(
+          saleId: state.uri.queryParameters['saleId'],
+        ),
       ),
     ],
   );
@@ -484,6 +504,39 @@ class MerchantHomeScreen extends StatelessWidget {
                     Text('إدارة الخزينة والوردية (Shifts)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     SizedBox(height: 2),
                     Text('فتح وغلق الورديات، جرد النقدية بالدرج، وحساب العجز والزيادة', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: () => context.push('/returns'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: Color(0xFFFEF2F2),
+                radius: 24,
+                child: Icon(Icons.assignment_return_rounded, color: AppTheme.roseDanger, size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('المرتجعات والاستبدال', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('سجل مرتجعات المبيعات والمشتريات، الاستبدال، وفواتير الـ Void', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),

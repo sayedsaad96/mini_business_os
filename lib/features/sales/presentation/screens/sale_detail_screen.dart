@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
+import '../../../returns/domain/repositories/return_repository.dart';
 import '../../domain/models/sale_invoice.dart';
 import '../../domain/models/sale_item.dart';
 import '../../domain/models/sale_payment.dart';
@@ -96,6 +98,48 @@ class _SaleDetailScreenView extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Cancellation Notice Banner
+            if (sale.status == SaleStatus.cancelled) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppTheme.roseLight,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.roseDanger),
+                ),
+                child: Column(
+                  children: [
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.cancel_outlined, color: AppTheme.roseDanger, size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          'فاتورة ملغاة (VOIDED)',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.roseDanger),
+                        ),
+                      ],
+                    ),
+                    if (sale.cancellationReason != null && sale.cancellationReason!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'سبب الإلغاء: ${sale.cancellationReason}',
+                        style: const TextStyle(fontSize: 12, color: AppTheme.roseDanger),
+                      ),
+                    ],
+                    if (sale.cancelledAt != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'تاريخ الإلغاء: ${DateFormat('yyyy/MM/dd - hh:mm a').format(sale.cancelledAt!)}',
+                        style: const TextStyle(fontSize: 11, color: AppTheme.roseDanger),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+
             // Store & Receipt Header
             const Center(
               child: Column(
@@ -122,7 +166,7 @@ class _SaleDetailScreenView extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('رقم الفاتورة:', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
-                Text(sale.invoiceNumber, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                Flexible(child: Text(sale.invoiceNumber, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
               ],
             ),
             const SizedBox(height: 4),
@@ -130,7 +174,7 @@ class _SaleDetailScreenView extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('التاريخ والوقت:', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
-                Text(dateStr, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                Flexible(child: Text(dateStr, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary))),
               ],
             ),
             const SizedBox(height: 4),
@@ -138,9 +182,11 @@ class _SaleDetailScreenView extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('العميل:', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
-                Text(
-                  sale.customerName ?? 'عميل نقدي عام',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                Flexible(
+                  child: Text(
+                    sale.customerName ?? 'عميل نقدي عام',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
                 ),
               ],
             ),
@@ -310,9 +356,141 @@ class _SaleDetailScreenView extends StatelessWidget {
                 ),
               ],
             ),
+            if (sale.status != SaleStatus.cancelled) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.assignment_return_outlined, size: 18),
+                      label: const Text('إرجاع أصناف'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.slatePrimary,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      onPressed: () {
+                        context.push('/returns/new?saleId=${sale.id}');
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                      label: const Text('استبدال'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.slatePrimary,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      onPressed: () {
+                        context.push('/exchanges/new?saleId=${sale.id}');
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                icon: const Icon(Icons.cancel_outlined, color: AppTheme.roseDanger, size: 18),
+                label: const Text(
+                  'إلغاء الفاتورة بالكامل (Void)',
+                  style: TextStyle(color: AppTheme.roseDanger, fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                onPressed: () => _confirmCancelSale(context, sale),
+              ),
+            ],
           ],
         ),
       ),
+    );
+  }
+
+  void _confirmCancelSale(BuildContext context, SaleInvoice sale) {
+    final reasonController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text('إلغاء الفاتورة #${sale.invoiceNumber}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'تنبيه: سيتم إلغاء الفاتورة بالكامل وعكس حركة المخزون واسترداد المبالغ المدفوعة تلقائياً وتسجيل قيد تدقيق. هذا الإجراء غير قابل للتراجع.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.roseDanger),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reasonController,
+                  decoration: InputDecoration(
+                    labelText: 'سبب الإلغاء (مطلوب)',
+                    hintText: 'مثال: خطأ في الأصناف، إلغاء بأمر العميل...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  maxLines: 2,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx),
+                child: const Text('تراجع'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.roseDanger,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () async {
+                  final reason = reasonController.text.trim();
+                  if (reason.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('يرجى إدخال سبب الإلغاء'),
+                        backgroundColor: AppTheme.roseDanger,
+                      ),
+                    );
+                    return;
+                  }
+                  Navigator.pop(dialogCtx);
+                  try {
+                    final returnRepo = getIt<ReturnRepository>();
+                    await returnRepo.cancelSaleInvoice(
+                      saleId: sale.id,
+                      merchantId: sale.merchantId,
+                      branchId: sale.branchId,
+                      reason: reason,
+                    );
+                    if (context.mounted) {
+                      context.read<SalesCubit>().loadSaleDetails(sale.id);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('تم إلغاء الفاتورة وعكس المخزون والمدفوعات بنجاح'),
+                          backgroundColor: AppTheme.emeraldAction,
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('فشل إلغاء الفاتورة: $e'),
+                          backgroundColor: AppTheme.roseDanger,
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('تأكيد الإلغاء'),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 

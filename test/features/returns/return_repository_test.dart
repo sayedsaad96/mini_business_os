@@ -1,0 +1,417 @@
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/returns/data/repositories/return_repository_impl.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_enums.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_record.dart';
+import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
+
+void main() {
+  late AppDatabase db;
+  late SaleRepositoryImpl saleRepo;
+  late ReturnRepositoryImpl returnRepo;
+
+  const merchantId = 'm-test-1';
+  const branchId = 'b-test-1';
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    saleRepo = SaleRepositoryImpl(db);
+    returnRepo = ReturnRepositoryImpl(db, saleRepo);
+
+    // 1. Setup Base Data
+    await db.into(db.merchants).insert(
+          MerchantsCompanion.insert(
+            id: merchantId,
+            merchantCode: 'M-01',
+            businessName: 'سوبرماركت التوفيق',
+            businessPreset: 'grocery',
+          ),
+        );
+
+    await db.into(db.branches).insert(
+          BranchesCompanion.insert(
+            id: branchId,
+            branchCode: 'B-01',
+            merchantId: merchantId,
+            name: 'الفرع الرئيسي',
+          ),
+        );
+
+    await db.into(db.moneyAccounts).insert(
+          MoneyAccountsCompanion.insert(
+            id: 'acc-drawer',
+            merchantId: merchantId,
+            branchId: const Value(branchId),
+            name: 'درج الكاشير',
+            type: 'cash',
+            currentBalance: const Value(100000), // 1,000.00 EGP
+          ),
+        );
+
+    await db.into(db.customers).insert(
+          CustomersCompanion.insert(
+            id: 'cust-1',
+            merchantId: merchantId,
+            name: 'عميل آجل',
+            currentBalance: const Value(50000), // owes 500.00 EGP
+          ),
+        );
+
+    await db.into(db.suppliers).insert(
+          SuppliersCompanion.insert(
+            id: 'supp-1',
+            merchantId: merchantId,
+            name: 'مورد الألبان',
+            currentBalance: const Value(200000), // store owes supplier 2,000.00 EGP
+          ),
+        );
+
+    await db.into(db.products).insert(
+          ProductsCompanion.insert(
+            id: 'prod-milk',
+            merchantId: merchantId,
+            name: 'لبن جهينة 1 لتر',
+            baseUnitId: 'u-piece',
+            defaultSellingPrice: 4000, // 40.00 EGP
+            purchaseCost: 3200, // 32.00 EGP
+          ),
+        );
+
+    await db.into(db.stockLevels).insert(
+          StockLevelsCompanion.insert(
+            id: 'sl-milk',
+            merchantId: merchantId,
+            branchId: branchId,
+            productId: 'prod-milk',
+            currentQuantityValue: BigInt.from(10000), // 10 units
+          ),
+        );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('ReturnRepositoryImpl Integration Tests', () {
+    test('processSaleReturn with resaleable item restores stock and refunds cash', () async {
+      final returnId = await returnRepo.processSaleReturn(
+        returnRecord: ReturnRecord(
+          id: 'ret-001',
+          merchantId: merchantId,
+          branchId: branchId,
+          returnNumber: 'RET-0001',
+          returnType: ReturnType.saleReturn,
+          partyId: 'cust-1',
+          partyName: 'عميل آجل',
+          subtotal: const Money(8000), // 2 * 40 = 80 EGP
+          totalAmount: const Money(8000),
+          refundMethod: RefundMethod.cash,
+          moneyAccountId: 'acc-drawer',
+          condition: ReturnCondition.resaleable,
+          createdAt: DateTime.now(),
+        ),
+        items: [
+          ReturnItemRecord(
+            id: 'ri-1',
+            returnId: 'ret-001',
+            productId: 'prod-milk',
+            productName: 'لبن جهينة 1 لتر',
+            quantity: const Quantity(2000), // 2 units
+            unitCost: const Money(3200),
+            unitPrice: const Money(4000),
+            totalAmount: const Money(8000),
+            condition: ReturnCondition.resaleable,
+          ),
+        ],
+      );
+
+      expect(returnId, 'ret-001');
+
+      // 1. Check stock restored: 10 + 2 = 12 units (12000)
+      final stock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(12000));
+
+      // 2. Check cash drawer reduced: 1000.00 - 80.00 = 920.00 EGP (92000)
+      final drawer = await (db.select(db.moneyAccounts)..where((a) => a.id.equals('acc-drawer'))).getSingle();
+      expect(drawer.currentBalance, 92000);
+
+      // 3. Check stock movement created with type 'return'
+      final movements = await (db.select(db.stockMovements)..where((m) => m.referenceId.equals('ret-001'))).get();
+      expect(movements.length, 1);
+      expect(movements.first.movementType, 'return');
+      expect(movements.first.quantityValue, BigInt.from(2000));
+    });
+
+    test('processSaleReturn with damaged item does NOT increase salable stock', () async {
+      await returnRepo.processSaleReturn(
+        returnRecord: ReturnRecord(
+          id: 'ret-damaged',
+          merchantId: merchantId,
+          branchId: branchId,
+          returnNumber: 'RET-0002',
+          returnType: ReturnType.saleReturn,
+          subtotal: const Money(4000),
+          totalAmount: const Money(4000),
+          refundMethod: RefundMethod.cash,
+          moneyAccountId: 'acc-drawer',
+          condition: ReturnCondition.damaged,
+          createdAt: DateTime.now(),
+        ),
+        items: [
+          ReturnItemRecord(
+            id: 'ri-dmg',
+            returnId: 'ret-damaged',
+            productId: 'prod-milk',
+            productName: 'لبن جهينة 1 لتر',
+            quantity: const Quantity(1000),
+            unitCost: const Money(3200),
+            unitPrice: const Money(4000),
+            totalAmount: const Money(4000),
+            condition: ReturnCondition.damaged,
+          ),
+        ],
+      );
+
+      // Stock remains unchanged at 10 units (10000)
+      final stock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(10000));
+
+      // Damaged movement is logged
+      final movements = await (db.select(db.stockMovements)..where((m) => m.referenceId.equals('ret-damaged'))).get();
+      expect(movements.length, 1);
+      expect(movements.first.movementType, 'damaged');
+    });
+
+    test('processPurchaseReturn deducts stock and decreases supplier payable debt', () async {
+      await returnRepo.processPurchaseReturn(
+        returnRecord: ReturnRecord(
+          id: 'ret-pur-1',
+          merchantId: merchantId,
+          branchId: branchId,
+          returnNumber: 'RET-0003',
+          returnType: ReturnType.purchaseReturn,
+          partyId: 'supp-1',
+          partyName: 'مورد الألبان',
+          subtotal: const Money(6400), // 2 * 32 = 64 EGP
+          totalAmount: const Money(6400),
+          refundMethod: RefundMethod.customerBalance, // deduct from supplier balance
+          createdAt: DateTime.now(),
+        ),
+        items: [
+          ReturnItemRecord(
+            id: 'ri-pur',
+            returnId: 'ret-pur-1',
+            productId: 'prod-milk',
+            productName: 'لبن جهينة 1 لتر',
+            quantity: const Quantity(2000),
+            unitCost: const Money(3200),
+            unitPrice: const Money(3200),
+            totalAmount: const Money(6400),
+            condition: ReturnCondition.resaleable,
+          ),
+        ],
+      );
+
+      // 1. Stock deducted: 10 - 2 = 8 units (8000)
+      final stock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(8000));
+
+      // 2. Supplier balance reduced: 2000.00 - 64.00 = 1,936.00 EGP (193600)
+      final supp = await (db.select(db.suppliers)..where((s) => s.id.equals('supp-1'))).getSingle();
+      expect(supp.currentBalance, 193600);
+    });
+
+    test('cancelSaleInvoice sets status to cancelled and reverses inventory and payments', () async {
+      // 1. Checkout a sale
+      final saleId = await saleRepo.checkoutSale(
+        sale: SaleInvoice(
+          id: 'sale-to-cancel',
+          merchantId: merchantId,
+          branchId: branchId,
+          invoiceNumber: 'INV-0099',
+          customerId: 'cust-1',
+          subtotal: const Money(8000),
+          discountAmount: const Money(0),
+          taxAmount: const Money(0),
+          totalAmount: const Money(8000),
+          paidAmount: const Money(5000),
+          remainingAmount: const Money(3000),
+          paymentStatus: PaymentStatus.partiallyPaid,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+        items: [
+          SaleItem(
+            id: 'si-cancel',
+            saleId: 'sale-to-cancel',
+            productId: 'prod-milk',
+            productName: 'لبن جهينة 1 لتر',
+            unitId: 'u-piece',
+            unitName: 'قطعة',
+            quantity: const Quantity(2000), // sold 2 units
+            unitPrice: const Money(4000),
+            totalPrice: const Money(8000),
+            createdAt: DateTime.now(),
+          ),
+        ],
+        payments: [
+          SalePayment(
+            id: 'pay-cancel',
+            merchantId: merchantId,
+            branchId: branchId,
+            saleId: 'sale-to-cancel',
+            moneyAccountId: 'acc-drawer',
+            amount: const Money(5000),
+            paymentMethod: PaymentMethod.cash,
+            createdAt: DateTime.now(),
+          ),
+        ],
+      );
+
+      // Current stock before cancellation: 10 - 2 = 8 units (8000)
+      var stock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(8000));
+
+      // 2. Cancel the sale
+      await returnRepo.cancelSaleInvoice(
+        saleId: saleId,
+        merchantId: merchantId,
+        branchId: branchId,
+        reason: 'العميل تراجع عن الشراء قبل مغادرة المحل',
+      );
+
+      // 3. Verify status updated
+      final cancelledSale = await (db.select(db.sales)..where((s) => s.id.equals(saleId))).getSingle();
+      expect(cancelledSale.status, 'cancelled');
+      expect(cancelledSale.cancellationReason, 'العميل تراجع عن الشراء قبل مغادرة المحل');
+      expect(cancelledSale.cancelledAt, isNotNull);
+
+      // 4. Verify stock returned: 8 + 2 = 10 units (10000)
+      stock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(10000));
+
+      // 5. Verify payment reversed from drawer: drawer had (100000 + 5000) = 105000; after reverse => 100000
+      final drawer = await (db.select(db.moneyAccounts)..where((a) => a.id.equals('acc-drawer'))).getSingle();
+      expect(drawer.currentBalance, 100000);
+
+      // 6. Verify customer debt reversed: was 50000 + 3000 = 53000; after reverse => 50000
+      final cust = await (db.select(db.customers)..where((c) => c.id.equals('cust-1'))).getSingle();
+      expect(cust.currentBalance, 50000);
+    });
+
+    test('processExchange links return and replacement sale atomically', () async {
+      await db.into(db.products).insert(
+            ProductsCompanion.insert(
+              id: 'prod-juice',
+              merchantId: merchantId,
+              name: 'عصير راني خوخ',
+              baseUnitId: 'u-piece',
+              defaultSellingPrice: 5000, // 50.00 EGP
+              purchaseCost: 3500,
+            ),
+          );
+
+      await db.into(db.stockLevels).insert(
+            StockLevelsCompanion.insert(
+              id: 'sl-juice',
+              merchantId: merchantId,
+              productId: 'prod-juice',
+              branchId: branchId,
+              currentQuantityValue: BigInt.from(10000),
+            ),
+          );
+
+      // Customer returns 1 Milk (40 EGP) and takes 1 Juice (50 EGP). Net difference to pay: +10 EGP (1000)
+      final newSaleId = await returnRepo.processExchange(
+        returnRecord: ReturnRecord(
+          id: 'ret-ex',
+          merchantId: merchantId,
+          branchId: branchId,
+          returnNumber: 'RET-0005',
+          returnType: ReturnType.saleReturn,
+          subtotal: const Money(4000),
+          totalAmount: const Money(4000),
+          refundMethod: RefundMethod.exchange,
+          createdAt: DateTime.now(),
+        ),
+        returnItems: [
+          ReturnItemRecord(
+            id: 'ri-ex',
+            returnId: 'ret-ex',
+            productId: 'prod-milk',
+            productName: 'لبن جهينة 1 لتر',
+            quantity: const Quantity(1000),
+            unitCost: const Money(3200),
+            unitPrice: const Money(4000),
+            totalAmount: const Money(4000),
+            condition: ReturnCondition.resaleable,
+          ),
+        ],
+        newSale: SaleInvoice(
+          id: 'sale-ex',
+          merchantId: merchantId,
+          branchId: branchId,
+          invoiceNumber: 'INV-0200',
+          customerId: 'cust-1',
+          subtotal: const Money(5000),
+          discountAmount: const Money(0),
+          taxAmount: const Money(0),
+          totalAmount: const Money(5000),
+          paidAmount: const Money(1000), // customer pays 10 EGP cash difference
+          remainingAmount: const Money(0),
+          paymentStatus: PaymentStatus.paid,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+        newItems: [
+          SaleItem(
+            id: 'si-juice',
+            saleId: 'sale-ex',
+            productId: 'prod-juice',
+            productName: 'عصير راني خوخ',
+            unitId: 'u-piece',
+            unitName: 'قطعة',
+            quantity: const Quantity(1000),
+            unitPrice: const Money(5000),
+            totalPrice: const Money(5000),
+            createdAt: DateTime.now(),
+          ),
+        ],
+        payments: [
+          SalePayment(
+            id: 'pay-ex',
+            merchantId: merchantId,
+            branchId: branchId,
+            saleId: 'sale-ex',
+            moneyAccountId: 'acc-drawer',
+            amount: const Money(1000),
+            paymentMethod: PaymentMethod.cash,
+            createdAt: DateTime.now(),
+          ),
+        ],
+      );
+
+      expect(newSaleId, 'sale-ex');
+
+      // 1. Returned milk stock increased: 10 + 1 = 11 units (11000)
+      final milkStock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-milk'))).getSingle();
+      expect(milkStock.currentQuantityValue, BigInt.from(11000));
+
+      // 2. Purchased juice stock decreased: 10 - 1 = 9 units (9000)
+      final juiceStock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-juice'))).getSingle();
+      expect(juiceStock.currentQuantityValue, BigInt.from(9000));
+
+      // 3. Cash drawer increased by 10 EGP difference: 100000 + 1000 = 101000
+      final drawer = await (db.select(db.moneyAccounts)..where((a) => a.id.equals('acc-drawer'))).getSingle();
+      expect(drawer.currentBalance, 101000);
+    });
+  });
+}

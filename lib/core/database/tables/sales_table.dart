@@ -21,6 +21,8 @@ class Sales extends Table {
   IntColumn get remainingAmount => integer().withDefault(const Constant(0))(); // minor units (total - paid)
   TextColumn get paymentStatus => text().withDefault(const Constant('paid'))(); // 'paid', 'partially_paid', 'unpaid'
   TextColumn get status => text().withDefault(const Constant('completed'))(); // 'completed', 'cancelled', 'refunded'
+  TextColumn get cancellationReason => text().nullable()();
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
   TextColumn get notes => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();

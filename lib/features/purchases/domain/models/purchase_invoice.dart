@@ -79,6 +79,8 @@ class PurchaseInvoice extends Equatable {
   final PurchasePaymentTerms paymentTerms;
   final DateTime? dueDate;
   final PurchaseStatus status;
+  final String? cancellationReason;
+  final DateTime? cancelledAt;
   final String? notes;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -101,6 +103,8 @@ class PurchaseInvoice extends Equatable {
     this.paymentTerms = PurchasePaymentTerms.immediate,
     this.dueDate,
     this.status = PurchaseStatus.received,
+    this.cancellationReason,
+    this.cancelledAt,
     this.notes,
     required this.createdAt,
     required this.updatedAt,
@@ -127,6 +131,8 @@ class PurchaseInvoice extends Equatable {
     PurchasePaymentTerms? paymentTerms,
     DateTime? dueDate,
     PurchaseStatus? status,
+    String? cancellationReason,
+    DateTime? cancelledAt,
     String? notes,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -149,6 +155,8 @@ class PurchaseInvoice extends Equatable {
       paymentTerms: paymentTerms ?? this.paymentTerms,
       dueDate: dueDate ?? this.dueDate,
       status: status ?? this.status,
+      cancellationReason: cancellationReason ?? this.cancellationReason,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
       notes: notes ?? this.notes,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -174,6 +182,8 @@ class PurchaseInvoice extends Equatable {
         paymentTerms,
         dueDate,
         status,
+        cancellationReason,
+        cancelledAt,
         notes,
         createdAt,
         updatedAt,

@@ -133,6 +133,9 @@ class Quantity extends Equatable implements Comparable<Quantity> {
     return unitName.isNotEmpty ? '$numStr $unitName' : numStr;
   }
 
+  /// Formatted numeric representation without trailing zeros.
+  String toDisplayString() => _formatNumber();
+
   @override
   String toString() => formatEnglish();
 

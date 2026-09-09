@@ -340,6 +340,8 @@ class SaleRepositoryImpl implements SaleRepository {
         (e) => e.name == entry.status,
         orElse: () => SaleStatus.completed,
       ),
+      cancellationReason: entry.cancellationReason,
+      cancelledAt: entry.cancelledAt,
       notes: entry.notes,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,

@@ -81,6 +81,8 @@ class SaleInvoice {
   final Money remainingAmount;
   final PaymentStatus paymentStatus;
   final SaleStatus status;
+  final String? cancellationReason;
+  final DateTime? cancelledAt;
   final String? notes;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -102,6 +104,8 @@ class SaleInvoice {
     required this.remainingAmount,
     required this.paymentStatus,
     this.status = SaleStatus.completed,
+    this.cancellationReason,
+    this.cancelledAt,
     this.notes,
     required this.createdAt,
     required this.updatedAt,
@@ -127,6 +131,8 @@ class SaleInvoice {
     Money? remainingAmount,
     PaymentStatus? paymentStatus,
     SaleStatus? status,
+    String? cancellationReason,
+    DateTime? cancelledAt,
     String? notes,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -148,6 +154,8 @@ class SaleInvoice {
       remainingAmount: remainingAmount ?? this.remainingAmount,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       status: status ?? this.status,
+      cancellationReason: cancellationReason ?? this.cancellationReason,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
       notes: notes ?? this.notes,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

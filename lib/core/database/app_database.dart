@@ -24,6 +24,8 @@ import 'tables/purchase_payments_table.dart';
 import 'tables/expenses_table.dart';
 import 'tables/money_transfers_table.dart';
 import 'tables/cash_shifts_table.dart';
+import 'tables/returns_table.dart';
+import 'tables/return_items_table.dart';
 
 part 'app_database.g.dart';
 
@@ -52,6 +54,8 @@ part 'app_database.g.dart';
   Expenses,
   MoneyTransfers,
   CashShifts,
+  Returns,
+  ReturnItems,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? impl.connect());

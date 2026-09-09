@@ -32,11 +32,28 @@ import '../../features/expenses/presentation/cubit/expenses_list_cubit.dart';
 import '../../features/shifts/data/repositories/shift_repository_impl.dart';
 import '../../features/shifts/domain/repositories/shift_repository.dart';
 import '../../features/shifts/presentation/cubit/shift_cubit.dart';
+import '../../features/returns/data/repositories/return_repository_impl.dart';
+import '../../features/returns/domain/repositories/return_repository.dart';
+import '../../features/returns/presentation/cubit/return_cubit.dart';
+import '../../features/returns/presentation/cubit/exchange_cubit.dart';
+import '../../features/returns/presentation/cubit/returns_list_cubit.dart';
 
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<ReturnsListCubit>()) {
+    await getIt.unregister<ReturnsListCubit>();
+  }
+  if (getIt.isRegistered<ExchangeCubit>()) {
+    await getIt.unregister<ExchangeCubit>();
+  }
+  if (getIt.isRegistered<ReturnCubit>()) {
+    await getIt.unregister<ReturnCubit>();
+  }
+  if (getIt.isRegistered<ReturnRepository>()) {
+    await getIt.unregister<ReturnRepository>();
+  }
   if (getIt.isRegistered<ShiftCubit>()) {
     await getIt.unregister<ShiftCubit>();
   }
@@ -194,5 +211,28 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<ShiftCubit>(
     () => ShiftCubit(getIt<ShiftRepository>()),
+  );
+
+  // Feature: Returns, Exchanges & Cancellations
+  getIt.registerLazySingleton<ReturnRepository>(
+    () => ReturnRepositoryImpl(getIt<AppDatabase>(), getIt<SaleRepository>()),
+  );
+  getIt.registerFactory<ReturnCubit>(
+    () => ReturnCubit(
+      returnRepository: getIt<ReturnRepository>(),
+      saleRepository: getIt<SaleRepository>(),
+      purchaseRepository: getIt<PurchaseRepository>(),
+      partyRepository: getIt<PartyRepository>(),
+    ),
+  );
+  getIt.registerFactory<ExchangeCubit>(
+    () => ExchangeCubit(
+      returnRepository: getIt<ReturnRepository>(),
+      saleRepository: getIt<SaleRepository>(),
+      partyRepository: getIt<PartyRepository>(),
+    ),
+  );
+  getIt.registerFactory<ReturnsListCubit>(
+    () => ReturnsListCubit(getIt<ReturnRepository>()),
   );
 }

@@ -1,0 +1,313 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+import '../../../parties/domain/models/money_account.dart';
+import '../../../parties/domain/repositories/party_repository.dart';
+import '../../../products/domain/models/product.dart';
+import '../../../sales/domain/models/sale_invoice.dart';
+import '../../../sales/domain/models/sale_item.dart';
+import '../../../sales/domain/models/sale_payment.dart';
+import '../../../sales/domain/repositories/sale_repository.dart';
+import '../../domain/models/exchange_cart.dart';
+import '../../domain/models/return_enums.dart';
+import '../../domain/models/return_item_record.dart';
+import '../../domain/models/return_record.dart';
+import '../../domain/repositories/return_repository.dart';
+import 'exchange_state.dart';
+
+class ExchangeCubit extends Cubit<ExchangeState> {
+  final ReturnRepository _returnRepo;
+  final SaleRepository _saleRepo;
+  final PartyRepository _partyRepo;
+  static const _uuid = Uuid();
+
+  ExchangeCubit({
+    required ReturnRepository returnRepository,
+    required SaleRepository saleRepository,
+    required PartyRepository partyRepository,
+  })  : _returnRepo = returnRepository,
+        _saleRepo = saleRepository,
+        _partyRepo = partyRepository,
+        super(const ExchangeState());
+
+  Future<void> loadPrerequisites({
+    required String merchantId,
+    required String branchId,
+    String? sourceSaleId,
+  }) async {
+    emit(state.copyWith(isLoading: true, errorMessage: null));
+    try {
+      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId);
+      final defaultAccount = accounts.where((a) => a.type == MoneyAccountType.cash).firstOrNull ??
+          (accounts.isNotEmpty ? accounts.first : null);
+
+      List<ReturnItemRecord> prefilledReturns = [];
+      String? customerId;
+      String? customerName;
+
+      if (sourceSaleId != null) {
+        final sale = await _saleRepo.getSaleById(sourceSaleId);
+        if (sale != null) {
+          customerId = sale.customerId;
+          customerName = sale.customerName;
+          final saleItems = await _saleRepo.getSaleItems(sourceSaleId);
+          prefilledReturns = saleItems.map((si) {
+            return ReturnItemRecord(
+              id: _uuid.v4(),
+              returnId: '',
+              productId: si.productId,
+              productName: si.productName,
+              unitId: si.unitId,
+              unitName: si.unitName,
+              baseUnitMultiplier: si.baseUnitMultiplier,
+              quantity: si.quantity,
+              unitCost: si.costPriceSnapshot,
+              unitPrice: si.unitPrice,
+              totalAmount: si.totalPrice,
+              condition: ReturnCondition.resaleable,
+            );
+          }).toList();
+        }
+      }
+
+      if (customerId == null) {
+        final customers = await _partyRepo.getCustomers(merchantId: merchantId);
+        if (customers.isNotEmpty) {
+          customerId = customers.first.id;
+          customerName = customers.first.name;
+        }
+      }
+
+      emit(state.copyWith(
+        isLoading: false,
+        cart: ExchangeCart(returnedItems: prefilledReturns),
+        customerId: customerId,
+        customerName: customerName,
+        moneyAccounts: accounts,
+        selectedMoneyAccountId: defaultAccount?.id,
+      ));
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: 'فشل تحميل بيانات الاستبدال: $e'));
+    }
+  }
+
+  void addReturnedItem(ReturnItemRecord item) {
+    final updated = List<ReturnItemRecord>.from(state.cart.returnedItems)..add(item);
+    emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
+  }
+
+  void removeReturnedItem(int index) {
+    if (index < 0 || index >= state.cart.returnedItems.length) return;
+    final updated = List<ReturnItemRecord>.from(state.cart.returnedItems)..removeAt(index);
+    emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
+  }
+
+  void toggleReturnedItemCondition(int index, ReturnCondition condition) {
+    if (index < 0 || index >= state.cart.returnedItems.length) return;
+    final updated = List<ReturnItemRecord>.from(state.cart.returnedItems);
+    updated[index] = updated[index].copyWith(condition: condition);
+    emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
+  }
+
+  void addReplacementProduct(
+    Product product, {
+    Quantity quantity = const Quantity(1000),
+    Money? price,
+  }) {
+    final effectivePrice = price ?? product.defaultSellingPrice;
+    final totalPrice = Money((effectivePrice.minorUnits * quantity.toDouble()).round());
+
+    final newItem = SaleItem(
+      id: _uuid.v4(),
+      saleId: '',
+      productId: product.id,
+      productName: product.name,
+      productBarcode: product.barcode,
+      unitId: product.baseUnit.id,
+      unitName: product.baseUnit.name,
+      quantity: quantity,
+      unitPrice: effectivePrice,
+      costPriceSnapshot: product.purchaseCost,
+      totalPrice: totalPrice,
+      createdAt: DateTime.now(),
+    );
+
+    final updated = List<SaleItem>.from(state.cart.replacementItems)..add(newItem);
+    emit(state.copyWith(cart: state.cart.copyWith(replacementItems: updated)));
+  }
+
+  void updateReplacementQuantity(int index, Quantity quantity) {
+    if (index < 0 || index >= state.cart.replacementItems.length) return;
+    final updated = List<SaleItem>.from(state.cart.replacementItems);
+    final current = updated[index];
+    final total = Money((current.unitPrice.minorUnits * quantity.toDouble()).round());
+
+    updated[index] = SaleItem(
+      id: current.id,
+      saleId: current.saleId,
+      productId: current.productId,
+      productName: current.productName,
+      productBarcode: current.productBarcode,
+      unitId: current.unitId,
+      unitName: current.unitName,
+      quantity: quantity,
+      baseUnitMultiplier: current.baseUnitMultiplier,
+      unitPrice: current.unitPrice,
+      costPriceSnapshot: current.costPriceSnapshot,
+      discountAmount: current.discountAmount,
+      totalPrice: total,
+      createdAt: current.createdAt,
+    );
+
+    emit(state.copyWith(cart: state.cart.copyWith(replacementItems: updated)));
+  }
+
+  void removeReplacementItem(int index) {
+    if (index < 0 || index >= state.cart.replacementItems.length) return;
+    final updated = List<SaleItem>.from(state.cart.replacementItems)..removeAt(index);
+    emit(state.copyWith(cart: state.cart.copyWith(replacementItems: updated)));
+  }
+
+  void setPaymentAccount(String? accountId) {
+    emit(state.copyWith(selectedMoneyAccountId: accountId));
+  }
+
+  void setPaymentMethod(PaymentMethod method) {
+    emit(state.copyWith(paymentMethod: method));
+  }
+
+  Future<void> submitExchange({
+    required String merchantId,
+    required String branchId,
+    String? customerId,
+  }) async {
+    if (state.cart.returnedItems.isEmpty) {
+      emit(state.copyWith(errorMessage: 'يرجى تحديد الأصناف المراد إرجاعها'));
+      return;
+    }
+    if (state.cart.replacementItems.isEmpty) {
+      emit(state.copyWith(errorMessage: 'يرجى تحديد الأصناف البديلة'));
+      return;
+    }
+
+    final effectiveCustomerId = (customerId != null && customerId.isNotEmpty)
+        ? customerId
+        : (state.customerId ?? 'walkin-customer');
+
+    emit(state.copyWith(isSubmitting: true, errorMessage: null));
+
+    try {
+      final returnId = _uuid.v4();
+      final newSaleId = _uuid.v4();
+      final now = DateTime.now();
+
+      // Return Record
+      final returnRecord = ReturnRecord(
+        id: returnId,
+        merchantId: merchantId,
+        branchId: branchId,
+        returnNumber: '',
+        returnType: ReturnType.saleReturn,
+        partyId: effectiveCustomerId,
+        partyName: state.customerName,
+        subtotal: state.cart.returnTotal,
+        totalAmount: state.cart.returnTotal,
+        refundMethod: RefundMethod.exchange,
+        moneyAccountId: state.selectedMoneyAccountId,
+        notes: 'استبدال أصناف مع فاتورة $newSaleId',
+        createdAt: now,
+      );
+
+      final itemsWithReturnId = state.cart.returnedItems.map((i) => i.copyWith(returnId: returnId)).toList();
+
+      // New Sale Invoice
+      final newInvoiceNum = await _saleRepo.generateNextInvoiceNumber(merchantId, branchId);
+      final netDiff = state.cart.netDifference; // replacementTotal - returnTotal
+
+      Money paidAmount = const Money(0);
+      Money remainingAmount = const Money(0);
+      List<SalePayment> payments = [];
+
+      if (netDiff.minorUnits > 0) {
+        // Customer pays difference
+        paidAmount = netDiff;
+        payments.add(
+          SalePayment(
+            id: _uuid.v4(),
+            merchantId: merchantId,
+            branchId: branchId,
+            saleId: newSaleId,
+            moneyAccountId: state.selectedMoneyAccountId ?? '',
+            amount: netDiff,
+            paymentMethod: state.paymentMethod,
+            notes: 'سداد فارق استبدال',
+            createdAt: now,
+          ),
+        );
+      } else if (netDiff.minorUnits < 0) {
+        // Store refunds difference to customer from drawer
+        paidAmount = state.cart.replacementTotal;
+        remainingAmount = const Money(0);
+      } else {
+        // Even exchange
+        paidAmount = state.cart.replacementTotal;
+      }
+
+      final saleInvoice = SaleInvoice(
+        id: newSaleId,
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: newInvoiceNum,
+        customerId: effectiveCustomerId,
+        customerName: state.customerName,
+        subtotal: state.cart.replacementTotal,
+        discountAmount: const Money(0),
+        taxAmount: const Money(0),
+        totalAmount: state.cart.replacementTotal,
+        paidAmount: paidAmount,
+        remainingAmount: remainingAmount,
+        paymentStatus: remainingAmount.isZero ? PaymentStatus.paid : PaymentStatus.partiallyPaid,
+        notes: 'فاتورة بديلة لعملية استبدال $returnId',
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final saleItemsWithSaleId = state.cart.replacementItems.map((si) {
+        return SaleItem(
+          id: si.id,
+          saleId: newSaleId,
+          productId: si.productId,
+          productName: si.productName,
+          productBarcode: si.productBarcode,
+          unitId: si.unitId,
+          unitName: si.unitName,
+          quantity: si.quantity,
+          baseUnitMultiplier: si.baseUnitMultiplier,
+          unitPrice: si.unitPrice,
+          costPriceSnapshot: si.costPriceSnapshot,
+          discountAmount: si.discountAmount,
+          totalPrice: si.totalPrice,
+          createdAt: now,
+        );
+      }).toList();
+
+      await _returnRepo.processExchange(
+        returnRecord: returnRecord,
+        returnItems: itemsWithReturnId,
+        newSale: saleInvoice,
+        newItems: saleItemsWithSaleId,
+        payments: payments,
+      );
+
+      emit(state.copyWith(
+        isSubmitting: false,
+        isSuccess: true,
+        createdSaleId: newSaleId,
+      ));
+    } catch (e) {
+      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل تنفيذ عملية الاستبدال: $e'));
+    }
+  }
+}

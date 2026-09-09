@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../returns/domain/repositories/return_repository.dart';
 import '../../domain/models/purchase_invoice.dart';
 import '../../domain/models/purchase_item.dart';
 import '../../domain/models/purchase_payment.dart';
@@ -59,6 +61,8 @@ class _PurchaseDetailScreenView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (purchase.status == PurchaseStatus.cancelled)
+                    _buildCancellationBanner(purchase),
                   _buildHeaderCard(purchase),
                   const SizedBox(height: 16),
                   _buildItemsCard(items),
@@ -66,6 +70,8 @@ class _PurchaseDetailScreenView extends StatelessWidget {
                   _buildFinancialSummaryCard(purchase),
                   const SizedBox(height: 16),
                   _buildPaymentsCard(payments),
+                  const SizedBox(height: 20),
+                  _buildActionsCard(context, purchase),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -340,6 +346,173 @@ class _PurchaseDetailScreenView extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCancellationBanner(PurchaseInvoice purchase) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.roseLight,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.roseDanger),
+      ),
+      child: Column(
+        children: [
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.cancel_outlined, color: AppTheme.roseDanger, size: 20),
+              SizedBox(width: 8),
+              Text(
+                'فاتورة مشتريات ملغاة (VOIDED)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.roseDanger),
+              ),
+            ],
+          ),
+          if (purchase.cancellationReason != null && purchase.cancellationReason!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'سبب الإلغاء: ${purchase.cancellationReason}',
+              style: const TextStyle(fontSize: 12, color: AppTheme.roseDanger),
+            ),
+          ],
+          if (purchase.cancelledAt != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              'تاريخ الإلغاء: ${DateFormat('yyyy/MM/dd - hh:mm a').format(purchase.cancelledAt!)}',
+              style: const TextStyle(fontSize: 11, color: AppTheme.roseDanger),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionsCard(BuildContext context, PurchaseInvoice purchase) {
+    if (purchase.status == PurchaseStatus.cancelled) return const SizedBox.shrink();
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.keyboard_return_rounded, size: 18),
+                label: const Text('إرجاع للمورد (مرتجع مشتريات)'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0284C7),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () {
+                  context.push('/returns/new?purchaseId=${purchase.id}');
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextButton.icon(
+          icon: const Icon(Icons.cancel_outlined, color: AppTheme.roseDanger, size: 18),
+          label: const Text(
+            'إلغاء الفاتورة بالكامل (Void)',
+            style: TextStyle(color: AppTheme.roseDanger, fontWeight: FontWeight.bold, fontSize: 13),
+          ),
+          onPressed: () => _confirmCancelPurchase(context, purchase),
+        ),
+      ],
+    );
+  }
+
+  void _confirmCancelPurchase(BuildContext context, PurchaseInvoice purchase) {
+    final reasonController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text('إلغاء فاتورة المشتريات #${purchase.invoiceNumber}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'تنبيه: سيؤدي إلغاء الفاتورة إلى خصم الكميات الموردة من المخزون، وعكس المدفوعات النقدية المسجلة، وتعديل مستحقات المورد، وتسجيل قيد تدقيق. هذا الإجراء غير قابل للتراجع.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.roseDanger),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: reasonController,
+                  decoration: InputDecoration(
+                    labelText: 'سبب الإلغاء (مطلوب)',
+                    hintText: 'مثال: خطأ في استلام البضاعة، إلغاء أمر التوريد...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  maxLines: 2,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx),
+                child: const Text('تراجع'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.roseDanger,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () async {
+                  final reason = reasonController.text.trim();
+                  if (reason.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('يرجى إدخال سبب الإلغاء'),
+                        backgroundColor: AppTheme.roseDanger,
+                      ),
+                    );
+                    return;
+                  }
+                  Navigator.pop(dialogCtx);
+                  try {
+                    final returnRepo = getIt<ReturnRepository>();
+                    await returnRepo.cancelPurchaseInvoice(
+                      purchaseId: purchase.id,
+                      merchantId: purchase.merchantId,
+                      branchId: purchase.branchId,
+                      reason: reason,
+                    );
+                    if (context.mounted) {
+                      context.read<PurchasesCubit>().loadPurchaseDetails(purchase.id);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('تم إلغاء فاتورة المشتريات وعكس تأثيراتها بنجاح'),
+                          backgroundColor: AppTheme.emeraldAction,
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('فشل إلغاء الفاتورة: $e'),
+                          backgroundColor: AppTheme.roseDanger,
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('تأكيد الإلغاء'),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

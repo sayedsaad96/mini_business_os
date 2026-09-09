@@ -21,6 +21,8 @@ class Purchases extends Table {
   TextColumn get paymentTerms => text().withDefault(const Constant('immediate'))(); // 'immediate', 'net_7', 'net_15', 'net_30', 'net_60', 'custom'
   DateTimeColumn get dueDate => dateTime().nullable()();
   TextColumn get status => text().withDefault(const Constant('received'))(); // 'received', 'ordered', 'cancelled'
+  TextColumn get cancellationReason => text().nullable()();
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
   TextColumn get notes => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
