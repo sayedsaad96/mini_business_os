@@ -5,6 +5,7 @@ import '../../../../core/money/money.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/money_account.dart';
+import '../../domain/models/money_transfer.dart';
 import '../../domain/models/party_transaction.dart';
 import '../../domain/repositories/party_repository.dart';
 
@@ -549,6 +550,121 @@ class PartyRepositoryImpl implements PartyRepository {
   // ==========================================
   // MAPPER HELPERS
   // ==========================================
+
+  // ==========================================
+  // INTERNAL MONEY TRANSFERS OPERATIONS
+  // ==========================================
+
+  @override
+  Future<void> transferMoney({
+    required String merchantId,
+    required String branchId,
+    required String fromAccountId,
+    required String toAccountId,
+    required Money amount,
+    String? referenceNumber,
+    String? notes,
+  }) async {
+    await _db.transaction(() async {
+      // 1. Deduct from source account
+      final fromAcc = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(fromAccountId))).getSingle();
+      final newFromBalance = fromAcc.currentBalance - amount.minorUnits;
+      await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(fromAccountId))).write(
+        MoneyAccountsCompanion(
+          currentBalance: Value(newFromBalance),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+
+      // 2. Add to destination account
+      final toAcc = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(toAccountId))).getSingle();
+      final newToBalance = toAcc.currentBalance + amount.minorUnits;
+      await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(toAccountId))).write(
+        MoneyAccountsCompanion(
+          currentBalance: Value(newToBalance),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+
+      // 3. Record transfer entry
+      final transferId = _uuid.v4();
+      final now = DateTime.now();
+      await _db.into(_db.moneyTransfers).insert(
+            MoneyTransfersCompanion.insert(
+              id: transferId,
+              merchantId: merchantId,
+              branchId: branchId,
+              fromAccountId: fromAccountId,
+              toAccountId: toAccountId,
+              amount: amount.minorUnits,
+              referenceNumber: Value(referenceNumber),
+              notes: Value(notes),
+              createdAt: Value(now),
+            ),
+          );
+
+      // 4. Audit log
+      await _db.into(_db.auditLogs).insert(
+            AuditLogsCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: merchantId,
+              branchId: Value(branchId),
+              userId: const Value('system'),
+              action: 'money_transferred',
+              entityType: 'money_transfer',
+              entityId: transferId,
+              detailsJson: Value(
+                '{"from":"$fromAccountId","to":"$toAccountId","amount":${amount.minorUnits}}',
+              ),
+            ),
+          );
+    });
+  }
+
+  @override
+  Future<List<MoneyTransfer>> getMoneyTransfers({
+    String? merchantId,
+    String? branchId,
+  }) async {
+    final fromAcc = _db.alias(_db.moneyAccounts, 'from_acc');
+    final toAcc = _db.alias(_db.moneyAccounts, 'to_acc');
+
+    final query = _db.select(_db.moneyTransfers).join([
+      leftOuterJoin(fromAcc, fromAcc.id.equalsExp(_db.moneyTransfers.fromAccountId)),
+      leftOuterJoin(toAcc, toAcc.id.equalsExp(_db.moneyTransfers.toAccountId)),
+    ]);
+
+    if (merchantId != null) {
+      query.where(_db.moneyTransfers.merchantId.equals(merchantId));
+    }
+    if (branchId != null) {
+      query.where(_db.moneyTransfers.branchId.equals(branchId));
+    }
+
+    query.orderBy([OrderingTerm.desc(_db.moneyTransfers.createdAt)]);
+
+    final rows = await query.get();
+
+    return rows.map((row) {
+      final transfer = row.readTable(_db.moneyTransfers);
+      final fromAccount = row.readTableOrNull(fromAcc);
+      final toAccount = row.readTableOrNull(toAcc);
+
+      return MoneyTransfer(
+        id: transfer.id,
+        merchantId: transfer.merchantId,
+        branchId: transfer.branchId,
+        fromAccountId: transfer.fromAccountId,
+        fromAccountName: fromAccount?.name,
+        toAccountId: transfer.toAccountId,
+        toAccountName: toAccount?.name,
+        amount: Money(transfer.amount),
+        referenceNumber: transfer.referenceNumber,
+        notes: transfer.notes,
+        createdAt: transfer.createdAt,
+      );
+    }).toList();
+  }
 
   Customer _mapCustomerEntryToDomain(CustomerEntry entry) {
     return Customer(

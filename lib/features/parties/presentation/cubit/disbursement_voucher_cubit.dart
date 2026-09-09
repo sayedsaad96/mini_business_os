@@ -1,0 +1,130 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
+import '../../../../core/money/money.dart';
+import '../../domain/models/money_account.dart';
+import '../../domain/models/party_transaction.dart';
+import '../../domain/models/supplier.dart';
+import '../../domain/repositories/party_repository.dart';
+import 'disbursement_voucher_state.dart';
+
+class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
+  final PartyRepository _partyRepo;
+  final Uuid _uuid;
+
+  DisbursementVoucherCubit(this._partyRepo, [Uuid? uuid])
+      : _uuid = uuid ?? const Uuid(),
+        super(const DisbursementVoucherState());
+
+  Future<void> loadInitialData({
+    required String merchantId,
+    String? branchId,
+    String? preselectedSupplierId,
+  }) async {
+    emit(state.copyWith(isLoading: true, errorMessage: null));
+
+    try {
+      final suppliers = await _partyRepo.getSuppliers(merchantId: merchantId);
+      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
+
+      Supplier? preselectedSupplier;
+      if (preselectedSupplierId != null) {
+        preselectedSupplier = suppliers.firstWhere(
+          (s) => s.id == preselectedSupplierId,
+          orElse: () => suppliers.first,
+        );
+      }
+
+      final defaultAccount = accounts.isNotEmpty
+          ? accounts.firstWhere((a) => a.isDefault, orElse: () => accounts.first)
+          : null;
+
+      Money defaultAmount = const Money(0);
+      if (preselectedSupplier != null && preselectedSupplier.currentBalance > Money.zero()) {
+        defaultAmount = preselectedSupplier.currentBalance;
+      }
+
+      emit(state.copyWith(
+        isLoading: false,
+        suppliers: suppliers,
+        moneyAccounts: accounts,
+        selectedSupplier: preselectedSupplier,
+        selectedAccount: defaultAccount,
+        amount: defaultAmount,
+      ));
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: 'تعذر تحميل البيانات: $e'));
+    }
+  }
+
+  void selectSupplier(Supplier? supplier) {
+    emit(state.copyWith(
+      selectedSupplier: supplier,
+      amount: supplier != null && supplier.currentBalance > Money.zero() ? supplier.currentBalance : state.amount,
+    ));
+  }
+
+  void selectAccount(MoneyAccount? account) {
+    emit(state.copyWith(selectedAccount: account));
+  }
+
+  void setPaymentMethod(String method) {
+    emit(state.copyWith(paymentMethod: method));
+  }
+
+  void setAmount(Money amount) {
+    emit(state.copyWith(amount: amount));
+  }
+
+  void setReference(String ref) {
+    emit(state.copyWith(referenceNumber: ref));
+  }
+
+  void setNotes(String notes) {
+    emit(state.copyWith(notes: notes));
+  }
+
+  Future<bool> submitVoucher({
+    required String merchantId,
+    required String branchId,
+  }) async {
+    if (state.selectedSupplier == null) {
+      emit(state.copyWith(errorMessage: 'يرجى اختيار المورد أولاً'));
+      return false;
+    }
+    if (state.selectedAccount == null) {
+      emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة أو طريقة الدفع'));
+      return false;
+    }
+    if (state.amount <= Money.zero()) {
+      emit(state.copyWith(errorMessage: 'يرجى إدخال مبلغ صحيح أكبر من الصفر'));
+      return false;
+    }
+
+    emit(state.copyWith(isSubmitting: true, errorMessage: null));
+
+    try {
+      final tx = PartyTransaction(
+        id: _uuid.v4(),
+        merchantId: merchantId,
+        branchId: branchId,
+        partyType: PartyType.supplier,
+        partyId: state.selectedSupplier!.id,
+        transactionType: PartyTransactionType.paymentSettlement,
+        amount: state.amount,
+        direction: TransactionDirection.debit,
+        moneyAccountId: state.selectedAccount!.id,
+        moneyAccountName: state.selectedAccount!.name,
+        referenceId: state.referenceNumber.isEmpty ? null : state.referenceNumber,
+        notes: state.notes.isEmpty ? 'سند صرف وسداد مورد' : state.notes,
+        createdAt: DateTime.now(),
+      );
+
+      await _partyRepo.recordPartyTransaction(tx);
+      emit(state.copyWith(isSubmitting: false, isSuccess: true));
+      return true;
+    } catch (e) {
+      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل تسجيل سند الصرف: $e'));
+      return false;
+    }
+  }
+}

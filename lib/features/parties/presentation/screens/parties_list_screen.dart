@@ -7,9 +7,11 @@ import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/money_account.dart';
+import '../../domain/repositories/party_repository.dart';
 import '../cubit/parties_cubit.dart';
 import '../cubit/parties_state.dart';
 import 'dialogs/payment_collection_dialog.dart';
+import 'dialogs/money_transfer_dialog.dart';
 
 class PartiesListScreen extends StatelessWidget {
   const PartiesListScreen({super.key});
@@ -551,11 +553,39 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
   }
 
   Widget _buildMoneyAccountsTab(PartiesLoaded state) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: state.moneyAccounts.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
+    return Column(
+      children: [
+        if (state.moneyAccounts.length >= 2)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final success = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => MoneyTransferDialog(
+                      moneyAccounts: state.moneyAccounts,
+                      merchantId: _merchantId!,
+                      branchId: _branchId!,
+                      partyRepository: getIt<PartyRepository>(),
+                    ),
+                  );
+                  if (success == true && mounted) {
+                    context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
+                  }
+                },
+                icon: const Icon(Icons.swap_horiz_rounded),
+                label: const Text('تحويل نقدية بين الخزائن والحسابات'),
+              ),
+            ),
+          ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: state.moneyAccounts.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
         final acc = state.moneyAccounts[index];
 
         return Card(
@@ -613,6 +643,9 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
           ),
         );
       },
-    );
+    ),
+  ),
+],
+);
   }
 }

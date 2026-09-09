@@ -23,10 +23,41 @@ import '../../features/purchases/domain/repositories/purchase_repository.dart';
 import '../../features/purchases/presentation/cubit/purchase_form_cubit.dart';
 import '../../features/purchases/presentation/cubit/purchases_cubit.dart';
 
+import '../../features/parties/presentation/cubit/receipt_voucher_cubit.dart';
+import '../../features/parties/presentation/cubit/disbursement_voucher_cubit.dart';
+import '../../features/expenses/data/repositories/expense_repository_impl.dart';
+import '../../features/expenses/domain/repositories/expense_repository.dart';
+import '../../features/expenses/presentation/cubit/expense_form_cubit.dart';
+import '../../features/expenses/presentation/cubit/expenses_list_cubit.dart';
+import '../../features/shifts/data/repositories/shift_repository_impl.dart';
+import '../../features/shifts/domain/repositories/shift_repository.dart';
+import '../../features/shifts/presentation/cubit/shift_cubit.dart';
+
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<ShiftCubit>()) {
+    await getIt.unregister<ShiftCubit>();
+  }
+  if (getIt.isRegistered<ShiftRepository>()) {
+    await getIt.unregister<ShiftRepository>();
+  }
+  if (getIt.isRegistered<ExpensesListCubit>()) {
+    await getIt.unregister<ExpensesListCubit>();
+  }
+  if (getIt.isRegistered<ExpenseFormCubit>()) {
+    await getIt.unregister<ExpenseFormCubit>();
+  }
+  if (getIt.isRegistered<ExpenseRepository>()) {
+    await getIt.unregister<ExpenseRepository>();
+  }
+  if (getIt.isRegistered<DisbursementVoucherCubit>()) {
+    await getIt.unregister<DisbursementVoucherCubit>();
+  }
+  if (getIt.isRegistered<ReceiptVoucherCubit>()) {
+    await getIt.unregister<ReceiptVoucherCubit>();
+  }
   if (getIt.isRegistered<PurchasesCubit>()) {
     await getIt.unregister<PurchasesCubit>();
   }
@@ -136,5 +167,32 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<PurchasesCubit>(
     () => PurchasesCubit(getIt<PurchaseRepository>()),
+  );
+
+  // Feature: Vouchers ("قبضت" & "دفعت")
+  getIt.registerFactory<ReceiptVoucherCubit>(
+    () => ReceiptVoucherCubit(getIt<PartyRepository>()),
+  );
+  getIt.registerFactory<DisbursementVoucherCubit>(
+    () => DisbursementVoucherCubit(getIt<PartyRepository>()),
+  );
+
+  // Feature: Expenses ("صرفت")
+  getIt.registerLazySingleton<ExpenseRepository>(
+    () => ExpenseRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerFactory<ExpenseFormCubit>(
+    () => ExpenseFormCubit(getIt<ExpenseRepository>(), getIt<PartyRepository>()),
+  );
+  getIt.registerFactory<ExpensesListCubit>(
+    () => ExpensesListCubit(getIt<ExpenseRepository>()),
+  );
+
+  // Feature: Shifts & Reconciliation
+  getIt.registerLazySingleton<ShiftRepository>(
+    () => ShiftRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerFactory<ShiftCubit>(
+    () => ShiftCubit(getIt<ShiftRepository>()),
   );
 }

@@ -1,0 +1,130 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
+import '../../../../core/money/money.dart';
+import '../../domain/models/customer.dart';
+import '../../domain/models/money_account.dart';
+import '../../domain/models/party_transaction.dart';
+import '../../domain/repositories/party_repository.dart';
+import 'receipt_voucher_state.dart';
+
+class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
+  final PartyRepository _partyRepo;
+  final Uuid _uuid;
+
+  ReceiptVoucherCubit(this._partyRepo, [Uuid? uuid])
+      : _uuid = uuid ?? const Uuid(),
+        super(const ReceiptVoucherState());
+
+  Future<void> loadInitialData({
+    required String merchantId,
+    String? branchId,
+    String? preselectedCustomerId,
+  }) async {
+    emit(state.copyWith(isLoading: true, errorMessage: null));
+
+    try {
+      final customers = await _partyRepo.getCustomers(merchantId: merchantId);
+      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
+
+      Customer? preselectedCustomer;
+      if (preselectedCustomerId != null) {
+        preselectedCustomer = customers.firstWhere(
+          (c) => c.id == preselectedCustomerId,
+          orElse: () => customers.first,
+        );
+      }
+
+      final defaultAccount = accounts.isNotEmpty
+          ? accounts.firstWhere((a) => a.isDefault, orElse: () => accounts.first)
+          : null;
+
+      Money defaultAmount = const Money(0);
+      if (preselectedCustomer != null && preselectedCustomer.currentBalance > Money.zero()) {
+        defaultAmount = preselectedCustomer.currentBalance;
+      }
+
+      emit(state.copyWith(
+        isLoading: false,
+        customers: customers,
+        moneyAccounts: accounts,
+        selectedCustomer: preselectedCustomer,
+        selectedAccount: defaultAccount,
+        amount: defaultAmount,
+      ));
+    } catch (e) {
+      emit(state.copyWith(isLoading: false, errorMessage: 'تعذر تحميل البيانات: $e'));
+    }
+  }
+
+  void selectCustomer(Customer? customer) {
+    emit(state.copyWith(
+      selectedCustomer: customer,
+      amount: customer != null && customer.currentBalance > Money.zero() ? customer.currentBalance : state.amount,
+    ));
+  }
+
+  void selectAccount(MoneyAccount? account) {
+    emit(state.copyWith(selectedAccount: account));
+  }
+
+  void setPaymentMethod(String method) {
+    emit(state.copyWith(paymentMethod: method));
+  }
+
+  void setAmount(Money amount) {
+    emit(state.copyWith(amount: amount));
+  }
+
+  void setReference(String ref) {
+    emit(state.copyWith(referenceNumber: ref));
+  }
+
+  void setNotes(String notes) {
+    emit(state.copyWith(notes: notes));
+  }
+
+  Future<bool> submitVoucher({
+    required String merchantId,
+    required String branchId,
+  }) async {
+    if (state.selectedCustomer == null) {
+      emit(state.copyWith(errorMessage: 'يرجى اختيار العميل أولاً'));
+      return false;
+    }
+    if (state.selectedAccount == null) {
+      emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة أو طريقة الدفع'));
+      return false;
+    }
+    if (state.amount <= Money.zero()) {
+      emit(state.copyWith(errorMessage: 'يرجى إدخال مبلغ صحيح أكبر من الصفر'));
+      return false;
+    }
+
+    emit(state.copyWith(isSubmitting: true, errorMessage: null));
+
+    try {
+      final tx = PartyTransaction(
+        id: _uuid.v4(),
+        merchantId: merchantId,
+        branchId: branchId,
+        partyType: PartyType.customer,
+        partyId: state.selectedCustomer!.id,
+        transactionType: PartyTransactionType.paymentCollection,
+        amount: state.amount,
+        direction: TransactionDirection.credit,
+        moneyAccountId: state.selectedAccount!.id,
+        moneyAccountName: state.selectedAccount!.name,
+        referenceId: state.referenceNumber.isEmpty ? null : state.referenceNumber,
+        notes: state.notes.isEmpty ? 'سند قبض نقدية وتحصيل' : state.notes,
+        createdAt: DateTime.now(),
+      );
+
+      await _partyRepo.recordPartyTransaction(tx);
+      emit(state.copyWith(isSubmitting: false, isSuccess: true));
+      return true;
+    } catch (e) {
+      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل تسجيل سند القبض: $e'));
+      return false;
+    }
+  }
+}

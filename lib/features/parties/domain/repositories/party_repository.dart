@@ -2,6 +2,7 @@ import '../../../../core/money/money.dart';
 import '../models/customer.dart';
 import '../models/supplier.dart';
 import '../models/money_account.dart';
+import '../models/money_transfer.dart';
 import '../models/party_transaction.dart';
 
 /// Contract for managing Customers, Suppliers, Money Accounts, and Statement of Account Ledgers.
@@ -60,6 +61,22 @@ abstract class PartyRepository {
   Future<Money> getTotalReceivables({String? merchantId});
 
   Future<Money> getTotalPayables({String? merchantId});
+
+  // Internal Money Transfers Operations
+  Future<void> transferMoney({
+    required String merchantId,
+    required String branchId,
+    required String fromAccountId,
+    required String toAccountId,
+    required Money amount,
+    String? referenceNumber,
+    String? notes,
+  });
+
+  Future<List<MoneyTransfer>> getMoneyTransfers({
+    String? merchantId,
+    String? branchId,
+  });
 
   // Seeds Beachhead defaults (e.g. "عميل نقدي عام" and "درج الكاشير الرئيسي")
   Future<void> seedDefaultPartiesIfEmpty(String merchantId, String branchId);

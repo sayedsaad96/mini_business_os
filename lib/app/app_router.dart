@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:drift/drift.dart' hide Column;
 import 'package:go_router/go_router.dart';
 import '../core/database/app_database.dart';
 import '../core/di/injection.dart';
@@ -18,6 +19,13 @@ import '../features/sales/presentation/screens/sale_detail_screen.dart';
 import '../features/purchases/presentation/screens/purchase_form_screen.dart';
 import '../features/purchases/presentation/screens/purchases_list_screen.dart';
 import '../features/purchases/presentation/screens/purchase_detail_screen.dart';
+import '../features/parties/presentation/screens/receipt_voucher_screen.dart';
+import '../features/parties/presentation/screens/disbursement_voucher_screen.dart';
+import '../features/expenses/presentation/screens/expense_form_screen.dart';
+import '../features/expenses/presentation/screens/expenses_list_screen.dart';
+import '../features/shifts/presentation/screens/cash_shift_screen.dart';
+import '../features/parties/domain/repositories/party_repository.dart';
+import '../core/money/money.dart';
 import 'app_theme.dart';
 
 GoRouter createAppRouter({String initialLocation = '/'}) {
@@ -98,6 +106,30 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
         builder: (context, state) => PurchaseDetailScreen(
           purchaseId: state.pathParameters['id'] ?? '',
         ),
+      ),
+      GoRoute(
+        path: '/receipts/new',
+        builder: (context, state) => ReceiptVoucherScreen(
+          initialCustomerId: state.uri.queryParameters['customerId'],
+        ),
+      ),
+      GoRoute(
+        path: '/disbursements/new',
+        builder: (context, state) => DisbursementVoucherScreen(
+          initialSupplierId: state.uri.queryParameters['supplierId'],
+        ),
+      ),
+      GoRoute(
+        path: '/expenses',
+        builder: (context, state) => const ExpensesListScreen(),
+      ),
+      GoRoute(
+        path: '/expenses/new',
+        builder: (context, state) => const ExpenseFormScreen(),
+      ),
+      GoRoute(
+        path: '/shifts',
+        builder: (context, state) => const CashShiftScreen(),
       ),
     ],
   );
@@ -230,7 +262,7 @@ class MerchantHomeScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
               ),
               const SizedBox(height: 12),
-              _buildPulseCards(isDesktop),
+              _buildPulseCards(isDesktop, merchant?.id, branch?.id),
               const SizedBox(height: 24),
 
               // The 5 Core Actions: بعت، اشتريت، قبضت، دفعت، صرفت
@@ -242,7 +274,7 @@ class MerchantHomeScreen extends StatelessWidget {
               _buildCoreActionButtons(context, isDesktop),
               // Catalog & Inventory Section
               const Text(
-                'إدارة الأصناف والمخزن',
+                'إدارة العمليات والأنشطة',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
               ),
               const SizedBox(height: 12),
@@ -286,7 +318,7 @@ class MerchantHomeScreen extends StatelessWidget {
                   children: [
                     Text('المنتجات والأصناف', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     SizedBox(height: 2),
-                    Text('إدارة الكتالوج، الباركود، وحدات التعبئة والأسعار', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                    Text('إدارة الكتالوج، الباركود، وحدات التعبئة والأسعار', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
@@ -319,7 +351,7 @@ class MerchantHomeScreen extends StatelessWidget {
                   children: [
                     Text('المخزون وسجل الحركات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     SizedBox(height: 2),
-                    Text('متابعة الأرصدة، جرد الأصناف، التسويات وتسجيل التوالف', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                    Text('متابعة الأرصدة، جرد الأصناف، التسويات وتسجيل التوالف', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
@@ -352,7 +384,7 @@ class MerchantHomeScreen extends StatelessWidget {
                   children: [
                     Text('العملاء والموردين والحسابات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     SizedBox(height: 2),
-                    Text('إدارة ديون العملاء، مستحقات الموردين، الخزائن، وسندات القبض والدفع', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                    Text('إدارة ديون العملاء، مستحقات الموردين، الخزائن، وسندات القبض والدفع', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
@@ -385,7 +417,73 @@ class MerchantHomeScreen extends StatelessWidget {
                   children: [
                     Text('سجل فواتير المشتريات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     SizedBox(height: 2),
-                    Text('متابعة فواتير التوريد، تسويات الدفع، ومستحقات الموردين الآجلة', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                    Text('متابعة فواتير التوريد، تسويات الدفع، ومستحقات الموردين الآجلة', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: () => context.push('/expenses'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: AppTheme.roseLight,
+                radius: 24,
+                child: Icon(Icons.receipt_long_outlined, color: AppTheme.roseDanger, size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('سجل المصروفات التشغيلية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('متابعة الإيجار، المرتبات، الفواتير ومصروفات التشغيل اليومية', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: () => context.push('/shifts'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: Color(0xFFF1F5F9),
+                radius: 24,
+                child: Icon(Icons.point_of_sale_rounded, color: AppTheme.slatePrimary, size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('إدارة الخزينة والوردية (Shifts)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('فتح وغلق الورديات، جرد النقدية بالدرج، وحساب العجز والزيادة', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),
@@ -396,40 +494,147 @@ class MerchantHomeScreen extends StatelessWidget {
       ),
     ];
 
-    if (isDesktop) {
-      return Row(
-        children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c))).toList(),
-      );
-    } else {
-      return Column(
-        children: cards.map((c) => Padding(padding: const EdgeInsets.only(bottom: 8), child: c)).toList(),
-      );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final crossAxisCount = constraints.maxWidth >= 900 ? 3 : (constraints.maxWidth >= 600 ? 2 : 1);
+        final itemWidth = crossAxisCount == 1
+            ? constraints.maxWidth
+            : (constraints.maxWidth - (crossAxisCount - 1) * 10) / crossAxisCount;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: cards.map((c) => SizedBox(width: itemWidth, child: c)).toList(),
+        );
+      },
+    );
+  }
+
+  Future<Map<String, Money>> _loadPulseData(String? merchantId, String? branchId) async {
+    if (merchantId == null) {
+      return {
+        'sales': const Money(0),
+        'collections': const Money(0),
+        'receivables': const Money(0),
+        'payables': const Money(0),
+      };
+    }
+
+    try {
+      final db = getIt<AppDatabase>();
+      final partyRepo = getIt<PartyRepository>();
+
+      final now = DateTime.now();
+      final startOfDay = DateTime(now.year, now.month, now.day);
+      final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59);
+
+      // Today's Sales
+      final salesQuery = db.selectOnly(db.sales)
+        ..where(db.sales.merchantId.equals(merchantId) &
+            db.sales.createdAt.isBiggerOrEqualValue(startOfDay) &
+            db.sales.createdAt.isSmallerOrEqualValue(endOfDay));
+      final salesSum = db.sales.totalAmount.sum();
+      salesQuery.addColumns([salesSum]);
+      final salesRow = await salesQuery.getSingle();
+      final salesTotal = Money(salesRow.read(salesSum) ?? 0);
+
+      // Today's Collections (payments from sales + customer collection party transactions)
+      final paymentsQuery = db.selectOnly(db.payments)
+        ..where(db.payments.merchantId.equals(merchantId) &
+            db.payments.createdAt.isBiggerOrEqualValue(startOfDay) &
+            db.payments.createdAt.isSmallerOrEqualValue(endOfDay));
+      final paymentsSum = db.payments.amount.sum();
+      paymentsQuery.addColumns([paymentsSum]);
+      final paymentsRow = await paymentsQuery.getSingle();
+      final paymentsTotal = paymentsRow.read(paymentsSum) ?? 0;
+
+      final collectionsQuery = db.selectOnly(db.partyTransactions)
+        ..where(db.partyTransactions.merchantId.equals(merchantId) &
+            db.partyTransactions.partyType.equals('customer') &
+            db.partyTransactions.transactionType.equals('payment_collection') &
+            db.partyTransactions.createdAt.isBiggerOrEqualValue(startOfDay) &
+            db.partyTransactions.createdAt.isSmallerOrEqualValue(endOfDay));
+      final collectionsSum = db.partyTransactions.amount.sum();
+      collectionsQuery.addColumns([collectionsSum]);
+      final collectionsRow = await collectionsQuery.getSingle();
+      final partyCollectionsTotal = collectionsRow.read(collectionsSum) ?? 0;
+
+      final totalCollections = Money(paymentsTotal + partyCollectionsTotal);
+
+      // Total Receivables & Payables
+      final receivables = await partyRepo.getTotalReceivables(merchantId: merchantId);
+      final payables = await partyRepo.getTotalPayables(merchantId: merchantId);
+
+      return {
+        'sales': salesTotal,
+        'collections': totalCollections,
+        'receivables': receivables,
+        'payables': payables,
+      };
+    } catch (_) {
+      return {
+        'sales': const Money(0),
+        'collections': const Money(0),
+        'receivables': const Money(0),
+        'payables': const Money(0),
+      };
     }
   }
 
-  Widget _buildPulseCards(bool isDesktop) {
-    final cards = [
-      _PulseItem(title: 'مبيعات اليوم', value: '0.00 ج.م', icon: Icons.point_of_sale, color: AppTheme.emeraldAction),
-      _PulseItem(title: 'المقبوض اليوم', value: '0.00 ج.م', icon: Icons.savings_outlined, color: AppTheme.emeraldAction),
-      _PulseItem(title: 'ليا عند العملاء', value: '0.00 ج.م', icon: Icons.account_balance_wallet, color: AppTheme.amberWarning),
-      _PulseItem(title: 'عليا للموردين', value: '0.00 ج.م', icon: Icons.local_shipping_outlined, color: AppTheme.roseDanger),
-    ];
+  Widget _buildPulseCards(bool isDesktop, String? merchantId, String? branchId) {
+    return FutureBuilder<Map<String, Money>>(
+      future: _loadPulseData(merchantId, branchId),
+      builder: (context, snapshot) {
+        final data = snapshot.data ?? {
+          'sales': const Money(0),
+          'collections': const Money(0),
+          'receivables': const Money(0),
+          'payables': const Money(0),
+        };
 
-    if (isDesktop) {
-      return Row(
-        children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c))).toList(),
-      );
-    } else {
-      return GridView.count(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        crossAxisCount: 2,
-        childAspectRatio: 1.6,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        children: cards,
-      );
-    }
+        final cards = [
+          _PulseItem(
+            title: 'مبيعات اليوم',
+            value: data['sales']!.formatArabic(),
+            icon: Icons.point_of_sale,
+            color: AppTheme.emeraldAction,
+          ),
+          _PulseItem(
+            title: 'المقبوض اليوم',
+            value: data['collections']!.formatArabic(),
+            icon: Icons.savings_outlined,
+            color: AppTheme.emeraldAction,
+          ),
+          _PulseItem(
+            title: 'ليا عند العملاء',
+            value: data['receivables']!.formatArabic(),
+            icon: Icons.account_balance_wallet,
+            color: AppTheme.amberWarning,
+          ),
+          _PulseItem(
+            title: 'عليا للموردين',
+            value: data['payables']!.formatArabic(),
+            icon: Icons.local_shipping_outlined,
+            color: AppTheme.roseDanger,
+          ),
+        ];
+
+        if (isDesktop) {
+          return Row(
+            children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c))).toList(),
+          );
+        } else {
+          return GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 2,
+            childAspectRatio: 1.6,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            children: cards,
+          );
+        }
+      },
+    );
   }
 
   Widget _buildCoreActionButtons(BuildContext context, bool isDesktop) {
@@ -448,9 +653,27 @@ class MerchantHomeScreen extends StatelessWidget {
         color: const Color(0xFF0284C7),
         onTap: () => context.push('/purchases/new'),
       ),
-      _ActionButton(title: 'قبضت', subtitle: 'تحصيل من عميل', icon: Icons.arrow_downward_rounded, color: const Color(0xFF0D9488)),
-      _ActionButton(title: 'دفعت', subtitle: 'سداد لمورد', icon: Icons.arrow_upward_rounded, color: AppTheme.amberWarning),
-      _ActionButton(title: 'صرفت', subtitle: 'تسجيل مصروف', icon: Icons.receipt_long, color: AppTheme.roseDanger),
+      _ActionButton(
+        title: 'قبضت',
+        subtitle: 'تحصيل من عميل',
+        icon: Icons.arrow_downward_rounded,
+        color: const Color(0xFF0D9488),
+        onTap: () => context.push('/receipts/new'),
+      ),
+      _ActionButton(
+        title: 'دفعت',
+        subtitle: 'سداد لمورد',
+        icon: Icons.arrow_upward_rounded,
+        color: AppTheme.amberWarning,
+        onTap: () => context.push('/disbursements/new'),
+      ),
+      _ActionButton(
+        title: 'صرفت',
+        subtitle: 'تسجيل مصروف',
+        icon: Icons.receipt_long,
+        color: AppTheme.roseDanger,
+        onTap: () => context.push('/expenses/new'),
+      ),
     ];
 
     if (isDesktop) {
