@@ -6,9 +6,8 @@ import 'approval_audit_state.dart';
 class ApprovalAuditCubit extends Cubit<ApprovalAuditState> {
   final ApprovalRepository _approvalRepository;
 
-  ApprovalAuditCubit({required ApprovalRepository approvalRepository})
-      : _approvalRepository = approvalRepository,
-        super(const ApprovalAuditState());
+  ApprovalAuditCubit(this._approvalRepository)
+      : super(const ApprovalAuditState());
 
   Future<void> loadLogs({
     required String merchantId,

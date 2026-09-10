@@ -1,0 +1,303 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../app/app_theme.dart';
+import '../../../../core/di/injection.dart';
+import '../../domain/models/user_profile.dart';
+import '../../domain/repositories/staff_repository.dart';
+import '../cubit/staff_auth_cubit.dart';
+
+class StaffSwitchDialog extends StatefulWidget {
+  final String merchantId;
+  final String? branchId;
+
+  const StaffSwitchDialog({
+    super.key,
+    required this.merchantId,
+    this.branchId,
+  });
+
+  @override
+  State<StaffSwitchDialog> createState() => _StaffSwitchDialogState();
+}
+
+class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
+  List<UserProfile> _staffList = [];
+  bool _isLoading = true;
+  UserProfile? _selectedUser;
+  String _enteredPin = '';
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStaff();
+  }
+
+  StaffAuthCubit _getCubit() {
+    try {
+      return context.read<StaffAuthCubit>();
+    } catch (_) {
+      return getIt<StaffAuthCubit>();
+    }
+  }
+
+  Future<void> _loadStaff() async {
+    final repo = getIt<StaffRepository>();
+    final list = await repo.getStaffMembers(
+      merchantId: widget.merchantId,
+      branchId: widget.branchId,
+      includeInactive: false,
+    );
+    if (mounted) {
+      setState(() {
+        _staffList = list;
+        _isLoading = false;
+        // Default select active user if already present
+        final current = _getCubit().state.activeUser;
+        if (current != null) {
+          _selectedUser = list.where((u) => u.id == current.id).firstOrNull;
+        }
+      });
+    }
+  }
+
+  void _onKeyTap(String digit) {
+    if (_enteredPin.length < 4) {
+      setState(() {
+        _enteredPin += digit;
+        _errorMessage = null;
+      });
+
+      if (_enteredPin.length == 4) {
+        _submitPin();
+      }
+    }
+  }
+
+  void _onBackspace() {
+    if (_enteredPin.isNotEmpty) {
+      setState(() {
+        _enteredPin = _enteredPin.substring(0, _enteredPin.length - 1);
+        _errorMessage = null;
+      });
+    }
+  }
+
+  Future<void> _submitPin() async {
+    if (_selectedUser == null) return;
+    final cubit = _getCubit();
+    final success = await cubit.switchUser(_selectedUser!.id, _enteredPin);
+    if (mounted) {
+      if (success) {
+        Navigator.pop(context, true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('مرحباً ${_selectedUser!.name} (${_selectedUser!.role.arabicName})'),
+            backgroundColor: AppTheme.emeraldAction,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      } else {
+        setState(() {
+          _enteredPin = '';
+          _errorMessage = 'رمز PIN غير صحيح، يرجى المحاولة مرة أخرى';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = _getCubit();
+    final activeUser = cubit.state.activeUser;
+    final isLocked = cubit.state.isLocked;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          width: 380,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.badge_outlined, color: AppTheme.slatePrimary, size: 24),
+                      SizedBox(width: 8),
+                      Text(
+                        'تبديل الموظف النشط',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ],
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 20),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const Divider(height: 20),
+              if (_isLoading)
+                const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_staffList.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'لا يوجد موظفون مسجلون في هذا الفرع. يرجى إضافة موظف من لوحة الإعدادات.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
+                  ),
+                )
+              else ...[
+                // Staff selector chips
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text('اختر الموظف:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _staffList.map((user) {
+                    final isSelected = _selectedUser?.id == user.id;
+                    return ChoiceChip(
+                      label: Text('${user.name} (${user.role.arabicName})'),
+                      selected: isSelected,
+                      selectedColor: AppTheme.slatePrimary.withValues(alpha: 0.15),
+                      onSelected: (selected) {
+                        if (selected) {
+                          setState(() {
+                            _selectedUser = user;
+                            _enteredPin = '';
+                            _errorMessage = null;
+                          });
+                        }
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+
+                // PIN dots indicator
+                if (_selectedUser != null) ...[
+                  Text(
+                    'أدخل رمز PIN للموظف: ${_selectedUser!.name}',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(4, (index) {
+                      final isFilled = index < _enteredPin.length;
+                      return Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 6),
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isFilled ? AppTheme.slatePrimary : Colors.transparent,
+                          border: Border.all(
+                            color: isFilled ? AppTheme.slatePrimary : const Color(0xFF94A3B8),
+                            width: 2,
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _errorMessage!,
+                      style: const TextStyle(color: AppTheme.roseDanger, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+
+                  // Numeric Keypad
+                  _buildNumericKeypad(),
+                ],
+
+                if (activeUser != null && !isLocked) ...[
+                  const Divider(height: 24),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      _getCubit().lockSession();
+                      Navigator.pop(context);
+                    },
+                    icon: const Icon(Icons.lock_outline, size: 18, color: AppTheme.roseDanger),
+                    label: const Text('قفل الشاشة التشغيلية الآن', style: TextStyle(color: AppTheme.roseDanger)),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppTheme.roseDanger),
+                      minimumSize: const Size(double.infinity, 40),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNumericKeypad() {
+    return Column(
+      children: [
+        for (var row = 0; row < 3; row++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var col = 1; col <= 3; col++)
+                  _buildKeyButton('${row * 3 + col}'),
+              ],
+            ),
+          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const SizedBox(width: 64, height: 48),
+            _buildKeyButton('0'),
+            Container(
+              width: 64,
+              height: 48,
+              margin: const EdgeInsets.symmetric(horizontal: 6),
+              child: IconButton(
+                icon: const Icon(Icons.backspace_outlined),
+                onPressed: _onBackspace,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKeyButton(String label) {
+    return Container(
+      width: 64,
+      height: 48,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          padding: EdgeInsets.zero,
+        ),
+        onPressed: () => _onKeyTap(label),
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+        ),
+      ),
+    );
+  }
+}

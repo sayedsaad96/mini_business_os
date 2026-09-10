@@ -6,9 +6,8 @@ import 'staff_management_state.dart';
 class StaffManagementCubit extends Cubit<StaffManagementState> {
   final StaffRepository _staffRepository;
 
-  StaffManagementCubit({required StaffRepository staffRepository})
-      : _staffRepository = staffRepository,
-        super(const StaffManagementState());
+  StaffManagementCubit(this._staffRepository)
+      : super(const StaffManagementState());
 
   Future<void> loadStaff({
     required String merchantId,

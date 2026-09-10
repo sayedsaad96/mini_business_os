@@ -8,7 +8,7 @@ import '../../domain/repositories/policy_repository.dart';
 class PolicyRepositoryImpl implements PolicyRepository {
   final AppDatabase _db;
 
-  PolicyRepositoryImpl({required AppDatabase db}) : _db = db;
+  PolicyRepositoryImpl(this._db);
 
   @override
   Future<PolicyLimit> getPolicyForRole({
@@ -34,9 +34,9 @@ class PolicyRepositoryImpl implements PolicyRepository {
             merchantId: Value(policy.merchantId),
             role: Value(policy.role.name),
             maxDiscountPercent: Value(policy.maxDiscountPercent),
-            maxRefundAmountCents: Value(policy.maxRefundAmount.cents),
-            maxExpenseAmountCents: Value(policy.maxExpenseAmount.cents),
-            maxShiftVarianceCents: Value(policy.maxShiftVariance.cents),
+            maxRefundAmountCents: Value(policy.maxRefundAmount.minorUnits),
+            maxExpenseAmountCents: Value(policy.maxExpenseAmount.minorUnits),
+            maxShiftVarianceCents: Value(policy.maxShiftVariance.minorUnits),
             emergencyManagerCapPercent: Value(policy.emergencyManagerCapPercent),
             canEditPrice: Value(policy.canEditPrice),
             canCancelInvoice: Value(policy.canCancelInvoice),
@@ -61,7 +61,7 @@ class PolicyRepositoryImpl implements PolicyRepository {
     return results;
   }
 
-  PolicyLimit _mapRowToPolicy(PolicyLimitData row) {
+  PolicyLimit _mapRowToPolicy(PolicyLimitRow row) {
     return PolicyLimit(
       id: row.id,
       merchantId: row.merchantId,

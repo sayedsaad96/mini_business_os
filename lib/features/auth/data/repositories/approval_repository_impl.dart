@@ -9,11 +9,7 @@ class ApprovalRepositoryImpl implements ApprovalRepository {
   final AppDatabase _db;
   final Uuid _uuid;
 
-  ApprovalRepositoryImpl({
-    required AppDatabase db,
-    Uuid? uuid,
-  })  : _db = db,
-        _uuid = uuid ?? const Uuid();
+  ApprovalRepositoryImpl(this._db, [Uuid? uuid]) : _uuid = uuid ?? const Uuid();
 
   @override
   Future<ApprovalLogEntry> recordApprovalLog({

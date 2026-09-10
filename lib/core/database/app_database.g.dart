@@ -18225,7 +18225,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
 }
 
 class $PolicyLimitsTable extends PolicyLimits
-    with TableInfo<$PolicyLimitsTable, PolicyLimit> {
+    with TableInfo<$PolicyLimitsTable, PolicyLimitRow> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -18378,7 +18378,7 @@ class $PolicyLimitsTable extends PolicyLimits
   static const String $name = 'policy_limits';
   @override
   VerificationContext validateIntegrity(
-    Insertable<PolicyLimit> instance, {
+    Insertable<PolicyLimitRow> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
@@ -18479,9 +18479,9 @@ class $PolicyLimitsTable extends PolicyLimits
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  PolicyLimit map(Map<String, dynamic> data, {String? tablePrefix}) {
+  PolicyLimitRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return PolicyLimit(
+    return PolicyLimitRow(
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}id'],
@@ -18535,7 +18535,7 @@ class $PolicyLimitsTable extends PolicyLimits
   }
 }
 
-class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
+class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
   final String id;
   final String merchantId;
   final String role;
@@ -18547,7 +18547,7 @@ class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
   final bool canEditPrice;
   final bool canCancelInvoice;
   final DateTime updatedAt;
-  const PolicyLimit({
+  const PolicyLimitRow({
     required this.id,
     required this.merchantId,
     required this.role,
@@ -18595,12 +18595,12 @@ class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
     );
   }
 
-  factory PolicyLimit.fromJson(
+  factory PolicyLimitRow.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return PolicyLimit(
+    return PolicyLimitRow(
       id: serializer.fromJson<String>(json['id']),
       merchantId: serializer.fromJson<String>(json['merchantId']),
       role: serializer.fromJson<String>(json['role']),
@@ -18642,7 +18642,7 @@ class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
     };
   }
 
-  PolicyLimit copyWith({
+  PolicyLimitRow copyWith({
     String? id,
     String? merchantId,
     String? role,
@@ -18654,7 +18654,7 @@ class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
     bool? canEditPrice,
     bool? canCancelInvoice,
     DateTime? updatedAt,
-  }) => PolicyLimit(
+  }) => PolicyLimitRow(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
     role: role ?? this.role,
@@ -18668,8 +18668,8 @@ class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
     canCancelInvoice: canCancelInvoice ?? this.canCancelInvoice,
     updatedAt: updatedAt ?? this.updatedAt,
   );
-  PolicyLimit copyWithCompanion(PolicyLimitsCompanion data) {
-    return PolicyLimit(
+  PolicyLimitRow copyWithCompanion(PolicyLimitsCompanion data) {
+    return PolicyLimitRow(
       id: data.id.present ? data.id.value : this.id,
       merchantId: data.merchantId.present
           ? data.merchantId.value
@@ -18702,7 +18702,7 @@ class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
 
   @override
   String toString() {
-    return (StringBuffer('PolicyLimit(')
+    return (StringBuffer('PolicyLimitRow(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
           ..write('role: $role, ')
@@ -18735,7 +18735,7 @@ class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is PolicyLimit &&
+      (other is PolicyLimitRow &&
           other.id == this.id &&
           other.merchantId == this.merchantId &&
           other.role == this.role &&
@@ -18749,7 +18749,7 @@ class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
           other.updatedAt == this.updatedAt);
 }
 
-class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimit> {
+class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
   final Value<String> id;
   final Value<String> merchantId;
   final Value<String> role;
@@ -18792,7 +18792,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimit> {
   }) : id = Value(id),
        merchantId = Value(merchantId),
        role = Value(role);
-  static Insertable<PolicyLimit> custom({
+  static Insertable<PolicyLimitRow> custom({
     Expression<String>? id,
     Expression<String>? merchantId,
     Expression<String>? role,
@@ -37986,17 +37986,17 @@ class $$PolicyLimitsTableTableManager
         RootTableManager<
           _$AppDatabase,
           $PolicyLimitsTable,
-          PolicyLimit,
+          PolicyLimitRow,
           $$PolicyLimitsTableFilterComposer,
           $$PolicyLimitsTableOrderingComposer,
           $$PolicyLimitsTableAnnotationComposer,
           $$PolicyLimitsTableCreateCompanionBuilder,
           $$PolicyLimitsTableUpdateCompanionBuilder,
           (
-            PolicyLimit,
-            BaseReferences<_$AppDatabase, $PolicyLimitsTable, PolicyLimit>,
+            PolicyLimitRow,
+            BaseReferences<_$AppDatabase, $PolicyLimitsTable, PolicyLimitRow>,
           ),
-          PolicyLimit,
+          PolicyLimitRow,
           PrefetchHooks Function()
         > {
   $$PolicyLimitsTableTableManager(_$AppDatabase db, $PolicyLimitsTable table)
@@ -38069,11 +38069,11 @@ class $$PolicyLimitsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable<$PolicyLimitsTable, PolicyLimit>(table),
+                  e.readTable<$PolicyLimitsTable, PolicyLimitRow>(table),
                   BaseReferences<
                     _$AppDatabase,
                     $PolicyLimitsTable,
-                    PolicyLimit
+                    PolicyLimitRow
                   >(db, table, e),
                 ),
               )
@@ -38087,17 +38087,17 @@ typedef $$PolicyLimitsTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
       $PolicyLimitsTable,
-      PolicyLimit,
+      PolicyLimitRow,
       $$PolicyLimitsTableFilterComposer,
       $$PolicyLimitsTableOrderingComposer,
       $$PolicyLimitsTableAnnotationComposer,
       $$PolicyLimitsTableCreateCompanionBuilder,
       $$PolicyLimitsTableUpdateCompanionBuilder,
       (
-        PolicyLimit,
-        BaseReferences<_$AppDatabase, $PolicyLimitsTable, PolicyLimit>,
+        PolicyLimitRow,
+        BaseReferences<_$AppDatabase, $PolicyLimitsTable, PolicyLimitRow>,
       ),
-      PolicyLimit,
+      PolicyLimitRow,
       PrefetchHooks Function()
     >;
 typedef $$ApprovalRequestsTableCreateCompanionBuilder =

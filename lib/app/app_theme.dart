@@ -5,6 +5,7 @@ class AppTheme {
 
   // Primary Merchant Palette
   static const Color slatePrimary = Color(0xFF0F172A);
+  static const Color navyPrimary = slatePrimary;
   static const Color slateSecondary = Color(0xFF334155);
   static const Color emeraldAction = Color(0xFF059669);
   static const Color emeraldLight = Color(0xFFECFDF5);

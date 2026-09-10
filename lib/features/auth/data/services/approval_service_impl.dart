@@ -9,8 +9,7 @@ import '../../domain/services/approval_service.dart';
 class ApprovalServiceImpl implements ApprovalService {
   final PolicyRepository _policyRepository;
 
-  ApprovalServiceImpl({required PolicyRepository policyRepository})
-      : _policyRepository = policyRepository;
+  ApprovalServiceImpl(this._policyRepository);
 
   @override
   Future<ApprovalEvaluationResult> evaluate({

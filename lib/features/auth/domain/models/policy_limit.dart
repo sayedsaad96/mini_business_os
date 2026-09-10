@@ -74,7 +74,6 @@ class PolicyLimit {
         );
       case UserRole.cashier:
       case UserRole.viewer:
-      default:
         return PolicyLimit(
           id: 'default-cashier-$merchantId',
           merchantId: merchantId,

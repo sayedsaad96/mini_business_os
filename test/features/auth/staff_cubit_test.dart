@@ -158,7 +158,7 @@ void main() {
 
   group('StaffAuthCubit & StaffManagementCubit Tests', () {
     test('StaffAuthCubit switches user successfully with valid PIN', () async {
-      final cubit = StaffAuthCubit(authService: authService);
+      final cubit = StaffAuthCubit(authService);
 
       expect(cubit.state.activeUser, isNull);
       expect(cubit.state.isLocked, isFalse);
@@ -179,7 +179,7 @@ void main() {
     });
 
     test('StaffManagementCubit loads and creates team members', () async {
-      final cubit = StaffManagementCubit(staffRepository: staffRepo);
+      final cubit = StaffManagementCubit(staffRepo);
 
       await cubit.loadStaff(merchantId: 'm-1');
       expect(cubit.state.staff, isEmpty);

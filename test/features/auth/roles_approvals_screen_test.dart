@@ -1,0 +1,213 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/di/injection.dart';
+import 'package:mini_business_os/features/auth/domain/models/approval_action.dart';
+import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
+import 'package:mini_business_os/features/auth/domain/repositories/approval_repository.dart';
+import 'package:mini_business_os/features/auth/domain/repositories/staff_repository.dart';
+import 'package:mini_business_os/features/auth/presentation/cubit/approval_audit_cubit.dart';
+import 'package:mini_business_os/features/auth/presentation/cubit/policy_settings_cubit.dart';
+import 'package:mini_business_os/features/auth/presentation/cubit/staff_management_cubit.dart';
+import 'package:mini_business_os/features/auth/presentation/dialogs/manager_override_dialog.dart';
+import 'package:mini_business_os/features/auth/presentation/screens/approval_audit_screen.dart';
+import 'package:mini_business_os/features/auth/presentation/screens/policy_settings_screen.dart';
+import 'package:mini_business_os/features/auth/presentation/screens/staff_management_screen.dart';
+
+void main() {
+  late AppDatabase db;
+  const merchantId = 'm-scr-1';
+  const branchId = 'b-scr-1';
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    await setupInjection(testDb: db);
+
+    // Setup base merchant and branch
+    await db.into(db.merchants).insert(
+          MerchantsCompanion.insert(
+            id: merchantId,
+            merchantCode: 'M-SCR-01',
+            businessName: 'متجر الاختبارات',
+            businessPreset: 'general_retail',
+          ),
+        );
+
+    await db.into(db.branches).insert(
+          BranchesCompanion.insert(
+            id: branchId,
+            branchCode: 'B-01',
+            merchantId: merchantId,
+            name: 'الفرع التجريبي',
+          ),
+        );
+
+    // Seed Owner and Cashier
+    final staffRepo = getIt<StaffRepository>();
+    await staffRepo.createStaffMember(
+      merchantId: merchantId,
+      branchId: branchId,
+      name: 'سعيد المالك',
+      role: UserRole.owner,
+      pin: '9999',
+    );
+
+    await staffRepo.createStaffMember(
+      merchantId: merchantId,
+      branchId: branchId,
+      name: 'أحمد الكاشير',
+      role: UserRole.cashier,
+      pin: '1234',
+    );
+
+    await staffRepo.createStaffMember(
+      merchantId: merchantId,
+      branchId: branchId,
+      name: 'طارق المدير',
+      role: UserRole.manager,
+      pin: '5555',
+    );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('Roles & Approvals Presentation Screens & Dialogs Tests', () {
+    testWidgets('StaffManagementScreen renders team list and add button', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<StaffManagementCubit>(
+                create: (_) => getIt<StaffManagementCubit>()
+                  ..loadStaff(merchantId: merchantId, branchId: branchId),
+              ),
+            ],
+            child: const StaffManagementScreen(
+              merchantId: merchantId,
+              branchId: branchId,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('فريق العمل والصلاحيات'), findsOneWidget);
+      expect(find.text('سعيد المالك'), findsOneWidget);
+      expect(find.text('أحمد الكاشير'), findsOneWidget);
+      expect(find.text('طارق المدير'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('PolicySettingsScreen renders limit configuration fields', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<PolicySettingsCubit>(
+                create: (_) => getIt<PolicySettingsCubit>()..loadPolicies(merchantId),
+              ),
+            ],
+            child: const PolicySettingsScreen(merchantId: merchantId),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('سياسات وحدود الصلاحيات'), findsOneWidget);
+      expect(find.text('صلاحيات الكاشير'), findsOneWidget);
+      expect(find.text('صلاحيات المدير'), findsOneWidget);
+      expect(find.text('حفظ السياسات'), findsOneWidget);
+    });
+
+    testWidgets('ApprovalAuditScreen renders log history and filter chips', (tester) async {
+      final apprRepo = getIt<ApprovalRepository>();
+      await apprRepo.recordApprovalLog(
+        merchantId: merchantId,
+        branchId: branchId,
+        requestedByUserId: 'u-1',
+        actionType: ApprovalActionType.discount,
+        targetEntityId: 'sale-9',
+        targetEntityDescription: 'فاتورة بيع INV-009',
+        requestedValue: 'خصم 15%',
+        policyLimit: 'سقف الكاشير 5%',
+        status: 'approvedLocally',
+        reason: 'موافقة شفهية',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<ApprovalAuditCubit>(
+                create: (_) => getIt<ApprovalAuditCubit>()
+                  ..loadLogs(merchantId: merchantId, branchId: branchId),
+              ),
+            ],
+            child: const ApprovalAuditScreen(
+              merchantId: merchantId,
+              branchId: branchId,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('سجل تدقيق الموافقات والاستثناءات'), findsOneWidget);
+      expect(find.text('فاتورة بيع INV-009'), findsOneWidget);
+      expect(find.textContaining('خصم 15%'), findsOneWidget);
+    });
+
+    testWidgets('ManagerOverrideDialog renders exception details and handles approval', (tester) async {
+      final action = ApprovalAction(
+        type: ApprovalActionType.discount,
+        targetEntityId: 'sale-1',
+        targetEntityDescription: 'فاتورة بيع INV-001',
+        requestedPercent: 12,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                return ElevatedButton(
+                  onPressed: () {
+                    showDialog<bool>(
+                      context: context,
+                      builder: (_) => ManagerOverrideDialog(
+                        merchantId: merchantId,
+                        branchId: branchId,
+                        requestedByUserId: 'u-cashier-1',
+                        action: action,
+                        policyLimitDescription: 'سقف الكاشير 5%',
+                        requiredRole: UserRole.manager,
+                      ),
+                    );
+                  },
+                  child: const Text('فتح الموافقة'),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('فتح الموافقة'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('موافقة واعتماد المدير'), findsOneWidget);
+      expect(find.text('العملية: خصم 12%'), findsOneWidget);
+      expect(find.text('سقف الكاشير 5%'), findsOneWidget);
+      expect(find.text('إلغاء التجاوز'), findsOneWidget);
+    });
+  });
+}

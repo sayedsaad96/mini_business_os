@@ -10,7 +10,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    staffRepo = StaffRepositoryImpl(db: db);
+    staffRepo = StaffRepositoryImpl(db);
 
     await db.into(db.merchants).insert(
           MerchantsCompanion.insert(

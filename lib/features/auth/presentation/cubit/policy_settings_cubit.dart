@@ -7,9 +7,8 @@ import 'policy_settings_state.dart';
 class PolicySettingsCubit extends Cubit<PolicySettingsState> {
   final PolicyRepository _policyRepository;
 
-  PolicySettingsCubit({required PolicyRepository policyRepository})
-      : _policyRepository = policyRepository,
-        super(const PolicySettingsState());
+  PolicySettingsCubit(this._policyRepository)
+      : super(const PolicySettingsState());
 
   Future<void> loadPolicies(String merchantId) async {
     emit(state.copyWith(isLoading: true, errorMessage: null));

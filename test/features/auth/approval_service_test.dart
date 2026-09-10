@@ -54,7 +54,7 @@ void main() {
 
   setUp(() {
     policyRepo = MockPolicyRepository();
-    approvalService = ApprovalServiceImpl(policyRepository: policyRepo);
+    approvalService = ApprovalServiceImpl(policyRepo);
   });
 
   group('ApprovalService Evaluation Logic Tests', () {

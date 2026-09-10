@@ -13,8 +13,7 @@ class StaffAuthServiceImpl implements StaffAuthService {
   final _userController = StreamController<UserProfile?>.broadcast();
   final _lockController = StreamController<bool>.broadcast();
 
-  StaffAuthServiceImpl({required StaffRepository staffRepository})
-      : _staffRepository = staffRepository;
+  StaffAuthServiceImpl(this._staffRepository);
 
   @override
   UserProfile? get activeUser => _activeUser;

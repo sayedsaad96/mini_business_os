@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../core/di/injection.dart';
+import '../features/auth/presentation/cubit/staff_auth_cubit.dart';
 import 'app_router.dart';
 import 'app_theme.dart';
 
@@ -8,7 +11,7 @@ class MiniBusinessOSApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
+    final app = MaterialApp.router(
       title: 'Mini Business OS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
@@ -16,5 +19,14 @@ class MiniBusinessOSApp extends StatelessWidget {
       themeMode: ThemeMode.light,
       routerConfig: router ?? appRouter,
     );
+
+    if (getIt.isRegistered<StaffAuthCubit>()) {
+      return BlocProvider<StaffAuthCubit>.value(
+        value: getIt<StaffAuthCubit>(),
+        child: app,
+      );
+    }
+
+    return app;
   }
 }

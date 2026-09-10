@@ -11,11 +11,7 @@ class StaffRepositoryImpl implements StaffRepository {
   final AppDatabase _db;
   final Uuid _uuid;
 
-  StaffRepositoryImpl({
-    required AppDatabase db,
-    Uuid? uuid,
-  })  : _db = db,
-        _uuid = uuid ?? const Uuid();
+  StaffRepositoryImpl(this._db, [Uuid? uuid]) : _uuid = uuid ?? const Uuid();
 
   static const String _salt = 'mini_pos_salt_2026';
 

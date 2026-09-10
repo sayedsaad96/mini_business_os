@@ -27,6 +27,10 @@ import '../features/shifts/presentation/screens/cash_shift_screen.dart';
 import '../features/returns/presentation/screens/returns_list_screen.dart';
 import '../features/returns/presentation/screens/return_form_screen.dart';
 import '../features/returns/presentation/screens/exchange_screen.dart';
+import '../features/auth/presentation/screens/staff_management_screen.dart';
+import '../features/auth/presentation/screens/policy_settings_screen.dart';
+import '../features/auth/presentation/screens/approval_audit_screen.dart';
+import '../features/auth/presentation/widgets/active_staff_badge.dart';
 import '../features/parties/domain/repositories/party_repository.dart';
 import '../core/money/money.dart';
 import 'app_theme.dart';
@@ -151,6 +155,26 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
           saleId: state.uri.queryParameters['saleId'],
         ),
       ),
+      GoRoute(
+        path: '/staff',
+        builder: (context, state) => StaffManagementScreen(
+          merchantId: state.uri.queryParameters['merchantId'] ?? 'm-default',
+          branchId: state.uri.queryParameters['branchId'],
+        ),
+      ),
+      GoRoute(
+        path: '/staff/policies',
+        builder: (context, state) => PolicySettingsScreen(
+          merchantId: state.uri.queryParameters['merchantId'] ?? 'm-default',
+        ),
+      ),
+      GoRoute(
+        path: '/staff/audit',
+        builder: (context, state) => ApprovalAuditScreen(
+          merchantId: state.uri.queryParameters['merchantId'] ?? 'm-default',
+          branchId: state.uri.queryParameters['branchId'],
+        ),
+      ),
     ],
   );
 }
@@ -237,20 +261,39 @@ class MerchantHomeScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
             title: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(Icons.store_rounded, color: Colors.white),
                 const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(titleText, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text(subtitleText, style: const TextStyle(fontSize: 11, color: Colors.white70)),
-                  ],
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        titleText,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        subtitleText,
+                        style: const TextStyle(fontSize: 11, color: Colors.white70),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
             actions: [
+              if (merchant != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: ActiveStaffBadge(
+                    merchantId: merchant.id,
+                    branchId: branch?.id,
+                  ),
+                ),
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -537,6 +580,39 @@ class MerchantHomeScreen extends StatelessWidget {
                     Text('المرتجعات والاستبدال', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     SizedBox(height: 2),
                     Text('سجل مرتجعات المبيعات والمشتريات، الاستبدال، وفواتير الـ Void', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: () => context.push('/staff'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: Color(0xFFEFF6FF),
+                radius: 24,
+                child: Icon(Icons.security_rounded, color: AppTheme.slatePrimary, size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('فريق العمل والصلاحيات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('إدارة الموظفين، رموز PIN، حدود الخصم وسجل تدقيق الموافقات', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),

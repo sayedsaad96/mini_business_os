@@ -279,31 +279,31 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
 
   // Feature: Roles, Staff Permissions & Approval Engine
   getIt.registerLazySingleton<StaffRepository>(
-    () => StaffRepositoryImpl(db: getIt<AppDatabase>()),
+    () => StaffRepositoryImpl(getIt<AppDatabase>()),
   );
   getIt.registerLazySingleton<PolicyRepository>(
-    () => PolicyRepositoryImpl(db: getIt<AppDatabase>()),
+    () => PolicyRepositoryImpl(getIt<AppDatabase>()),
   );
   getIt.registerLazySingleton<ApprovalRepository>(
-    () => ApprovalRepositoryImpl(db: getIt<AppDatabase>()),
+    () => ApprovalRepositoryImpl(getIt<AppDatabase>()),
   );
   getIt.registerLazySingleton<StaffAuthService>(
-    () => StaffAuthServiceImpl(staffRepository: getIt<StaffRepository>()),
+    () => StaffAuthServiceImpl(getIt<StaffRepository>()),
   );
   getIt.registerLazySingleton<ApprovalService>(
-    () => ApprovalServiceImpl(policyRepository: getIt<PolicyRepository>()),
+    () => ApprovalServiceImpl(getIt<PolicyRepository>()),
   );
 
-  getIt.registerFactory<StaffAuthCubit>(
-    () => StaffAuthCubit(authService: getIt<StaffAuthService>()),
+  getIt.registerLazySingleton<StaffAuthCubit>(
+    () => StaffAuthCubit(getIt<StaffAuthService>()),
   );
   getIt.registerFactory<StaffManagementCubit>(
-    () => StaffManagementCubit(staffRepository: getIt<StaffRepository>()),
+    () => StaffManagementCubit(getIt<StaffRepository>()),
   );
   getIt.registerFactory<PolicySettingsCubit>(
-    () => PolicySettingsCubit(policyRepository: getIt<PolicyRepository>()),
+    () => PolicySettingsCubit(getIt<PolicyRepository>()),
   );
   getIt.registerFactory<ApprovalAuditCubit>(
-    () => ApprovalAuditCubit(approvalRepository: getIt<ApprovalRepository>()),
+    () => ApprovalAuditCubit(getIt<ApprovalRepository>()),
   );
 }

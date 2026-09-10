@@ -6,11 +6,10 @@ import 'staff_auth_state.dart';
 class StaffAuthCubit extends Cubit<StaffAuthState> {
   final StaffAuthService _authService;
 
-  StaffAuthCubit({required StaffAuthService authService})
-      : _authService = authService,
-        super(StaffAuthState(
-          activeUser: authService.activeUser,
-          isLocked: authService.isLocked,
+  StaffAuthCubit(this._authService)
+      : super(StaffAuthState(
+          activeUser: _authService.activeUser,
+          isLocked: _authService.isLocked,
         ));
 
   void setActiveUser(UserProfile user) {
