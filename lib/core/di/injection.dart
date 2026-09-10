@@ -37,11 +37,52 @@ import '../../features/returns/domain/repositories/return_repository.dart';
 import '../../features/returns/presentation/cubit/return_cubit.dart';
 import '../../features/returns/presentation/cubit/exchange_cubit.dart';
 import '../../features/returns/presentation/cubit/returns_list_cubit.dart';
+import '../../features/auth/domain/repositories/staff_repository.dart';
+import '../../features/auth/domain/repositories/policy_repository.dart';
+import '../../features/auth/domain/repositories/approval_repository.dart';
+import '../../features/auth/domain/services/staff_auth_service.dart';
+import '../../features/auth/domain/services/approval_service.dart';
+import '../../features/auth/data/repositories/staff_repository_impl.dart';
+import '../../features/auth/data/repositories/policy_repository_impl.dart';
+import '../../features/auth/data/repositories/approval_repository_impl.dart';
+import '../../features/auth/data/services/staff_auth_service_impl.dart';
+import '../../features/auth/data/services/approval_service_impl.dart';
+import '../../features/auth/presentation/cubit/staff_auth_cubit.dart';
+import '../../features/auth/presentation/cubit/staff_management_cubit.dart';
+import '../../features/auth/presentation/cubit/policy_settings_cubit.dart';
+import '../../features/auth/presentation/cubit/approval_audit_cubit.dart';
 
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<ApprovalAuditCubit>()) {
+    await getIt.unregister<ApprovalAuditCubit>();
+  }
+  if (getIt.isRegistered<PolicySettingsCubit>()) {
+    await getIt.unregister<PolicySettingsCubit>();
+  }
+  if (getIt.isRegistered<StaffManagementCubit>()) {
+    await getIt.unregister<StaffManagementCubit>();
+  }
+  if (getIt.isRegistered<StaffAuthCubit>()) {
+    await getIt.unregister<StaffAuthCubit>();
+  }
+  if (getIt.isRegistered<ApprovalService>()) {
+    await getIt.unregister<ApprovalService>();
+  }
+  if (getIt.isRegistered<StaffAuthService>()) {
+    await getIt.unregister<StaffAuthService>();
+  }
+  if (getIt.isRegistered<ApprovalRepository>()) {
+    await getIt.unregister<ApprovalRepository>();
+  }
+  if (getIt.isRegistered<PolicyRepository>()) {
+    await getIt.unregister<PolicyRepository>();
+  }
+  if (getIt.isRegistered<StaffRepository>()) {
+    await getIt.unregister<StaffRepository>();
+  }
   if (getIt.isRegistered<ReturnsListCubit>()) {
     await getIt.unregister<ReturnsListCubit>();
   }
@@ -234,5 +275,35 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<ReturnsListCubit>(
     () => ReturnsListCubit(getIt<ReturnRepository>()),
+  );
+
+  // Feature: Roles, Staff Permissions & Approval Engine
+  getIt.registerLazySingleton<StaffRepository>(
+    () => StaffRepositoryImpl(db: getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<PolicyRepository>(
+    () => PolicyRepositoryImpl(db: getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<ApprovalRepository>(
+    () => ApprovalRepositoryImpl(db: getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<StaffAuthService>(
+    () => StaffAuthServiceImpl(staffRepository: getIt<StaffRepository>()),
+  );
+  getIt.registerLazySingleton<ApprovalService>(
+    () => ApprovalServiceImpl(policyRepository: getIt<PolicyRepository>()),
+  );
+
+  getIt.registerFactory<StaffAuthCubit>(
+    () => StaffAuthCubit(authService: getIt<StaffAuthService>()),
+  );
+  getIt.registerFactory<StaffManagementCubit>(
+    () => StaffManagementCubit(staffRepository: getIt<StaffRepository>()),
+  );
+  getIt.registerFactory<PolicySettingsCubit>(
+    () => PolicySettingsCubit(policyRepository: getIt<PolicyRepository>()),
+  );
+  getIt.registerFactory<ApprovalAuditCubit>(
+    () => ApprovalAuditCubit(approvalRepository: getIt<ApprovalRepository>()),
   );
 }
