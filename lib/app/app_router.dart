@@ -32,6 +32,7 @@ import '../features/auth/presentation/screens/policy_settings_screen.dart';
 import '../features/auth/presentation/screens/approval_audit_screen.dart';
 import '../features/auth/presentation/widgets/active_staff_badge.dart';
 import '../features/parties/domain/repositories/party_repository.dart';
+import '../features/reports/presentation/screens/reports_dashboard_screen.dart';
 import '../core/money/money.dart';
 import 'app_theme.dart';
 
@@ -174,6 +175,10 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
           merchantId: state.uri.queryParameters['merchantId'] ?? 'm-default',
           branchId: state.uri.queryParameters['branchId'],
         ),
+      ),
+      GoRoute(
+        path: '/reports',
+        builder: (context, state) => const ReportsDashboardScreen(),
       ),
     ],
   );
@@ -613,6 +618,39 @@ class MerchantHomeScreen extends StatelessWidget {
                     Text('فريق العمل والصلاحيات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     SizedBox(height: 2),
                     Text('إدارة الموظفين، رموز PIN، حدود الخصم وسجل تدقيق الموافقات', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.slateSecondary),
+            ],
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: () => context.push('/reports'),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: const Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: Color(0xFFEEF2FF),
+                radius: 24,
+                child: Icon(Icons.analytics_rounded, color: Color(0xFF4F46E5), size: 26),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('التقارير والإحصائيات واليومية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    SizedBox(height: 2),
+                    Text('تقرير Z لليومية، الأرباح والخسائر، تقييم المخزون، أعمار الديون وتصدير Excel', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
                   ],
                 ),
               ),

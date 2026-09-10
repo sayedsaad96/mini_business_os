@@ -1,0 +1,327 @@
+import 'package:drift/drift.dart' hide Column;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/features/reports/data/repositories/report_repository_impl.dart';
+import 'package:mini_business_os/features/reports/data/services/csv_export_service.dart';
+import 'package:mini_business_os/features/reports/domain/models/daily_closing_summary.dart';
+
+void main() {
+  late AppDatabase db;
+  late ReportRepositoryImpl repo;
+  late CsvExportService csvService;
+
+  const merchantId = 'm-test';
+  const branchId = 'b-test';
+  final today = DateTime(2026, 9, 10, 12, 0);
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    repo = ReportRepositoryImpl(db);
+    csvService = CsvExportService();
+
+    // 1. Seed Merchant, Branch, User
+    await db.into(db.merchants).insert(
+          MerchantsCompanion.insert(
+            id: merchantId,
+            merchantCode: 'M-001',
+            businessName: 'متجر الأنوار الحديث',
+            businessPreset: 'general_retail',
+          ),
+        );
+
+    await db.into(db.branches).insert(
+          BranchesCompanion.insert(
+            id: branchId,
+            merchantId: merchantId,
+            name: 'الفرع الرئيسي',
+            branchCode: 'B-01',
+          ),
+        );
+
+    await db.into(db.users).insert(
+          UsersCompanion.insert(
+            id: 'u-1',
+            merchantId: merchantId,
+            name: 'أحمد محمود',
+            pinHash: 'hashed-pin',
+            role: 'cashier',
+          ),
+        );
+
+    // 2. Seed Units & Categories & Products
+    await db.into(db.units).insert(
+          UnitsCompanion.insert(
+            id: 'unit-piece',
+            merchantId: merchantId,
+            name: 'قطعة',
+            symbol: 'PCS',
+            scale: const Value(1),
+          ),
+        );
+
+    await db.into(db.categories).insert(
+          CategoriesCompanion.insert(
+            id: 'cat-grocery',
+            merchantId: merchantId,
+            name: 'بقالة ومواد غذائية',
+          ),
+        );
+
+    await db.into(db.products).insert(
+          ProductsCompanion.insert(
+            id: 'p-tea',
+            merchantId: merchantId,
+            name: 'شاي العروسة 250جم',
+            baseUnitId: 'unit-piece',
+            categoryId: const Value('cat-grocery'),
+            defaultSellingPrice: 5000, // 50.00 EGP
+            purchaseCost: 4000, // 40.00 EGP
+          ),
+        );
+
+    await db.into(db.stockLevels).insert(
+          StockLevelsCompanion.insert(
+            id: 'stock-tea',
+            merchantId: merchantId,
+            branchId: branchId,
+            productId: 'p-tea',
+            currentQuantityValue: BigInt.from(20),
+            quantityScale: const Value(1),
+            averageCost: const Value(4000),
+          ),
+        );
+
+    // 3. Seed Customers & Suppliers
+    await db.into(db.customers).insert(
+          CustomersCompanion.insert(
+            id: 'cust-1',
+            merchantId: merchantId,
+            name: 'عميل آجل ممتاز',
+            currentBalance: const Value(15000), // 150.00 EGP debt
+          ),
+        );
+
+    await db.into(db.suppliers).insert(
+          SuppliersCompanion.insert(
+            id: 'supp-1',
+            merchantId: merchantId,
+            name: 'شركة الأغذية المتحدة',
+            currentBalance: const Value(30000), // 300.00 EGP payable
+          ),
+        );
+
+    // 4. Seed Money Accounts
+    await db.into(db.moneyAccounts).insert(
+          MoneyAccountsCompanion.insert(
+            id: 'acc-drawer',
+            merchantId: merchantId,
+            name: 'خزينة الكاشير',
+            type: 'cash',
+          ),
+        );
+
+    // 5. Seed Sale, Items and Payments
+    await db.into(db.sales).insert(
+          SalesCompanion.insert(
+            id: 'sale-1',
+            merchantId: merchantId,
+            branchId: branchId,
+            cashierId: const Value('u-1'),
+            invoiceNumber: 'INV-1001',
+            customerId: 'cust-1',
+            subtotal: 10000, // 100.00 EGP (2 x 50)
+            discountAmount: const Value(500), // 5.00 EGP
+            taxAmount: const Value(0),
+            totalAmount: 9500, // 95.00 EGP
+            paidAmount: const Value(9500),
+            remainingAmount: const Value(0),
+            paymentStatus: const Value('paid'),
+            status: const Value('completed'),
+            createdAt: Value(today),
+          ),
+        );
+
+    await db.into(db.saleItems).insert(
+          SaleItemsCompanion.insert(
+            id: 'item-1',
+            saleId: 'sale-1',
+            productId: 'p-tea',
+            productName: 'شاي العروسة 250جم',
+            unitId: 'unit-piece',
+            unitName: 'قطعة',
+            quantityValue: 2,
+            quantityScale: 1,
+            unitPrice: 5000,
+            costPriceSnapshot: const Value(4000), // 40.00 EGP cost
+            discountAmount: const Value(500),
+            totalPrice: 9500,
+            createdAt: Value(today),
+          ),
+        );
+
+    await db.into(db.payments).insert(
+          PaymentsCompanion.insert(
+            id: 'pay-1',
+            merchantId: merchantId,
+            branchId: branchId,
+            saleId: 'sale-1',
+            moneyAccountId: 'acc-drawer',
+            amount: 9500,
+            paymentMethod: 'cash',
+            createdAt: Value(today),
+          ),
+        );
+
+    // 6. Seed Expense
+    await db.into(db.expenses).insert(
+          ExpensesCompanion.insert(
+            id: 'exp-1',
+            merchantId: merchantId,
+            branchId: branchId,
+            moneyAccountId: 'acc-drawer',
+            categoryId: 'hospitality',
+            categoryName: 'ضيافة وبوفيه',
+            amount: 1500, // 15.00 EGP
+            expenseDate: today,
+            createdAt: Value(today),
+          ),
+        );
+
+    // 7. Seed Cash Shift
+    await db.into(db.cashShifts).insert(
+          CashShiftsCompanion.insert(
+            id: 'shift-1',
+            merchantId: merchantId,
+            branchId: branchId,
+            userId: const Value('u-1'),
+            shiftNumber: 1,
+            openedAt: today.subtract(const Duration(hours: 5)),
+            openingCash: 50000, // 500.00 EGP
+            expectedCash: const Value(58000),
+            actualCash: const Value(58000),
+            variance: const Value(0),
+            status: const Value('closed'),
+            closedAt: Value(today),
+          ),
+        );
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('ReportRepositoryImpl Integration Tests', () {
+    test('getDailyClosingSummary correctly aggregates sales, cogs, profit, expenses and shift', () async {
+      final summary = await repo.getDailyClosingSummary(
+        merchantId: merchantId,
+        branchId: branchId,
+        date: today,
+      );
+
+      expect(summary.salesCount, 1);
+      expect(summary.grossSales.minorUnits, 10000); // 100.00 EGP
+      expect(summary.totalDiscounts.minorUnits, 500); // 5.00 EGP
+      expect(summary.netSales.minorUnits, 9500); // 95.00 EGP
+      expect(summary.cashSales.minorUnits, 9500);
+      expect(summary.totalExpenses.minorUnits, 1500); // 15.00 EGP
+      expect(summary.expensesCount, 1);
+
+      // COGS = 2 * 40.00 = 80.00 EGP (8,000 cents)
+      expect(summary.estimatedCostOfGoods.minorUnits, 8000);
+      // Gross Profit = 95.00 - 80.00 = 15.00 EGP (1,500 cents)
+      expect(summary.estimatedGrossProfit.minorUnits, 1500);
+      // Net Profit = 15.00 - 15.00 = 0.00 EGP (0 cents)
+      expect(summary.netProfitAfterExpenses.minorUnits, 0);
+
+      // Shift metrics
+      expect(summary.openingCash.minorUnits, 50000);
+      expect(summary.actualCash.minorUnits, 58000);
+      expect(summary.cashVariance.minorUnits, 0);
+    });
+
+    test('getSalesReport aggregates top products, category breakdown, and staff cashier performance', () async {
+      final start = today.subtract(const Duration(days: 1));
+      final end = today.add(const Duration(days: 1));
+
+      final report = await repo.getSalesReport(
+        merchantId: merchantId,
+        branchId: branchId,
+        startDate: start,
+        endDate: end,
+      );
+
+      expect(report.invoicesCount, 1);
+      expect(report.netSales.minorUnits, 9500);
+      expect(report.topProducts.length, 1);
+      expect(report.topProducts.first.productName, 'شاي العروسة 250جم');
+      expect(report.topProducts.first.quantitySold.rawValue, 2);
+      expect(report.topProducts.first.totalRevenue.minorUnits, 9500);
+      expect(report.topProducts.first.estimatedProfit.minorUnits, 1500);
+
+      expect(report.salesByCategory.length, 1);
+      expect(report.salesByCategory.first.categoryName, 'بقالة ومواد غذائية');
+
+      expect(report.salesByStaff.length, 1);
+      expect(report.salesByStaff.first.staffName, 'أحمد محمود');
+    });
+
+    test('getInventoryValuationReport computes stock capital cost and potential retail value', () async {
+      final report = await repo.getInventoryValuationReport(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+
+      expect(report.totalUniqueProducts, 1);
+      // 20 items in stock * 40.00 cost = 800.00 EGP (80,000 cents)
+      expect(report.totalCostValue.minorUnits, 80000);
+      // 20 items in stock * 50.00 selling price = 1000.00 EGP (100,000 cents)
+      expect(report.totalRetailValue.minorUnits, 100000);
+      // Potential profit = 1,000 - 800 = 200.00 EGP (20,000 cents)
+      expect(report.potentialGrossProfit.minorUnits, 20000);
+    });
+
+    test('getDebtsAgingReport extracts customer debts and supplier payables', () async {
+      final report = await repo.getDebtsAgingReport(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+
+      expect(report.totalCustomerReceivables.minorUnits, 15000); // 150.00 EGP
+      expect(report.topDebtorCustomers.length, 1);
+      expect(report.topDebtorCustomers.first.name, 'عميل آجل ممتاز');
+
+      expect(report.totalSupplierPayables.minorUnits, 30000); // 300.00 EGP
+      expect(report.topCreditorSuppliers.length, 1);
+      expect(report.topCreditorSuppliers.first.name, 'شركة الأغذية المتحدة');
+    });
+
+    test('getProfitLossReport computes P&L accurately', () async {
+      final start = today.subtract(const Duration(days: 1));
+      final end = today.add(const Duration(days: 1));
+
+      final report = await repo.getProfitLossReport(
+        merchantId: merchantId,
+        branchId: branchId,
+        startDate: start,
+        endDate: end,
+      );
+
+      expect(report.netSalesRevenue.minorUnits, 9500);
+      expect(report.costOfGoodsSold.minorUnits, 8000);
+      expect(report.grossProfit.minorUnits, 1500);
+      expect(report.operatingExpenses.minorUnits, 1500);
+      expect(report.netProfit.minorUnits, 0);
+    });
+
+    test('CsvExportService generates valid RFC-4180 CSV with UTF-8 BOM', () {
+      final summary = DailyClosingSummary.empty(merchantId: merchantId, date: today);
+      final csv = csvService.exportDailyClosing(summary);
+
+      // Verify UTF-8 BOM prefix
+      expect(csv.startsWith('\uFEFF'), isTrue);
+      expect(csv.contains('تقرير إقفال اليومية'), isTrue);
+      expect(csv.contains('إجمالي المبيعات'), isTrue);
+    });
+  });
+}

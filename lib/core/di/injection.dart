@@ -51,11 +51,24 @@ import '../../features/auth/presentation/cubit/staff_auth_cubit.dart';
 import '../../features/auth/presentation/cubit/staff_management_cubit.dart';
 import '../../features/auth/presentation/cubit/policy_settings_cubit.dart';
 import '../../features/auth/presentation/cubit/approval_audit_cubit.dart';
+import '../../features/reports/domain/repositories/report_repository.dart';
+import '../../features/reports/data/repositories/report_repository_impl.dart';
+import '../../features/reports/data/services/csv_export_service.dart';
+import '../../features/reports/presentation/cubit/reports_cubit.dart';
 
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<ReportsCubit>()) {
+    await getIt.unregister<ReportsCubit>();
+  }
+  if (getIt.isRegistered<CsvExportService>()) {
+    await getIt.unregister<CsvExportService>();
+  }
+  if (getIt.isRegistered<ReportRepository>()) {
+    await getIt.unregister<ReportRepository>();
+  }
   if (getIt.isRegistered<ApprovalAuditCubit>()) {
     await getIt.unregister<ApprovalAuditCubit>();
   }
@@ -305,5 +318,14 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<ApprovalAuditCubit>(
     () => ApprovalAuditCubit(getIt<ApprovalRepository>()),
+  );
+
+  // Feature: Reporting, Analytics & Daily Closing
+  getIt.registerLazySingleton<CsvExportService>(() => CsvExportService());
+  getIt.registerLazySingleton<ReportRepository>(
+    () => ReportRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerFactory<ReportsCubit>(
+    () => ReportsCubit(getIt<ReportRepository>(), getIt<CsvExportService>()),
   );
 }
