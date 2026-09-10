@@ -1485,6 +1485,17 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
   late final GeneratedColumn<String> name = GeneratedColumn<String>(
@@ -1545,6 +1556,7 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
   List<GeneratedColumn> get $columns => [
     id,
     merchantId,
+    branchId,
     name,
     role,
     pinHash,
@@ -1575,6 +1587,12 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
       );
     } else if (isInserting) {
       context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
     }
     if (data.containsKey('name')) {
       context.handle(
@@ -1629,6 +1647,10 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
         DriftSqlType.string,
         data['${effectivePrefix}merchant_id'],
       )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      ),
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -1661,6 +1683,7 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
 class User extends DataClass implements Insertable<User> {
   final String id;
   final String merchantId;
+  final String? branchId;
   final String name;
   final String role;
   final String pinHash;
@@ -1669,6 +1692,7 @@ class User extends DataClass implements Insertable<User> {
   const User({
     required this.id,
     required this.merchantId,
+    this.branchId,
     required this.name,
     required this.role,
     required this.pinHash,
@@ -1680,6 +1704,9 @@ class User extends DataClass implements Insertable<User> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['merchant_id'] = Variable<String>(merchantId);
+    if (!nullToAbsent || branchId != null) {
+      map['branch_id'] = Variable<String>(branchId);
+    }
     map['name'] = Variable<String>(name);
     map['role'] = Variable<String>(role);
     map['pin_hash'] = Variable<String>(pinHash);
@@ -1692,6 +1719,9 @@ class User extends DataClass implements Insertable<User> {
     return UsersCompanion(
       id: Value(id),
       merchantId: Value(merchantId),
+      branchId: branchId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(branchId),
       name: Value(name),
       role: Value(role),
       pinHash: Value(pinHash),
@@ -1708,6 +1738,7 @@ class User extends DataClass implements Insertable<User> {
     return User(
       id: serializer.fromJson<String>(json['id']),
       merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String?>(json['branchId']),
       name: serializer.fromJson<String>(json['name']),
       role: serializer.fromJson<String>(json['role']),
       pinHash: serializer.fromJson<String>(json['pinHash']),
@@ -1721,6 +1752,7 @@ class User extends DataClass implements Insertable<User> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String?>(branchId),
       'name': serializer.toJson<String>(name),
       'role': serializer.toJson<String>(role),
       'pinHash': serializer.toJson<String>(pinHash),
@@ -1732,6 +1764,7 @@ class User extends DataClass implements Insertable<User> {
   User copyWith({
     String? id,
     String? merchantId,
+    Value<String?> branchId = const Value.absent(),
     String? name,
     String? role,
     String? pinHash,
@@ -1740,6 +1773,7 @@ class User extends DataClass implements Insertable<User> {
   }) => User(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
+    branchId: branchId.present ? branchId.value : this.branchId,
     name: name ?? this.name,
     role: role ?? this.role,
     pinHash: pinHash ?? this.pinHash,
@@ -1752,6 +1786,7 @@ class User extends DataClass implements Insertable<User> {
       merchantId: data.merchantId.present
           ? data.merchantId.value
           : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
       name: data.name.present ? data.name.value : this.name,
       role: data.role.present ? data.role.value : this.role,
       pinHash: data.pinHash.present ? data.pinHash.value : this.pinHash,
@@ -1765,6 +1800,7 @@ class User extends DataClass implements Insertable<User> {
     return (StringBuffer('User(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('role: $role, ')
           ..write('pinHash: $pinHash, ')
@@ -1775,14 +1811,23 @@ class User extends DataClass implements Insertable<User> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, merchantId, name, role, pinHash, isActive, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    name,
+    role,
+    pinHash,
+    isActive,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is User &&
           other.id == this.id &&
           other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
           other.name == this.name &&
           other.role == this.role &&
           other.pinHash == this.pinHash &&
@@ -1793,6 +1838,7 @@ class User extends DataClass implements Insertable<User> {
 class UsersCompanion extends UpdateCompanion<User> {
   final Value<String> id;
   final Value<String> merchantId;
+  final Value<String?> branchId;
   final Value<String> name;
   final Value<String> role;
   final Value<String> pinHash;
@@ -1802,6 +1848,7 @@ class UsersCompanion extends UpdateCompanion<User> {
   const UsersCompanion({
     this.id = const Value.absent(),
     this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
     this.name = const Value.absent(),
     this.role = const Value.absent(),
     this.pinHash = const Value.absent(),
@@ -1812,6 +1859,7 @@ class UsersCompanion extends UpdateCompanion<User> {
   UsersCompanion.insert({
     required String id,
     required String merchantId,
+    this.branchId = const Value.absent(),
     required String name,
     required String role,
     required String pinHash,
@@ -1826,6 +1874,7 @@ class UsersCompanion extends UpdateCompanion<User> {
   static Insertable<User> custom({
     Expression<String>? id,
     Expression<String>? merchantId,
+    Expression<String>? branchId,
     Expression<String>? name,
     Expression<String>? role,
     Expression<String>? pinHash,
@@ -1836,6 +1885,7 @@ class UsersCompanion extends UpdateCompanion<User> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
       if (name != null) 'name': name,
       if (role != null) 'role': role,
       if (pinHash != null) 'pin_hash': pinHash,
@@ -1848,6 +1898,7 @@ class UsersCompanion extends UpdateCompanion<User> {
   UsersCompanion copyWith({
     Value<String>? id,
     Value<String>? merchantId,
+    Value<String?>? branchId,
     Value<String>? name,
     Value<String>? role,
     Value<String>? pinHash,
@@ -1858,6 +1909,7 @@ class UsersCompanion extends UpdateCompanion<User> {
     return UsersCompanion(
       id: id ?? this.id,
       merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
       name: name ?? this.name,
       role: role ?? this.role,
       pinHash: pinHash ?? this.pinHash,
@@ -1875,6 +1927,9 @@ class UsersCompanion extends UpdateCompanion<User> {
     }
     if (merchantId.present) {
       map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
     }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
@@ -1902,6 +1957,7 @@ class UsersCompanion extends UpdateCompanion<User> {
     return (StringBuffer('UsersCompanion(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('role: $role, ')
           ..write('pinHash: $pinHash, ')
@@ -18168,6 +18224,1559 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
   }
 }
 
+class $PolicyLimitsTable extends PolicyLimits
+    with TableInfo<$PolicyLimitsTable, PolicyLimit> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PolicyLimitsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _maxDiscountPercentMeta =
+      const VerificationMeta('maxDiscountPercent');
+  @override
+  late final GeneratedColumn<int> maxDiscountPercent = GeneratedColumn<int>(
+    'max_discount_percent',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _maxRefundAmountCentsMeta =
+      const VerificationMeta('maxRefundAmountCents');
+  @override
+  late final GeneratedColumn<int> maxRefundAmountCents = GeneratedColumn<int>(
+    'max_refund_amount_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _maxExpenseAmountCentsMeta =
+      const VerificationMeta('maxExpenseAmountCents');
+  @override
+  late final GeneratedColumn<int> maxExpenseAmountCents = GeneratedColumn<int>(
+    'max_expense_amount_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _maxShiftVarianceCentsMeta =
+      const VerificationMeta('maxShiftVarianceCents');
+  @override
+  late final GeneratedColumn<int> maxShiftVarianceCents = GeneratedColumn<int>(
+    'max_shift_variance_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _emergencyManagerCapPercentMeta =
+      const VerificationMeta('emergencyManagerCapPercent');
+  @override
+  late final GeneratedColumn<int> emergencyManagerCapPercent =
+      GeneratedColumn<int>(
+        'emergency_manager_cap_percent',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(0),
+      );
+  static const VerificationMeta _canEditPriceMeta = const VerificationMeta(
+    'canEditPrice',
+  );
+  @override
+  late final GeneratedColumn<bool> canEditPrice = GeneratedColumn<bool>(
+    'can_edit_price',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("can_edit_price" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _canCancelInvoiceMeta = const VerificationMeta(
+    'canCancelInvoice',
+  );
+  @override
+  late final GeneratedColumn<bool> canCancelInvoice = GeneratedColumn<bool>(
+    'can_cancel_invoice',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("can_cancel_invoice" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    role,
+    maxDiscountPercent,
+    maxRefundAmountCents,
+    maxExpenseAmountCents,
+    maxShiftVarianceCents,
+    emergencyManagerCapPercent,
+    canEditPrice,
+    canCancelInvoice,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'policy_limits';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PolicyLimit> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+        _roleMeta,
+        role.isAcceptableOrUnknown(data['role']!, _roleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    if (data.containsKey('max_discount_percent')) {
+      context.handle(
+        _maxDiscountPercentMeta,
+        maxDiscountPercent.isAcceptableOrUnknown(
+          data['max_discount_percent']!,
+          _maxDiscountPercentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_refund_amount_cents')) {
+      context.handle(
+        _maxRefundAmountCentsMeta,
+        maxRefundAmountCents.isAcceptableOrUnknown(
+          data['max_refund_amount_cents']!,
+          _maxRefundAmountCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_expense_amount_cents')) {
+      context.handle(
+        _maxExpenseAmountCentsMeta,
+        maxExpenseAmountCents.isAcceptableOrUnknown(
+          data['max_expense_amount_cents']!,
+          _maxExpenseAmountCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_shift_variance_cents')) {
+      context.handle(
+        _maxShiftVarianceCentsMeta,
+        maxShiftVarianceCents.isAcceptableOrUnknown(
+          data['max_shift_variance_cents']!,
+          _maxShiftVarianceCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('emergency_manager_cap_percent')) {
+      context.handle(
+        _emergencyManagerCapPercentMeta,
+        emergencyManagerCapPercent.isAcceptableOrUnknown(
+          data['emergency_manager_cap_percent']!,
+          _emergencyManagerCapPercentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('can_edit_price')) {
+      context.handle(
+        _canEditPriceMeta,
+        canEditPrice.isAcceptableOrUnknown(
+          data['can_edit_price']!,
+          _canEditPriceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('can_cancel_invoice')) {
+      context.handle(
+        _canCancelInvoiceMeta,
+        canCancelInvoice.isAcceptableOrUnknown(
+          data['can_cancel_invoice']!,
+          _canCancelInvoiceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PolicyLimit map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PolicyLimit(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      role: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}role'],
+      )!,
+      maxDiscountPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_discount_percent'],
+      )!,
+      maxRefundAmountCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_refund_amount_cents'],
+      )!,
+      maxExpenseAmountCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_expense_amount_cents'],
+      )!,
+      maxShiftVarianceCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_shift_variance_cents'],
+      )!,
+      emergencyManagerCapPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}emergency_manager_cap_percent'],
+      )!,
+      canEditPrice: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}can_edit_price'],
+      )!,
+      canCancelInvoice: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}can_cancel_invoice'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PolicyLimitsTable createAlias(String alias) {
+    return $PolicyLimitsTable(attachedDatabase, alias);
+  }
+}
+
+class PolicyLimit extends DataClass implements Insertable<PolicyLimit> {
+  final String id;
+  final String merchantId;
+  final String role;
+  final int maxDiscountPercent;
+  final int maxRefundAmountCents;
+  final int maxExpenseAmountCents;
+  final int maxShiftVarianceCents;
+  final int emergencyManagerCapPercent;
+  final bool canEditPrice;
+  final bool canCancelInvoice;
+  final DateTime updatedAt;
+  const PolicyLimit({
+    required this.id,
+    required this.merchantId,
+    required this.role,
+    required this.maxDiscountPercent,
+    required this.maxRefundAmountCents,
+    required this.maxExpenseAmountCents,
+    required this.maxShiftVarianceCents,
+    required this.emergencyManagerCapPercent,
+    required this.canEditPrice,
+    required this.canCancelInvoice,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['role'] = Variable<String>(role);
+    map['max_discount_percent'] = Variable<int>(maxDiscountPercent);
+    map['max_refund_amount_cents'] = Variable<int>(maxRefundAmountCents);
+    map['max_expense_amount_cents'] = Variable<int>(maxExpenseAmountCents);
+    map['max_shift_variance_cents'] = Variable<int>(maxShiftVarianceCents);
+    map['emergency_manager_cap_percent'] = Variable<int>(
+      emergencyManagerCapPercent,
+    );
+    map['can_edit_price'] = Variable<bool>(canEditPrice);
+    map['can_cancel_invoice'] = Variable<bool>(canCancelInvoice);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  PolicyLimitsCompanion toCompanion(bool nullToAbsent) {
+    return PolicyLimitsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      role: Value(role),
+      maxDiscountPercent: Value(maxDiscountPercent),
+      maxRefundAmountCents: Value(maxRefundAmountCents),
+      maxExpenseAmountCents: Value(maxExpenseAmountCents),
+      maxShiftVarianceCents: Value(maxShiftVarianceCents),
+      emergencyManagerCapPercent: Value(emergencyManagerCapPercent),
+      canEditPrice: Value(canEditPrice),
+      canCancelInvoice: Value(canCancelInvoice),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory PolicyLimit.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PolicyLimit(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      role: serializer.fromJson<String>(json['role']),
+      maxDiscountPercent: serializer.fromJson<int>(json['maxDiscountPercent']),
+      maxRefundAmountCents: serializer.fromJson<int>(
+        json['maxRefundAmountCents'],
+      ),
+      maxExpenseAmountCents: serializer.fromJson<int>(
+        json['maxExpenseAmountCents'],
+      ),
+      maxShiftVarianceCents: serializer.fromJson<int>(
+        json['maxShiftVarianceCents'],
+      ),
+      emergencyManagerCapPercent: serializer.fromJson<int>(
+        json['emergencyManagerCapPercent'],
+      ),
+      canEditPrice: serializer.fromJson<bool>(json['canEditPrice']),
+      canCancelInvoice: serializer.fromJson<bool>(json['canCancelInvoice']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'role': serializer.toJson<String>(role),
+      'maxDiscountPercent': serializer.toJson<int>(maxDiscountPercent),
+      'maxRefundAmountCents': serializer.toJson<int>(maxRefundAmountCents),
+      'maxExpenseAmountCents': serializer.toJson<int>(maxExpenseAmountCents),
+      'maxShiftVarianceCents': serializer.toJson<int>(maxShiftVarianceCents),
+      'emergencyManagerCapPercent': serializer.toJson<int>(
+        emergencyManagerCapPercent,
+      ),
+      'canEditPrice': serializer.toJson<bool>(canEditPrice),
+      'canCancelInvoice': serializer.toJson<bool>(canCancelInvoice),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  PolicyLimit copyWith({
+    String? id,
+    String? merchantId,
+    String? role,
+    int? maxDiscountPercent,
+    int? maxRefundAmountCents,
+    int? maxExpenseAmountCents,
+    int? maxShiftVarianceCents,
+    int? emergencyManagerCapPercent,
+    bool? canEditPrice,
+    bool? canCancelInvoice,
+    DateTime? updatedAt,
+  }) => PolicyLimit(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    role: role ?? this.role,
+    maxDiscountPercent: maxDiscountPercent ?? this.maxDiscountPercent,
+    maxRefundAmountCents: maxRefundAmountCents ?? this.maxRefundAmountCents,
+    maxExpenseAmountCents: maxExpenseAmountCents ?? this.maxExpenseAmountCents,
+    maxShiftVarianceCents: maxShiftVarianceCents ?? this.maxShiftVarianceCents,
+    emergencyManagerCapPercent:
+        emergencyManagerCapPercent ?? this.emergencyManagerCapPercent,
+    canEditPrice: canEditPrice ?? this.canEditPrice,
+    canCancelInvoice: canCancelInvoice ?? this.canCancelInvoice,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  PolicyLimit copyWithCompanion(PolicyLimitsCompanion data) {
+    return PolicyLimit(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      role: data.role.present ? data.role.value : this.role,
+      maxDiscountPercent: data.maxDiscountPercent.present
+          ? data.maxDiscountPercent.value
+          : this.maxDiscountPercent,
+      maxRefundAmountCents: data.maxRefundAmountCents.present
+          ? data.maxRefundAmountCents.value
+          : this.maxRefundAmountCents,
+      maxExpenseAmountCents: data.maxExpenseAmountCents.present
+          ? data.maxExpenseAmountCents.value
+          : this.maxExpenseAmountCents,
+      maxShiftVarianceCents: data.maxShiftVarianceCents.present
+          ? data.maxShiftVarianceCents.value
+          : this.maxShiftVarianceCents,
+      emergencyManagerCapPercent: data.emergencyManagerCapPercent.present
+          ? data.emergencyManagerCapPercent.value
+          : this.emergencyManagerCapPercent,
+      canEditPrice: data.canEditPrice.present
+          ? data.canEditPrice.value
+          : this.canEditPrice,
+      canCancelInvoice: data.canCancelInvoice.present
+          ? data.canCancelInvoice.value
+          : this.canCancelInvoice,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PolicyLimit(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('role: $role, ')
+          ..write('maxDiscountPercent: $maxDiscountPercent, ')
+          ..write('maxRefundAmountCents: $maxRefundAmountCents, ')
+          ..write('maxExpenseAmountCents: $maxExpenseAmountCents, ')
+          ..write('maxShiftVarianceCents: $maxShiftVarianceCents, ')
+          ..write('emergencyManagerCapPercent: $emergencyManagerCapPercent, ')
+          ..write('canEditPrice: $canEditPrice, ')
+          ..write('canCancelInvoice: $canCancelInvoice, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    role,
+    maxDiscountPercent,
+    maxRefundAmountCents,
+    maxExpenseAmountCents,
+    maxShiftVarianceCents,
+    emergencyManagerCapPercent,
+    canEditPrice,
+    canCancelInvoice,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PolicyLimit &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.role == this.role &&
+          other.maxDiscountPercent == this.maxDiscountPercent &&
+          other.maxRefundAmountCents == this.maxRefundAmountCents &&
+          other.maxExpenseAmountCents == this.maxExpenseAmountCents &&
+          other.maxShiftVarianceCents == this.maxShiftVarianceCents &&
+          other.emergencyManagerCapPercent == this.emergencyManagerCapPercent &&
+          other.canEditPrice == this.canEditPrice &&
+          other.canCancelInvoice == this.canCancelInvoice &&
+          other.updatedAt == this.updatedAt);
+}
+
+class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimit> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> role;
+  final Value<int> maxDiscountPercent;
+  final Value<int> maxRefundAmountCents;
+  final Value<int> maxExpenseAmountCents;
+  final Value<int> maxShiftVarianceCents;
+  final Value<int> emergencyManagerCapPercent;
+  final Value<bool> canEditPrice;
+  final Value<bool> canCancelInvoice;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const PolicyLimitsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.role = const Value.absent(),
+    this.maxDiscountPercent = const Value.absent(),
+    this.maxRefundAmountCents = const Value.absent(),
+    this.maxExpenseAmountCents = const Value.absent(),
+    this.maxShiftVarianceCents = const Value.absent(),
+    this.emergencyManagerCapPercent = const Value.absent(),
+    this.canEditPrice = const Value.absent(),
+    this.canCancelInvoice = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PolicyLimitsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String role,
+    this.maxDiscountPercent = const Value.absent(),
+    this.maxRefundAmountCents = const Value.absent(),
+    this.maxExpenseAmountCents = const Value.absent(),
+    this.maxShiftVarianceCents = const Value.absent(),
+    this.emergencyManagerCapPercent = const Value.absent(),
+    this.canEditPrice = const Value.absent(),
+    this.canCancelInvoice = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       role = Value(role);
+  static Insertable<PolicyLimit> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? role,
+    Expression<int>? maxDiscountPercent,
+    Expression<int>? maxRefundAmountCents,
+    Expression<int>? maxExpenseAmountCents,
+    Expression<int>? maxShiftVarianceCents,
+    Expression<int>? emergencyManagerCapPercent,
+    Expression<bool>? canEditPrice,
+    Expression<bool>? canCancelInvoice,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (role != null) 'role': role,
+      if (maxDiscountPercent != null)
+        'max_discount_percent': maxDiscountPercent,
+      if (maxRefundAmountCents != null)
+        'max_refund_amount_cents': maxRefundAmountCents,
+      if (maxExpenseAmountCents != null)
+        'max_expense_amount_cents': maxExpenseAmountCents,
+      if (maxShiftVarianceCents != null)
+        'max_shift_variance_cents': maxShiftVarianceCents,
+      if (emergencyManagerCapPercent != null)
+        'emergency_manager_cap_percent': emergencyManagerCapPercent,
+      if (canEditPrice != null) 'can_edit_price': canEditPrice,
+      if (canCancelInvoice != null) 'can_cancel_invoice': canCancelInvoice,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PolicyLimitsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? role,
+    Value<int>? maxDiscountPercent,
+    Value<int>? maxRefundAmountCents,
+    Value<int>? maxExpenseAmountCents,
+    Value<int>? maxShiftVarianceCents,
+    Value<int>? emergencyManagerCapPercent,
+    Value<bool>? canEditPrice,
+    Value<bool>? canCancelInvoice,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return PolicyLimitsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      role: role ?? this.role,
+      maxDiscountPercent: maxDiscountPercent ?? this.maxDiscountPercent,
+      maxRefundAmountCents: maxRefundAmountCents ?? this.maxRefundAmountCents,
+      maxExpenseAmountCents:
+          maxExpenseAmountCents ?? this.maxExpenseAmountCents,
+      maxShiftVarianceCents:
+          maxShiftVarianceCents ?? this.maxShiftVarianceCents,
+      emergencyManagerCapPercent:
+          emergencyManagerCapPercent ?? this.emergencyManagerCapPercent,
+      canEditPrice: canEditPrice ?? this.canEditPrice,
+      canCancelInvoice: canCancelInvoice ?? this.canCancelInvoice,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (maxDiscountPercent.present) {
+      map['max_discount_percent'] = Variable<int>(maxDiscountPercent.value);
+    }
+    if (maxRefundAmountCents.present) {
+      map['max_refund_amount_cents'] = Variable<int>(
+        maxRefundAmountCents.value,
+      );
+    }
+    if (maxExpenseAmountCents.present) {
+      map['max_expense_amount_cents'] = Variable<int>(
+        maxExpenseAmountCents.value,
+      );
+    }
+    if (maxShiftVarianceCents.present) {
+      map['max_shift_variance_cents'] = Variable<int>(
+        maxShiftVarianceCents.value,
+      );
+    }
+    if (emergencyManagerCapPercent.present) {
+      map['emergency_manager_cap_percent'] = Variable<int>(
+        emergencyManagerCapPercent.value,
+      );
+    }
+    if (canEditPrice.present) {
+      map['can_edit_price'] = Variable<bool>(canEditPrice.value);
+    }
+    if (canCancelInvoice.present) {
+      map['can_cancel_invoice'] = Variable<bool>(canCancelInvoice.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PolicyLimitsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('role: $role, ')
+          ..write('maxDiscountPercent: $maxDiscountPercent, ')
+          ..write('maxRefundAmountCents: $maxRefundAmountCents, ')
+          ..write('maxExpenseAmountCents: $maxExpenseAmountCents, ')
+          ..write('maxShiftVarianceCents: $maxShiftVarianceCents, ')
+          ..write('emergencyManagerCapPercent: $emergencyManagerCapPercent, ')
+          ..write('canEditPrice: $canEditPrice, ')
+          ..write('canCancelInvoice: $canCancelInvoice, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ApprovalRequestsTable extends ApprovalRequests
+    with TableInfo<$ApprovalRequestsTable, ApprovalRequest> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ApprovalRequestsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _requestedByUserIdMeta = const VerificationMeta(
+    'requestedByUserId',
+  );
+  @override
+  late final GeneratedColumn<String> requestedByUserId =
+      GeneratedColumn<String>(
+        'requested_by_user_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _approvedByUserIdMeta = const VerificationMeta(
+    'approvedByUserId',
+  );
+  @override
+  late final GeneratedColumn<String> approvedByUserId = GeneratedColumn<String>(
+    'approved_by_user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _actionTypeMeta = const VerificationMeta(
+    'actionType',
+  );
+  @override
+  late final GeneratedColumn<String> actionType = GeneratedColumn<String>(
+    'action_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetEntityIdMeta = const VerificationMeta(
+    'targetEntityId',
+  );
+  @override
+  late final GeneratedColumn<String> targetEntityId = GeneratedColumn<String>(
+    'target_entity_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetEntityDescriptionMeta =
+      const VerificationMeta('targetEntityDescription');
+  @override
+  late final GeneratedColumn<String> targetEntityDescription =
+      GeneratedColumn<String>(
+        'target_entity_description',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _requestedValueMeta = const VerificationMeta(
+    'requestedValue',
+  );
+  @override
+  late final GeneratedColumn<String> requestedValue = GeneratedColumn<String>(
+    'requested_value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _policyLimitMeta = const VerificationMeta(
+    'policyLimit',
+  );
+  @override
+  late final GeneratedColumn<String> policyLimit = GeneratedColumn<String>(
+    'policy_limit',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _resolvedAtMeta = const VerificationMeta(
+    'resolvedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> resolvedAt = GeneratedColumn<DateTime>(
+    'resolved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    requestedByUserId,
+    approvedByUserId,
+    actionType,
+    targetEntityId,
+    targetEntityDescription,
+    requestedValue,
+    policyLimit,
+    status,
+    reason,
+    createdAt,
+    resolvedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'approval_requests';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ApprovalRequest> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('requested_by_user_id')) {
+      context.handle(
+        _requestedByUserIdMeta,
+        requestedByUserId.isAcceptableOrUnknown(
+          data['requested_by_user_id']!,
+          _requestedByUserIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_requestedByUserIdMeta);
+    }
+    if (data.containsKey('approved_by_user_id')) {
+      context.handle(
+        _approvedByUserIdMeta,
+        approvedByUserId.isAcceptableOrUnknown(
+          data['approved_by_user_id']!,
+          _approvedByUserIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('action_type')) {
+      context.handle(
+        _actionTypeMeta,
+        actionType.isAcceptableOrUnknown(data['action_type']!, _actionTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionTypeMeta);
+    }
+    if (data.containsKey('target_entity_id')) {
+      context.handle(
+        _targetEntityIdMeta,
+        targetEntityId.isAcceptableOrUnknown(
+          data['target_entity_id']!,
+          _targetEntityIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_targetEntityIdMeta);
+    }
+    if (data.containsKey('target_entity_description')) {
+      context.handle(
+        _targetEntityDescriptionMeta,
+        targetEntityDescription.isAcceptableOrUnknown(
+          data['target_entity_description']!,
+          _targetEntityDescriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_targetEntityDescriptionMeta);
+    }
+    if (data.containsKey('requested_value')) {
+      context.handle(
+        _requestedValueMeta,
+        requestedValue.isAcceptableOrUnknown(
+          data['requested_value']!,
+          _requestedValueMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_requestedValueMeta);
+    }
+    if (data.containsKey('policy_limit')) {
+      context.handle(
+        _policyLimitMeta,
+        policyLimit.isAcceptableOrUnknown(
+          data['policy_limit']!,
+          _policyLimitMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_policyLimitMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('resolved_at')) {
+      context.handle(
+        _resolvedAtMeta,
+        resolvedAt.isAcceptableOrUnknown(data['resolved_at']!, _resolvedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ApprovalRequest map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ApprovalRequest(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      requestedByUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}requested_by_user_id'],
+      )!,
+      approvedByUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approved_by_user_id'],
+      ),
+      actionType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action_type'],
+      )!,
+      targetEntityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_entity_id'],
+      )!,
+      targetEntityDescription: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_entity_description'],
+      )!,
+      requestedValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}requested_value'],
+      )!,
+      policyLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}policy_limit'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      resolvedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}resolved_at'],
+      ),
+    );
+  }
+
+  @override
+  $ApprovalRequestsTable createAlias(String alias) {
+    return $ApprovalRequestsTable(attachedDatabase, alias);
+  }
+}
+
+class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String requestedByUserId;
+  final String? approvedByUserId;
+  final String actionType;
+  final String targetEntityId;
+  final String targetEntityDescription;
+  final String requestedValue;
+  final String policyLimit;
+  final String status;
+  final String? reason;
+  final DateTime createdAt;
+  final DateTime? resolvedAt;
+  const ApprovalRequest({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.requestedByUserId,
+    this.approvedByUserId,
+    required this.actionType,
+    required this.targetEntityId,
+    required this.targetEntityDescription,
+    required this.requestedValue,
+    required this.policyLimit,
+    required this.status,
+    this.reason,
+    required this.createdAt,
+    this.resolvedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['requested_by_user_id'] = Variable<String>(requestedByUserId);
+    if (!nullToAbsent || approvedByUserId != null) {
+      map['approved_by_user_id'] = Variable<String>(approvedByUserId);
+    }
+    map['action_type'] = Variable<String>(actionType);
+    map['target_entity_id'] = Variable<String>(targetEntityId);
+    map['target_entity_description'] = Variable<String>(
+      targetEntityDescription,
+    );
+    map['requested_value'] = Variable<String>(requestedValue);
+    map['policy_limit'] = Variable<String>(policyLimit);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || reason != null) {
+      map['reason'] = Variable<String>(reason);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || resolvedAt != null) {
+      map['resolved_at'] = Variable<DateTime>(resolvedAt);
+    }
+    return map;
+  }
+
+  ApprovalRequestsCompanion toCompanion(bool nullToAbsent) {
+    return ApprovalRequestsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      requestedByUserId: Value(requestedByUserId),
+      approvedByUserId: approvedByUserId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvedByUserId),
+      actionType: Value(actionType),
+      targetEntityId: Value(targetEntityId),
+      targetEntityDescription: Value(targetEntityDescription),
+      requestedValue: Value(requestedValue),
+      policyLimit: Value(policyLimit),
+      status: Value(status),
+      reason: reason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reason),
+      createdAt: Value(createdAt),
+      resolvedAt: resolvedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolvedAt),
+    );
+  }
+
+  factory ApprovalRequest.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ApprovalRequest(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      requestedByUserId: serializer.fromJson<String>(json['requestedByUserId']),
+      approvedByUserId: serializer.fromJson<String?>(json['approvedByUserId']),
+      actionType: serializer.fromJson<String>(json['actionType']),
+      targetEntityId: serializer.fromJson<String>(json['targetEntityId']),
+      targetEntityDescription: serializer.fromJson<String>(
+        json['targetEntityDescription'],
+      ),
+      requestedValue: serializer.fromJson<String>(json['requestedValue']),
+      policyLimit: serializer.fromJson<String>(json['policyLimit']),
+      status: serializer.fromJson<String>(json['status']),
+      reason: serializer.fromJson<String?>(json['reason']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      resolvedAt: serializer.fromJson<DateTime?>(json['resolvedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'requestedByUserId': serializer.toJson<String>(requestedByUserId),
+      'approvedByUserId': serializer.toJson<String?>(approvedByUserId),
+      'actionType': serializer.toJson<String>(actionType),
+      'targetEntityId': serializer.toJson<String>(targetEntityId),
+      'targetEntityDescription': serializer.toJson<String>(
+        targetEntityDescription,
+      ),
+      'requestedValue': serializer.toJson<String>(requestedValue),
+      'policyLimit': serializer.toJson<String>(policyLimit),
+      'status': serializer.toJson<String>(status),
+      'reason': serializer.toJson<String?>(reason),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'resolvedAt': serializer.toJson<DateTime?>(resolvedAt),
+    };
+  }
+
+  ApprovalRequest copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? requestedByUserId,
+    Value<String?> approvedByUserId = const Value.absent(),
+    String? actionType,
+    String? targetEntityId,
+    String? targetEntityDescription,
+    String? requestedValue,
+    String? policyLimit,
+    String? status,
+    Value<String?> reason = const Value.absent(),
+    DateTime? createdAt,
+    Value<DateTime?> resolvedAt = const Value.absent(),
+  }) => ApprovalRequest(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    requestedByUserId: requestedByUserId ?? this.requestedByUserId,
+    approvedByUserId: approvedByUserId.present
+        ? approvedByUserId.value
+        : this.approvedByUserId,
+    actionType: actionType ?? this.actionType,
+    targetEntityId: targetEntityId ?? this.targetEntityId,
+    targetEntityDescription:
+        targetEntityDescription ?? this.targetEntityDescription,
+    requestedValue: requestedValue ?? this.requestedValue,
+    policyLimit: policyLimit ?? this.policyLimit,
+    status: status ?? this.status,
+    reason: reason.present ? reason.value : this.reason,
+    createdAt: createdAt ?? this.createdAt,
+    resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
+  );
+  ApprovalRequest copyWithCompanion(ApprovalRequestsCompanion data) {
+    return ApprovalRequest(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      requestedByUserId: data.requestedByUserId.present
+          ? data.requestedByUserId.value
+          : this.requestedByUserId,
+      approvedByUserId: data.approvedByUserId.present
+          ? data.approvedByUserId.value
+          : this.approvedByUserId,
+      actionType: data.actionType.present
+          ? data.actionType.value
+          : this.actionType,
+      targetEntityId: data.targetEntityId.present
+          ? data.targetEntityId.value
+          : this.targetEntityId,
+      targetEntityDescription: data.targetEntityDescription.present
+          ? data.targetEntityDescription.value
+          : this.targetEntityDescription,
+      requestedValue: data.requestedValue.present
+          ? data.requestedValue.value
+          : this.requestedValue,
+      policyLimit: data.policyLimit.present
+          ? data.policyLimit.value
+          : this.policyLimit,
+      status: data.status.present ? data.status.value : this.status,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      resolvedAt: data.resolvedAt.present
+          ? data.resolvedAt.value
+          : this.resolvedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ApprovalRequest(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('requestedByUserId: $requestedByUserId, ')
+          ..write('approvedByUserId: $approvedByUserId, ')
+          ..write('actionType: $actionType, ')
+          ..write('targetEntityId: $targetEntityId, ')
+          ..write('targetEntityDescription: $targetEntityDescription, ')
+          ..write('requestedValue: $requestedValue, ')
+          ..write('policyLimit: $policyLimit, ')
+          ..write('status: $status, ')
+          ..write('reason: $reason, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('resolvedAt: $resolvedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    requestedByUserId,
+    approvedByUserId,
+    actionType,
+    targetEntityId,
+    targetEntityDescription,
+    requestedValue,
+    policyLimit,
+    status,
+    reason,
+    createdAt,
+    resolvedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ApprovalRequest &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.requestedByUserId == this.requestedByUserId &&
+          other.approvedByUserId == this.approvedByUserId &&
+          other.actionType == this.actionType &&
+          other.targetEntityId == this.targetEntityId &&
+          other.targetEntityDescription == this.targetEntityDescription &&
+          other.requestedValue == this.requestedValue &&
+          other.policyLimit == this.policyLimit &&
+          other.status == this.status &&
+          other.reason == this.reason &&
+          other.createdAt == this.createdAt &&
+          other.resolvedAt == this.resolvedAt);
+}
+
+class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> requestedByUserId;
+  final Value<String?> approvedByUserId;
+  final Value<String> actionType;
+  final Value<String> targetEntityId;
+  final Value<String> targetEntityDescription;
+  final Value<String> requestedValue;
+  final Value<String> policyLimit;
+  final Value<String> status;
+  final Value<String?> reason;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> resolvedAt;
+  final Value<int> rowid;
+  const ApprovalRequestsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.requestedByUserId = const Value.absent(),
+    this.approvedByUserId = const Value.absent(),
+    this.actionType = const Value.absent(),
+    this.targetEntityId = const Value.absent(),
+    this.targetEntityDescription = const Value.absent(),
+    this.requestedValue = const Value.absent(),
+    this.policyLimit = const Value.absent(),
+    this.status = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ApprovalRequestsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String requestedByUserId,
+    this.approvedByUserId = const Value.absent(),
+    required String actionType,
+    required String targetEntityId,
+    required String targetEntityDescription,
+    required String requestedValue,
+    required String policyLimit,
+    required String status,
+    this.reason = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       requestedByUserId = Value(requestedByUserId),
+       actionType = Value(actionType),
+       targetEntityId = Value(targetEntityId),
+       targetEntityDescription = Value(targetEntityDescription),
+       requestedValue = Value(requestedValue),
+       policyLimit = Value(policyLimit),
+       status = Value(status);
+  static Insertable<ApprovalRequest> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? requestedByUserId,
+    Expression<String>? approvedByUserId,
+    Expression<String>? actionType,
+    Expression<String>? targetEntityId,
+    Expression<String>? targetEntityDescription,
+    Expression<String>? requestedValue,
+    Expression<String>? policyLimit,
+    Expression<String>? status,
+    Expression<String>? reason,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? resolvedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (requestedByUserId != null) 'requested_by_user_id': requestedByUserId,
+      if (approvedByUserId != null) 'approved_by_user_id': approvedByUserId,
+      if (actionType != null) 'action_type': actionType,
+      if (targetEntityId != null) 'target_entity_id': targetEntityId,
+      if (targetEntityDescription != null)
+        'target_entity_description': targetEntityDescription,
+      if (requestedValue != null) 'requested_value': requestedValue,
+      if (policyLimit != null) 'policy_limit': policyLimit,
+      if (status != null) 'status': status,
+      if (reason != null) 'reason': reason,
+      if (createdAt != null) 'created_at': createdAt,
+      if (resolvedAt != null) 'resolved_at': resolvedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ApprovalRequestsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? requestedByUserId,
+    Value<String?>? approvedByUserId,
+    Value<String>? actionType,
+    Value<String>? targetEntityId,
+    Value<String>? targetEntityDescription,
+    Value<String>? requestedValue,
+    Value<String>? policyLimit,
+    Value<String>? status,
+    Value<String?>? reason,
+    Value<DateTime>? createdAt,
+    Value<DateTime?>? resolvedAt,
+    Value<int>? rowid,
+  }) {
+    return ApprovalRequestsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      requestedByUserId: requestedByUserId ?? this.requestedByUserId,
+      approvedByUserId: approvedByUserId ?? this.approvedByUserId,
+      actionType: actionType ?? this.actionType,
+      targetEntityId: targetEntityId ?? this.targetEntityId,
+      targetEntityDescription:
+          targetEntityDescription ?? this.targetEntityDescription,
+      requestedValue: requestedValue ?? this.requestedValue,
+      policyLimit: policyLimit ?? this.policyLimit,
+      status: status ?? this.status,
+      reason: reason ?? this.reason,
+      createdAt: createdAt ?? this.createdAt,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (requestedByUserId.present) {
+      map['requested_by_user_id'] = Variable<String>(requestedByUserId.value);
+    }
+    if (approvedByUserId.present) {
+      map['approved_by_user_id'] = Variable<String>(approvedByUserId.value);
+    }
+    if (actionType.present) {
+      map['action_type'] = Variable<String>(actionType.value);
+    }
+    if (targetEntityId.present) {
+      map['target_entity_id'] = Variable<String>(targetEntityId.value);
+    }
+    if (targetEntityDescription.present) {
+      map['target_entity_description'] = Variable<String>(
+        targetEntityDescription.value,
+      );
+    }
+    if (requestedValue.present) {
+      map['requested_value'] = Variable<String>(requestedValue.value);
+    }
+    if (policyLimit.present) {
+      map['policy_limit'] = Variable<String>(policyLimit.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (resolvedAt.present) {
+      map['resolved_at'] = Variable<DateTime>(resolvedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ApprovalRequestsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('requestedByUserId: $requestedByUserId, ')
+          ..write('approvedByUserId: $approvedByUserId, ')
+          ..write('actionType: $actionType, ')
+          ..write('targetEntityId: $targetEntityId, ')
+          ..write('targetEntityDescription: $targetEntityDescription, ')
+          ..write('requestedValue: $requestedValue, ')
+          ..write('policyLimit: $policyLimit, ')
+          ..write('status: $status, ')
+          ..write('reason: $reason, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('resolvedAt: $resolvedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -18200,6 +19809,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CashShiftsTable cashShifts = $CashShiftsTable(this);
   late final $ReturnsTable returns = $ReturnsTable(this);
   late final $ReturnItemsTable returnItems = $ReturnItemsTable(this);
+  late final $PolicyLimitsTable policyLimits = $PolicyLimitsTable(this);
+  late final $ApprovalRequestsTable approvalRequests = $ApprovalRequestsTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -18231,6 +19844,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     cashShifts,
     returns,
     returnItems,
+    policyLimits,
+    approvalRequests,
   ];
 }
 
@@ -21077,6 +22692,7 @@ typedef $$DevicesTableProcessedTableManager =
 typedef $$UsersTableCreateCompanionBuilder = UsersCompanion Function({
   required String id,
   required String merchantId,
+  Value<String?> branchId,
   required String name,
   required String role,
   required String pinHash,
@@ -21087,6 +22703,7 @@ typedef $$UsersTableCreateCompanionBuilder = UsersCompanion Function({
 typedef $$UsersTableUpdateCompanionBuilder = UsersCompanion Function({
   Value<String> id,
   Value<String> merchantId,
+  Value<String?> branchId,
   Value<String> name,
   Value<String> role,
   Value<String> pinHash,
@@ -21133,6 +22750,11 @@ class $$UsersTableFilterComposer extends Composer<_$AppDatabase, $UsersTable> {
 
   ColumnFilters<String> get merchantId => $composableBuilder(
     column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21206,6 +22828,11 @@ class $$UsersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -21248,6 +22875,9 @@ class $$UsersTableAnnotationComposer
     column: $table.merchantId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
@@ -21320,6 +22950,7 @@ class $$UsersTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> merchantId = const Value.absent(),
+                Value<String?> branchId = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> role = const Value.absent(),
                 Value<String> pinHash = const Value.absent(),
@@ -21329,6 +22960,7 @@ class $$UsersTableTableManager
               }) => UsersCompanion(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 role: role,
                 pinHash: pinHash,
@@ -21340,6 +22972,7 @@ class $$UsersTableTableManager
               ({
                 required String id,
                 required String merchantId,
+                Value<String?> branchId = const Value.absent(),
                 required String name,
                 required String role,
                 required String pinHash,
@@ -21349,6 +22982,7 @@ class $$UsersTableTableManager
               }) => UsersCompanion.insert(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 role: role,
                 pinHash: pinHash,
@@ -36127,6 +37761,749 @@ typedef $$ReturnItemsTableProcessedTableManager =
       ReturnItemEntry,
       PrefetchHooks Function({bool returnId, bool productId})
     >;
+typedef $$PolicyLimitsTableCreateCompanionBuilder =
+    PolicyLimitsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String role,
+      Value<int> maxDiscountPercent,
+      Value<int> maxRefundAmountCents,
+      Value<int> maxExpenseAmountCents,
+      Value<int> maxShiftVarianceCents,
+      Value<int> emergencyManagerCapPercent,
+      Value<bool> canEditPrice,
+      Value<bool> canCancelInvoice,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$PolicyLimitsTableUpdateCompanionBuilder =
+    PolicyLimitsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> role,
+      Value<int> maxDiscountPercent,
+      Value<int> maxRefundAmountCents,
+      Value<int> maxExpenseAmountCents,
+      Value<int> maxShiftVarianceCents,
+      Value<int> emergencyManagerCapPercent,
+      Value<bool> canEditPrice,
+      Value<bool> canCancelInvoice,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$PolicyLimitsTableFilterComposer
+    extends Composer<_$AppDatabase, $PolicyLimitsTable> {
+  $$PolicyLimitsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxDiscountPercent => $composableBuilder(
+    column: $table.maxDiscountPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxRefundAmountCents => $composableBuilder(
+    column: $table.maxRefundAmountCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxExpenseAmountCents => $composableBuilder(
+    column: $table.maxExpenseAmountCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxShiftVarianceCents => $composableBuilder(
+    column: $table.maxShiftVarianceCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get emergencyManagerCapPercent => $composableBuilder(
+    column: $table.emergencyManagerCapPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get canEditPrice => $composableBuilder(
+    column: $table.canEditPrice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get canCancelInvoice => $composableBuilder(
+    column: $table.canCancelInvoice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PolicyLimitsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PolicyLimitsTable> {
+  $$PolicyLimitsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxDiscountPercent => $composableBuilder(
+    column: $table.maxDiscountPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxRefundAmountCents => $composableBuilder(
+    column: $table.maxRefundAmountCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxExpenseAmountCents => $composableBuilder(
+    column: $table.maxExpenseAmountCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxShiftVarianceCents => $composableBuilder(
+    column: $table.maxShiftVarianceCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get emergencyManagerCapPercent => $composableBuilder(
+    column: $table.emergencyManagerCapPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get canEditPrice => $composableBuilder(
+    column: $table.canEditPrice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get canCancelInvoice => $composableBuilder(
+    column: $table.canCancelInvoice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PolicyLimitsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PolicyLimitsTable> {
+  $$PolicyLimitsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<int> get maxDiscountPercent => $composableBuilder(
+    column: $table.maxDiscountPercent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxRefundAmountCents => $composableBuilder(
+    column: $table.maxRefundAmountCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxExpenseAmountCents => $composableBuilder(
+    column: $table.maxExpenseAmountCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxShiftVarianceCents => $composableBuilder(
+    column: $table.maxShiftVarianceCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get emergencyManagerCapPercent => $composableBuilder(
+    column: $table.emergencyManagerCapPercent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get canEditPrice => $composableBuilder(
+    column: $table.canEditPrice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get canCancelInvoice => $composableBuilder(
+    column: $table.canCancelInvoice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$PolicyLimitsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PolicyLimitsTable,
+          PolicyLimit,
+          $$PolicyLimitsTableFilterComposer,
+          $$PolicyLimitsTableOrderingComposer,
+          $$PolicyLimitsTableAnnotationComposer,
+          $$PolicyLimitsTableCreateCompanionBuilder,
+          $$PolicyLimitsTableUpdateCompanionBuilder,
+          (
+            PolicyLimit,
+            BaseReferences<_$AppDatabase, $PolicyLimitsTable, PolicyLimit>,
+          ),
+          PolicyLimit,
+          PrefetchHooks Function()
+        > {
+  $$PolicyLimitsTableTableManager(_$AppDatabase db, $PolicyLimitsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PolicyLimitsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PolicyLimitsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PolicyLimitsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<int> maxDiscountPercent = const Value.absent(),
+                Value<int> maxRefundAmountCents = const Value.absent(),
+                Value<int> maxExpenseAmountCents = const Value.absent(),
+                Value<int> maxShiftVarianceCents = const Value.absent(),
+                Value<int> emergencyManagerCapPercent = const Value.absent(),
+                Value<bool> canEditPrice = const Value.absent(),
+                Value<bool> canCancelInvoice = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PolicyLimitsCompanion(
+                id: id,
+                merchantId: merchantId,
+                role: role,
+                maxDiscountPercent: maxDiscountPercent,
+                maxRefundAmountCents: maxRefundAmountCents,
+                maxExpenseAmountCents: maxExpenseAmountCents,
+                maxShiftVarianceCents: maxShiftVarianceCents,
+                emergencyManagerCapPercent: emergencyManagerCapPercent,
+                canEditPrice: canEditPrice,
+                canCancelInvoice: canCancelInvoice,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String role,
+                Value<int> maxDiscountPercent = const Value.absent(),
+                Value<int> maxRefundAmountCents = const Value.absent(),
+                Value<int> maxExpenseAmountCents = const Value.absent(),
+                Value<int> maxShiftVarianceCents = const Value.absent(),
+                Value<int> emergencyManagerCapPercent = const Value.absent(),
+                Value<bool> canEditPrice = const Value.absent(),
+                Value<bool> canCancelInvoice = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PolicyLimitsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                role: role,
+                maxDiscountPercent: maxDiscountPercent,
+                maxRefundAmountCents: maxRefundAmountCents,
+                maxExpenseAmountCents: maxExpenseAmountCents,
+                maxShiftVarianceCents: maxShiftVarianceCents,
+                emergencyManagerCapPercent: emergencyManagerCapPercent,
+                canEditPrice: canEditPrice,
+                canCancelInvoice: canCancelInvoice,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PolicyLimitsTable, PolicyLimit>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PolicyLimitsTable,
+                    PolicyLimit
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PolicyLimitsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PolicyLimitsTable,
+      PolicyLimit,
+      $$PolicyLimitsTableFilterComposer,
+      $$PolicyLimitsTableOrderingComposer,
+      $$PolicyLimitsTableAnnotationComposer,
+      $$PolicyLimitsTableCreateCompanionBuilder,
+      $$PolicyLimitsTableUpdateCompanionBuilder,
+      (
+        PolicyLimit,
+        BaseReferences<_$AppDatabase, $PolicyLimitsTable, PolicyLimit>,
+      ),
+      PolicyLimit,
+      PrefetchHooks Function()
+    >;
+typedef $$ApprovalRequestsTableCreateCompanionBuilder =
+    ApprovalRequestsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String requestedByUserId,
+      Value<String?> approvedByUserId,
+      required String actionType,
+      required String targetEntityId,
+      required String targetEntityDescription,
+      required String requestedValue,
+      required String policyLimit,
+      required String status,
+      Value<String?> reason,
+      Value<DateTime> createdAt,
+      Value<DateTime?> resolvedAt,
+      Value<int> rowid,
+    });
+typedef $$ApprovalRequestsTableUpdateCompanionBuilder =
+    ApprovalRequestsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> requestedByUserId,
+      Value<String?> approvedByUserId,
+      Value<String> actionType,
+      Value<String> targetEntityId,
+      Value<String> targetEntityDescription,
+      Value<String> requestedValue,
+      Value<String> policyLimit,
+      Value<String> status,
+      Value<String?> reason,
+      Value<DateTime> createdAt,
+      Value<DateTime?> resolvedAt,
+      Value<int> rowid,
+    });
+
+class $$ApprovalRequestsTableFilterComposer
+    extends Composer<_$AppDatabase, $ApprovalRequestsTable> {
+  $$ApprovalRequestsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get requestedByUserId => $composableBuilder(
+    column: $table.requestedByUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approvedByUserId => $composableBuilder(
+    column: $table.approvedByUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetEntityId => $composableBuilder(
+    column: $table.targetEntityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetEntityDescription => $composableBuilder(
+    column: $table.targetEntityDescription,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get requestedValue => $composableBuilder(
+    column: $table.requestedValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get policyLimit => $composableBuilder(
+    column: $table.policyLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ApprovalRequestsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ApprovalRequestsTable> {
+  $$ApprovalRequestsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get requestedByUserId => $composableBuilder(
+    column: $table.requestedByUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approvedByUserId => $composableBuilder(
+    column: $table.approvedByUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetEntityId => $composableBuilder(
+    column: $table.targetEntityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetEntityDescription => $composableBuilder(
+    column: $table.targetEntityDescription,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get requestedValue => $composableBuilder(
+    column: $table.requestedValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get policyLimit => $composableBuilder(
+    column: $table.policyLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ApprovalRequestsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ApprovalRequestsTable> {
+  $$ApprovalRequestsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+
+  GeneratedColumn<String> get requestedByUserId => $composableBuilder(
+    column: $table.requestedByUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get approvedByUserId => $composableBuilder(
+    column: $table.approvedByUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get actionType => $composableBuilder(
+    column: $table.actionType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetEntityId => $composableBuilder(
+    column: $table.targetEntityId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get targetEntityDescription => $composableBuilder(
+    column: $table.targetEntityDescription,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get requestedValue => $composableBuilder(
+    column: $table.requestedValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get policyLimit => $composableBuilder(
+    column: $table.policyLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$ApprovalRequestsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ApprovalRequestsTable,
+          ApprovalRequest,
+          $$ApprovalRequestsTableFilterComposer,
+          $$ApprovalRequestsTableOrderingComposer,
+          $$ApprovalRequestsTableAnnotationComposer,
+          $$ApprovalRequestsTableCreateCompanionBuilder,
+          $$ApprovalRequestsTableUpdateCompanionBuilder,
+          (
+            ApprovalRequest,
+            BaseReferences<
+              _$AppDatabase,
+              $ApprovalRequestsTable,
+              ApprovalRequest
+            >,
+          ),
+          ApprovalRequest,
+          PrefetchHooks Function()
+        > {
+  $$ApprovalRequestsTableTableManager(
+    _$AppDatabase db,
+    $ApprovalRequestsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ApprovalRequestsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ApprovalRequestsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ApprovalRequestsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> requestedByUserId = const Value.absent(),
+                Value<String?> approvedByUserId = const Value.absent(),
+                Value<String> actionType = const Value.absent(),
+                Value<String> targetEntityId = const Value.absent(),
+                Value<String> targetEntityDescription = const Value.absent(),
+                Value<String> requestedValue = const Value.absent(),
+                Value<String> policyLimit = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> reason = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> resolvedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ApprovalRequestsCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                requestedByUserId: requestedByUserId,
+                approvedByUserId: approvedByUserId,
+                actionType: actionType,
+                targetEntityId: targetEntityId,
+                targetEntityDescription: targetEntityDescription,
+                requestedValue: requestedValue,
+                policyLimit: policyLimit,
+                status: status,
+                reason: reason,
+                createdAt: createdAt,
+                resolvedAt: resolvedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String requestedByUserId,
+                Value<String?> approvedByUserId = const Value.absent(),
+                required String actionType,
+                required String targetEntityId,
+                required String targetEntityDescription,
+                required String requestedValue,
+                required String policyLimit,
+                required String status,
+                Value<String?> reason = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> resolvedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ApprovalRequestsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                requestedByUserId: requestedByUserId,
+                approvedByUserId: approvedByUserId,
+                actionType: actionType,
+                targetEntityId: targetEntityId,
+                targetEntityDescription: targetEntityDescription,
+                requestedValue: requestedValue,
+                policyLimit: policyLimit,
+                status: status,
+                reason: reason,
+                createdAt: createdAt,
+                resolvedAt: resolvedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ApprovalRequestsTable, ApprovalRequest>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ApprovalRequestsTable,
+                    ApprovalRequest
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ApprovalRequestsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ApprovalRequestsTable,
+      ApprovalRequest,
+      $$ApprovalRequestsTableFilterComposer,
+      $$ApprovalRequestsTableOrderingComposer,
+      $$ApprovalRequestsTableAnnotationComposer,
+      $$ApprovalRequestsTableCreateCompanionBuilder,
+      $$ApprovalRequestsTableUpdateCompanionBuilder,
+      (
+        ApprovalRequest,
+        BaseReferences<_$AppDatabase, $ApprovalRequestsTable, ApprovalRequest>,
+      ),
+      ApprovalRequest,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -36183,4 +38560,8 @@ class $AppDatabaseManager {
       $$ReturnsTableTableManager(_db, _db.returns);
   $$ReturnItemsTableTableManager get returnItems =>
       $$ReturnItemsTableTableManager(_db, _db.returnItems);
+  $$PolicyLimitsTableTableManager get policyLimits =>
+      $$PolicyLimitsTableTableManager(_db, _db.policyLimits);
+  $$ApprovalRequestsTableTableManager get approvalRequests =>
+      $$ApprovalRequestsTableTableManager(_db, _db.approvalRequests);
 }
