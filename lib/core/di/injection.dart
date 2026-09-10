@@ -55,11 +55,28 @@ import '../../features/reports/domain/repositories/report_repository.dart';
 import '../../features/reports/data/repositories/report_repository_impl.dart';
 import '../../features/reports/data/services/csv_export_service.dart';
 import '../../features/reports/presentation/cubit/reports_cubit.dart';
+import '../../features/backup/data/services/backup_serializer.dart';
+import '../../features/backup/data/services/backup_deserializer.dart';
+import '../../features/backup/domain/repositories/backup_repository.dart';
+import '../../features/backup/data/repositories/backup_repository_impl.dart';
+import '../../features/backup/presentation/cubit/backup_cubit.dart';
 
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<BackupCubit>()) {
+    await getIt.unregister<BackupCubit>();
+  }
+  if (getIt.isRegistered<BackupRepository>()) {
+    await getIt.unregister<BackupRepository>();
+  }
+  if (getIt.isRegistered<BackupDeserializer>()) {
+    await getIt.unregister<BackupDeserializer>();
+  }
+  if (getIt.isRegistered<BackupSerializer>()) {
+    await getIt.unregister<BackupSerializer>();
+  }
   if (getIt.isRegistered<ReportsCubit>()) {
     await getIt.unregister<ReportsCubit>();
   }
@@ -327,5 +344,23 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   );
   getIt.registerFactory<ReportsCubit>(
     () => ReportsCubit(getIt<ReportRepository>(), getIt<CsvExportService>()),
+  );
+
+  // Feature: Backup, Recovery & Data Portability
+  getIt.registerLazySingleton<BackupSerializer>(
+    () => BackupSerializer(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<BackupDeserializer>(
+    () => BackupDeserializer(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<BackupRepository>(
+    () => BackupRepositoryImpl(
+      getIt<AppDatabase>(),
+      getIt<BackupSerializer>(),
+      getIt<BackupDeserializer>(),
+    ),
+  );
+  getIt.registerFactory<BackupCubit>(
+    () => BackupCubit(getIt<BackupRepository>()),
   );
 }

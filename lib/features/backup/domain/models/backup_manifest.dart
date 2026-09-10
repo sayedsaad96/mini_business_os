@@ -1,0 +1,82 @@
+import 'package:equatable/equatable.dart';
+
+class BackupManifest extends Equatable {
+  final String format;
+  final int version;
+  final String appVersion;
+  final int schemaVersion;
+  final String merchantId;
+  final String merchantName;
+  final String? branchId;
+  final String? branchName;
+  final DateTime createdAt;
+  final String checksum;
+  final Map<String, int> entityCounts;
+
+  const BackupManifest({
+    this.format = 'mbos_backup',
+    this.version = 1,
+    this.appVersion = '1.0.0',
+    this.schemaVersion = 1,
+    required this.merchantId,
+    required this.merchantName,
+    this.branchId,
+    this.branchName,
+    required this.createdAt,
+    required this.checksum,
+    required this.entityCounts,
+  });
+
+  int get totalEntities =>
+      entityCounts.values.fold(0, (sum, count) => sum + count);
+
+  Map<String, dynamic> toJson() {
+    return {
+      'format': format,
+      'version': version,
+      'appVersion': appVersion,
+      'schemaVersion': schemaVersion,
+      'merchantId': merchantId,
+      'merchantName': merchantName,
+      'branchId': branchId,
+      'branchName': branchName,
+      'createdAt': createdAt.toIso8601String(),
+      'checksum': checksum,
+      'entityCounts': entityCounts,
+    };
+  }
+
+  factory BackupManifest.fromJson(Map<String, dynamic> json) {
+    final countsRaw = json['entityCounts'] as Map<String, dynamic>? ?? {};
+    final counts = countsRaw.map((k, v) => MapEntry(k, v as int));
+
+    return BackupManifest(
+      format: json['format'] as String? ?? 'mbos_backup',
+      version: json['version'] as int? ?? 1,
+      appVersion: json['appVersion'] as String? ?? '1.0.0',
+      schemaVersion: json['schemaVersion'] as int? ?? 1,
+      merchantId: json['merchantId'] as String,
+      merchantName: json['merchantName'] as String? ?? 'التاجر',
+      branchId: json['branchId'] as String?,
+      branchName: json['branchName'] as String?,
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      checksum: json['checksum'] as String,
+      entityCounts: counts,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        format,
+        version,
+        appVersion,
+        schemaVersion,
+        merchantId,
+        merchantName,
+        branchId,
+        branchName,
+        createdAt,
+        checksum,
+        entityCounts,
+      ];
+}

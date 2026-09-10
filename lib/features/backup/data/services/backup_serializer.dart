@@ -1,0 +1,114 @@
+import 'package:drift/drift.dart';
+import '../../../../core/database/app_database.dart';
+import '../../domain/models/backup_manifest.dart';
+import '../../domain/models/backup_package.dart';
+
+class BackupSerializer {
+  final AppDatabase _db;
+
+  BackupSerializer(this._db);
+
+  /// Queries all 28 database tables and builds a verifiable BackupPackage
+  Future<BackupPackage> serialize({
+    required String merchantId,
+    String? branchId,
+  }) async {
+    // 1. Fetch Merchant & Branch metadata
+    final merchant = await (_db.select(_db.merchants)
+          ..where((m) => m.id.equals(merchantId)))
+        .getSingleOrNull();
+
+    final merchantName = merchant?.businessName ?? 'Mini Business OS';
+
+    String? branchName;
+    if (branchId != null) {
+      final branch = await (_db.select(_db.branches)
+            ..where((b) => b.id.equals(branchId)))
+          .getSingleOrNull();
+      branchName = branch?.name;
+    }
+
+    final data = <String, List<Map<String, dynamic>>>{};
+    final entityCounts = <String, int>{};
+
+    Future<void> collect<T extends Table, D extends DataClass>(
+      TableInfo<T, D> table,
+      String tableName,
+      SimpleSelectStatement<T, D> query,
+    ) async {
+      final rows = await query.get();
+      data[tableName] = rows.map((r) => r.toJson()).toList();
+      entityCounts[tableName] = rows.length;
+    }
+
+    // 2. Query all tables in logical order
+    await collect(_db.merchants, 'merchants',
+        _db.select(_db.merchants)..where((t) => t.id.equals(merchantId)));
+    await collect(_db.branches, 'branches',
+        _db.select(_db.branches)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.devices, 'devices',
+        _db.select(_db.devices)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.users, 'users',
+        _db.select(_db.users)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.categories, 'categories',
+        _db.select(_db.categories)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.units, 'units',
+        _db.select(_db.units)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.products, 'products',
+        _db.select(_db.products)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.productUnits, 'productUnits', _db.select(_db.productUnits));
+    await collect(_db.stockLevels, 'stockLevels',
+        _db.select(_db.stockLevels)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.stockMovements, 'stockMovements',
+        _db.select(_db.stockMovements)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.customers, 'customers',
+        _db.select(_db.customers)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.suppliers, 'suppliers',
+        _db.select(_db.suppliers)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.moneyAccounts, 'moneyAccounts',
+        _db.select(_db.moneyAccounts)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.partyTransactions, 'partyTransactions',
+        _db.select(_db.partyTransactions)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.sales, 'sales',
+        _db.select(_db.sales)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.saleItems, 'saleItems', _db.select(_db.saleItems));
+    await collect(_db.payments, 'payments',
+        _db.select(_db.payments)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.purchases, 'purchases',
+        _db.select(_db.purchases)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.purchaseItems, 'purchaseItems', _db.select(_db.purchaseItems));
+    await collect(_db.purchasePayments, 'purchasePayments',
+        _db.select(_db.purchasePayments)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.expenses, 'expenses',
+        _db.select(_db.expenses)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.moneyTransfers, 'moneyTransfers',
+        _db.select(_db.moneyTransfers)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.cashShifts, 'cashShifts',
+        _db.select(_db.cashShifts)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.returns, 'returns',
+        _db.select(_db.returns)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.returnItems, 'returnItems', _db.select(_db.returnItems));
+    await collect(_db.policyLimits, 'policyLimits',
+        _db.select(_db.policyLimits)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.approvalRequests, 'approvalRequests',
+        _db.select(_db.approvalRequests)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.auditLogs, 'auditLogs',
+        _db.select(_db.auditLogs)..where((t) => t.merchantId.equals(merchantId)));
+
+    // 3. Compute Checksum
+    final checksum = BackupPackage.computeChecksum(data);
+
+    final manifest = BackupManifest(
+      merchantId: merchantId,
+      merchantName: merchantName,
+      branchId: branchId,
+      branchName: branchName,
+      createdAt: DateTime.now(),
+      schemaVersion: _db.schemaVersion,
+      checksum: checksum,
+      entityCounts: entityCounts,
+    );
+
+    return BackupPackage(manifest: manifest, data: data);
+  }
+}

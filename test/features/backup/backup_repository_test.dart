@@ -1,0 +1,191 @@
+import 'dart:io';
+import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/features/backup/data/repositories/backup_repository_impl.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
+
+void main() {
+  late AppDatabase db;
+  late BackupSerializer serializer;
+  late BackupDeserializer deserializer;
+  late BackupRepositoryImpl repository;
+  late Directory tempDir;
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    serializer = BackupSerializer(db);
+    deserializer = BackupDeserializer(db);
+    repository = BackupRepositoryImpl(db, serializer, deserializer);
+    tempDir = await Directory.systemTemp.createTemp('mbos_backup_test_');
+
+    // Seed database
+    await db.into(db.merchants).insert(
+          Merchant(
+            id: 'm-1',
+            merchantCode: 'M-100',
+            businessName: 'محل البركة للملابس',
+            businessPreset: 'clothing',
+            currency: 'EGP',
+            createdAt: DateTime.now(),
+            syncStatus: 'synced',
+          ),
+        );
+
+    await db.into(db.branches).insert(
+          BranchesCompanion.insert(
+            id: 'b-1',
+            branchCode: 'B-01',
+            merchantId: 'm-1',
+            name: 'الفرع الرئيسي',
+          ),
+        );
+
+    await db.into(db.units).insert(
+          UnitsCompanion.insert(
+            id: 'unit-piece',
+            merchantId: 'm-1',
+            name: 'قطعة',
+            symbol: 'قطعة',
+            scale: const Value(1),
+          ),
+        );
+
+    await db.into(db.categories).insert(
+          CategoriesCompanion.insert(
+            id: 'cat-1',
+            merchantId: 'm-1',
+            name: 'قمصان',
+          ),
+        );
+
+    await db.into(db.products).insert(
+          ProductsCompanion.insert(
+            id: 'prod-1',
+            merchantId: 'm-1',
+            name: 'قميص أبيض قطن',
+            baseUnitId: 'unit-piece',
+            categoryId: const Value('cat-1'),
+            defaultSellingPrice: 25000,
+            purchaseCost: 15000,
+          ),
+        );
+
+    await db.into(db.customers).insert(
+          CustomersCompanion.insert(
+            id: 'cust-1',
+            merchantId: 'm-1',
+            name: 'أحمد محمود',
+            phone: const Value('01012345678'),
+          ),
+        );
+  });
+
+  tearDown(() async {
+    await db.close();
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  group('BackupRepositoryImpl Integration Tests', () {
+    test('creates backup package with accurate manifest, counts and checksum',
+        () async {
+      final package = await repository.createBackupPackage(
+        merchantId: 'm-1',
+        branchId: 'b-1',
+      );
+
+      expect(package.manifest.merchantId, equals('m-1'));
+      expect(package.manifest.merchantName, equals('محل البركة للملابس'));
+      expect(package.manifest.entityCounts['merchants'], equals(1));
+      expect(package.manifest.entityCounts['products'], equals(1));
+      expect(package.manifest.entityCounts['customers'], equals(1));
+      expect(package.verifyChecksum(), isTrue);
+    });
+
+    test('saves backup package to file and inspects payload correctly',
+        () async {
+      final package = await repository.createBackupPackage(
+        merchantId: 'm-1',
+        branchId: 'b-1',
+      );
+
+      final filePath = await repository.saveBackupToFile(
+        package,
+        customDirectory: tempDir.path,
+      );
+
+      final file = File(filePath);
+      expect(await file.exists(), isTrue);
+
+      final content = await file.readAsString();
+      final inspectResult = await repository.inspectBackupPayload(
+        content,
+        currentMerchantId: 'm-1',
+      );
+
+      expect(inspectResult.isValid, isTrue);
+      expect(inspectResult.isChecksumValid, isTrue);
+      expect(inspectResult.isMerchantMatch, isTrue);
+      expect(inspectResult.isSchemaSupported, isTrue);
+      expect(inspectResult.canRestore, isTrue);
+    });
+
+    test('restores database state with 100% fidelity across tables', () async {
+      // 1. Create initial backup
+      final backup = await repository.createBackupPackage(merchantId: 'm-1');
+
+      // 2. Modify database (delete product and add a different one)
+      await db.delete(db.products).go();
+      await db.into(db.products).insert(
+            ProductsCompanion.insert(
+              id: 'prod-altered',
+              merchantId: 'm-1',
+              name: 'منتج جديد تماماً',
+              baseUnitId: 'unit-piece',
+              defaultSellingPrice: 99000,
+              purchaseCost: 50000,
+            ),
+          );
+
+      var currentProducts = await db.select(db.products).get();
+      expect(currentProducts.length, equals(1));
+      expect(currentProducts.first.name, equals('منتج جديد تماماً'));
+
+      // 3. Restore from backup
+      await repository.restoreFromPackage(backup);
+
+      // 4. Verify original product is restored
+      final restoredProducts = await db.select(db.products).get();
+      expect(restoredProducts.length, equals(1));
+      expect(restoredProducts.first.id, equals('prod-1'));
+      expect(restoredProducts.first.name, equals('قميص أبيض قطن'));
+      expect(restoredProducts.first.defaultSellingPrice, equals(25000));
+
+      // Verify customer is restored
+      final restoredCustomers = await db.select(db.customers).get();
+      expect(restoredCustomers.length, equals(1));
+      expect(restoredCustomers.first.name, equals('أحمد محمود'));
+    });
+
+    test('corrupted checksum throws exception and rolls back without altering DB',
+        () async {
+      final package = await repository.createBackupPackage(merchantId: 'm-1');
+
+      // Corrupt data by inserting invalid product price
+      package.data['products']!.first['default_selling_price'] = 999999;
+
+      expect(
+        () => repository.restoreFromPackage(package),
+        throwsA(isA<StateError>()),
+      );
+
+      // Verify database still has original uncorrupted data
+      final products = await db.select(db.products).get();
+      expect(products.first.defaultSellingPrice, equals(25000));
+    });
+  });
+}
