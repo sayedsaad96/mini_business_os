@@ -214,6 +214,20 @@ class SaleRepositoryImpl implements SaleRepository {
             ),
           );
 
+      // 7. Enqueue into sync outbox
+      await _db.into(_db.syncOutbox).insert(
+            SyncOutboxCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: sale.merchantId,
+              branchId: Value(sale.branchId),
+              entityType: 'sale',
+              entityId: sale.id,
+              operation: 'insert',
+              payload: '{"id":"${sale.id}","invoiceNumber":"$invoiceNum","total":${sale.totalAmount.minorUnits},"paid":${sale.paidAmount.minorUnits},"remaining":${sale.remainingAmount.minorUnits},"customerId":"${sale.customerId}"}',
+              createdAt: sale.createdAt,
+            ),
+          );
+
       return sale.id;
     });
   }

@@ -152,6 +152,20 @@ class InventoryRepositoryImpl implements InventoryRepository {
               createdByUserId: Value(movement.createdByUserId),
             ),
           );
+
+      // Enqueue into sync outbox
+      await _db.into(_db.syncOutbox).insert(
+            SyncOutboxCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: movement.merchantId,
+              branchId: Value(movement.branchId),
+              entityType: 'stock_movement',
+              entityId: movement.id.isEmpty ? _uuid.v4() : movement.id,
+              operation: 'insert',
+              payload: '{"productId":"${movement.productId}","movementType":"${movement.movementType.toDbString()}","quantity":${movement.quantity.rawValue},"cost":${movement.costPrice.minorUnits}}',
+              createdAt: movement.createdAt,
+            ),
+          );
     });
 
     return movement;

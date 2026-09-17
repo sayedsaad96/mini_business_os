@@ -76,6 +76,19 @@ class PartyRepositoryImpl implements PartyRepository {
             updatedAt: Value(DateTime.now()),
           ),
         );
+
+        await _db.into(_db.syncOutbox).insert(
+              SyncOutboxCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: customer.merchantId,
+                branchId: Value(branchId),
+                entityType: 'customer',
+                entityId: customer.id,
+                operation: 'update',
+                payload: '{"id":"${customer.id}","name":"${customer.name}","phone":"${customer.phone ?? ""}"}',
+                createdAt: DateTime.now(),
+              ),
+            );
       } else {
         var signedOpening = customer.openingBalance.minorUnits;
         if (initialBalance != null && initialBalance > Money.zero()) {
@@ -128,6 +141,19 @@ class PartyRepositoryImpl implements PartyRepository {
                 entityType: 'customer',
                 entityId: customer.id,
                 detailsJson: Value('{"name":"${customer.name}","balance":$signedOpening}'),
+              ),
+            );
+
+        await _db.into(_db.syncOutbox).insert(
+              SyncOutboxCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: customer.merchantId,
+                branchId: Value(branchId),
+                entityType: 'customer',
+                entityId: customer.id,
+                operation: 'insert',
+                payload: '{"id":"${customer.id}","name":"${customer.name}","phone":"${customer.phone ?? ""}"}',
+                createdAt: customer.createdAt,
               ),
             );
       }
@@ -205,6 +231,19 @@ class PartyRepositoryImpl implements PartyRepository {
             updatedAt: Value(DateTime.now()),
           ),
         );
+
+        await _db.into(_db.syncOutbox).insert(
+              SyncOutboxCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: supplier.merchantId,
+                branchId: Value(branchId),
+                entityType: 'supplier',
+                entityId: supplier.id,
+                operation: 'update',
+                payload: '{"id":"${supplier.id}","name":"${supplier.name}","phone":"${supplier.phone ?? ""}"}',
+                createdAt: DateTime.now(),
+              ),
+            );
       } else {
         var signedOpening = supplier.openingBalance.minorUnits;
         if (initialBalance != null && initialBalance > Money.zero()) {
@@ -258,6 +297,19 @@ class PartyRepositoryImpl implements PartyRepository {
                 entityType: 'supplier',
                 entityId: supplier.id,
                 detailsJson: Value('{"name":"${supplier.name}","balance":$signedOpening}'),
+              ),
+            );
+
+        await _db.into(_db.syncOutbox).insert(
+              SyncOutboxCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: supplier.merchantId,
+                branchId: Value(branchId),
+                entityType: 'supplier',
+                entityId: supplier.id,
+                operation: 'insert',
+                payload: '{"id":"${supplier.id}","name":"${supplier.name}","phone":"${supplier.phone ?? ""}"}',
+                createdAt: supplier.createdAt,
               ),
             );
       }

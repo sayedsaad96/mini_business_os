@@ -34,6 +34,7 @@ import '../features/auth/presentation/widgets/active_staff_badge.dart';
 import '../features/parties/domain/repositories/party_repository.dart';
 import '../features/reports/presentation/screens/reports_dashboard_screen.dart';
 import '../features/backup/presentation/screens/backup_recovery_screen.dart';
+import '../features/sync/presentation/widgets/sync_status_badge.dart';
 import '../core/money/money.dart';
 import 'app_theme.dart';
 
@@ -300,6 +301,14 @@ class MerchantHomeScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: ActiveStaffBadge(
+                    merchantId: merchant.id,
+                    branchId: branch?.id,
+                  ),
+                ),
+              if (merchant != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                  child: SyncStatusBadge(
                     merchantId: merchant.id,
                     branchId: branch?.id,
                   ),

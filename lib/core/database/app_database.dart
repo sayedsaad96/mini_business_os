@@ -28,6 +28,7 @@ import 'tables/returns_table.dart';
 import 'tables/return_items_table.dart';
 import 'tables/policy_limits_table.dart';
 import 'tables/approval_requests_table.dart';
+import 'tables/sync_outbox_table.dart';
 
 part 'app_database.g.dart';
 
@@ -60,6 +61,7 @@ part 'app_database.g.dart';
   ReturnItems,
   PolicyLimits,
   ApprovalRequests,
+  SyncOutbox,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? impl.connect());
@@ -67,5 +69,15 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(syncOutbox);
+          }
+        },
+      );
 }

@@ -59,6 +59,20 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
               ),
             ),
           );
+
+      // 4. Enqueue into sync outbox
+      await _db.into(_db.syncOutbox).insert(
+            SyncOutboxCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: expense.merchantId,
+              branchId: Value(expense.branchId),
+              entityType: 'expense',
+              entityId: expense.id,
+              operation: 'insert',
+              payload: '{"id":"${expense.id}","amount":${expense.amount.minorUnits},"category":"${expense.categoryName}","date":"${expense.expenseDate.toIso8601String()}"}',
+              createdAt: expense.createdAt,
+            ),
+          );
     });
   }
 

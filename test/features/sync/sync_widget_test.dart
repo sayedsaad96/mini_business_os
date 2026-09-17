@@ -1,0 +1,163 @@
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/di/injection.dart';
+import 'package:mini_business_os/features/sync/domain/models/sync_event.dart';
+import 'package:mini_business_os/features/sync/domain/repositories/sync_repository.dart';
+import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
+import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
+import 'package:mini_business_os/features/sync/presentation/cubit/sync_cubit.dart';
+import 'package:mini_business_os/features/sync/presentation/cubit/sync_state.dart';
+import 'package:mini_business_os/features/sync/presentation/widgets/sync_status_badge.dart';
+import 'package:mini_business_os/features/sync/presentation/widgets/sync_status_sheet.dart';
+import 'package:uuid/uuid.dart';
+
+class TestSyncCubit extends SyncCubit {
+  TestSyncCubit({
+    required super.syncRepository,
+    required super.connectivityService,
+    required super.merchantId,
+    super.branchId,
+  });
+
+  void emitState(SyncState state) => emit(state);
+}
+
+void main() {
+  late AppDatabase db;
+  late ConnectivityService connectivityService;
+  late SyncRepositoryImpl syncRepo;
+  late TestSyncCubit cubit;
+  const uuid = Uuid();
+
+  final merchantId = uuid.v4();
+  final branchId = uuid.v4();
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    await setupInjection(testDb: db);
+
+    connectivityService = getIt<ConnectivityService>();
+    connectivityService.setMockStatus(true);
+    syncRepo = getIt<SyncRepository>() as SyncRepositoryImpl;
+
+    cubit = TestSyncCubit(
+      syncRepository: syncRepo,
+      connectivityService: connectivityService,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+  });
+
+  tearDown(() async {
+    await cubit.close();
+    connectivityService.dispose();
+    await db.close();
+  });
+
+  Widget buildTestWidget({Stream<List<SyncEvent>>? outboxStream}) {
+    return MaterialApp(
+      home: Scaffold(
+        appBar: AppBar(
+          actions: [
+            SyncStatusBadge(
+              merchantId: merchantId,
+              branchId: branchId,
+              cubit: cubit,
+              outboxEventsStream: outboxStream,
+            ),
+          ],
+        ),
+        body: const Center(child: Text('Home')),
+      ),
+    );
+  }
+
+  group('SyncStatusBadge & SyncStatusSheet Widget Tests', () {
+    testWidgets('renders "متزامن" when state is healthy synced', (tester) async {
+      cubit.emitState(const SyncState(
+        status: SyncStatus.success,
+        isOnline: true,
+        pendingCount: 0,
+      ));
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('متزامن'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_done_rounded), findsOneWidget);
+    });
+
+    testWidgets('renders pending count badge when pending events exist', (tester) async {
+      cubit.emitState(const SyncState(
+        isOnline: true,
+        pendingCount: 3,
+      ));
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('3 معلق'), findsOneWidget);
+      expect(find.byIcon(Icons.cloud_queue_rounded), findsOneWidget);
+    });
+
+    testWidgets('renders "مزامنة..." when state is syncing', (tester) async {
+      cubit.emitState(const SyncState(
+        status: SyncStatus.syncing,
+        isOnline: true,
+        pendingCount: 1,
+      ));
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('مزامنة...'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    });
+
+    testWidgets('renders "خطأ مزامنة" when state has error', (tester) async {
+      cubit.emitState(const SyncState(
+        status: SyncStatus.error,
+        lastError: 'تعذر الاتصال بالسيرفر',
+        pendingCount: 0,
+      ));
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('خطأ مزامنة'), findsOneWidget);
+      expect(find.byIcon(Icons.sync_problem_rounded), findsOneWidget);
+    });
+
+    testWidgets('tapping badge opens SyncStatusSheet bottom sheet', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      cubit.emitState(const SyncState(
+        isOnline: true,
+        pendingCount: 2,
+      ));
+
+      await tester.pumpWidget(buildTestWidget(
+        outboxStream: Stream.value(<SyncEvent>[]),
+      ));
+      await tester.pump();
+
+      await tester.tap(find.byType(SyncStatusBadge));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(SyncStatusSheet), findsOneWidget);
+      expect(find.text('المزامنة السحابية وقائمة الانتظار'), findsOneWidget);
+      expect(find.text('مزامنة الآن'), findsOneWidget);
+      expect(find.text('أحداث بانتظار الإرسال'), findsOneWidget);
+
+      // Dismiss sheet cleanly
+      Navigator.of(tester.element(find.byType(SyncStatusSheet))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+  });
+}
