@@ -135,13 +135,19 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                 tabs: [
                   Tab(
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Text('بانتظار القرار'),
+                        const Flexible(
+                          child: Text(
+                            'بانتظار القرار',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                         if (state.pendingDecisions.isNotEmpty) ...[
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
                               color: AppTheme.amberWarning,
                               borderRadius: BorderRadius.circular(12),
@@ -381,21 +387,33 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
             // Requester and Branch details
             Row(
               children: [
-                Icon(Icons.person_outline_rounded, size: 16, color: Colors.grey.shade500),
-                const SizedBox(width: 4),
-                Text(
-                  item.requesterName,
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                ),
-                const SizedBox(width: 12),
-                Icon(Icons.storefront_outlined, size: 16, color: Colors.grey.shade500),
-                const SizedBox(width: 4),
-                Text(
-                  item.branchName,
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(Icons.person_outline_rounded, size: 16, color: Colors.grey.shade500),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          item.requesterName,
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Icon(Icons.storefront_outlined, size: 16, color: Colors.grey.shade500),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          item.branchName,
+                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 if (item.requestedValue > 0) ...[
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     Money(item.requestedValue).formatted,
                     style: const TextStyle(

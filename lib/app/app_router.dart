@@ -35,6 +35,8 @@ import '../features/parties/domain/repositories/party_repository.dart';
 import '../features/reports/presentation/screens/reports_dashboard_screen.dart';
 import '../features/backup/presentation/screens/backup_recovery_screen.dart';
 import '../features/sync/presentation/widgets/sync_status_badge.dart';
+import '../features/owner/presentation/widgets/owner_shell_screen.dart';
+import '../features/owner/presentation/widgets/app_mode_switcher.dart';
 import '../core/money/money.dart';
 import 'app_theme.dart';
 
@@ -186,6 +188,18 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
         path: '/backup',
         builder: (context, state) => const BackupRecoveryScreen(),
       ),
+      GoRoute(
+        path: '/owner',
+        builder: (context, state) => const OwnerShellScreen(initialTab: 0),
+      ),
+      GoRoute(
+        path: '/owner/decisions',
+        builder: (context, state) => const OwnerShellScreen(initialTab: 1),
+      ),
+      GoRoute(
+        path: '/owner/branches',
+        builder: (context, state) => const OwnerShellScreen(initialTab: 2),
+      ),
     ],
   );
 }
@@ -327,6 +341,13 @@ class MerchantHomeScreen extends StatelessWidget {
                     SizedBox(width: 6),
                     Text('الفرع متصل • محلي', style: TextStyle(color: Colors.white, fontSize: 12)),
                   ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: AppModeSwitcher(
+                  isOwnerMode: false,
+                  compact: !isDesktop,
                 ),
               ),
             ],
