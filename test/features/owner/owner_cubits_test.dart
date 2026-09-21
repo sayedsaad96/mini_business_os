@@ -1,0 +1,272 @@
+﻿import 'dart:async';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/features/owner/domain/models/data_freshness.dart';
+import 'package:mini_business_os/features/owner/domain/models/decision_item.dart';
+import 'package:mini_business_os/features/owner/domain/models/owner_pulse_metrics.dart';
+import 'package:mini_business_os/features/owner/domain/repositories/owner_remote_repository.dart';
+import 'package:mini_business_os/features/owner/presentation/cubit/decision_inbox_cubit.dart';
+import 'package:mini_business_os/features/owner/presentation/cubit/decision_inbox_state.dart';
+import 'package:mini_business_os/features/owner/presentation/cubit/owner_pulse_cubit.dart';
+import 'package:mini_business_os/features/owner/presentation/cubit/owner_pulse_state.dart';
+
+class MockOwnerRemoteRepository implements OwnerRemoteRepository {
+  OwnerPulseMetrics metricsToReturn = OwnerPulseMetrics.empty();
+  List<DecisionItem> pendingDecisions = [];
+  List<DecisionItem> resolvedDecisions = [];
+  bool pinIsValid = true;
+  String? lastApprovedId;
+  String? lastRejectedId;
+
+  final _pulseController = StreamController<OwnerPulseMetrics>.broadcast();
+  final _decisionsController = StreamController<List<DecisionItem>>.broadcast();
+
+  void dispose() {
+    _pulseController.close();
+    _decisionsController.close();
+  }
+
+  @override
+  Future<OwnerPulseMetrics> getPulseMetrics(String merchantId, {String? branchId}) async {
+    return metricsToReturn;
+  }
+
+  @override
+  Stream<OwnerPulseMetrics> watchPulseMetrics(String merchantId, {String? branchId}) {
+    return _pulseController.stream;
+  }
+
+  @override
+  Future<List<DecisionItem>> getPendingDecisions(String merchantId, {String? branchId}) async {
+    return pendingDecisions;
+  }
+
+  @override
+  Stream<List<DecisionItem>> watchPendingDecisions(String merchantId, {String? branchId}) {
+    return _decisionsController.stream;
+  }
+
+  @override
+  Future<List<DecisionItem>> getResolvedDecisions(String merchantId, {int limit = 30}) async {
+    return resolvedDecisions;
+  }
+
+  @override
+  Future<void> approveDecision({
+    required String merchantId,
+    required String decisionId,
+    required String approvedByUserId,
+    String? note,
+  }) async {
+    lastApprovedId = decisionId;
+    pendingDecisions.removeWhere((d) => d.id == decisionId);
+  }
+
+  @override
+  Future<void> rejectDecision({
+    required String merchantId,
+    required String decisionId,
+    required String rejectedByUserId,
+    required String reason,
+  }) async {
+    lastRejectedId = decisionId;
+    pendingDecisions.removeWhere((d) => d.id == decisionId);
+  }
+
+  @override
+  Future<bool> verifyOwnerPin(String merchantId, String pin) async {
+    return pinIsValid;
+  }
+}
+
+void main() {
+  late MockOwnerRemoteRepository repository;
+  late OwnerPulseCubit pulseCubit;
+  late DecisionInboxCubit inboxCubit;
+
+  setUp(() {
+    repository = MockOwnerRemoteRepository();
+    pulseCubit = OwnerPulseCubit(
+      repository: repository,
+      merchantId: 'm-01',
+    );
+    inboxCubit = DecisionInboxCubit(
+      repository: repository,
+      merchantId: 'm-01',
+    );
+  });
+
+  tearDown(() async {
+    await pulseCubit.close();
+    await inboxCubit.close();
+    repository.dispose();
+  });
+
+  group('OwnerPulseCubit Tests', () {
+    test('initial state has default values', () {
+      expect(pulseCubit.state.status, equals(OwnerPulseStatus.initial));
+      expect(pulseCubit.state.metrics, isNull);
+      expect(pulseCubit.state.selectedBranchId, isNull);
+    });
+
+    test('loadMetrics fetches metrics and transitions to loaded', () async {
+      repository.metricsToReturn = const OwnerPulseMetrics(
+        totalSalesToday: 500000,
+        salesCountToday: 10,
+        totalCollectionsToday: 400000,
+        totalExpensesToday: 20000,
+        totalReceivables: 1200000,
+        totalPayables: 800000,
+        totalCashInDrawers: 300000,
+        branchSummaries: [],
+        freshness: DataFreshness(),
+      );
+
+      await pulseCubit.loadMetrics();
+
+      expect(pulseCubit.state.status, equals(OwnerPulseStatus.loaded));
+      expect(pulseCubit.state.metrics?.totalSalesToday, equals(500000));
+      expect(pulseCubit.state.metrics?.salesCountToday, equals(10));
+    });
+
+    test('selectBranch updates selected branch and reloads', () async {
+      await pulseCubit.selectBranch('b-02');
+
+      expect(pulseCubit.state.selectedBranchId, equals('b-02'));
+      expect(pulseCubit.state.status, equals(OwnerPulseStatus.loaded));
+    });
+  });
+
+  group('DecisionInboxCubit Tests', () {
+    test('loadDecisions fetches pending and resolved decisions', () async {
+      repository.pendingDecisions = [
+        DecisionItem(
+          id: 'dec-1',
+          branchId: 'b-01',
+          branchName: 'الفرع',
+          requesterId: 'u-1',
+          requesterName: 'علي',
+          category: DecisionCategory.discountOverride,
+          title: 'خصم',
+          description: 'خصم 50 ج.م',
+          requestedValue: 5000,
+          thresholdLimit: 0,
+          createdAt: DateTime.now(),
+        ),
+      ];
+
+      await inboxCubit.loadDecisions();
+
+      expect(inboxCubit.state.status, equals(DecisionInboxStatus.loaded));
+      expect(inboxCubit.state.pendingDecisions.length, equals(1));
+    });
+
+    test('approveDecision succeeds for routine request without PIN', () async {
+      final item = DecisionItem(
+        id: 'dec-routine',
+        branchId: 'b-01',
+        branchName: 'الفرع',
+        requesterId: 'u-1',
+        requesterName: 'علي',
+        category: DecisionCategory.discountOverride,
+        title: 'خصم بسيط',
+        description: 'خصم 10%',
+        requestedValue: 5000,
+        thresholdLimit: 0,
+        createdAt: DateTime.now(),
+      );
+      repository.pendingDecisions = [item];
+      await inboxCubit.loadDecisions();
+
+      await inboxCubit.approveDecision(
+        decision: item,
+        approvedByUserId: 'owner-1',
+      );
+
+      expect(repository.lastApprovedId, equals('dec-routine'));
+      expect(inboxCubit.state.pendingDecisions, isEmpty);
+    });
+
+    test('approveDecision succeeds for sensitive request with valid PIN', () async {
+      final item = DecisionItem(
+        id: 'dec-sensitive',
+        branchId: 'b-01',
+        branchName: 'الفرع',
+        requesterId: 'u-1',
+        requesterName: 'علي',
+        category: DecisionCategory.creditLimitOverride,
+        title: 'تجاوز حد الائتمان',
+        description: 'دين 5,000 ج.م',
+        requestedValue: 500000,
+        thresholdLimit: 50000,
+        createdAt: DateTime.now(),
+      );
+      repository.pendingDecisions = [item];
+      repository.pinIsValid = true;
+      await inboxCubit.loadDecisions();
+
+      await inboxCubit.approveDecision(
+        decision: item,
+        approvedByUserId: 'owner-1',
+        pin: '1234',
+      );
+
+      expect(repository.lastApprovedId, equals('dec-sensitive'));
+      expect(inboxCubit.state.errorMessage, isNull);
+    });
+
+    test('approveDecision fails for sensitive request with invalid PIN', () async {
+      final item = DecisionItem(
+        id: 'dec-sensitive',
+        branchId: 'b-01',
+        branchName: 'الفرع',
+        requesterId: 'u-1',
+        requesterName: 'علي',
+        category: DecisionCategory.creditLimitOverride,
+        title: 'تجاوز حد الائتمان',
+        description: 'دين 5,000 ج.م',
+        requestedValue: 500000,
+        thresholdLimit: 50000,
+        createdAt: DateTime.now(),
+      );
+      repository.pendingDecisions = [item];
+      repository.pinIsValid = false;
+      await inboxCubit.loadDecisions();
+
+      await inboxCubit.approveDecision(
+        decision: item,
+        approvedByUserId: 'owner-1',
+        pin: '9999',
+      );
+
+      expect(repository.lastApprovedId, isNull);
+      expect(inboxCubit.state.errorMessage, contains('رمز PIN'));
+    });
+
+    test('rejectDecision updates status and removes from pending', () async {
+      final item = DecisionItem(
+        id: 'dec-reject',
+        branchId: 'b-01',
+        branchName: 'الفرع',
+        requesterId: 'u-1',
+        requesterName: 'علي',
+        category: DecisionCategory.largeExpense,
+        title: 'مصروف كبير',
+        description: 'شراء أثاث',
+        requestedValue: 200000,
+        thresholdLimit: 50000,
+        createdAt: DateTime.now(),
+      );
+      repository.pendingDecisions = [item];
+      await inboxCubit.loadDecisions();
+
+      await inboxCubit.rejectDecision(
+        decisionId: 'dec-reject',
+        rejectedByUserId: 'owner-1',
+        reason: 'غير مسموح هذا الشهر',
+      );
+
+      expect(repository.lastRejectedId, equals('dec-reject'));
+      expect(inboxCubit.state.pendingDecisions, isEmpty);
+    });
+  });
+}

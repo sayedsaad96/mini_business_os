@@ -66,11 +66,24 @@ import '../../features/sync/data/services/connectivity_service.dart';
 import '../../features/sync/domain/repositories/sync_repository.dart';
 import '../../features/sync/data/repositories/sync_repository_impl.dart';
 import '../../features/sync/presentation/cubit/sync_cubit.dart';
+import '../../features/owner/domain/repositories/owner_remote_repository.dart';
+import '../../features/owner/data/repositories/owner_remote_repository_impl.dart';
+import '../../features/owner/presentation/cubit/owner_pulse_cubit.dart';
+import '../../features/owner/presentation/cubit/decision_inbox_cubit.dart';
 
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
 Future<void> setupInjection({AppDatabase? testDb}) async {
+  if (getIt.isRegistered<OwnerPulseCubit>()) {
+    await getIt.unregister<OwnerPulseCubit>();
+  }
+  if (getIt.isRegistered<DecisionInboxCubit>()) {
+    await getIt.unregister<DecisionInboxCubit>();
+  }
+  if (getIt.isRegistered<OwnerRemoteRepository>()) {
+    await getIt.unregister<OwnerRemoteRepository>();
+  }
   if (getIt.isRegistered<SyncCubit>()) {
     await getIt.unregister<SyncCubit>();
   }
@@ -396,6 +409,29 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
     (merchantId, branchId) => SyncCubit(
       syncRepository: getIt<SyncRepository>(),
       connectivityService: getIt<ConnectivityService>(),
+      merchantId: merchantId ?? '',
+      branchId: branchId,
+    ),
+  );
+
+  // Feature: Owner Remote Experience & Decision Inbox
+  getIt.registerLazySingleton<OwnerRemoteRepository>(
+    () => OwnerRemoteRepositoryImpl(
+      db: getIt<AppDatabase>(),
+      staffAuth: getIt<StaffAuthService>(),
+      syncRepo: getIt<SyncRepository>(),
+    ),
+  );
+  getIt.registerFactoryParam<OwnerPulseCubit, String?, String?>(
+    (merchantId, branchId) => OwnerPulseCubit(
+      repository: getIt<OwnerRemoteRepository>(),
+      merchantId: merchantId ?? '',
+      initialBranchId: branchId,
+    ),
+  );
+  getIt.registerFactoryParam<DecisionInboxCubit, String?, String?>(
+    (merchantId, branchId) => DecisionInboxCubit(
+      repository: getIt<OwnerRemoteRepository>(),
       merchantId: merchantId ?? '',
       branchId: branchId,
     ),

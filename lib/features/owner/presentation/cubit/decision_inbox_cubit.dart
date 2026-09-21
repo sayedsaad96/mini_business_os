@@ -1,0 +1,165 @@
+﻿import 'dart:async';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../domain/models/decision_item.dart';
+import '../../domain/repositories/owner_remote_repository.dart';
+import 'decision_inbox_state.dart';
+
+class DecisionInboxCubit extends Cubit<DecisionInboxState> {
+  final OwnerRemoteRepository _repository;
+  final String _merchantId;
+  final String? _branchId;
+  StreamSubscription? _pendingSub;
+
+  DecisionInboxCubit({
+    required OwnerRemoteRepository repository,
+    required String merchantId,
+    String? branchId,
+  })  : _repository = repository,
+        _merchantId = merchantId,
+        _branchId = branchId,
+        super(const DecisionInboxState()) {
+    _initStream();
+  }
+
+  void _initStream() {
+    _pendingSub?.cancel();
+    _pendingSub = _repository
+        .watchPendingDecisions(_merchantId, branchId: _branchId)
+        .listen((pending) {
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: DecisionInboxStatus.loaded,
+          pendingDecisions: pending,
+        ));
+      }
+    });
+  }
+
+  Future<void> loadDecisions() async {
+    emit(state.copyWith(status: DecisionInboxStatus.loading, clearError: true));
+    try {
+      final pending = await _repository.getPendingDecisions(
+        _merchantId,
+        branchId: _branchId,
+      );
+      final resolved = await _repository.getResolvedDecisions(_merchantId);
+
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: DecisionInboxStatus.loaded,
+          pendingDecisions: pending,
+          resolvedDecisions: resolved,
+          clearError: true,
+        ));
+      }
+    } catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(
+          status: DecisionInboxStatus.error,
+          errorMessage: e.toString(),
+        ));
+      }
+    }
+  }
+
+  Future<bool> approveDecision({
+    required DecisionItem decision,
+    required String approvedByUserId,
+    String? pin,
+    String? note,
+  }) async {
+    if (decision.isSensitive) {
+      if (pin == null || pin.isEmpty) {
+        emit(state.copyWith(errorMessage: 'يتطلب هذا الإجراء إدخال رمز PIN المالك'));
+        return false;
+      }
+      final isPinValid = await _repository.verifyOwnerPin(_merchantId, pin);
+      if (!isPinValid) {
+        emit(state.copyWith(errorMessage: 'رمز PIN غير صحيح، تعذر إتمام الموافقة'));
+        return false;
+      }
+    }
+
+    emit(state.copyWith(
+      actionLoadingId: decision.id,
+      clearError: true,
+      clearSuccess: true,
+    ));
+
+    try {
+      await _repository.approveDecision(
+        merchantId: _merchantId,
+        decisionId: decision.id,
+        approvedByUserId: approvedByUserId,
+        note: note,
+      );
+
+      final updatedPending = List<DecisionItem>.from(state.pendingDecisions)
+        ..removeWhere((d) => d.id == decision.id);
+
+      if (!isClosed) {
+        emit(state.copyWith(
+          pendingDecisions: updatedPending,
+          clearActionLoading: true,
+          successMessage: 'تمت الموافقة بنجاح وتم إرسال الإشعار للفرع',
+        ));
+      }
+      return true;
+    } catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(
+          clearActionLoading: true,
+          errorMessage: e.toString(),
+        ));
+      }
+      return false;
+    }
+  }
+
+  Future<bool> rejectDecision({
+    required String decisionId,
+    required String rejectedByUserId,
+    required String reason,
+  }) async {
+    emit(state.copyWith(
+      actionLoadingId: decisionId,
+      clearError: true,
+      clearSuccess: true,
+    ));
+
+    try {
+      await _repository.rejectDecision(
+        merchantId: _merchantId,
+        decisionId: decisionId,
+        rejectedByUserId: rejectedByUserId,
+        reason: reason,
+      );
+
+      final updatedPending = List<DecisionItem>.from(state.pendingDecisions)
+        ..removeWhere((d) => d.id == decisionId);
+
+      if (!isClosed) {
+        emit(state.copyWith(
+          pendingDecisions: updatedPending,
+          clearActionLoading: true,
+          successMessage: 'تم رفض الطلب وتوثيق السبب',
+        ));
+      }
+      return true;
+    } catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(
+          clearActionLoading: true,
+          errorMessage: e.toString(),
+        ));
+      }
+      return false;
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    await _pendingSub?.cancel();
+    return super.close();
+  }
+}
