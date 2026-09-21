@@ -63,6 +63,48 @@ class DecisionInboxCubit extends Cubit<DecisionInboxState> {
     }
   }
 
+  Future<bool> approve(
+    String decisionId, {
+    String? pin,
+    String? note,
+    String approvedByUserId = 'owner',
+  }) async {
+    final item = state.pendingDecisions.firstWhere(
+      (d) => d.id == decisionId,
+      orElse: () => DecisionItem(
+        id: decisionId,
+        branchId: '',
+        branchName: '',
+        requesterId: '',
+        requesterName: '',
+        category: DecisionCategory.discountOverride,
+        title: '',
+        description: '',
+        requestedValue: 0,
+        thresholdLimit: 0,
+        createdAt: DateTime.now(),
+      ),
+    );
+    return approveDecision(
+      decision: item,
+      approvedByUserId: approvedByUserId,
+      pin: pin,
+      note: note,
+    );
+  }
+
+  Future<bool> reject(
+    String decisionId, {
+    required String reason,
+    String rejectedByUserId = 'owner',
+  }) async {
+    return rejectDecision(
+      decisionId: decisionId,
+      rejectedByUserId: rejectedByUserId,
+      reason: reason,
+    );
+  }
+
   Future<bool> approveDecision({
     required DecisionItem decision,
     required String approvedByUserId,
