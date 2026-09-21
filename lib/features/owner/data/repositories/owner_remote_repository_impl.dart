@@ -1,4 +1,4 @@
-﻿import 'package:drift/drift.dart';
+import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../auth/domain/models/user_role.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
@@ -10,17 +10,19 @@ import '../../domain/models/owner_pulse_metrics.dart';
 import '../../domain/repositories/owner_remote_repository.dart';
 
 class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
-  final AppDatabase _db;
-  final StaffAuthService _staffAuth;
-  final SyncRepository _syncRepo;
+  final AppDatabase db;
+  final StaffAuthService staffAuth;
+  final SyncRepository syncRepo;
+
+  AppDatabase get _db => db;
+  StaffAuthService get _staffAuth => staffAuth;
+  SyncRepository get _syncRepo => syncRepo;
 
   OwnerRemoteRepositoryImpl({
-    required AppDatabase db,
-    required StaffAuthService staffAuth,
-    required SyncRepository syncRepo,
-  })  : _db = db,
-        _staffAuth = staffAuth,
-        _syncRepo = syncRepo;
+    required this.db,
+    required this.staffAuth,
+    required this.syncRepo,
+  });
 
   @override
   Future<OwnerPulseMetrics> getPulseMetrics(String merchantId, {String? branchId}) async {

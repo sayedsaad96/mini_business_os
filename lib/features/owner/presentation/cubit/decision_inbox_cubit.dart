@@ -1,23 +1,24 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/models/decision_item.dart';
 import '../../domain/repositories/owner_remote_repository.dart';
 import 'decision_inbox_state.dart';
 
 class DecisionInboxCubit extends Cubit<DecisionInboxState> {
-  final OwnerRemoteRepository _repository;
-  final String _merchantId;
-  final String? _branchId;
+  final OwnerRemoteRepository repository;
+  final String merchantId;
+  final String? branchId;
   StreamSubscription? _pendingSub;
 
+  OwnerRemoteRepository get _repository => repository;
+  String get _merchantId => merchantId;
+  String? get _branchId => branchId;
+
   DecisionInboxCubit({
-    required OwnerRemoteRepository repository,
-    required String merchantId,
-    String? branchId,
-  })  : _repository = repository,
-        _merchantId = merchantId,
-        _branchId = branchId,
-        super(const DecisionInboxState()) {
+    required this.repository,
+    required this.merchantId,
+    this.branchId,
+  }) : super(const DecisionInboxState()) {
     _initStream();
   }
 

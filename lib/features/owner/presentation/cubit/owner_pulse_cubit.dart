@@ -1,20 +1,21 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/repositories/owner_remote_repository.dart';
 import 'owner_pulse_state.dart';
 
 class OwnerPulseCubit extends Cubit<OwnerPulseState> {
-  final OwnerRemoteRepository _repository;
-  final String _merchantId;
+  final OwnerRemoteRepository repository;
+  final String merchantId;
   StreamSubscription? _metricsSub;
 
+  OwnerRemoteRepository get _repository => repository;
+  String get _merchantId => merchantId;
+
   OwnerPulseCubit({
-    required OwnerRemoteRepository repository,
-    required String merchantId,
+    required this.repository,
+    required this.merchantId,
     String? initialBranchId,
-  })  : _repository = repository,
-        _merchantId = merchantId,
-        super(OwnerPulseState(selectedBranchId: initialBranchId)) {
+  }) : super(OwnerPulseState(selectedBranchId: initialBranchId)) {
     _initStream();
   }
 
