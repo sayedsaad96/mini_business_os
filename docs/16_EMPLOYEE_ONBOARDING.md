@@ -1,5 +1,7 @@
 # Mini Business OS — Employee Onboarding
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Employee Types
 
 ## Local Operational Staff
@@ -135,3 +137,9 @@ Remote disable semantics:
 - Transactions created after `disabled_at` but before the revocation reached the device are flagged for Owner review.
 
 Disabling an employee never erases historical transaction attribution.
+
+---
+
+# V4.3 Staff Security Contract
+
+Use explicit EmployeeBranchMembership rows for selected branches. Store PIN verification with adaptive KDF, unique salt, protected device secret and persistent retry throttling; PINs are neither cloud logins nor activation codes. Add role defaults plus per-employee overrides. Staff switch reconciles/closes the prior shift; manager override preserves cashier ownership. Cloud identity mapping and remote employee/policy control are explicit, versioned control-plane operations. See contract §7–8.

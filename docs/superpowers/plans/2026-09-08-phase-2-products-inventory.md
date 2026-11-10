@@ -1,5 +1,7 @@
 # Phase 2 Implementation Plan: Products, Units & Multi-Unit Inventory Engine
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 This plan guides the implementation of Phase 2 using Test-Driven Development (TDD), zero floating-point math, clean layered architecture, and Arabic-first UI.
 
 ---

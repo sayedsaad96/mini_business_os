@@ -1,6 +1,8 @@
-# Mini Business OS — Documentation Pack v4.2
+# Mini Business OS — Documentation Pack v4.3
 
-هذه النسخة هي **Implementation-Ready Baseline** الحالية للمشروع بعد مراجعة V3 وحسم التناقضات التشغيلية الأساسية.
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
+هذه النسخة هي **Design Baseline v4.3** بعد مراجعة الاتساق. الجاهزية الإنتاجية مشروطة بتنفيذ واختبار عقود سلامة البيانات؛ تحديث الوثائق لا يعني اكتمال الكود.
 
 # Product Vision
 
@@ -270,3 +272,15 @@ First useful sale target remains under 3 minutes.
 > **Simple by default. Owner-first. Merchant language. Powerful internally.**
 
 Any future feature that makes the common merchant workflow significantly harder must justify that complexity explicitly.
+
+---
+
+# V4.3 Review Resolution
+
+Read [Business Integrity Contract](18_BUSINESS_INTEGRITY_CONTRACT.md) before implementation. It resolves quantity/cost scaling, ledger signs, payments/schedules, returns/revisions, approvals, branch ownership, atomic sync, writer replacement and backup reconciliation.
+
+Additional references:
+- [Competitive Positioning](17_COMPETITIVE_POSITIONING_AND_SIMPLICITY.md)
+- [Review Resolution and Acceptance Map](19_REVIEW_RESOLUTION_MATRIX.md)
+
+Canonical Phase 6 = receipts/expenses/shifts, Phase 7 = returns/corrections, Phase 8 = roles/approvals, Phase 9 = Owner, Phase 10 = Admin/subscriptions, Phase 11 = recovery/release QA. Production activation/auth/entitlement and sync foundations are dependencies developed from the start, not postponed to final phases.

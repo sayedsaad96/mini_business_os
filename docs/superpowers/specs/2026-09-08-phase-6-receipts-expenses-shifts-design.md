@@ -1,5 +1,7 @@
 # Phase 6 Design Specification: Receipts, Disbursements, Operating Expenses & Cash Drawer / Shift Reconciliation
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 **Date:** 2026-09-08  
 **Author:** Antigravity / Senior Flutter Architect  
 **Status:** Ready for Implementation  
@@ -187,3 +189,9 @@ class CashShifts extends Table {
 
 6. **`MoneyTransferDialog`:**
    - Source account, destination account, transfer amount, reference, notes.
+
+---
+
+## V4.3 Cash Ledger Completion
+
+Replace manual category sums with MoneyAccountMovement filtering by drawer/shift. Include cash customer refunds and cash paid at purchase checkout, besides later supplier disbursements; each movement counted once. Shift stores money_account_id and all cash-originating documents/movements store shift_id. Opening counted cash is a snapshot, not a second deposit. Staff switch closes the prior shift. Above-limit variance uses close_pending_approval and freezes further drawer posting. Test all cash paths, both signs of variance, transfers and no double counting against contract §7.

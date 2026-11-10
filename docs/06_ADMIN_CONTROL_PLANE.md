@@ -1,5 +1,7 @@
 # Mini Business OS — Admin Control Plane v4.1
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Purpose
 
 Admin Dashboard هو CRM + Operations Center لكل التجار الذين يستخدمون المنتج.
@@ -272,3 +274,9 @@ It should not expose employee PIN credentials.
 Merchant profile should record Owner device platforms:
 - Android
 - iOS
+
+---
+
+# V4.3 Provisioning and Replacement
+
+Production activation uses canonical server IDs, atomic single-use redemption, device-bound retry and signed entitlement. Device reassignment is not a mutable branch_id edit on historical data. Planned/disaster replacement follows writer epoch retirement and recovery quarantine in contract §9. Business-data support inspection requires time-limited, scoped, audited access. Admin cannot expose employee PIN credentials or silently bypass writer/tenant rules.

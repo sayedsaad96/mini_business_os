@@ -1,5 +1,7 @@
 # Mini Business OS — UX/UI Brief v4.2
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Design Goal
 
 The app must feel:
@@ -520,3 +522,9 @@ Advanced settings come later.
 
 Target:
 > First sale under 3 minutes for a simple business setup.
+
+---
+
+# V4.3 Integrity UX States
+
+Show remaining returnable quantity per original invoice line; split credit/refund and exchange net difference clearly. Preview revision effects before approval. Explain blocked cancellation when later transactions exist. Expose pending cheque versus cleared collection, unallocated credit, count freeze, close_pending_approval, recovery quarantine and restore reconciliation states. Owner remote operational shortcuts route to the authorized writer. Do not claim restored data is writable or current before reconciliation. No additional complexity is required in the common cash-sale path.

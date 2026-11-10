@@ -1,5 +1,7 @@
 # Mini Business OS — Phase 0: Foundation Design Spec
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 ## 1. Overview
 Phase 0 establishes the architectural, structural, and numerical foundation of **Mini Business OS**. It sets up the local-first storage engine (Drift + SQLite), deterministic fixed-scale money and quantity math engines, dependency injection, routing, theme, and Arabic RTL configuration.
 
@@ -33,7 +35,7 @@ Phase 0 establishes the architectural, structural, and numerical foundation of *
 - **Representation:** Integer minor units (`int minorUnits`, e.g. 100.50 EGP = 10050 minor units with default scale of 2 decimals / 100).
 - **Domain Object `Money`:**
   - `Money.fromMinorUnits(int minorUnits, {String currency = 'EGP'})`
-  - `Money.fromMajor(num amount, {String currency = 'EGP'})` (safely converted via integer math)
+  - `Money.fromDecimalString(String amount, {String currency = 'EGP'})` (safely converted via integer math)
   - Operations: `+`, `-`, `* (int/quantity)`, `applyDiscountBasisPoints(int basisPoints)`
   - Formatting: `formatArabic()` -> `١٠٠٫٥٠ ج.م`, `formatEnglish()` -> `100.50 EGP`.
 

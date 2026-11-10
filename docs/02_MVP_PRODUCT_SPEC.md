@@ -1,5 +1,7 @@
 # Mini Business OS — MVP Product Specification v4.2
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. MVP Goal
 
 إطلاق نسخة Production-minded تسمح لتاجر صغير بتشغيل محل فعلي من:

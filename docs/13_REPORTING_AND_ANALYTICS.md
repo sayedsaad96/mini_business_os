@@ -1,5 +1,7 @@
 # Mini Business OS — Reporting & Analytics
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Reporting Principle
 
 Reports must answer business questions, not imitate a complex accounting suite.
@@ -194,3 +196,9 @@ Cash Variance:
 - Review transactions
 
 Do not end every insight at a static chart.
+
+---
+
+# V4.3 Metric Semantics and Owner Boundary
+
+Use contract §12 for net sales, cleared net collections, credit/advance separation, business-day timezone and per-branch watermarks. Do not double count checkout receipts as both sales cash and later collections. Owner report actions never write financial transactions on a read-only Owner device; route to the authorized operational writer. All Branches totals disclose stale/incomplete branches.

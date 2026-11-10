@@ -1,5 +1,7 @@
 # Phase 3 Design Specification: Parties Engine (Customers, Suppliers & Money Accounts)
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 ## 1. Overview & Business Intent
 
 In accordance with:
@@ -13,7 +15,7 @@ Phase 3 implements the **Parties & Balances Engine**:
 1. **Customers (`CustomersTable`):** Contact details, credit limit, opening balance, and live debtor/creditor balances.
 2. **Suppliers (`SuppliersTable`):** Commercial details, contact person, opening balance, and live payables balances.
 3. **Money Accounts (`MoneyAccountsTable`):** Cash drawers, bank accounts, and mobile wallets (InstaPay, Vodafone Cash) as required by BR-004.
-4. **Party Ledger Transactions (`PartyTransactionsTable`):** Immutable double-entry transaction record backing all party balance modifications.
+4. **Party Ledger Transactions (`PartyTransactionsTable`):** Immutable party subledger record (not a full general ledger) backing all party balance modifications.
 5. **Commercial Memory & Quick Payment/Collection Dialogs:** Rapid "قبض" (collect from customer) and "دفع" (pay supplier) workflows affecting both the party's ledger balance and the selected Money Account.
 
 ---
@@ -21,8 +23,8 @@ Phase 3 implements the **Parties & Balances Engine**:
 ## 2. Core Business Rules
 
 1. **BR-004:** All money movements must target or source a specific `MoneyAccount` (e.g. Cash Drawer, InstaPay, Vodafone Cash, Bank).
-2. **BR-006:** Customer balance derives from transactions (opening balance + invoices - collections + returns).
-3. **BR-007:** Supplier balance derives from transactions (opening balance + purchases - payments - returns).
+2. **BR-006:** Customer balance derives from transactions (opening balance + full invoices - collections - sales credit notes + customer cash refunds).
+3. **BR-007:** Supplier balance derives from transactions (opening balance + full purchases - payments - purchase credit notes + supplier cash refunds received).
 4. **BR-019 (V4 Precision Rule):** Zero floating-point arithmetic. All balances, transactions, and limits are stored in integer minor units (`Money(minorUnits)`).
 5. **Beachhead Defaults:**
    - Pre-seeding a default "عميل نقدي عام" (General Cash Customer) so counter sales do not require entering customer information.

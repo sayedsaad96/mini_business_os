@@ -1,5 +1,7 @@
 # Phase 5 Design Specification: Purchases & Supplier Invoicing Engine
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 **Date:** 2026-09-08  
 **Author:** Antigravity / Senior Flutter Architect  
 **Status:** Approved for Implementation  
@@ -15,8 +17,8 @@ In accordance with PRD (FR-007, FR-008, FR-011, BR-002, BR-004), SOP Section 10,
    - Inward inventory mutation with exact fixed-scale quantity (`Quantity`).
    - Moving Weighted Average (MWA) unit cost recalculation and last purchase cost updating.
    - Cash outflow from target money accounts (cash drawers, bank accounts, InstaPay, e-wallets) for paid amounts.
-   - Automatic supplier payable tracking (`currentBalance` + debt) and ledger party transaction logging for unpaid balances.
-   - Tamper-evident `AuditLogs` entry generation.
+   - Full purchase liability credit plus separate supplier payment debits and allocations; remaining payable is derived, never posted a second time.
+   - Append-only `AuditLogs` entry generation.
 3. **Packaging Unit Ingestion:** Support purchasing in bulk units (e.g. carton of 24 pieces, spool of 1000 meters) with automatic conversion to base inventory units.
 4. **Supplier Terms & Due Dates:** Support immediate cash payment, credit (آجل), and payment terms (`net_7`, `net_15`, `net_30`, `net_60`, `custom`) with due dates.
 5. **Arabic RTL-First Interface:** Responsive purchase screen, supplier selection, purchase item lines editor, payment allocation, and purchase invoice viewer.
@@ -25,28 +27,14 @@ In accordance with PRD (FR-007, FR-008, FR-011, BR-002, BR-004), SOP Section 10,
 
 ## 2. Mathematical Foundation: Moving Weighted Average (MWA) Costing
 
-All calculations are executed strictly in integer minor units (piastres) to prevent floating-point drift:
+Quantities are rawValue / scale, never rawValue alone. Use the carrying-value algorithm in contract §2. Normalize both quantities to the same base scale S. Let q be existing raw quantity, n incoming raw quantity, V existing inventory value and T capitalized incoming line cost in integer accounting precision:
 
-Let:
-- $Q_{exist}$ = current quantity in stock (base units, `stockLevel.currentQuantityValue`)
-- $C_{exist}$ = current average cost per base unit in minor units (`stockLevel.averageCost`)
-- $Q_{in}$ = incoming base units from purchase line ($quantity.rawValue \times baseUnitMultiplier$)
-- $T_{in}$ = incoming line total cost in minor units (`item.totalCost`)
-- $C_{in}$ = incoming cost per base unit in minor units ($T_{in} \div Q_{in}$)
+- newQuantityRaw = q + n
+- newInventoryValue = V + T
+- averageCostPerBaseUnit = (V + T) * S / (q + n), retained as a rational/derived value
+- incomingCostPerBaseUnit = T * S / n
 
-### Recalculation Algorithm:
-1. If $Q_{exist} \le 0$ (stock was zero or negative):
-   $$C_{new} = C_{in}$$
-2. If $Q_{exist} > 0$:
-   $$V_{total} = (Q_{exist} \times C_{exist}) + T_{in}$$
-   $$Q_{total} = Q_{exist} + Q_{in}$$
-   $$C_{new} = V_{total} \div Q_{total}$$
-3. Update `StockLevel`:
-   - `currentQuantityValue = Q_total`
-   - `averageCost = C_new`
-   - `lastCost = C_in`
-4. Update `Product`:
-   - `purchaseCost = C_new` (or reference $C_{in}$)
+No division by raw quantity without its scale. Keep sub-piastre cost precision and allocate final residues. A 1.5m purchase for 150 EGP costs 100 EGP/m; a 100-piece pack for 0.50 EGP costs 0.005 EGP/piece. Reject negative tracked inventory in MVP; do not reset average cost to hide negative-stock valuation. Branch inventory value is authoritative; Product.purchaseCost is a display reference only. Add inventoryValue and accounting precision metadata to the stock schema, and retain issued cost/value snapshots on movements.
 
 ---
 
@@ -180,3 +168,9 @@ lib/
 4. **Widget Tests:**
    - Navigation from Home Shell "اشتريت" to `/purchases/new`.
    - Adding items, entering cost, supplier selection, and saving invoice.
+
+---
+
+## V4.3 Schema Completion Before Implementation
+
+Replace invoice-specific payment storage with common Payment/PaymentAllocation contracts (legacy sale/purchase payment types may be adapters only). Add line tax snapshots, branch ownership and actor/device/session/shift provenance, carrying-value cost snapshots, stable transaction ID and atomic outbox. Replace overloaded status with contract §5 lifecycle dimensions. Add payment schedules and immutable schedule/allocation revisions before claiming installment support. All posting use-cases enforce contract §8 authorization.

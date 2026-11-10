@@ -1,5 +1,7 @@
 # Mini Business OS — Sync & Conflict Strategy
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. V1 Goal
 
 Avoid distributed-system complexity by limiting operational writers.
@@ -27,8 +29,8 @@ This structure eliminates most simultaneous offline business-data edits.
 Business transaction flow:
 
 1. Validate locally
-2. Commit local database transaction
-3. Generate sync event/outbox record
+2. Write business effects AND sync event/outbox record in one database transaction
+3. Commit that transaction atomically
 4. Return success to cashier
 5. Sync asynchronously
 
@@ -160,3 +162,9 @@ On reconnect:
 4. flag any transaction created after server `disabled_at` and before revocation receipt
 
 This window must be visible to Owner/Admin audit tools.
+
+---
+
+# V4.3 Transaction and Recovery Protocol
+
+Contract §9–11 specifies atomic local outbox and server bundle ingestion, stable-ID/payload-hash deduplication, dependency ordering/device sequence, acknowledged read-model watermark, branch-owned master data and epoch retirement/quarantine. Retired writer events require recovery review rather than automatic posting. Employee revocation events are preserved and flagged; device revocation has restricted recovery intake. Device timestamps alone do not prove the revocation window. Cached entitlement expiry/grace and clock rollback rules are explicit in the contract.

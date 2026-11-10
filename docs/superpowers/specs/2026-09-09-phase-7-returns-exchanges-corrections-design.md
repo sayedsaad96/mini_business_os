@@ -1,5 +1,7 @@
 # Phase 7 Design Specification: Returns, Exchanges & Invoice Corrections Engine
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 ## 1. Overview & Business Objectives
 In real-world retail and distribution (especially Egyptian commercial environments), returns and exchanges are daily, high-friction operations. 
 A merchant frequently encounters:
@@ -14,12 +16,12 @@ A merchant frequently encounters:
 
 - **BR-RET-01 (No Hard Delete)**: Once an invoice is posted (`sales` or `purchases`), it cannot be deleted from SQLite. Cancellation sets `status = 'cancelled'`, records `cancellationReason`, and executes reverse movements.
 - **BR-RET-02 (Item Conditions)**:
-  - `resaleable` (صالح لإعادة البيع): Inserts a `StockMovement` of type `'return'`, increasing `stock_levels.current_stock`.
-  - `damaged` (تالف / هالك): Inserts a `StockMovement` of type `'damaged'`, keeping salable stock unchanged while maintaining audit trail and accounting for the physical good.
+  - `resaleable` (صالح لإعادة البيع): Inserts a `StockMovement` of type `'sale_return'`, increasing `stock_levels.current_stock`.
+  - `damaged` (تالف / هالك): Records non-saleable return receipt and a corresponding `'damage'` write-off, keeping salable stock unchanged while maintaining audit trail and accounting for the physical good.
 - **BR-RET-03 (Financial Settlement Precision)**:
   - Strict integer minor units (`Money`).
   - Cash refund reduces the target `money_accounts` balance and updates the active cash shift if cash drawer is selected.
-  - Credit refund reduces customer debt (`parties.current_balance`) or increases supplier debt for purchase returns.
+  - Credit refund reduces customer debt (`parties.current_balance`) or reduces supplier debt for purchase returns. A cash refund received from the supplier is a separate account inflow and supplier settlement entry.
 - **BR-RET-04 (Exchanges as Linked Atomic Transactions)**:
   - An exchange atomically creates a Return transaction + a new Sale transaction linked by `exchange_id`.
   - Computes net difference:
@@ -56,12 +58,16 @@ A merchant frequently encounters:
 ### 3.2 `return_items` table (`ReturnItemsTable`)
 - `id`: Text (UUID Primary Key)
 - `return_id`: Text (References `returns.id`)
+- `source_invoice_item_id`: Text nullable only for approved unverified returns
+- `quantity_scale`: Int (original unit scale snapshot)
+- `tax_snapshot`: original rate/mode/base/tax and discount allocations
+- `issued_cost_snapshot`: original issued carrying cost
 - `product_id`: Text (References `products.id`)
 - `product_name`: Text
 - `unit_id`: Text nullable
 - `unit_name`: Text nullable
 - `base_unit_multiplier`: Int (Default 1)
-- `quantity`: Int (Fixed precision scale 1000)
+- `quantity`: Int (raw value; paired with quantity_scale and original conversion snapshot)
 - `unit_cost`: Int (minor units)
 - `unit_price`: Int (minor units)
 - `total_amount`: Int (minor units)
@@ -101,7 +107,7 @@ A merchant frequently encounters:
 ## 5. UI / Presentation & UX
 
 1. **`ReturnFormScreen` (`/returns/new`)**:
-   - Mode 1: From existing invoice (loads invoice items, allows choosing quantity to return up to original quantity).
+   - Mode 1: From existing invoice (loads invoice items, allows choosing quantity to return up to original quantity minus prior net returns, checked atomically against source_invoice_item_id).
    - Mode 2: Direct return without receipt (search customer, pick product).
    - Condition toggle per item: "سليم / قابل للبيع" vs "تالف / هالك".
    - Refund destination selector: "كاش من الخزينة", "تخفيض حساب العميل", "حساب بنكي".
@@ -119,3 +125,11 @@ A merchant frequently encounters:
 4. **Detail Screen Enhancements**:
    - `SaleDetailScreen`: Add "عمل مرتجع / استبدال" and "إلغاء الفاتورة" buttons (with status badge showing "ملغاة" or "تم الإرجاع").
    - `PurchaseDetailScreen`: Add "مرتجع للمورد" and "إلغاء الفاتورة".
+
+---
+
+## V4.3 Required Revision and Settlement Implementation
+
+Implement InvoiceRevision aggregate and preview/post use-cases per contract §5: immutable before/after line snapshots, prior revision, delta stock/value/party/tax/allocations, approval binding and atomic outbox. Do not count cancellation as invoice correction. Model split ReturnSettlement allocations and source-line cumulative return limits. Use separate posting_state, return_state, payment_state and receipt_state columns per contract, replacing overloaded status examples above.
+
+Cancellation is allowed only without later settlements/returns/exchanges/revisions; otherwise route to corrective documents. Add regression scenarios for repeated return, cancellation after return, paid purchase return and exchange net settlement.

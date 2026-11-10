@@ -1,5 +1,7 @@
 # Phase 5 Implementation Plan: Purchases & Supplier Invoicing Engine
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 **Goal:** Implement local-first purchasing engine with supplier invoice capture, Moving Weighted Average (MWA) inventory valuation, stock level replenishment, payment outflow, and supplier debt/payable tracking.
 
 ---

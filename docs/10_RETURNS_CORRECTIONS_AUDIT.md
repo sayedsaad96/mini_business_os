@@ -1,5 +1,7 @@
 # Mini Business OS — Returns, Corrections & Audit
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Four User Actions
 
 - Edit/Correct Invoice
@@ -183,3 +185,9 @@ If taxes are enabled:
 - returns must reverse the relevant tax proportion
 - invoice corrections must preserve original tax snapshot
 - historical tax values must not be recomputed from today's tax configuration
+
+---
+
+# V4.3 Posting Contract
+
+Implement contract §5–6 with source_invoice_item_id and cumulative remaining return quantity, original tax/discount/conversion/cost snapshots, split return settlements and immutable InvoiceRevision delta bundles. Return credit and cash refund are distinct ledger events. Purchase returns reduce supplier debt. Damaged returns never reduce saleable inventory twice. Cancellation after later dependent operations is blocked in MVP and routed to a corrective flow. Stock movement vocabulary and independent lifecycle dimensions follow the contract.

@@ -1,5 +1,7 @@
 # Mini Business OS — PRD v4.2
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Product Scope
 
 Cross-platform merchant management system with:
@@ -394,3 +396,20 @@ Before MVP release validate:
 - owner can identify all pending decisions from one inbox
 - remote data freshness is visible
 - Arabic terminology is understandable without accounting knowledge
+
+---
+
+# V4.3 Integrity Requirements
+
+FR-047 Atomic posting/outbox and atomic idempotent server ingestion (contract §10).
+FR-048 Full-invoice party subledger, money movements, payment allocations/schedule revisions and cheque settlement (§3–4).
+FR-049 Source-line return caps, split settlement, immutable invoice revisions and guarded cancellation (§5).
+FR-050 Precise inventory carrying value, rational conversion, no negative tracked stock and count freeze (§2, §7).
+FR-051 Branch-owned master data and balances; explicit employee branch memberships (§8–9).
+FR-052 Payload-bound, expiring, single-use approvals enforced in posting use-cases (§8).
+FR-053 Writer epoch handover, quarantine and recovery intake (§9–10).
+FR-054 Encrypted consistent backup and online cloud reconciliation before restored writes (§11).
+FR-055 Line tax/discount snapshots and deterministic residual allocation (§6).
+FR-056 Separate posting/return/payment/receipt lifecycle dimensions (§5).
+
+Release acceptance includes every scenario in contract §14; document or unit-test completion does not establish production readiness.

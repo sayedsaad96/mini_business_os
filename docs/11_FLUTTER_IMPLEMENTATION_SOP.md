@@ -1,5 +1,7 @@
 # Mini Business OS — Flutter Implementation SOP v4.2
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Objective
 
 Build a production-minded cross-platform merchant system using Flutter with local-first architecture and cloud sync.
@@ -131,8 +133,9 @@ Sale commit:
 3. create payments
 4. create stock movements
 5. update local aggregates
-6. commit
-7. enqueue sync
+6. insert durable outbox event inside the SAME database transaction
+7. commit all document, ledger, audit, projection and outbox writes atomically
+8. dispatch committed outbox asynchronously; retry with stable event ID
 
 Rollback on failure.
 
@@ -247,22 +250,22 @@ Sales + Payments
 Purchases + Payables
 
 ## Phase 6
-Returns + Exchanges + Corrections
+Receipts + Disbursements + Expenses + Transfers + Shifts
 
 ## Phase 7
-Roles + Approvals + Shifts
+Returns + Exchanges + Corrections
 
 ## Phase 8
-Owner Remote
+Roles + Approvals (enforcement hooks exist from the first posting use-case)
 
 ## Phase 9
-Admin Dashboard
+Owner Remote + Pulse + Decision Inbox (Android/iOS)
 
 ## Phase 10
-Subscriptions + Entitlements
+Admin Dashboard + Subscription Operations (production activation/entitlements exist from Phase 1)
 
 ## Phase 11
-Advanced Sync + QA
+Recovery + Replacement + Reporting/Export + End-to-End Release QA (sync develops throughout)
 
 ---
 
@@ -516,3 +519,9 @@ The implementation plan should ensure these differentiators are not postponed to
 - WhatsApp-ready statement/share abstractions → customer/communication phase
 
 These are product capabilities, not post-MVP visual enhancements.
+
+---
+
+# V4.3 Mandatory Implementation Order and Schema
+
+Use contract §13 for phase numbering/dependencies. Implement posting authorization, outbox, tenant/branch scope, migrations and idempotent backend ingestion alongside each transaction module. Phase 8 completes policy UI/remote workflow; it does not introduce security for the first time. Add schema migrations for carrying value precision, rational conversion snapshots, MoneyAccountMovement, allocations/schedules, line tax snapshots, InvoiceRevision, EmployeeBranchMembership, policy overrides, approval consumption, writer epochs and sync watermarks before dependent use-cases. Verify supported upgrades against real prior schema fixtures; rerunning code generation is not migration validation.

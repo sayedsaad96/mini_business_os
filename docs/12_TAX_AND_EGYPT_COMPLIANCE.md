@@ -1,5 +1,7 @@
 # Mini Business OS — Tax & Egypt Compliance
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Purpose
 
 توثيق الحدود بين:
@@ -89,3 +91,9 @@ Before implementing production ETA integration:
 - verify current ETA technical specifications
 - verify merchant legal scope
 - review tax treatment with qualified tax/accounting professionals
+
+---
+
+# V4.3 Calculation Contract
+
+Contract §6 defines line-level taxable/exempt, rate and mode snapshots, discount-before-tax allocation and cumulative partial-return rounding. Persist these fields on sale/purchase lines and revisions; invoice taxAmount alone is insufficient. ETA integration and legal-compliance certification remain outside this documentation correction.

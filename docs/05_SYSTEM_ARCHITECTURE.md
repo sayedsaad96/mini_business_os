@@ -1,5 +1,7 @@
 # Mini Business OS — System Architecture v4.1
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Architecture
 
 ```text
@@ -364,3 +366,11 @@ If the active operational profile maps to Owner:
 - Owner permissions are authoritative locally
 - remote self-approval is bypassed
 - sensitive actions still create audit events
+
+---
+
+# V4.3 Architecture Corrections
+
+Operational SQLite stores are separate per device, not a database shared between Windows and Android. One writer per branch does not prevent merchant-wide master-data collisions: V1 therefore uses branch-owned product/party records and read-only merchant templates. All posting use-cases enforce permissions and atomically persist the complete business bundle plus outbox. Server ingestion applies the bundle and read-model watermark atomically. Writer epochs and restricted recovery intake preserve history after revocation/replacement. See contract §8–11 for exact boundaries.
+
+Cloud device credentials identify an authorized branch writer and must not impersonate a cloud Owner/Admin. Server validates all supplied actor and child-row tenant/branch relationships. PIN validation is local; its presence alone is not server authorization.

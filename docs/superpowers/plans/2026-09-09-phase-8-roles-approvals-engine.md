@@ -1,14 +1,16 @@
 # Phase 8: Roles, Staff Permissions & Approval Engine Implementation Plan
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a robust, policy-driven security, role management, and in-place manager override engine supporting fast 4-digit PIN staff switching, limit-based quantitative approvals, solo operator bypass, and immutable audit logging.
 
 **Architecture:** Clean Architecture with Drift SQLite persistence, domain-driven quantitative policy limit evaluation (`ApprovalService`), active operational staff session management (`StaffAuthService`), reactive Bloc/Cubit state management, and ergonomic Arabic RTL modals (`ManagerOverrideDialog`, `StaffSwitchDialog`).
 
-**Tech Stack:** Flutter, Dart, Drift (SQLite), Bloc/Cubit, GetIt, Crypto (SHA-256 PIN hashing).
+**Tech Stack:** Flutter, Dart, Drift (SQLite), Bloc/Cubit, GetIt, adaptive KDF with protected device secret.
 
-**Spec:** [`docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md`](file:///d:/Sayed/Flutter/mini_business_os/docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md)
+**Spec:** [`docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md`](../specs/2026-09-09-phase-8-roles-approvals-engine-design.md)
 
 ## Global Constraints
 - Zero-Float Policy: All money values represented using `Money` (integer cents) and percentages using integer scales.
@@ -118,7 +120,7 @@ Run: `flutter test test/features/auth/approval_service_test.dart`
 Expected: Compilation failure.
 
 - [ ] **Step 3: Implement repositories & services**
-Implement `StaffRepositoryImpl` (with SHA-256 PIN hashing), `PolicyRepositoryImpl` with role defaults, `ApprovalRepositoryImpl`, `StaffAuthServiceImpl` (session state and PIN check), and `ApprovalServiceImpl` (rule engine).
+Implement `StaffRepositoryImpl` (with adaptive KDF PIN verification), `PolicyRepositoryImpl` with role defaults, `ApprovalRepositoryImpl`, `StaffAuthServiceImpl` (session state and PIN check), and `ApprovalServiceImpl` (rule engine).
 
 - [ ] **Step 4: Run tests to verify they pass**
 Run: `flutter test test/features/auth/approval_service_test.dart test/features/auth/staff_repository_test.dart`
@@ -234,3 +236,13 @@ Update `walkthrough.md` and `task.md`.
 ```bash
 git commit -m "feat: complete Phase 8 - Roles, Staff Permissions and Approval Engine"
 ```
+
+---
+
+## V4.3 Required Tasks: Enforcement Beyond UI
+
+- Replace single nullable user branch with EmployeeBranchMembership; add employee policy overrides and versioned per-action caps.
+- Implement adaptive KDF and persistent retry/lockout with protected device secret.
+- Enforce permissions in every posting use-case, including collection, supplier payment, expense, stock adjustment and correction, not only the listed screens.
+- Add approval payload hash, policy version, expiry, atomic one-time consumption and remote request/decision lifecycle.
+- Verify wrong branch, Viewer direct repository call, changed basket, stale/reused approval, employee disable and Owner integrity constraints.

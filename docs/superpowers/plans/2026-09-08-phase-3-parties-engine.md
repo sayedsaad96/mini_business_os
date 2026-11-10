@@ -1,5 +1,7 @@
 # Phase 3 Implementation Plan: Parties Engine (Customers, Suppliers & Money Accounts)
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 Following `docs/11_FLUTTER_IMPLEMENTATION_SOP.md` (Phase 3) and `docs/superpowers/specs/2026-09-08-phase-3-parties-engine-design.md`.
 
 ## Task 1: Drift Database Tables & Schema Migration

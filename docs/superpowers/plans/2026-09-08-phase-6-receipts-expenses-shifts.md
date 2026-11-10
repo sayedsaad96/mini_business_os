@@ -1,5 +1,7 @@
 # Phase 6 Implementation Plan: Receipts, Disbursements, Operating Expenses, Internal Transfers & Cash Drawer Reconciliation
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Implement local-first financial workflows: customer collection voucher ("قبضت"), supplier disbursement voucher ("دفعت"), operational expenses engine ("صرفت"), internal money transfers, cash drawer shift reconciliation, and live Owner Pulse dashboard integration.
@@ -8,7 +10,7 @@
 
 **Tech Stack:** Flutter 3.35+ (Dart 3.8+), Drift SQLite 2.24+, flutter_bloc / bloc 9.0+, go_router 14.8+, get_it 8.0+, uuid 4.5+.
 
-**Spec:** [docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md](file:///d:/Sayed/Flutter/mini_business_os/docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md)
+**Spec:** [docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md](../specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md)
 
 ---
 
@@ -71,3 +73,9 @@
 - Run full automated test suite (`flutter test`) - all 149+ tests plus new tests passing.
 - Run `flutter analyze` ensuring 0 warnings, 0 lints, 0 errors.
 - Commit all changes cleanly.
+
+---
+
+## V4.3 Cash Ledger Completion
+
+Replace manual category sums with MoneyAccountMovement filtering by drawer/shift. Include cash customer refunds and cash paid at purchase checkout, besides later supplier disbursements; each movement counted once. Shift stores money_account_id and all cash-originating documents/movements store shift_id. Opening counted cash is a snapshot, not a second deposit. Staff switch closes the prior shift. Above-limit variance uses close_pending_approval and freezes further drawer posting. Test all cash paths, both signs of variance, transfers and no double counting against contract §7.

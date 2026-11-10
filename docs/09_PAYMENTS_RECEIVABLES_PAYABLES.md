@@ -1,5 +1,7 @@
 # Mini Business OS — Payments, Receivables & Payables
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Money Accounts
 
 Examples:
@@ -186,3 +188,9 @@ Optional fields:
 - proof attachment later
 
 Live integrations belong to future roadmap.
+
+---
+
+# V4.3 Ledger and Settlement Rules
+
+The event/sign table and payment/allocation/schedule schema in contract §3–4 are mandatory. Record full invoices and separate payments; current balances are rebuildable. Payment is not restricted to a single sale_id/purchase_id. Allocations may span invoices of the same party/branch/currency, with excess as explicit credit. Pending cheques never count as spendable bank money or settled debt. Clearing/bounce/reversal creates auditable transitions. MoneyAccountMovement is the authoritative account ledger; internal transfers are paired and excluded from revenue/expense. Cross-branch shared mutable money balances are outside V1.

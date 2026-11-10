@@ -1,5 +1,7 @@
 # Mini Business OS — Roles, Approvals & Shifts
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Roles
 
 Default:
@@ -220,3 +222,9 @@ When Owner is the active operational user:
 - the system never requests Owner approval from the same Owner
 - Owner may operate offline
 - configured re-authentication can still be required for sensitive actions
+
+---
+
+# V4.3 Enforcement, Sessions and Cash
+
+Apply contract §7–8. Enforce permissions at every posting use-case. Approval binds exact payload, actor, target revision, policy version, expiry and one-time consumption. Owner bypass concerns approval thresholds only. Each drawer movement carries shift_id; refunds and checkout purchase payments are included. Staff switch requires reconciliation/closure of the prior shift; close_pending_approval freezes drawer writes until approval or capped emergency handling. Evaluate absolute variance for both shortage and surplus.

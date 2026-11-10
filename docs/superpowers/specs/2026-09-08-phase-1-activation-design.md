@@ -1,5 +1,7 @@
 # Mini Business OS — Phase 1: Merchant, Branch & Device Activation Spec
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 ## 1. Overview
 Phase 1 implements the complete Merchant, Branch, and Operational Device Activation subsystem. It guarantees that an unactivated device cannot perform business transactions, validates one-time activation tokens, atomically persists the Merchant, Branch, and Device records in the local Drift SQLite database, configures the chosen Business Preset, logs the activation audit event, and transitions the user to the operational merchant shell in under 3 minutes.
 
@@ -39,7 +41,7 @@ Enum or value object representing the beachhead and generic market presets:
   - `ACT-SUPERMARKET-2026`: Binds to "سوبرماركت البركة", Branch "فرع المعادي", Preset `supermarket`.
   - `ACT-CLOTHING-2026`: Binds to "بوتيك الأناقة", Branch "فرع وسط البلد", Preset `clothing`.
   - `ACT-GENERAL-2026`: Binds to "الشركة العامة للتجارة", Branch "الفرع الرئيسي", Preset `generalTrade`.
-- Production token decoder supporting signed/scoped tokens with expiry validation.
+- Production activation requires online atomic server redemption, expiry/rate-limit/replay checks and a device-bound idempotency key. Local decoding alone cannot establish one-time use. Demo tokens and helper chips are debug/test-only, isolated from production storage and cloud sync.
 
 ### 3.3 Repository (`lib/features/activation/domain/repositories/activation_repository.dart`)
 ```dart
@@ -60,12 +62,12 @@ abstract class ActivationRepository {
 - Checks `db.devices` and `db.merchants` for existing active records.
 - In `activateDevice`:
   - Validates activation code.
-  - Generates UUIDs for merchant, branch, device.
+  - Persists canonical merchant_id, branch_id and registered device_id returned by the server; never generates replacement merchant/branch identities locally.
   - Executes atomic transaction via `db.transaction(...)`:
     1. Insert `MerchantsCompanion`
     2. Insert `BranchesCompanion`
     3. Insert `DevicesCompanion`
-    4. Insert `UsersCompanion` (default Owner/Admin profile for initial operator)
+    4. Enroll an operational Owner only from authenticated server-authorized enrollment, with local PIN setup; activation alone never grants Owner/Admin
     5. Insert `AuditLogsCompanion` (`action: device_activated`)
 - Rollback cleanly on error.
 

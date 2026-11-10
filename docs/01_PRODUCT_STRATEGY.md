@@ -1,5 +1,7 @@
 # Mini Business OS — Product Strategy v4.2
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Executive Summary
 
 Mini Business OS هو تطبيق Cross-Platform لإدارة الأنشطة التجارية الصغيرة والمتوسطة التي تعتمد على البيع والشراء والمخزون والحسابات.

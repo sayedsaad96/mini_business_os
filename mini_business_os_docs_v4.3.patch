@@ -1,0 +1,1279 @@
+From c2dea14eb61e00425d0de3b85875d1a2fc0a5753 Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Tue, 10 Nov 2026 15:27:39 +0200
+Subject: [PATCH] docs: reconcile business integrity and delivery contracts
+ v4.3
+
+---
+ docs/00_README.md                             |  18 +-
+ docs/01_PRODUCT_STRATEGY.md                   |   2 +
+ docs/02_MVP_PRODUCT_SPEC.md                   |   2 +
+ docs/03_UX_UI_BRIEF.md                        |   8 +
+ docs/04_PRD.md                                |  19 +++
+ docs/05_SYSTEM_ARCHITECTURE.md                |  10 ++
+ docs/06_ADMIN_CONTROL_PLANE.md                |   8 +
+ docs/07_ROLES_APPROVALS_SHIFTS.md             |   8 +
+ docs/08_INVENTORY_PRICING_ENGINE.md           |   8 +
+ docs/09_PAYMENTS_RECEIVABLES_PAYABLES.md      |   8 +
+ docs/10_RETURNS_CORRECTIONS_AUDIT.md          |   8 +
+ docs/11_FLUTTER_IMPLEMENTATION_SOP.md         |  25 ++-
+ docs/12_TAX_AND_EGYPT_COMPLIANCE.md           |   8 +
+ docs/13_REPORTING_AND_ANALYTICS.md            |   8 +
+ docs/14_BACKUP_RECOVERY.md                    |   8 +
+ docs/15_SYNC_CONFLICT_STRATEGY.md             |  12 +-
+ docs/16_EMPLOYEE_ONBOARDING.md                |   8 +
+ ..._COMPETITIVE_POSITIONING_AND_SIMPLICITY.md |   2 +
+ docs/18_BUSINESS_INTEGRITY_CONTRACT.md        | 161 ++++++++++++++++++
+ docs/19_REVIEW_RESOLUTION_MATRIX.md           |  34 ++++
+ .../plans/2026-09-08-phase-0-foundation.md    |   8 +-
+ .../plans/2026-09-08-phase-1-activation.md    |   2 +
+ .../2026-09-08-phase-2-products-inventory.md  |   2 +
+ .../2026-09-08-phase-3-parties-engine.md      |   2 +
+ .../2026-09-08-phase-4-sales-payments.md      |   2 +
+ .../2026-09-08-phase-5-purchases-suppliers.md |   2 +
+ ...-09-08-phase-6-receipts-expenses-shifts.md |  10 +-
+ ...9-phase-7-returns-exchanges-corrections.md |  16 +-
+ ...26-09-09-phase-8-roles-approvals-engine.md |  18 +-
+ .../2026-09-08-phase-0-foundation-design.md   |   4 +-
+ .../2026-09-08-phase-1-activation-design.md   |   8 +-
+ ...09-08-phase-2-products-inventory-design.md |   2 +
+ ...026-09-08-phase-3-parties-engine-design.md |   8 +-
+ ...026-09-08-phase-4-sales-payments-design.md |  16 +-
+ ...9-08-phase-5-purchases-suppliers-design.md |  42 ++---
+ ...phase-6-receipts-expenses-shifts-design.md |   8 +
+ ...-7-returns-exchanges-corrections-design.md |  24 ++-
+ ...9-phase-8-roles-approvals-engine-design.md |  18 +-
+ 38 files changed, 492 insertions(+), 65 deletions(-)
+ create mode 100644 docs/18_BUSINESS_INTEGRITY_CONTRACT.md
+ create mode 100644 docs/19_REVIEW_RESOLUTION_MATRIX.md
+
+diff --git a/docs/00_README.md b/docs/00_README.md
+index d99a33f..b6e451d 100644
+--- a/docs/00_README.md
++++ b/docs/00_README.md
+@@ -1,6 +1,8 @@
+-# Mini Business OS — Documentation Pack v4.2
++# Mini Business OS — Documentation Pack v4.3
+ 
+-هذه النسخة هي **Implementation-Ready Baseline** الحالية للمشروع بعد مراجعة V3 وحسم التناقضات التشغيلية الأساسية.
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
++هذه النسخة هي **Design Baseline v4.3** بعد مراجعة الاتساق. الجاهزية الإنتاجية مشروطة بتنفيذ واختبار عقود سلامة البيانات؛ تحديث الوثائق لا يعني اكتمال الكود.
+ 
+ # Product Vision
+ 
+@@ -270,3 +272,15 @@ First useful sale target remains under 3 minutes.
+ > **Simple by default. Owner-first. Merchant language. Powerful internally.**
+ 
+ Any future feature that makes the common merchant workflow significantly harder must justify that complexity explicitly.
++
++---
++
++# V4.3 Review Resolution
++
++Read [Business Integrity Contract](18_BUSINESS_INTEGRITY_CONTRACT.md) before implementation. It resolves quantity/cost scaling, ledger signs, payments/schedules, returns/revisions, approvals, branch ownership, atomic sync, writer replacement and backup reconciliation.
++
++Additional references:
++- [Competitive Positioning](17_COMPETITIVE_POSITIONING_AND_SIMPLICITY.md)
++- [Review Resolution and Acceptance Map](19_REVIEW_RESOLUTION_MATRIX.md)
++
++Canonical Phase 6 = receipts/expenses/shifts, Phase 7 = returns/corrections, Phase 8 = roles/approvals, Phase 9 = Owner, Phase 10 = Admin/subscriptions, Phase 11 = recovery/release QA. Production activation/auth/entitlement and sync foundations are dependencies developed from the start, not postponed to final phases.
+diff --git a/docs/01_PRODUCT_STRATEGY.md b/docs/01_PRODUCT_STRATEGY.md
+index 1cb1ca9..e0e4ff4 100644
+--- a/docs/01_PRODUCT_STRATEGY.md
++++ b/docs/01_PRODUCT_STRATEGY.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Product Strategy v4.2
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Executive Summary
+ 
+ Mini Business OS هو تطبيق Cross-Platform لإدارة الأنشطة التجارية الصغيرة والمتوسطة التي تعتمد على البيع والشراء والمخزون والحسابات.
+diff --git a/docs/02_MVP_PRODUCT_SPEC.md b/docs/02_MVP_PRODUCT_SPEC.md
+index d1d8892..fd7edb5 100644
+--- a/docs/02_MVP_PRODUCT_SPEC.md
++++ b/docs/02_MVP_PRODUCT_SPEC.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — MVP Product Specification v4.2
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. MVP Goal
+ 
+ إطلاق نسخة Production-minded تسمح لتاجر صغير بتشغيل محل فعلي من:
+diff --git a/docs/03_UX_UI_BRIEF.md b/docs/03_UX_UI_BRIEF.md
+index 7daf8ab..664d513 100644
+--- a/docs/03_UX_UI_BRIEF.md
++++ b/docs/03_UX_UI_BRIEF.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — UX/UI Brief v4.2
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Design Goal
+ 
+ The app must feel:
+@@ -520,3 +522,9 @@ Advanced settings come later.
+ 
+ Target:
+ > First sale under 3 minutes for a simple business setup.
++
++---
++
++# V4.3 Integrity UX States
++
++Show remaining returnable quantity per original invoice line; split credit/refund and exchange net difference clearly. Preview revision effects before approval. Explain blocked cancellation when later transactions exist. Expose pending cheque versus cleared collection, unallocated credit, count freeze, close_pending_approval, recovery quarantine and restore reconciliation states. Owner remote operational shortcuts route to the authorized writer. Do not claim restored data is writable or current before reconciliation. No additional complexity is required in the common cash-sale path.
+diff --git a/docs/04_PRD.md b/docs/04_PRD.md
+index 611327b..0950154 100644
+--- a/docs/04_PRD.md
++++ b/docs/04_PRD.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — PRD v4.2
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Product Scope
+ 
+ Cross-platform merchant management system with:
+@@ -394,3 +396,20 @@ Before MVP release validate:
+ - owner can identify all pending decisions from one inbox
+ - remote data freshness is visible
+ - Arabic terminology is understandable without accounting knowledge
++
++---
++
++# V4.3 Integrity Requirements
++
++FR-047 Atomic posting/outbox and atomic idempotent server ingestion (contract §10).
++FR-048 Full-invoice party subledger, money movements, payment allocations/schedule revisions and cheque settlement (§3–4).
++FR-049 Source-line return caps, split settlement, immutable invoice revisions and guarded cancellation (§5).
++FR-050 Precise inventory carrying value, rational conversion, no negative tracked stock and count freeze (§2, §7).
++FR-051 Branch-owned master data and balances; explicit employee branch memberships (§8–9).
++FR-052 Payload-bound, expiring, single-use approvals enforced in posting use-cases (§8).
++FR-053 Writer epoch handover, quarantine and recovery intake (§9–10).
++FR-054 Encrypted consistent backup and online cloud reconciliation before restored writes (§11).
++FR-055 Line tax/discount snapshots and deterministic residual allocation (§6).
++FR-056 Separate posting/return/payment/receipt lifecycle dimensions (§5).
++
++Release acceptance includes every scenario in contract §14; document or unit-test completion does not establish production readiness.
+diff --git a/docs/05_SYSTEM_ARCHITECTURE.md b/docs/05_SYSTEM_ARCHITECTURE.md
+index 463763b..57a1eb7 100644
+--- a/docs/05_SYSTEM_ARCHITECTURE.md
++++ b/docs/05_SYSTEM_ARCHITECTURE.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — System Architecture v4.1
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Architecture
+ 
+ ```text
+@@ -364,3 +366,11 @@ If the active operational profile maps to Owner:
+ - Owner permissions are authoritative locally
+ - remote self-approval is bypassed
+ - sensitive actions still create audit events
++
++---
++
++# V4.3 Architecture Corrections
++
++Operational SQLite stores are separate per device, not a database shared between Windows and Android. One writer per branch does not prevent merchant-wide master-data collisions: V1 therefore uses branch-owned product/party records and read-only merchant templates. All posting use-cases enforce permissions and atomically persist the complete business bundle plus outbox. Server ingestion applies the bundle and read-model watermark atomically. Writer epochs and restricted recovery intake preserve history after revocation/replacement. See contract §8–11 for exact boundaries.
++
++Cloud device credentials identify an authorized branch writer and must not impersonate a cloud Owner/Admin. Server validates all supplied actor and child-row tenant/branch relationships. PIN validation is local; its presence alone is not server authorization.
+diff --git a/docs/06_ADMIN_CONTROL_PLANE.md b/docs/06_ADMIN_CONTROL_PLANE.md
+index 754d4a0..168966c 100644
+--- a/docs/06_ADMIN_CONTROL_PLANE.md
++++ b/docs/06_ADMIN_CONTROL_PLANE.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Admin Control Plane v4.1
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Purpose
+ 
+ Admin Dashboard هو CRM + Operations Center لكل التجار الذين يستخدمون المنتج.
+@@ -272,3 +274,9 @@ It should not expose employee PIN credentials.
+ Merchant profile should record Owner device platforms:
+ - Android
+ - iOS
++
++---
++
++# V4.3 Provisioning and Replacement
++
++Production activation uses canonical server IDs, atomic single-use redemption, device-bound retry and signed entitlement. Device reassignment is not a mutable branch_id edit on historical data. Planned/disaster replacement follows writer epoch retirement and recovery quarantine in contract §9. Business-data support inspection requires time-limited, scoped, audited access. Admin cannot expose employee PIN credentials or silently bypass writer/tenant rules.
+diff --git a/docs/07_ROLES_APPROVALS_SHIFTS.md b/docs/07_ROLES_APPROVALS_SHIFTS.md
+index b7dd370..57da2f3 100644
+--- a/docs/07_ROLES_APPROVALS_SHIFTS.md
++++ b/docs/07_ROLES_APPROVALS_SHIFTS.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Roles, Approvals & Shifts
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Roles
+ 
+ Default:
+@@ -220,3 +222,9 @@ When Owner is the active operational user:
+ - the system never requests Owner approval from the same Owner
+ - Owner may operate offline
+ - configured re-authentication can still be required for sensitive actions
++
++---
++
++# V4.3 Enforcement, Sessions and Cash
++
++Apply contract §7–8. Enforce permissions at every posting use-case. Approval binds exact payload, actor, target revision, policy version, expiry and one-time consumption. Owner bypass concerns approval thresholds only. Each drawer movement carries shift_id; refunds and checkout purchase payments are included. Staff switch requires reconciliation/closure of the prior shift; close_pending_approval freezes drawer writes until approval or capped emergency handling. Evaluate absolute variance for both shortage and surplus.
+diff --git a/docs/08_INVENTORY_PRICING_ENGINE.md b/docs/08_INVENTORY_PRICING_ENGINE.md
+index 5c7018b..08e695f 100644
+--- a/docs/08_INVENTORY_PRICING_ENGINE.md
++++ b/docs/08_INVENTORY_PRICING_ENGINE.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Inventory & Pricing Engine
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Inventory Principle
+ 
+ Never treat stock as only a mutable number.
+@@ -280,3 +282,9 @@ All:
+ - costing calculations
+ 
+ must use deterministic decimal/fixed-scale arithmetic.
++
++---
++
++# V4.3 Precision, Ownership and Count Rules
++
++Use contract §2 carrying-value precision and rational unit conversions. Existing integer averageCost fields are display projections; add inventoryValue in accounting precision. Base units cannot change after posting in MVP. Variable rolls record actual base meters; individual roll tracking is deferred. Negative tracked stock is blocked. Count freezes selected products and posts against a validated snapshot version (§7). V1 product/catalog/price records belong to a branch, not multiple offline writers. Sale returns restore original issued cost; supplier returns post a disclosed valuation adjustment (§5).
+diff --git a/docs/09_PAYMENTS_RECEIVABLES_PAYABLES.md b/docs/09_PAYMENTS_RECEIVABLES_PAYABLES.md
+index ef73296..268feac 100644
+--- a/docs/09_PAYMENTS_RECEIVABLES_PAYABLES.md
++++ b/docs/09_PAYMENTS_RECEIVABLES_PAYABLES.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Payments, Receivables & Payables
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Money Accounts
+ 
+ Examples:
+@@ -186,3 +188,9 @@ Optional fields:
+ - proof attachment later
+ 
+ Live integrations belong to future roadmap.
++
++---
++
++# V4.3 Ledger and Settlement Rules
++
++The event/sign table and payment/allocation/schedule schema in contract §3–4 are mandatory. Record full invoices and separate payments; current balances are rebuildable. Payment is not restricted to a single sale_id/purchase_id. Allocations may span invoices of the same party/branch/currency, with excess as explicit credit. Pending cheques never count as spendable bank money or settled debt. Clearing/bounce/reversal creates auditable transitions. MoneyAccountMovement is the authoritative account ledger; internal transfers are paired and excluded from revenue/expense. Cross-branch shared mutable money balances are outside V1.
+diff --git a/docs/10_RETURNS_CORRECTIONS_AUDIT.md b/docs/10_RETURNS_CORRECTIONS_AUDIT.md
+index 3e7cdba..fd57e62 100644
+--- a/docs/10_RETURNS_CORRECTIONS_AUDIT.md
++++ b/docs/10_RETURNS_CORRECTIONS_AUDIT.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Returns, Corrections & Audit
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Four User Actions
+ 
+ - Edit/Correct Invoice
+@@ -183,3 +185,9 @@ If taxes are enabled:
+ - returns must reverse the relevant tax proportion
+ - invoice corrections must preserve original tax snapshot
+ - historical tax values must not be recomputed from today's tax configuration
++
++---
++
++# V4.3 Posting Contract
++
++Implement contract §5–6 with source_invoice_item_id and cumulative remaining return quantity, original tax/discount/conversion/cost snapshots, split return settlements and immutable InvoiceRevision delta bundles. Return credit and cash refund are distinct ledger events. Purchase returns reduce supplier debt. Damaged returns never reduce saleable inventory twice. Cancellation after later dependent operations is blocked in MVP and routed to a corrective flow. Stock movement vocabulary and independent lifecycle dimensions follow the contract.
+diff --git a/docs/11_FLUTTER_IMPLEMENTATION_SOP.md b/docs/11_FLUTTER_IMPLEMENTATION_SOP.md
+index 5ffe6f4..9f36cf3 100644
+--- a/docs/11_FLUTTER_IMPLEMENTATION_SOP.md
++++ b/docs/11_FLUTTER_IMPLEMENTATION_SOP.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Flutter Implementation SOP v4.2
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Objective
+ 
+ Build a production-minded cross-platform merchant system using Flutter with local-first architecture and cloud sync.
+@@ -131,8 +133,9 @@ Sale commit:
+ 3. create payments
+ 4. create stock movements
+ 5. update local aggregates
+-6. commit
+-7. enqueue sync
++6. insert durable outbox event inside the SAME database transaction
++7. commit all document, ledger, audit, projection and outbox writes atomically
++8. dispatch committed outbox asynchronously; retry with stable event ID
+ 
+ Rollback on failure.
+ 
+@@ -247,22 +250,22 @@ Sales + Payments
+ Purchases + Payables
+ 
+ ## Phase 6
+-Returns + Exchanges + Corrections
++Receipts + Disbursements + Expenses + Transfers + Shifts
+ 
+ ## Phase 7
+-Roles + Approvals + Shifts
++Returns + Exchanges + Corrections
+ 
+ ## Phase 8
+-Owner Remote
++Roles + Approvals (enforcement hooks exist from the first posting use-case)
+ 
+ ## Phase 9
+-Admin Dashboard
++Owner Remote + Pulse + Decision Inbox (Android/iOS)
+ 
+ ## Phase 10
+-Subscriptions + Entitlements
++Admin Dashboard + Subscription Operations (production activation/entitlements exist from Phase 1)
+ 
+ ## Phase 11
+-Advanced Sync + QA
++Recovery + Replacement + Reporting/Export + End-to-End Release QA (sync develops throughout)
+ 
+ ---
+ 
+@@ -516,3 +519,9 @@ The implementation plan should ensure these differentiators are not postponed to
+ - WhatsApp-ready statement/share abstractions → customer/communication phase
+ 
+ These are product capabilities, not post-MVP visual enhancements.
++
++---
++
++# V4.3 Mandatory Implementation Order and Schema
++
++Use contract §13 for phase numbering/dependencies. Implement posting authorization, outbox, tenant/branch scope, migrations and idempotent backend ingestion alongside each transaction module. Phase 8 completes policy UI/remote workflow; it does not introduce security for the first time. Add schema migrations for carrying value precision, rational conversion snapshots, MoneyAccountMovement, allocations/schedules, line tax snapshots, InvoiceRevision, EmployeeBranchMembership, policy overrides, approval consumption, writer epochs and sync watermarks before dependent use-cases. Verify supported upgrades against real prior schema fixtures; rerunning code generation is not migration validation.
+diff --git a/docs/12_TAX_AND_EGYPT_COMPLIANCE.md b/docs/12_TAX_AND_EGYPT_COMPLIANCE.md
+index cae5f22..5db8a18 100644
+--- a/docs/12_TAX_AND_EGYPT_COMPLIANCE.md
++++ b/docs/12_TAX_AND_EGYPT_COMPLIANCE.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Tax & Egypt Compliance
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Purpose
+ 
+ توثيق الحدود بين:
+@@ -89,3 +91,9 @@ Before implementing production ETA integration:
+ - verify current ETA technical specifications
+ - verify merchant legal scope
+ - review tax treatment with qualified tax/accounting professionals
++
++---
++
++# V4.3 Calculation Contract
++
++Contract §6 defines line-level taxable/exempt, rate and mode snapshots, discount-before-tax allocation and cumulative partial-return rounding. Persist these fields on sale/purchase lines and revisions; invoice taxAmount alone is insufficient. ETA integration and legal-compliance certification remain outside this documentation correction.
+diff --git a/docs/13_REPORTING_AND_ANALYTICS.md b/docs/13_REPORTING_AND_ANALYTICS.md
+index 4b04baf..ba93a8e 100644
+--- a/docs/13_REPORTING_AND_ANALYTICS.md
++++ b/docs/13_REPORTING_AND_ANALYTICS.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Reporting & Analytics
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Reporting Principle
+ 
+ Reports must answer business questions, not imitate a complex accounting suite.
+@@ -194,3 +196,9 @@ Cash Variance:
+ - Review transactions
+ 
+ Do not end every insight at a static chart.
++
++---
++
++# V4.3 Metric Semantics and Owner Boundary
++
++Use contract §12 for net sales, cleared net collections, credit/advance separation, business-day timezone and per-branch watermarks. Do not double count checkout receipts as both sales cash and later collections. Owner report actions never write financial transactions on a read-only Owner device; route to the authorized operational writer. All Branches totals disclose stale/incomplete branches.
+diff --git a/docs/14_BACKUP_RECOVERY.md b/docs/14_BACKUP_RECOVERY.md
+index 2db65ca..239a5a1 100644
+--- a/docs/14_BACKUP_RECOVERY.md
++++ b/docs/14_BACKUP_RECOVERY.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Backup & Recovery
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Principle
+ 
+ Sync is not backup.
+@@ -102,3 +104,9 @@ The user may save to a cloud provider exposed through the OS file system, but th
+ 
+ Recommended:
+ `mini-business-os_<merchant-code>_<yyyy-mm-dd_hhmm>.mbbackup`
++
++---
++
++# V4.3 Recovery Requirements
++
++The full restore procedure is contract §11. Include consistent outbox/event IDs/sequences/epoch/watermark and encrypt export with authenticated encryption and a recovery passphrase. Exclude reusable cloud/device secrets and unprotected credentials. Validate branch as well as merchant. Restore into staging after safety snapshot, verify then swap atomically. A cloud-linked restored database cannot resume writes offline: reconcile newer cloud history and pending outbox by stable IDs, rebuild balances/counters and refresh authorization first. New-device restore follows writer replacement. Never replay old events under new IDs or roll newer cloud balances back to the backup date.
+diff --git a/docs/15_SYNC_CONFLICT_STRATEGY.md b/docs/15_SYNC_CONFLICT_STRATEGY.md
+index 159861e..f91add3 100644
+--- a/docs/15_SYNC_CONFLICT_STRATEGY.md
++++ b/docs/15_SYNC_CONFLICT_STRATEGY.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Sync & Conflict Strategy
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. V1 Goal
+ 
+ Avoid distributed-system complexity by limiting operational writers.
+@@ -27,8 +29,8 @@ This structure eliminates most simultaneous offline business-data edits.
+ Business transaction flow:
+ 
+ 1. Validate locally
+-2. Commit local database transaction
+-3. Generate sync event/outbox record
++2. Write business effects AND sync event/outbox record in one database transaction
++3. Commit that transaction atomically
+ 4. Return success to cashier
+ 5. Sync asynchronously
+ 
+@@ -160,3 +162,9 @@ On reconnect:
+ 4. flag any transaction created after server `disabled_at` and before revocation receipt
+ 
+ This window must be visible to Owner/Admin audit tools.
++
++---
++
++# V4.3 Transaction and Recovery Protocol
++
++Contract §9–11 specifies atomic local outbox and server bundle ingestion, stable-ID/payload-hash deduplication, dependency ordering/device sequence, acknowledged read-model watermark, branch-owned master data and epoch retirement/quarantine. Retired writer events require recovery review rather than automatic posting. Employee revocation events are preserved and flagged; device revocation has restricted recovery intake. Device timestamps alone do not prove the revocation window. Cached entitlement expiry/grace and clock rollback rules are explicit in the contract.
+diff --git a/docs/16_EMPLOYEE_ONBOARDING.md b/docs/16_EMPLOYEE_ONBOARDING.md
+index aeeb4d3..f3e20d6 100644
+--- a/docs/16_EMPLOYEE_ONBOARDING.md
++++ b/docs/16_EMPLOYEE_ONBOARDING.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Employee Onboarding
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Employee Types
+ 
+ ## Local Operational Staff
+@@ -135,3 +137,9 @@ Remote disable semantics:
+ - Transactions created after `disabled_at` but before the revocation reached the device are flagged for Owner review.
+ 
+ Disabling an employee never erases historical transaction attribution.
++
++---
++
++# V4.3 Staff Security Contract
++
++Use explicit EmployeeBranchMembership rows for selected branches. Store PIN verification with adaptive KDF, unique salt, protected device secret and persistent retry throttling; PINs are neither cloud logins nor activation codes. Add role defaults plus per-employee overrides. Staff switch reconciles/closes the prior shift; manager override preserves cashier ownership. Cloud identity mapping and remote employee/policy control are explicit, versioned control-plane operations. See contract §7–8.
+diff --git a/docs/17_COMPETITIVE_POSITIONING_AND_SIMPLICITY.md b/docs/17_COMPETITIVE_POSITIONING_AND_SIMPLICITY.md
+index 24cc462..05fbcf3 100644
+--- a/docs/17_COMPETITIVE_POSITIONING_AND_SIMPLICITY.md
++++ b/docs/17_COMPETITIVE_POSITIONING_AND_SIMPLICITY.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Competitive Positioning & Simplicity
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ # 1. Strategic Position
+ 
+ Mini Business OS must not compete by claiming:
+diff --git a/docs/18_BUSINESS_INTEGRITY_CONTRACT.md b/docs/18_BUSINESS_INTEGRITY_CONTRACT.md
+new file mode 100644
+index 0000000..7969225
+--- /dev/null
++++ b/docs/18_BUSINESS_INTEGRITY_CONTRACT.md
+@@ -0,0 +1,161 @@
++# Mini Business OS — Business Integrity Contract v4.3
++
++Status: normative design baseline, 2026-11-10. These requirements are not evidence of implemented or tested behavior.
++
++## 1. Authority and scope
++
++This contract resolves the November documentation review. Precedence: this contract, PRD, numbered domain documents, phase specifications, phase plans. Older implementation examples are not exemptions. A feature is production-ready only after its acceptance scenarios pass on supported platforms. Scope remains Windows/Android operations, Android/iOS Owner Control, and separate Web Admin. No new banking or ETA integration is introduced.
++
++## 2. Quantity, cost and rounding
++
++Quantity is rawValue / scale; conversions use positive rational numerator/denominator, never binary floating point. Reject results not representable at the base unit precision; do not silently truncate. Discrete base units reject fractional pieces. Snapshot conversion and quantity scale on every invoice and return line. Parse decimal user input as strings; double conversion is presentation-only and never feeds calculation or persistence.
++
++Maintain branch/product inventory quantity and inventory carrying value in integer accounting precision (1/10000 currency major unit, i.e. 0.0001 EGP); posted customer money remains integer minor units. Use checked integer/rational intermediates. Average cost is derived from carrying value / physical base quantity, not repeatedly rounded to piastres. Allocate rounding residues deterministically, with half-up rounding at posting; the last allocation receives the residual so allocations sum exactly to the source total.
++
++For a common quantity scale S, existing raw quantity q, incoming raw quantity n, existing carrying value V and net incoming cost T in accounting precision:
++- new quantity = q + n
++- new carrying value = V + T
++- derived unit cost = (V + T) * S / (q + n)
++- sale carrying cost = V * soldRaw / q, rounded once at accounting precision; if all stock is sold, consume all remaining V.
++
++Example: 1.5m (raw 1500, scale 1000) purchased for 150 EGP has unit cost 100 EGP/m. A 100-piece pack costing 0.50 EGP has unit cost 0.005 EGP, retained internally. Invoice discounts must be allocated to lines before cost capitalization. For MVP, prohibit negative tracked stock. Sales of untracked products do not create inventory movements. No landed-cost allocation or recoverable-tax accounting is claimed in MVP; purchase lines explicitly record capitalized cost separately from tax, and profit is labeled estimated when cost data is incomplete.
++
++Variable rolls: MVP records actual received base meters and roll count as optional descriptive metadata; it does not promise individual roll tracking. Fixed packaging may use rational conversion; a variable roll must not be stored as a fixed conversion factor. Base unit/precision cannot change after posted movements in MVP; create a replacement product with audited stock migration instead.
++
++## 3. Ledgers and balance signs
++
++PartyTransactions is a party subledger, not a full general-ledger/double-entry accounting system. Record full invoice liability and separate settlements, including initial payments. Materialized currentBalance, paidAmount and remainingAmount are rebuildable projections, not independently editable sources.
++
++| Event | Customer balance (positive = owes merchant) | Supplier balance (positive = owed by merchant) | Money account |
++|---|---:|---:|---:|
++| Sale invoice | +total | — | — |
++| Customer receipt | -amount | — | +amount |
++| Sales credit note | -credit | — | — |
++| Cash refund to customer | +refund | — | -refund |
++| Purchase invoice | — | +total | — |
++| Supplier payment | — | -amount | -amount |
++| Purchase credit note | — | -credit | — |
++| Refund received from supplier | — | +refund | +refund |
++
++Thus a fully paid sale returned for cash creates a credit note plus refund, leaving customer balance unchanged. A credit purchase return reduces supplier payable. For customer postings debit increases the signed balance; for supplier postings credit increases it. Each entry stores its signed balance delta as well as display direction. Opening balances are immutable opening entries; later changes use adjustments.
++
++Add MoneyAccountMovement with merchant_id, branch_id, account_id, transaction_id, signed_amount, currency, shift_id when drawer-related, actor/session/device IDs, effective_at and recorded_at. All account changes, including openings and transfers, create movements. Transfers create balanced source/destination movements atomically and never revenue/expense. V1 transfers are within one branch and currency. Shared bank accounts across branches are read-only consolidated views of branch-owned subaccounts, not a shared mutable offline balance.
++
++## 4. Payments, allocations, schedules and cheques
++
++Payment is independent of any single invoice: id, party_id/type, direction, method, account_id, currency, amount, status, actor, branch, device, timestamps. PaymentAllocation links payment_id to invoice_id and optionally schedule_item_id, amount, allocation_id and reversal reference. Enforce same merchant/party/currency, positive amounts, no allocation beyond available payment or invoice debt. Allocate oldest due first by default; manual allocation is permitted. Excess remains identifiable unallocated credit/advance. Anonymous cash customers cannot carry credit or installments.
++
++PaymentSchedule has invoice_id, revision_id, currency and schedule items with stable IDs, due date and amount. Item amounts sum to financed amount; partial payments derive item paid/outstanding status from allocations. No arbitrary balance edits. Reallocations append reversal plus new allocation. Returns/corrections reverse affected allocations, apply credit to open debt first, and move surplus to party credit or explicitly refund it. Recompute only unpaid schedule portions with an audited revision; preserve settled history. Open credit has no fabricated due date and is excluded from overdue aging.
++
++Cheque lifecycle: pending, cleared, bounced, cancelled. Pending cheque is recorded in a non-spendable clearing account and does not settle invoice debt or count as collected cash. Clearing creates the actual settlement and bank movement once. Bounce/cancel of pending cheque creates no settlement; a reversal after clearance creates compensating bank and allocation entries and restores debt. Reports distinguish pending instruments from cleared collections. No automatic bank verification is implied.
++
++## 5. Returns, exchanges, cancellation and revisions
++
++ReturnItem requires source_invoice_item_id for verified returns, original conversion/quantity/tax/discount/cost snapshots, and base quantity. Inside the posting transaction validate cumulative net returned quantity <= original quantity after revisions. Duplicate requests use stable transaction IDs. Unverified returns have no fabricated source; require approval, reason, manually authorized value/cost and separate reporting.
++
++A sale return creates a credit note and restores inventory at original issued cost for saleable goods. Damaged goods create an inbound non-saleable movement and corresponding write-off, leaving saleable quantity unchanged; never deduct saleable stock a second time. Supplier return deducts available stock at current carrying cost; difference from supplier credit value is an explicit return valuation adjustment, not a hidden average-cost reset.
++
++Return settlement may split between debt reduction, party credit and multiple refund accounts, with total settlement equal to the credit note. Refund cannot exceed available credit. Exchange posts return + replacement sale + allocation of return credit + net payment/refund in one atomic business transaction. Do not record two full cash payments when only a difference changes hands.
++
++InvoiceRevision stores id, invoice_id/type, prior_revision_id, revision_number, immutable before/after line snapshots, reason, actor, approval_id, created_at and business_transaction_id. Preview and approve the complete delta, then append stock/value, tax, party and allocation corrections atomically. Posted original lines and settled payment history remain immutable. New lines use current tax rules; unchanged/reversed original lines retain original tax snapshots. An amendment affecting quantities already returned must be rejected or resolved through an explicit linked return reversal first. Revision totals and projections are rebuilt from events.
++
++MVP permits cancellation only when no subsequent payment, return, exchange or revision exists beyond the original posting bundle. Reverse the original payment and stock effects once; reject duplicate cancellation and insufficient stock for purchase cancellation. When later events exist, route to linked return/correction instead. V1 does not backdate inventory replay: corrections post at current operational time, preserving original invoice effective date separately.
++
++Canonical lifecycle dimensions are separate: posting_state draft/posted/cancelled; return_state none/partial/full; payment_state unpaid/partial/paid; purchase receipt_state ordered/partial/received (partial receipt UI deferred). Do not overload one status with all meanings. Stock movement types: opening, purchase, sale, sale_return, purchase_return, damage, loss, adjustment_in, adjustment_out, reversal. Interbranch stock transfer is deferred.
++
++## 6. Tax snapshots and totals
++
++Each invoice line snapshots taxable/exempt, rate basis points, inclusive/exclusive mode, original unit net/gross price, line discount, allocated invoice discount, taxable base, tax amount and total. Invoice total equals sum of posted line totals. Allocate invoice discount before tax, proportionally to eligible lines. Inclusive tax is extracted from discounted gross; exclusive tax is added to discounted net. Exempt lines receive no tax. Preserve original tax snapshots on reversals. Cumulative partial returns cannot reverse more tax/discount/value than originally posted; final return absorbs rounding residual. Changing merchant configuration never recalculates history. Tax calculation does not imply ETA compliance.
++
++## 7. Shifts, sessions and counts
++
++Each drawer movement requires shift_id. Sales paid at checkout, later receipts, purchase payments, supplier settlements, expenses, refunds and transfers all use the same movement ledger. Expected cash = opening counted cash + signed drawer movements during the shift, excluding the opening snapshot itself. Opening snapshot is not a second account deposit. Account funding uses a separate transfer/opening entry. Shift close compares actual with expected; signed variance is preserved and approval limits evaluate its absolute value.
++
++V1 staff switch closes/reconciles the current cashier shift before opening the next; manager PIN override does not change cashier/session ownership. Above-limit variance enters close_pending_approval: no new drawer writes; next shift waits for valid approval or configured emergency cap. It is never silently closed by bypassing policy. Solo Owner still must satisfy integrity checks.
++
++Stock count freezes selected products from stock-affecting operations on the branch writer while counted and reviewed. Count posting validates the snapshot version, creates adjustment movements with valuation and audit, then releases the freeze. Cancelled count releases locks without stock changes. Draft sales containing frozen products cannot post. Counts have count_id, snapshot/version, counted quantities, reviewer and posted adjustment links.
++
++## 8. Identity, permissions and approvals
++
++Separate cloud identity from local operational employee profile; map explicitly, never grant Owner merely from device activation. Initial Owner enrollment requires authenticated server-authorized enrollment and creation of a local PIN. EmployeeBranchMembership represents any explicit subset of branches; null never grants all branches. Permission policy supports role defaults and employee overrides with version and limits per action. Viewer has no writes; no implicit total ordering grants accountant manager permissions.
++
++Use an adaptive password KDF (Argon2id or platform-supported equivalent), per-user random salt, device-keystore protected secret, persistent attempt throttling and temporary lockout. Never sync PINs or expose credentials to Admin or backups without protection. Four-digit PIN is only a local convenience under these controls; Owner pairing and cloud auth use stronger credentials.
++
++Every posting use-case checks actor, branch, device writer epoch, session, permission, entitlement and required approval before mutation. UI dialogs are not enforcement. Owner bypass applies only to approval thresholds, not tenant boundaries, validation, stock rules or audit. Approval binds actor, action, entity/revision, canonical payload hash, requested amount, policy version, expiration and unique approval ID. Any relevant payload/policy change requires reevaluation. Consume the approval once in the same posting transaction.
++
++Remote requests/decisions are separate append-only events; state is pending/approved/rejected/expired/cancelled/consumed. First valid authorized decision wins via server compare-and-set; decision delivery never posts a sale automatically. Branch writer validates then consumes it. Emergency override requires explicit enabled per-action cap, eligible manager, reason and audit. No unlimited fallback. Staff/role/policy mutations from Owner Control are control-plane actions only; product/price/stock edits remain operational.
++
++## 9. Activation, ownership and writer replacement
++
++Production activation is online server-side atomic redemption of a random, short-lived, one-time token. Persist canonical server merchant_id/branch_id/device registration and signed entitlement, never locally generated merchant/branch replacements. Retry after uncertain network result uses a device-bound redemption idempotency key. Successful server redemption can return the same result only to the bound device. Demo constants exist only in isolated debug/test builds and separate demo storage, with no production cloud sync.
++
++Branch operational product/catalog/party data is branch-owned in V1 (branch_id required), with merchant-level consolidated reporting; no cross-branch shared mutable product or party balance. Merchant-wide catalog templates are read-only seeds copied to branch-local IDs. Customer same phone in two branches is two branch accounts; no automatic deduplication or cross-branch credit settlement. Future shared catalog/party model requires explicit migration and coordination. Cloud Owner can manage permitted staff/policies; these are versioned server-authoritative control data.
++
++Each activation has writer_epoch. Planned replacement requires old writer online, outbox drained, shift closed, old epoch retired, then new epoch issued and snapshot downloaded. Disaster replacement explicitly warns that unsynced old-device transactions are unavailable; retire epoch server-side and audit recovery point before activating replacement. An offline lost device cannot be stopped immediately. Events from retired epochs enter a quarantine/recovery inbox and never automatically alter live balances. Recovery imports approved missing events once as current compensating entries with provenance. Never silently discard local evidence or merge two writer histories.
++
++## 10. Atomic posting and synchronization
++
++One local DB transaction includes document/items, all stock/value and account/party movements, allocations, projection updates, approval consumption, audit and outbox event. Crash before commit leaves none; crash after commit leaves a retryable outbox. No post-commit enqueue gap.
++
++Outbox events contain transaction_id/event_id, schema version, merchant/branch/device, writer_epoch, device_sequence, payload hash, dependency IDs and retry metadata. Unique (merchant_id,event_id) plus payload hash: identical retry acknowledges prior commit, same ID/different payload is an integrity failure. Server atomically validates tenant/branch/epoch and applies the complete posting bundle plus server projections. Do not expose partially synced invoices to dashboards. Upload dependencies before referencing events; gaps wait or enter diagnostics, never get ignored. Read models advance a per-branch acknowledged watermark only after complete bundles. Track business effective_at, device recorded_at and server received_at separately.
++
++Reconnect refresh order: device status, staff/role/policy revocations, entitlement, then outbox. A disabled employee is locked against new writes; previously committed employee-revocation-window events are retained and flagged rather than erased. Device revocation uses a restricted recovery intake to preserve committed history even when normal credentials are blocked; retired writer epochs remain quarantined. Device clock is untrusted: timestamp comparison is indicative, supplemented by sequence and last trusted sync; uncertain windows are labeled for review, not treated as proof.
++
++Cached signed entitlement defines valid_until, offline_grace_until and allowed operations. After grace, restrict new financial postings, while allowing read/export/backup and delivery/recovery of committed outbox. No per-sale cloud requirement and no indefinite offline billing bypass. Clock rollback triggers revalidation/restricted mode using trusted server time plus monotonic elapsed time where available. Revocation cannot be instantaneous while offline.
++
++## 11. Backup, restore and audit protection
++
++Backup includes consistent DB snapshot and outbox, event IDs/sequences, branch/device/epoch, watermark, schema/app/format versions, checksum and encrypted sensitive content. Exclude reusable device/cloud secrets and plaintext/PIN credentials; require device reauthentication and staff credential re-enrollment as needed. Encrypt export with authenticated encryption and a user-supplied recovery passphrase; missing passphrase is not recoverable by support. Checksum alone detects corruption, not authenticity or confidentiality.
++
++Restore validates merchant AND branch, schema/migrations, format, checksum/authentication tag, free space and event metadata before replacement. Pause writers/sync, create a safety snapshot, restore to staging, verify invariants, then atomically swap or roll back. Existing cloud identity/entitlements are refreshed rather than rolled back from backup.
++
++A live cloud-linked branch requires online reconciliation before restored writes: fetch cloud events after backup watermark, merge by stable event ID/hash, recover unacknowledged outbox, rebuild projections, verify balances and invoice sequence, then resume current authorized writer epoch. Never replay an old backup as new sales or replace newer cloud balances. New-device restore follows replacement protocol. If offline, allow read/export of restored data only until reconciliation. Local-only demo restore may resume independently in demo storage.
++
++Audit is append-only through application and server permissions; local database possession is not cryptographic proof of tamper resistance. Server-received event hashes and immutable ingestion metadata provide verification; any stronger tamper-evident claim requires a separately implemented and tested signing/key-protection design.
++
++## 12. Numbering, freshness and reports
++
++Generate document number within posting transaction using branch + document type + writer epoch + monotonic counter, unique per merchant. UUID is technical identity; number is a human reference. Preserve counters across restore via reconciliation. Server rejects collisions. No count+1 outside a transaction.
++
++Owner Pulse: sales today = posted net sales less credits by business date, excluding tax; collected today = cleared customer money receipts including checkout, less customer money refunds, excluding internal transfers and pending cheques. Show tax separately where needed. Receivables = sum positive customer balances, customer credits separately; payables = sum positive supplier balances, supplier advances separately. Do not net one party's credit against another's debt. Reports use branch business timezone/date boundaries and one acknowledged watermark per branch; All Branches shows per-branch freshness and flags incomplete/stale totals. Profit uses line net revenue minus posted inventory cost and disclosed adjustments; expenses shown separately.
++
++Owner Control reports may suggest collection/purchase actions, but operational posting is available only on the authorized branch writer. Read-only Owner devices open context or route to the operational app; they cannot accidentally become a second writer.
++
++## 13. Canonical delivery sequence
++
++| Phase | Scope | Release dependency |
++|---|---|---|
++| 0 | Precision, schema, migrations, posting/outbox/security contracts | Foundation |
++| 1 | Server provisioning/activation, local Owner enrollment, device/entitlement baseline | Required for real activation |
++| 2 | Branch-owned products/units, stock ledger/value, freeze/count | Foundation |
++| 3 | Parties, account ledger, full-invoice ledger, allocation/schedule contracts | Before transaction modules |
++| 4 | Sales, payments, tax snapshots, draft/posted lifecycle | Uses posting permission hooks |
++| 5 | Purchases, payables, correct MWA | Uses same ledger contracts |
++| 6 | Receipts, disbursements, expenses, transfers and shifts | Drawer reconciliation |
++| 7 | Returns, exchanges, cancellation and revisions | Preserves all prior ledgers |
++| 8 | Full staff policy UI, local/remote approval workflow | Enforcement hooks exist earlier |
++| 9 | Owner Control, Pulse, Decision Inbox, read models | Both Android/iOS |
++| 10 | Full Admin console and subscription operations | Server security exists from Phase 1 |
++| 11 | Recovery, replacement, reporting/export and end-to-end release qualification | Sync is developed throughout, not first added here |
++
++Existing Phase 0–8 filenames retain these numbers. Minimal production backend, RLS, writer registry and idempotent ingestion ship alongside dependent features. No public production rollout after only local phase tests.
++
++## 14. Required release scenarios
++
++These are required future implementation checks, not tests run by editing this document:
++1. Fractional 1.5m/150 EGP purchase and 0.005 EGP per-piece costing retain correct inventory value across repeated sales/returns.
++2. Mixed taxable/exempt, inclusive/exclusive, line/invoice discount and repeated partial returns reconcile exactly to original totals.
++3. Fully paid, partially paid and credit invoices produce matching party/account ledgers; later receipts allocate across invoices without double counting.
++4. Purchase return reduces payable; paid purchase refund creates correct bank receipt and supplier balance.
++5. Repeated return, return above remaining quantity, repeated cancellation and same-ID altered payload are rejected atomically.
++6. Exchange changes cash by net delta and posts both inventory legs exactly once; revision after payment preserves allocation history.
++7. All drawer flows including checkout purchase payments and customer refunds reconcile; staff switch and pending variance cannot bypass shift policy.
++8. Crash before/after local commit, server commit before ACK, reordered dependencies and duplicate delivery neither lose nor duplicate transactions.
++9. Viewer/direct use-case bypass, wrong branch/tenant, reused/expired approval, changed basket and changed policy are denied; offline emergency stays capped.
++10. Two branches edit their own seeded catalogs independently; consolidated balances never imply a shared offline writer.
++11. Restore stale backup against newer cloud, restore to wrong branch, corrupt/wrong-passphrase backup and old-device reconnection after replacement follow recovery rules.
++12. Employee revocation preserves committed events, flags uncertain time windows and blocks new writes; expired entitlement still permits recovery upload/export.
++13. Tenant and branch authorization are verified server-side for all tables, child-row relationships, object storage and owner aggregates; device credentials cannot act as Owner/Admin.
++14. Activation retries cannot provision duplicate merchants/branches, demo tokens cannot activate production, and replacement cannot silently merge retired epochs.
++
++Release requires unit/integration/security/fault-injection and supported-platform evidence for these scenarios. Documentation completion alone is not implementation completion.
+diff --git a/docs/19_REVIEW_RESOLUTION_MATRIX.md b/docs/19_REVIEW_RESOLUTION_MATRIX.md
+new file mode 100644
+index 0000000..42d32df
+--- /dev/null
++++ b/docs/19_REVIEW_RESOLUTION_MATRIX.md
+@@ -0,0 +1,34 @@
++# Mini Business OS — Review Resolution Matrix v4.3
++
++2026-11-10. Status: documentation corrected; implementation and release verification remain required. Normative source: [Business Integrity Contract](18_BUSINESS_INTEGRITY_CONTRACT.md).
++
++| Review finding | Binding resolution | Implementation evidence required |
++|---|---|---|
++| Fractional MWA and sub-piastre cost | Contract §2; Phase 0/2/5 | Fractional and repeated carrying-value tests |
++| Supplier return sign | §3/5; Phase 7 | Credit and paid purchase return reconciliation |
++| Post-commit enqueue gap | §10; SOP and sync corrected | Crash before/after commit + duplicate delivery |
++| Locally invented activation identity | §9; Phase 1 | Server redemption retry/replay and canonical IDs |
++| Missing invoice correction implementation | §5; Phase 7 spec and tasks | Paid invoice revision + immutable history |
++| Repeated return / missing line reference | §5; Phase 7 schema | Cumulative caps and duplicate post |
++| Backup versus newer cloud history | §11; backup and sync docs | Stale backup and wrong-branch restore |
++| Shared master data across offline branches | §9; architecture/inventory/parties | Branch ownership and aggregate isolation |
++| Partial ledger versus full invoice | §3; Phase 3/4/5 | Rebuild ledger/projection agreement |
++| Allocations/installments/advance credit | §4; payment and transaction specs | Cross-invoice partial allocation and reversals |
++| Incomplete drawer formula / staff handover | §7; Phase 6 tasks | Refund/purchase payment and pending close |
++| Cancellation after later operations | §5; Phase 7 | Dependency guard and repeat reversal |
++| Missing tax snapshot and rounding policy | §6; tax/transaction specs | Mixed exemption and partial-return residues |
++| UI-only approval enforcement | §8; Phase 8 tasks | Direct use-case bypass denial |
++| Membership/employee overrides/PIN | §8; onboarding and Phase 8 | Explicit branch and lockout tests |
++| Offline old device after replacement | §9–10; admin/sync | Retired epoch quarantine and recovery |
++| Count while selling / variable rolls | §2/7; inventory | Count freeze and actual-meter entry |
++| Out-of-order and partial cloud posting | §10 | Dependency gap and atomic bundle ingestion |
++| Revoked device blocking historical upload | §10 | Restricted recovery intake |
++| Subscription grace and untrusted clock | §10 | Expiry/rollback/recovery upload |
++| Audit overclaim / unencrypted backup | §11 | Server evidence and authenticated encryption |
++| Duplicate numbering after restore | §12 | Epoch/sequence uniqueness and recovery |
++| Undefined Owner totals/freshness | §12; reporting | Net totals and per-branch watermark |
++| Inconsistent phase numbering | §13; SOP | Delivery traceability |
++
++## Review boundaries
++
++These edits change design requirements only; they do not migrate the app database, implement server/RLS policies, execute Flutter tests or certify production readiness. Required release scenarios are in contract §14. Existing code must be assessed against this baseline before migration/rollout.
+diff --git a/docs/superpowers/plans/2026-09-08-phase-0-foundation.md b/docs/superpowers/plans/2026-09-08-phase-0-foundation.md
+index 292a189..b821b0a 100644
+--- a/docs/superpowers/plans/2026-09-08-phase-0-foundation.md
++++ b/docs/superpowers/plans/2026-09-08-phase-0-foundation.md
+@@ -1,5 +1,7 @@
+ # Phase 0 Foundation Implementation Plan
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+ 
+ **Goal:** Establish Phase 0 Foundation for Mini Business OS: precision money/quantity engines, Drift SQLite local database, dependency injection, and Arabic RTL adaptive app shell.
+@@ -48,7 +50,7 @@
+     final int minorUnits;
+     final String currencyCode;
+     const Money(this.minorUnits, {this.currencyCode = 'EGP'});
+-    factory Money.fromMajor(num amount, {String currencyCode = 'EGP'});
++    factory Money.fromDecimalString(String amount, {String currencyCode = 'EGP'});
+     Money operator +(Money other);
+     Money operator -(Money other);
+     Money multiply(int factor);
+@@ -80,11 +82,11 @@
+     final int rawValue;
+     final int scale;
+     const Quantity(this.rawValue, {this.scale = 1});
+-    factory Quantity.fromDouble(double value, {int scale = 1000});
++    factory Quantity.fromDecimalString(String value, {int scale = 1000});
+     Quantity operator +(Quantity other);
+     Quantity operator -(Quantity other);
+     Quantity convertToScale(int targetScale);
+-    double toDouble();
++    String toDecimalString();
+     String formatArabic({String unitName = ''});
+   }
+   ```
+diff --git a/docs/superpowers/plans/2026-09-08-phase-1-activation.md b/docs/superpowers/plans/2026-09-08-phase-1-activation.md
+index 9750aa0..834d9ab 100644
+--- a/docs/superpowers/plans/2026-09-08-phase-1-activation.md
++++ b/docs/superpowers/plans/2026-09-08-phase-1-activation.md
+@@ -1,5 +1,7 @@
+ # Phase 1 Activation Implementation Plan
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+ 
+ **Goal:** Implement Phase 1 Merchant, Branch, and Device Activation subsystem, with token redemption, Business Presets configuration, Drift atomic database storage, ActivationCubit, and Arabic RTL activation UI shell.
+diff --git a/docs/superpowers/plans/2026-09-08-phase-2-products-inventory.md b/docs/superpowers/plans/2026-09-08-phase-2-products-inventory.md
+index e16d55a..3d3a376 100644
+--- a/docs/superpowers/plans/2026-09-08-phase-2-products-inventory.md
++++ b/docs/superpowers/plans/2026-09-08-phase-2-products-inventory.md
+@@ -1,5 +1,7 @@
+ # Phase 2 Implementation Plan: Products, Units & Multi-Unit Inventory Engine
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ This plan guides the implementation of Phase 2 using Test-Driven Development (TDD), zero floating-point math, clean layered architecture, and Arabic-first UI.
+ 
+ ---
+diff --git a/docs/superpowers/plans/2026-09-08-phase-3-parties-engine.md b/docs/superpowers/plans/2026-09-08-phase-3-parties-engine.md
+index 9694ef5..40e4482 100644
+--- a/docs/superpowers/plans/2026-09-08-phase-3-parties-engine.md
++++ b/docs/superpowers/plans/2026-09-08-phase-3-parties-engine.md
+@@ -1,5 +1,7 @@
+ # Phase 3 Implementation Plan: Parties Engine (Customers, Suppliers & Money Accounts)
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ Following `docs/11_FLUTTER_IMPLEMENTATION_SOP.md` (Phase 3) and `docs/superpowers/specs/2026-09-08-phase-3-parties-engine-design.md`.
+ 
+ ## Task 1: Drift Database Tables & Schema Migration
+diff --git a/docs/superpowers/plans/2026-09-08-phase-4-sales-payments.md b/docs/superpowers/plans/2026-09-08-phase-4-sales-payments.md
+index 8833392..d36899a 100644
+--- a/docs/superpowers/plans/2026-09-08-phase-4-sales-payments.md
++++ b/docs/superpowers/plans/2026-09-08-phase-4-sales-payments.md
+@@ -1,5 +1,7 @@
+ # Phase 4 Implementation Plan: Sales & Payments Engine (Invoicing, Multi-Payment, Drawer Integration & Offline POS)
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ Following `docs/11_FLUTTER_IMPLEMENTATION_SOP.md` (Phase 4) and `docs/superpowers/specs/2026-09-08-phase-4-sales-payments-design.md`.
+ 
+ ## Task 1: Drift Database Tables & Schema Migration
+diff --git a/docs/superpowers/plans/2026-09-08-phase-5-purchases-suppliers.md b/docs/superpowers/plans/2026-09-08-phase-5-purchases-suppliers.md
+index 78f5608..09eeee1 100644
+--- a/docs/superpowers/plans/2026-09-08-phase-5-purchases-suppliers.md
++++ b/docs/superpowers/plans/2026-09-08-phase-5-purchases-suppliers.md
+@@ -1,5 +1,7 @@
+ # Phase 5 Implementation Plan: Purchases & Supplier Invoicing Engine
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ **Goal:** Implement local-first purchasing engine with supplier invoice capture, Moving Weighted Average (MWA) inventory valuation, stock level replenishment, payment outflow, and supplier debt/payable tracking.
+ 
+ ---
+diff --git a/docs/superpowers/plans/2026-09-08-phase-6-receipts-expenses-shifts.md b/docs/superpowers/plans/2026-09-08-phase-6-receipts-expenses-shifts.md
+index 407c893..1691161 100644
+--- a/docs/superpowers/plans/2026-09-08-phase-6-receipts-expenses-shifts.md
++++ b/docs/superpowers/plans/2026-09-08-phase-6-receipts-expenses-shifts.md
+@@ -1,5 +1,7 @@
+ # Phase 6 Implementation Plan: Receipts, Disbursements, Operating Expenses, Internal Transfers & Cash Drawer Reconciliation
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+ 
+ **Goal:** Implement local-first financial workflows: customer collection voucher ("قبضت"), supplier disbursement voucher ("دفعت"), operational expenses engine ("صرفت"), internal money transfers, cash drawer shift reconciliation, and live Owner Pulse dashboard integration.
+@@ -8,7 +10,7 @@
+ 
+ **Tech Stack:** Flutter 3.35+ (Dart 3.8+), Drift SQLite 2.24+, flutter_bloc / bloc 9.0+, go_router 14.8+, get_it 8.0+, uuid 4.5+.
+ 
+-**Spec:** [docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md](file:///d:/Sayed/Flutter/mini_business_os/docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md)
++**Spec:** [docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md](../specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md)
+ 
+ ---
+ 
+@@ -71,3 +73,9 @@
+ - Run full automated test suite (`flutter test`) - all 149+ tests plus new tests passing.
+ - Run `flutter analyze` ensuring 0 warnings, 0 lints, 0 errors.
+ - Commit all changes cleanly.
++
++---
++
++## V4.3 Cash Ledger Completion
++
++Replace manual category sums with MoneyAccountMovement filtering by drawer/shift. Include cash customer refunds and cash paid at purchase checkout, besides later supplier disbursements; each movement counted once. Shift stores money_account_id and all cash-originating documents/movements store shift_id. Opening counted cash is a snapshot, not a second deposit. Staff switch closes the prior shift. Above-limit variance uses close_pending_approval and freezes further drawer posting. Test all cash paths, both signs of variance, transfers and no double counting against contract §7.
+diff --git a/docs/superpowers/plans/2026-09-09-phase-7-returns-exchanges-corrections.md b/docs/superpowers/plans/2026-09-09-phase-7-returns-exchanges-corrections.md
+index c29f96f..e0ceedb 100644
+--- a/docs/superpowers/plans/2026-09-09-phase-7-returns-exchanges-corrections.md
++++ b/docs/superpowers/plans/2026-09-09-phase-7-returns-exchanges-corrections.md
+@@ -1,5 +1,7 @@
+ # Phase 7 Implementation Plan: Returns, Exchanges & Invoice Corrections Engine
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+ 
+ **Goal:** Implement comprehensive returns, exchanges, and invoice cancellations/corrections: customer sales returns ("مرتجع مبيعات"), supplier purchase returns ("مرتجع مشتريات"), product exchange ("استبدال"), and invoice voiding/cancellation ("إلغاء الفاتورة") with automatic reverse stock & ledger adjustments.
+@@ -8,7 +10,7 @@
+ 
+ **Tech Stack:** Flutter 3.35+ (Dart 3.8+), Drift SQLite 2.24+, flutter_bloc / bloc 9.0+, go_router 14.8+, get_it 8.0+, uuid 4.5+.
+ 
+-**Spec:** [docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md](file:///d:/Sayed/Flutter/mini_business_os/docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md)
++**Spec:** [docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md](../specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md)
+ 
+ ---
+ 
+@@ -72,3 +74,15 @@
+ - Run `flutter analyze` ensuring 0 warnings, 0 lints, 0 errors.
+ - Run `flutter test` verifying 100% test pass rate across entire project suite (170+ existing + all new tests).
+ - Clean Git commit.
++
++---
++
++## V4.3 Required Tasks: Corrections and Settlement
++
++- Add InvoiceRevision/header/line snapshots and immutable revision chain with schema migrations.
++- Implement previewInvoiceCorrection and postInvoiceCorrection with stock/value/tax/party/allocation delta bundle, approval consumption, audit and outbox in one transaction.
++- Add source_invoice_item_id, original quantity scale/conversion/discount/tax/issued cost and cumulative return caps.
++- Implement split ReturnSettlement and exchange credit allocation with net cash movement.
++- Guard cancellation when later settlements/returns/exchanges/revisions exist, and prevent repeated reversal.
++- Add correction UI preview and regression tests for paid/partially returned invoices, repeated returns, purchase return sign, rounding residues and crash/retry.
++- Use separate lifecycle dimensions and canonical movement types from contract §5, replacing earlier status/movement examples.
+diff --git a/docs/superpowers/plans/2026-09-09-phase-8-roles-approvals-engine.md b/docs/superpowers/plans/2026-09-09-phase-8-roles-approvals-engine.md
+index a2c90d0..4a78bba 100644
+--- a/docs/superpowers/plans/2026-09-09-phase-8-roles-approvals-engine.md
++++ b/docs/superpowers/plans/2026-09-09-phase-8-roles-approvals-engine.md
+@@ -1,14 +1,16 @@
+ # Phase 8: Roles, Staff Permissions & Approval Engine Implementation Plan
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+ 
+ **Goal:** Build a robust, policy-driven security, role management, and in-place manager override engine supporting fast 4-digit PIN staff switching, limit-based quantitative approvals, solo operator bypass, and immutable audit logging.
+ 
+ **Architecture:** Clean Architecture with Drift SQLite persistence, domain-driven quantitative policy limit evaluation (`ApprovalService`), active operational staff session management (`StaffAuthService`), reactive Bloc/Cubit state management, and ergonomic Arabic RTL modals (`ManagerOverrideDialog`, `StaffSwitchDialog`).
+ 
+-**Tech Stack:** Flutter, Dart, Drift (SQLite), Bloc/Cubit, GetIt, Crypto (SHA-256 PIN hashing).
++**Tech Stack:** Flutter, Dart, Drift (SQLite), Bloc/Cubit, GetIt, adaptive KDF with protected device secret.
+ 
+-**Spec:** [`docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md`](file:///d:/Sayed/Flutter/mini_business_os/docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md)
++**Spec:** [`docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md`](../specs/2026-09-09-phase-8-roles-approvals-engine-design.md)
+ 
+ ## Global Constraints
+ - Zero-Float Policy: All money values represented using `Money` (integer cents) and percentages using integer scales.
+@@ -118,7 +120,7 @@ Run: `flutter test test/features/auth/approval_service_test.dart`
+ Expected: Compilation failure.
+ 
+ - [ ] **Step 3: Implement repositories & services**
+-Implement `StaffRepositoryImpl` (with SHA-256 PIN hashing), `PolicyRepositoryImpl` with role defaults, `ApprovalRepositoryImpl`, `StaffAuthServiceImpl` (session state and PIN check), and `ApprovalServiceImpl` (rule engine).
++Implement `StaffRepositoryImpl` (with adaptive KDF PIN verification), `PolicyRepositoryImpl` with role defaults, `ApprovalRepositoryImpl`, `StaffAuthServiceImpl` (session state and PIN check), and `ApprovalServiceImpl` (rule engine).
+ 
+ - [ ] **Step 4: Run tests to verify they pass**
+ Run: `flutter test test/features/auth/approval_service_test.dart test/features/auth/staff_repository_test.dart`
+@@ -234,3 +236,13 @@ Update `walkthrough.md` and `task.md`.
+ ```bash
+ git commit -m "feat: complete Phase 8 - Roles, Staff Permissions and Approval Engine"
+ ```
++
++---
++
++## V4.3 Required Tasks: Enforcement Beyond UI
++
++- Replace single nullable user branch with EmployeeBranchMembership; add employee policy overrides and versioned per-action caps.
++- Implement adaptive KDF and persistent retry/lockout with protected device secret.
++- Enforce permissions in every posting use-case, including collection, supplier payment, expense, stock adjustment and correction, not only the listed screens.
++- Add approval payload hash, policy version, expiry, atomic one-time consumption and remote request/decision lifecycle.
++- Verify wrong branch, Viewer direct repository call, changed basket, stale/reused approval, employee disable and Owner integrity constraints.
+diff --git a/docs/superpowers/specs/2026-09-08-phase-0-foundation-design.md b/docs/superpowers/specs/2026-09-08-phase-0-foundation-design.md
+index 9d461ab..bf02c8f 100644
+--- a/docs/superpowers/specs/2026-09-08-phase-0-foundation-design.md
++++ b/docs/superpowers/specs/2026-09-08-phase-0-foundation-design.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Phase 0: Foundation Design Spec
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ ## 1. Overview
+ Phase 0 establishes the architectural, structural, and numerical foundation of **Mini Business OS**. It sets up the local-first storage engine (Drift + SQLite), deterministic fixed-scale money and quantity math engines, dependency injection, routing, theme, and Arabic RTL configuration.
+ 
+@@ -33,7 +35,7 @@ Phase 0 establishes the architectural, structural, and numerical foundation of *
+ - **Representation:** Integer minor units (`int minorUnits`, e.g. 100.50 EGP = 10050 minor units with default scale of 2 decimals / 100).
+ - **Domain Object `Money`:**
+   - `Money.fromMinorUnits(int minorUnits, {String currency = 'EGP'})`
+-  - `Money.fromMajor(num amount, {String currency = 'EGP'})` (safely converted via integer math)
++  - `Money.fromDecimalString(String amount, {String currency = 'EGP'})` (safely converted via integer math)
+   - Operations: `+`, `-`, `* (int/quantity)`, `applyDiscountBasisPoints(int basisPoints)`
+   - Formatting: `formatArabic()` -> `١٠٠٫٥٠ ج.م`, `formatEnglish()` -> `100.50 EGP`.
+ 
+diff --git a/docs/superpowers/specs/2026-09-08-phase-1-activation-design.md b/docs/superpowers/specs/2026-09-08-phase-1-activation-design.md
+index fc547f6..2f37433 100644
+--- a/docs/superpowers/specs/2026-09-08-phase-1-activation-design.md
++++ b/docs/superpowers/specs/2026-09-08-phase-1-activation-design.md
+@@ -1,5 +1,7 @@
+ # Mini Business OS — Phase 1: Merchant, Branch & Device Activation Spec
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ ## 1. Overview
+ Phase 1 implements the complete Merchant, Branch, and Operational Device Activation subsystem. It guarantees that an unactivated device cannot perform business transactions, validates one-time activation tokens, atomically persists the Merchant, Branch, and Device records in the local Drift SQLite database, configures the chosen Business Preset, logs the activation audit event, and transitions the user to the operational merchant shell in under 3 minutes.
+ 
+@@ -39,7 +41,7 @@ Enum or value object representing the beachhead and generic market presets:
+   - `ACT-SUPERMARKET-2026`: Binds to "سوبرماركت البركة", Branch "فرع المعادي", Preset `supermarket`.
+   - `ACT-CLOTHING-2026`: Binds to "بوتيك الأناقة", Branch "فرع وسط البلد", Preset `clothing`.
+   - `ACT-GENERAL-2026`: Binds to "الشركة العامة للتجارة", Branch "الفرع الرئيسي", Preset `generalTrade`.
+-- Production token decoder supporting signed/scoped tokens with expiry validation.
++- Production activation requires online atomic server redemption, expiry/rate-limit/replay checks and a device-bound idempotency key. Local decoding alone cannot establish one-time use. Demo tokens and helper chips are debug/test-only, isolated from production storage and cloud sync.
+ 
+ ### 3.3 Repository (`lib/features/activation/domain/repositories/activation_repository.dart`)
+ ```dart
+@@ -60,12 +62,12 @@ abstract class ActivationRepository {
+ - Checks `db.devices` and `db.merchants` for existing active records.
+ - In `activateDevice`:
+   - Validates activation code.
+-  - Generates UUIDs for merchant, branch, device.
++  - Persists canonical merchant_id, branch_id and registered device_id returned by the server; never generates replacement merchant/branch identities locally.
+   - Executes atomic transaction via `db.transaction(...)`:
+     1. Insert `MerchantsCompanion`
+     2. Insert `BranchesCompanion`
+     3. Insert `DevicesCompanion`
+-    4. Insert `UsersCompanion` (default Owner/Admin profile for initial operator)
++    4. Enroll an operational Owner only from authenticated server-authorized enrollment, with local PIN setup; activation alone never grants Owner/Admin
+     5. Insert `AuditLogsCompanion` (`action: device_activated`)
+ - Rollback cleanly on error.
+ 
+diff --git a/docs/superpowers/specs/2026-09-08-phase-2-products-inventory-design.md b/docs/superpowers/specs/2026-09-08-phase-2-products-inventory-design.md
+index 98535e9..8e043bd 100644
+--- a/docs/superpowers/specs/2026-09-08-phase-2-products-inventory-design.md
++++ b/docs/superpowers/specs/2026-09-08-phase-2-products-inventory-design.md
+@@ -1,5 +1,7 @@
+ # Phase 2 Design Specification: Products, Units & Multi-Unit Inventory Engine
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ ## Overview
+ Phase 2 establishes the product catalog, multi-unit conversions (piece, meter, spool, carton, etc.), and the immutable stock movement ledger for **Mini Business OS**. It is strictly compliant with:
+ - Zero floating-point math (`Money` in integer minor units, `Quantity` in fixed-scale integers).
+diff --git a/docs/superpowers/specs/2026-09-08-phase-3-parties-engine-design.md b/docs/superpowers/specs/2026-09-08-phase-3-parties-engine-design.md
+index e2d8da8..1686db7 100644
+--- a/docs/superpowers/specs/2026-09-08-phase-3-parties-engine-design.md
++++ b/docs/superpowers/specs/2026-09-08-phase-3-parties-engine-design.md
+@@ -1,5 +1,7 @@
+ # Phase 3 Design Specification: Parties Engine (Customers, Suppliers & Money Accounts)
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ ## 1. Overview & Business Intent
+ 
+ In accordance with:
+@@ -13,7 +15,7 @@ Phase 3 implements the **Parties & Balances Engine**:
+ 1. **Customers (`CustomersTable`):** Contact details, credit limit, opening balance, and live debtor/creditor balances.
+ 2. **Suppliers (`SuppliersTable`):** Commercial details, contact person, opening balance, and live payables balances.
+ 3. **Money Accounts (`MoneyAccountsTable`):** Cash drawers, bank accounts, and mobile wallets (InstaPay, Vodafone Cash) as required by BR-004.
+-4. **Party Ledger Transactions (`PartyTransactionsTable`):** Immutable double-entry transaction record backing all party balance modifications.
++4. **Party Ledger Transactions (`PartyTransactionsTable`):** Immutable party subledger record (not a full general ledger) backing all party balance modifications.
+ 5. **Commercial Memory & Quick Payment/Collection Dialogs:** Rapid "قبض" (collect from customer) and "دفع" (pay supplier) workflows affecting both the party's ledger balance and the selected Money Account.
+ 
+ ---
+@@ -21,8 +23,8 @@ Phase 3 implements the **Parties & Balances Engine**:
+ ## 2. Core Business Rules
+ 
+ 1. **BR-004:** All money movements must target or source a specific `MoneyAccount` (e.g. Cash Drawer, InstaPay, Vodafone Cash, Bank).
+-2. **BR-006:** Customer balance derives from transactions (opening balance + invoices - collections + returns).
+-3. **BR-007:** Supplier balance derives from transactions (opening balance + purchases - payments - returns).
++2. **BR-006:** Customer balance derives from transactions (opening balance + full invoices - collections - sales credit notes + customer cash refunds).
++3. **BR-007:** Supplier balance derives from transactions (opening balance + full purchases - payments - purchase credit notes + supplier cash refunds received).
+ 4. **BR-019 (V4 Precision Rule):** Zero floating-point arithmetic. All balances, transactions, and limits are stored in integer minor units (`Money(minorUnits)`).
+ 5. **Beachhead Defaults:**
+    - Pre-seeding a default "عميل نقدي عام" (General Cash Customer) so counter sales do not require entering customer information.
+diff --git a/docs/superpowers/specs/2026-09-08-phase-4-sales-payments-design.md b/docs/superpowers/specs/2026-09-08-phase-4-sales-payments-design.md
+index f82baa0..601bd3a 100644
+--- a/docs/superpowers/specs/2026-09-08-phase-4-sales-payments-design.md
++++ b/docs/superpowers/specs/2026-09-08-phase-4-sales-payments-design.md
+@@ -1,5 +1,7 @@
+ # Phase 4 Design Specification: Sales & Payments Engine (Invoicing, Multi-Payment, Drawer Integration & Offline POS)
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ ## 1. Overview & Business Intent
+ 
+ In accordance with:
+@@ -17,9 +19,9 @@ Phase 4 implements the **Sales & Payments Engine**:
+    - Persists Sale header & Sale items.
+    - Records payments targeting specific `MoneyAccount`s (Cash Drawer, InstaPay, Mobile Wallet, Bank).
+    - Increments target `MoneyAccount` balances.
+-   - Adjusts customer debt balance and appends `PartyTransaction` if credit/remaining due.
++   - Posts full invoice debit and separate receipt credits with PaymentAllocations; derives remaining debt without double counting.
+    - Deducts inventory from `StockLevelsTable` and appends immutable `StockMovementsTable` entries.
+-   - Emits tamper-evident `AuditLogs` entry.
++   - Emits append-only `AuditLogs` entry.
+ 4. **Fast POS / Cashier Interface (`PosScreen`):** Responsive desktop 2-pane / mobile step layout with autofocus barcode/name search, quick customer selection, cart modification, and 1-tap checkout.
+ 5. **Checkout & Multi-Payment Dialog (`SaleCheckoutDialog`):** Quick full cash, full credit, or split multi-payment rows (Cash + Wallet + InstaPay + Remaining Debt) with cash change calculation.
+ 6. **Receipt & Invoice Viewer (`SaleDetailScreen`, `SalesListScreen`):** Itemized breakdown, payment allocations, printable thermal receipt layout, and sales history.
+@@ -28,12 +30,12 @@ Phase 4 implements the **Sales & Payments Engine**:
+ 
+ ## 2. Core Business Rules & Integrity Guarantees
+ 
+-1. **BR-001 (No Posted Invoice Hard Delete):** Sales invoices once completed are immutable. Cancellations/returns must create reversing transactions (Phase 6).
++1. **BR-001 (No Posted Invoice Hard Delete):** Sales invoices once completed are immutable. Cancellations/returns must create reversing transactions (Phase 7).
+ 2. **BR-003 (Inventory Ledger Consistency):** Every sale line item automatically reduces branch stock in base inventory units (`quantity * baseUnitMultiplier`) and creates an immutable `StockMovement` of type `sale`.
+ 3. **BR-004 & BR-005 (Target Money Accounts & Split Payments):**
+    - Every cash or digital payment targets an active `MoneyAccount`.
+    - Invoices can be split across multiple payment methods (e.g. 500 Cash + 200 InstaPay + 300 Credit).
+-4. **BR-006 (Customer Balance Derivation):** Any unpaid/remaining amount on an invoice is atomically added to the customer's debt balance and registered as a `PartyTransaction` (`debit`, type `sale_invoice`).
++4. **BR-006 (Customer Balance Derivation):** Full invoice amount posts as customer debit; each payment posts a separate credit and allocation atomically. Remaining debt is the resulting projection, not an additional ledger entry.
+ 5. **BR-008 & BR-015 (Price & Cost Snapshots):**
+    - Each line item captures `unitPrice` and Moving Weighted Average `costPriceSnapshot` at time of sale.
+    - Subsequent price updates to the product catalog NEVER alter historical invoices.
+@@ -172,3 +174,9 @@ Phase 4 implements the **Sales & Payments Engine**:
+ 6. **Full Suite & Static Analysis:**
+    - 100% passing rate on `flutter test`.
+    - 0 issues on `flutter analyze`.
++
++---
++
++## V4.3 Schema Completion Before Implementation
++
++Replace invoice-specific payment storage with common Payment/PaymentAllocation contracts (legacy sale/purchase payment types may be adapters only). Add line tax snapshots, branch ownership and actor/device/session/shift provenance, carrying-value cost snapshots, stable transaction ID and atomic outbox. Replace overloaded status with contract §5 lifecycle dimensions. Add payment schedules and immutable schedule/allocation revisions before claiming installment support. All posting use-cases enforce contract §8 authorization.
+diff --git a/docs/superpowers/specs/2026-09-08-phase-5-purchases-suppliers-design.md b/docs/superpowers/specs/2026-09-08-phase-5-purchases-suppliers-design.md
+index 63d832a..426f4f1 100644
+--- a/docs/superpowers/specs/2026-09-08-phase-5-purchases-suppliers-design.md
++++ b/docs/superpowers/specs/2026-09-08-phase-5-purchases-suppliers-design.md
+@@ -1,5 +1,7 @@
+ # Phase 5 Design Specification: Purchases & Supplier Invoicing Engine
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ **Date:** 2026-09-08  
+ **Author:** Antigravity / Senior Flutter Architect  
+ **Status:** Approved for Implementation  
+@@ -15,8 +17,8 @@ In accordance with PRD (FR-007, FR-008, FR-011, BR-002, BR-004), SOP Section 10,
+    - Inward inventory mutation with exact fixed-scale quantity (`Quantity`).
+    - Moving Weighted Average (MWA) unit cost recalculation and last purchase cost updating.
+    - Cash outflow from target money accounts (cash drawers, bank accounts, InstaPay, e-wallets) for paid amounts.
+-   - Automatic supplier payable tracking (`currentBalance` + debt) and ledger party transaction logging for unpaid balances.
+-   - Tamper-evident `AuditLogs` entry generation.
++   - Full purchase liability credit plus separate supplier payment debits and allocations; remaining payable is derived, never posted a second time.
++   - Append-only `AuditLogs` entry generation.
+ 3. **Packaging Unit Ingestion:** Support purchasing in bulk units (e.g. carton of 24 pieces, spool of 1000 meters) with automatic conversion to base inventory units.
+ 4. **Supplier Terms & Due Dates:** Support immediate cash payment, credit (آجل), and payment terms (`net_7`, `net_15`, `net_30`, `net_60`, `custom`) with due dates.
+ 5. **Arabic RTL-First Interface:** Responsive purchase screen, supplier selection, purchase item lines editor, payment allocation, and purchase invoice viewer.
+@@ -25,28 +27,14 @@ In accordance with PRD (FR-007, FR-008, FR-011, BR-002, BR-004), SOP Section 10,
+ 
+ ## 2. Mathematical Foundation: Moving Weighted Average (MWA) Costing
+ 
+-All calculations are executed strictly in integer minor units (piastres) to prevent floating-point drift:
+-
+-Let:
+-- $Q_{exist}$ = current quantity in stock (base units, `stockLevel.currentQuantityValue`)
+-- $C_{exist}$ = current average cost per base unit in minor units (`stockLevel.averageCost`)
+-- $Q_{in}$ = incoming base units from purchase line ($quantity.rawValue \times baseUnitMultiplier$)
+-- $T_{in}$ = incoming line total cost in minor units (`item.totalCost`)
+-- $C_{in}$ = incoming cost per base unit in minor units ($T_{in} \div Q_{in}$)
+-
+-### Recalculation Algorithm:
+-1. If $Q_{exist} \le 0$ (stock was zero or negative):
+-   $$C_{new} = C_{in}$$
+-2. If $Q_{exist} > 0$:
+-   $$V_{total} = (Q_{exist} \times C_{exist}) + T_{in}$$
+-   $$Q_{total} = Q_{exist} + Q_{in}$$
+-   $$C_{new} = V_{total} \div Q_{total}$$
+-3. Update `StockLevel`:
+-   - `currentQuantityValue = Q_total`
+-   - `averageCost = C_new`
+-   - `lastCost = C_in`
+-4. Update `Product`:
+-   - `purchaseCost = C_new` (or reference $C_{in}$)
++Quantities are rawValue / scale, never rawValue alone. Use the carrying-value algorithm in contract §2. Normalize both quantities to the same base scale S. Let q be existing raw quantity, n incoming raw quantity, V existing inventory value and T capitalized incoming line cost in integer accounting precision:
++
++- newQuantityRaw = q + n
++- newInventoryValue = V + T
++- averageCostPerBaseUnit = (V + T) * S / (q + n), retained as a rational/derived value
++- incomingCostPerBaseUnit = T * S / n
++
++No division by raw quantity without its scale. Keep sub-piastre cost precision and allocate final residues. A 1.5m purchase for 150 EGP costs 100 EGP/m; a 100-piece pack for 0.50 EGP costs 0.005 EGP/piece. Reject negative tracked inventory in MVP; do not reset average cost to hide negative-stock valuation. Branch inventory value is authoritative; Product.purchaseCost is a display reference only. Add inventoryValue and accounting precision metadata to the stock schema, and retain issued cost/value snapshots on movements.
+ 
+ ---
+ 
+@@ -180,3 +168,9 @@ lib/
+ 4. **Widget Tests:**
+    - Navigation from Home Shell "اشتريت" to `/purchases/new`.
+    - Adding items, entering cost, supplier selection, and saving invoice.
++
++---
++
++## V4.3 Schema Completion Before Implementation
++
++Replace invoice-specific payment storage with common Payment/PaymentAllocation contracts (legacy sale/purchase payment types may be adapters only). Add line tax snapshots, branch ownership and actor/device/session/shift provenance, carrying-value cost snapshots, stable transaction ID and atomic outbox. Replace overloaded status with contract §5 lifecycle dimensions. Add payment schedules and immutable schedule/allocation revisions before claiming installment support. All posting use-cases enforce contract §8 authorization.
+diff --git a/docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md b/docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md
+index 0534ff4..d49e9cd 100644
+--- a/docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md
++++ b/docs/superpowers/specs/2026-09-08-phase-6-receipts-expenses-shifts-design.md
+@@ -1,5 +1,7 @@
+ # Phase 6 Design Specification: Receipts, Disbursements, Operating Expenses & Cash Drawer / Shift Reconciliation
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ **Date:** 2026-09-08  
+ **Author:** Antigravity / Senior Flutter Architect  
+ **Status:** Ready for Implementation  
+@@ -187,3 +189,9 @@ class CashShifts extends Table {
+ 
+ 6. **`MoneyTransferDialog`:**
+    - Source account, destination account, transfer amount, reference, notes.
++
++---
++
++## V4.3 Cash Ledger Completion
++
++Replace manual category sums with MoneyAccountMovement filtering by drawer/shift. Include cash customer refunds and cash paid at purchase checkout, besides later supplier disbursements; each movement counted once. Shift stores money_account_id and all cash-originating documents/movements store shift_id. Opening counted cash is a snapshot, not a second deposit. Staff switch closes the prior shift. Above-limit variance uses close_pending_approval and freezes further drawer posting. Test all cash paths, both signs of variance, transfers and no double counting against contract §7.
+diff --git a/docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md b/docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md
+index a32d0c2..b298b0d 100644
+--- a/docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md
++++ b/docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md
+@@ -1,5 +1,7 @@
+ # Phase 7 Design Specification: Returns, Exchanges & Invoice Corrections Engine
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ ## 1. Overview & Business Objectives
+ In real-world retail and distribution (especially Egyptian commercial environments), returns and exchanges are daily, high-friction operations. 
+ A merchant frequently encounters:
+@@ -14,12 +16,12 @@ A merchant frequently encounters:
+ 
+ - **BR-RET-01 (No Hard Delete)**: Once an invoice is posted (`sales` or `purchases`), it cannot be deleted from SQLite. Cancellation sets `status = 'cancelled'`, records `cancellationReason`, and executes reverse movements.
+ - **BR-RET-02 (Item Conditions)**:
+-  - `resaleable` (صالح لإعادة البيع): Inserts a `StockMovement` of type `'return'`, increasing `stock_levels.current_stock`.
+-  - `damaged` (تالف / هالك): Inserts a `StockMovement` of type `'damaged'`, keeping salable stock unchanged while maintaining audit trail and accounting for the physical good.
++  - `resaleable` (صالح لإعادة البيع): Inserts a `StockMovement` of type `'sale_return'`, increasing `stock_levels.current_stock`.
++  - `damaged` (تالف / هالك): Records non-saleable return receipt and a corresponding `'damage'` write-off, keeping salable stock unchanged while maintaining audit trail and accounting for the physical good.
+ - **BR-RET-03 (Financial Settlement Precision)**:
+   - Strict integer minor units (`Money`).
+   - Cash refund reduces the target `money_accounts` balance and updates the active cash shift if cash drawer is selected.
+-  - Credit refund reduces customer debt (`parties.current_balance`) or increases supplier debt for purchase returns.
++  - Credit refund reduces customer debt (`parties.current_balance`) or reduces supplier debt for purchase returns. A cash refund received from the supplier is a separate account inflow and supplier settlement entry.
+ - **BR-RET-04 (Exchanges as Linked Atomic Transactions)**:
+   - An exchange atomically creates a Return transaction + a new Sale transaction linked by `exchange_id`.
+   - Computes net difference:
+@@ -56,12 +58,16 @@ A merchant frequently encounters:
+ ### 3.2 `return_items` table (`ReturnItemsTable`)
+ - `id`: Text (UUID Primary Key)
+ - `return_id`: Text (References `returns.id`)
++- `source_invoice_item_id`: Text nullable only for approved unverified returns
++- `quantity_scale`: Int (original unit scale snapshot)
++- `tax_snapshot`: original rate/mode/base/tax and discount allocations
++- `issued_cost_snapshot`: original issued carrying cost
+ - `product_id`: Text (References `products.id`)
+ - `product_name`: Text
+ - `unit_id`: Text nullable
+ - `unit_name`: Text nullable
+ - `base_unit_multiplier`: Int (Default 1)
+-- `quantity`: Int (Fixed precision scale 1000)
++- `quantity`: Int (raw value; paired with quantity_scale and original conversion snapshot)
+ - `unit_cost`: Int (minor units)
+ - `unit_price`: Int (minor units)
+ - `total_amount`: Int (minor units)
+@@ -101,7 +107,7 @@ A merchant frequently encounters:
+ ## 5. UI / Presentation & UX
+ 
+ 1. **`ReturnFormScreen` (`/returns/new`)**:
+-   - Mode 1: From existing invoice (loads invoice items, allows choosing quantity to return up to original quantity).
++   - Mode 1: From existing invoice (loads invoice items, allows choosing quantity to return up to original quantity minus prior net returns, checked atomically against source_invoice_item_id).
+    - Mode 2: Direct return without receipt (search customer, pick product).
+    - Condition toggle per item: "سليم / قابل للبيع" vs "تالف / هالك".
+    - Refund destination selector: "كاش من الخزينة", "تخفيض حساب العميل", "حساب بنكي".
+@@ -119,3 +125,11 @@ A merchant frequently encounters:
+ 4. **Detail Screen Enhancements**:
+    - `SaleDetailScreen`: Add "عمل مرتجع / استبدال" and "إلغاء الفاتورة" buttons (with status badge showing "ملغاة" or "تم الإرجاع").
+    - `PurchaseDetailScreen`: Add "مرتجع للمورد" and "إلغاء الفاتورة".
++
++---
++
++## V4.3 Required Revision and Settlement Implementation
++
++Implement InvoiceRevision aggregate and preview/post use-cases per contract §5: immutable before/after line snapshots, prior revision, delta stock/value/party/tax/allocations, approval binding and atomic outbox. Do not count cancellation as invoice correction. Model split ReturnSettlement allocations and source-line cumulative return limits. Use separate posting_state, return_state, payment_state and receipt_state columns per contract, replacing overloaded status examples above.
++
++Cancellation is allowed only without later settlements/returns/exchanges/revisions; otherwise route to corrective documents. Add regression scenarios for repeated return, cancellation after return, paid purchase return and exchange net settlement.
+diff --git a/docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md b/docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md
+index 723bfd7..fee5aaf 100644
+--- a/docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md
++++ b/docs/superpowers/specs/2026-09-09-phase-8-roles-approvals-engine-design.md
+@@ -1,5 +1,7 @@
+ # Phase 8: Roles, Staff Permissions & Approval Engine Design Specification
+ 
++> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
++
+ ## 1. Overview & Business Objectives
+ In small to mid-sized retail and merchant setups, point-of-sale terminals and back-office workstations are frequently shared among multiple team members across different shifts. A rigid authentication system causes bottlenecks, while an unmonitored system causes shrinkage, unauthorized discounts, and cash leakage.
+ 
+@@ -8,7 +10,7 @@ Phase 8 introduces a **lightweight, enterprise-grade, policy-driven security and
+ 2. **Fast Operational Staff Switching**: Persistent branch session with seamless 4-digit PIN lock/switch flow on shared operational devices.
+ 3. **Limit-Based Quantitative Policies**: Granular, role-level numeric thresholds (max discount %, max refund amount, max expense amount, max shift variance) configured by the merchant.
+ 4. **Instant In-Place Manager Overrides**: Frictionless PIN-based approval dialog (`ManagerOverrideDialog`) appearing directly where an exception occurs (POS discount, invoice cancellation, large refund, cash shift deficit).
+-5. **Solo Operator / Owner-as-Cashier Rule**: When the active operational user is the Owner, all limits and approval dialogs are automatically bypassed without self-approval friction.
++5. **Solo Operator / Owner-as-Cashier Rule**: When the active operational user is the Owner, approval thresholds are bypassed; integrity, tenant/branch, session, entitlement and audit checks still apply without self-approval friction.
+ 6. **Immutable Approval Audit Trail**: Every exception or override records full forensic provenance (who requested, who approved, method, timestamp, requested value, policy threshold, and reason).
+ 
+ ---
+@@ -65,10 +67,10 @@ lib/features/auth/
+ Existing `UsersTable` updated with optional `branch_id`:
+ - `id`: Text (UUID, Primary Key)
+ - `merchant_id`: Text
+-- `branch_id`: Text (Nullable; null indicates access to all branches, e.g. Owner/Accountant)
++- `EmployeeBranchMembership`: explicit (employee_id, branch_id, permission_profile_id), supporting any subset; null never grants access
+ - `name`: Text
+ - `role`: Text (`owner`, `manager`, `cashier`, `accountant`, `viewer`)
+-- `pin_hash`: Text (SHA-256 with salt)
++- `pin_credential`: adaptive KDF hash (Argon2id or platform-supported equivalent), per-user salt and keystore-protected secret; persistent throttling/lockout
+ - `is_active`: Bool (default true)
+ - `created_at`: DateTime
+ 
+@@ -125,7 +127,7 @@ Future<ApprovalEvaluationResult> evaluate({
+   required ApprovalAction action,
+ })
+ ```
+-1. If `activeUser.role == UserRole.owner`: return `ApprovalEvaluationResult.allowed()` immediately.
++1. Validate actor membership, active session/device/entitlement and action integrity in the posting use-case. Owner may then bypass approval thresholds only.
+ 2. Fetch merchant `PolicyLimit` for `activeUser.role`.
+ 3. Compare `action.value` against `policyLimit`:
+    - If within threshold: return `ApprovalEvaluationResult.allowed()`.
+@@ -138,7 +140,7 @@ When `required` is returned, caller displays `ManagerOverrideDialog`:
+ - Cashier enters Manager/Owner PIN + reason.
+ - `StaffAuthService.verifyOverridePin(pin, requiredRole)` verifies:
+   1. PIN matches an active employee.
+-  2. Employee role is >= `requiredRole`.
++  2. Employee has the explicit approving permission and action limit in this branch; roles have no implicit total ordering.
+ - On success:
+   - Appends record to `ApprovalRequestsTable` with status `approvedLocally` (or `emergencyOverride`).
+   - Returns `true` to the calling action to proceed.
+@@ -184,3 +186,9 @@ When `required` is returned, caller displays `ManagerOverrideDialog`:
+ - **Overall System Verification**:
+   - Full suite `flutter test` must pass (100%).
+   - `flutter analyze` must report 0 issues.
++
++---
++
++## V4.3 Enforcement and Remote Approval Requirements
++
++Add employee policy overrides, policy version, per-action emergency caps, explicit branch memberships and immutable request/decision events. The posting use-case validates payload hash, actor, scope, expiry, policy version and unused approval, consuming approval in the same transaction as posting/outbox. UI-only checks are insufficient. Remote decision uses server compare-and-set and pending/approved/rejected/expired/cancelled/consumed lifecycle. Changes after approval require reevaluation; Owner remote never posts operational documents. PIN retry state persists across restarts.
+-- 
+2.52.0
+

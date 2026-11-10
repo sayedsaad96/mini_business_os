@@ -1,5 +1,7 @@
 # Mini Business OS — Inventory & Pricing Engine
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Inventory Principle
 
 Never treat stock as only a mutable number.
@@ -280,3 +282,9 @@ All:
 - costing calculations
 
 must use deterministic decimal/fixed-scale arithmetic.
+
+---
+
+# V4.3 Precision, Ownership and Count Rules
+
+Use contract §2 carrying-value precision and rational unit conversions. Existing integer averageCost fields are display projections; add inventoryValue in accounting precision. Base units cannot change after posting in MVP. Variable rolls record actual base meters; individual roll tracking is deferred. Negative tracked stock is blocked. Count freezes selected products and posts against a validated snapshot version (§7). V1 product/catalog/price records belong to a branch, not multiple offline writers. Sale returns restore original issued cost; supplier returns post a disclosed valuation adjustment (§5).

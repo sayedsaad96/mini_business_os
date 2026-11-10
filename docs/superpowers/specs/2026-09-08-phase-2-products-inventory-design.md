@@ -1,5 +1,7 @@
 # Phase 2 Design Specification: Products, Units & Multi-Unit Inventory Engine
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 ## Overview
 Phase 2 establishes the product catalog, multi-unit conversions (piece, meter, spool, carton, etc.), and the immutable stock movement ledger for **Mini Business OS**. It is strictly compliant with:
 - Zero floating-point math (`Money` in integer minor units, `Quantity` in fixed-scale integers).

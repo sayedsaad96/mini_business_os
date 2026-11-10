@@ -1,5 +1,7 @@
 # Phase 0 Foundation Implementation Plan
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Establish Phase 0 Foundation for Mini Business OS: precision money/quantity engines, Drift SQLite local database, dependency injection, and Arabic RTL adaptive app shell.
@@ -48,7 +50,7 @@
     final int minorUnits;
     final String currencyCode;
     const Money(this.minorUnits, {this.currencyCode = 'EGP'});
-    factory Money.fromMajor(num amount, {String currencyCode = 'EGP'});
+    factory Money.fromDecimalString(String amount, {String currencyCode = 'EGP'});
     Money operator +(Money other);
     Money operator -(Money other);
     Money multiply(int factor);
@@ -80,11 +82,11 @@
     final int rawValue;
     final int scale;
     const Quantity(this.rawValue, {this.scale = 1});
-    factory Quantity.fromDouble(double value, {int scale = 1000});
+    factory Quantity.fromDecimalString(String value, {int scale = 1000});
     Quantity operator +(Quantity other);
     Quantity operator -(Quantity other);
     Quantity convertToScale(int targetScale);
-    double toDouble();
+    String toDecimalString();
     String formatArabic({String unitName = ''});
   }
   ```

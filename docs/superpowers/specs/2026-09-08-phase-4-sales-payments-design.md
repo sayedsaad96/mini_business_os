@@ -1,5 +1,7 @@
 # Phase 4 Design Specification: Sales & Payments Engine (Invoicing, Multi-Payment, Drawer Integration & Offline POS)
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 ## 1. Overview & Business Intent
 
 In accordance with:
@@ -17,9 +19,9 @@ Phase 4 implements the **Sales & Payments Engine**:
    - Persists Sale header & Sale items.
    - Records payments targeting specific `MoneyAccount`s (Cash Drawer, InstaPay, Mobile Wallet, Bank).
    - Increments target `MoneyAccount` balances.
-   - Adjusts customer debt balance and appends `PartyTransaction` if credit/remaining due.
+   - Posts full invoice debit and separate receipt credits with PaymentAllocations; derives remaining debt without double counting.
    - Deducts inventory from `StockLevelsTable` and appends immutable `StockMovementsTable` entries.
-   - Emits tamper-evident `AuditLogs` entry.
+   - Emits append-only `AuditLogs` entry.
 4. **Fast POS / Cashier Interface (`PosScreen`):** Responsive desktop 2-pane / mobile step layout with autofocus barcode/name search, quick customer selection, cart modification, and 1-tap checkout.
 5. **Checkout & Multi-Payment Dialog (`SaleCheckoutDialog`):** Quick full cash, full credit, or split multi-payment rows (Cash + Wallet + InstaPay + Remaining Debt) with cash change calculation.
 6. **Receipt & Invoice Viewer (`SaleDetailScreen`, `SalesListScreen`):** Itemized breakdown, payment allocations, printable thermal receipt layout, and sales history.
@@ -28,12 +30,12 @@ Phase 4 implements the **Sales & Payments Engine**:
 
 ## 2. Core Business Rules & Integrity Guarantees
 
-1. **BR-001 (No Posted Invoice Hard Delete):** Sales invoices once completed are immutable. Cancellations/returns must create reversing transactions (Phase 6).
+1. **BR-001 (No Posted Invoice Hard Delete):** Sales invoices once completed are immutable. Cancellations/returns must create reversing transactions (Phase 7).
 2. **BR-003 (Inventory Ledger Consistency):** Every sale line item automatically reduces branch stock in base inventory units (`quantity * baseUnitMultiplier`) and creates an immutable `StockMovement` of type `sale`.
 3. **BR-004 & BR-005 (Target Money Accounts & Split Payments):**
    - Every cash or digital payment targets an active `MoneyAccount`.
    - Invoices can be split across multiple payment methods (e.g. 500 Cash + 200 InstaPay + 300 Credit).
-4. **BR-006 (Customer Balance Derivation):** Any unpaid/remaining amount on an invoice is atomically added to the customer's debt balance and registered as a `PartyTransaction` (`debit`, type `sale_invoice`).
+4. **BR-006 (Customer Balance Derivation):** Full invoice amount posts as customer debit; each payment posts a separate credit and allocation atomically. Remaining debt is the resulting projection, not an additional ledger entry.
 5. **BR-008 & BR-015 (Price & Cost Snapshots):**
    - Each line item captures `unitPrice` and Moving Weighted Average `costPriceSnapshot` at time of sale.
    - Subsequent price updates to the product catalog NEVER alter historical invoices.
@@ -172,3 +174,9 @@ Phase 4 implements the **Sales & Payments Engine**:
 6. **Full Suite & Static Analysis:**
    - 100% passing rate on `flutter test`.
    - 0 issues on `flutter analyze`.
+
+---
+
+## V4.3 Schema Completion Before Implementation
+
+Replace invoice-specific payment storage with common Payment/PaymentAllocation contracts (legacy sale/purchase payment types may be adapters only). Add line tax snapshots, branch ownership and actor/device/session/shift provenance, carrying-value cost snapshots, stable transaction ID and atomic outbox. Replace overloaded status with contract §5 lifecycle dimensions. Add payment schedules and immutable schedule/allocation revisions before claiming installment support. All posting use-cases enforce contract §8 authorization.

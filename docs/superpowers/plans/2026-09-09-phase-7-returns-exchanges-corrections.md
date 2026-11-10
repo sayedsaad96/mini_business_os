@@ -1,5 +1,7 @@
 # Phase 7 Implementation Plan: Returns, Exchanges & Invoice Corrections Engine
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Implement comprehensive returns, exchanges, and invoice cancellations/corrections: customer sales returns ("مرتجع مبيعات"), supplier purchase returns ("مرتجع مشتريات"), product exchange ("استبدال"), and invoice voiding/cancellation ("إلغاء الفاتورة") with automatic reverse stock & ledger adjustments.
@@ -8,7 +10,7 @@
 
 **Tech Stack:** Flutter 3.35+ (Dart 3.8+), Drift SQLite 2.24+, flutter_bloc / bloc 9.0+, go_router 14.8+, get_it 8.0+, uuid 4.5+.
 
-**Spec:** [docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md](file:///d:/Sayed/Flutter/mini_business_os/docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md)
+**Spec:** [docs/superpowers/specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md](../specs/2026-09-09-phase-7-returns-exchanges-corrections-design.md)
 
 ---
 
@@ -72,3 +74,15 @@
 - Run `flutter analyze` ensuring 0 warnings, 0 lints, 0 errors.
 - Run `flutter test` verifying 100% test pass rate across entire project suite (170+ existing + all new tests).
 - Clean Git commit.
+
+---
+
+## V4.3 Required Tasks: Corrections and Settlement
+
+- Add InvoiceRevision/header/line snapshots and immutable revision chain with schema migrations.
+- Implement previewInvoiceCorrection and postInvoiceCorrection with stock/value/tax/party/allocation delta bundle, approval consumption, audit and outbox in one transaction.
+- Add source_invoice_item_id, original quantity scale/conversion/discount/tax/issued cost and cumulative return caps.
+- Implement split ReturnSettlement and exchange credit allocation with net cash movement.
+- Guard cancellation when later settlements/returns/exchanges/revisions exist, and prevent repeated reversal.
+- Add correction UI preview and regression tests for paid/partially returned invoices, repeated returns, purchase return sign, rounding residues and crash/retry.
+- Use separate lifecycle dimensions and canonical movement types from contract §5, replacing earlier status/movement examples.

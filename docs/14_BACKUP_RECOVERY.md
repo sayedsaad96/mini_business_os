@@ -1,5 +1,7 @@
 # Mini Business OS — Backup & Recovery
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 # 1. Principle
 
 Sync is not backup.
@@ -102,3 +104,9 @@ The user may save to a cloud provider exposed through the OS file system, but th
 
 Recommended:
 `mini-business-os_<merchant-code>_<yyyy-mm-dd_hhmm>.mbbackup`
+
+---
+
+# V4.3 Recovery Requirements
+
+The full restore procedure is contract §11. Include consistent outbox/event IDs/sequences/epoch/watermark and encrypt export with authenticated encryption and a recovery passphrase. Exclude reusable cloud/device secrets and unprotected credentials. Validate branch as well as merchant. Restore into staging after safety snapshot, verify then swap atomically. A cloud-linked restored database cannot resume writes offline: reconcile newer cloud history and pending outbox by stable IDs, rebuild balances/counters and refresh authorization first. New-device restore follows writer replacement. Never replay old events under new IDs or roll newer cloud balances back to the backup date.

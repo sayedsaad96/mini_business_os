@@ -1,5 +1,7 @@
 # Phase 8: Roles, Staff Permissions & Approval Engine Design Specification
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 ## 1. Overview & Business Objectives
 In small to mid-sized retail and merchant setups, point-of-sale terminals and back-office workstations are frequently shared among multiple team members across different shifts. A rigid authentication system causes bottlenecks, while an unmonitored system causes shrinkage, unauthorized discounts, and cash leakage.
 
@@ -8,7 +10,7 @@ Phase 8 introduces a **lightweight, enterprise-grade, policy-driven security and
 2. **Fast Operational Staff Switching**: Persistent branch session with seamless 4-digit PIN lock/switch flow on shared operational devices.
 3. **Limit-Based Quantitative Policies**: Granular, role-level numeric thresholds (max discount %, max refund amount, max expense amount, max shift variance) configured by the merchant.
 4. **Instant In-Place Manager Overrides**: Frictionless PIN-based approval dialog (`ManagerOverrideDialog`) appearing directly where an exception occurs (POS discount, invoice cancellation, large refund, cash shift deficit).
-5. **Solo Operator / Owner-as-Cashier Rule**: When the active operational user is the Owner, all limits and approval dialogs are automatically bypassed without self-approval friction.
+5. **Solo Operator / Owner-as-Cashier Rule**: When the active operational user is the Owner, approval thresholds are bypassed; integrity, tenant/branch, session, entitlement and audit checks still apply without self-approval friction.
 6. **Immutable Approval Audit Trail**: Every exception or override records full forensic provenance (who requested, who approved, method, timestamp, requested value, policy threshold, and reason).
 
 ---
@@ -65,10 +67,10 @@ lib/features/auth/
 Existing `UsersTable` updated with optional `branch_id`:
 - `id`: Text (UUID, Primary Key)
 - `merchant_id`: Text
-- `branch_id`: Text (Nullable; null indicates access to all branches, e.g. Owner/Accountant)
+- `EmployeeBranchMembership`: explicit (employee_id, branch_id, permission_profile_id), supporting any subset; null never grants access
 - `name`: Text
 - `role`: Text (`owner`, `manager`, `cashier`, `accountant`, `viewer`)
-- `pin_hash`: Text (SHA-256 with salt)
+- `pin_credential`: adaptive KDF hash (Argon2id or platform-supported equivalent), per-user salt and keystore-protected secret; persistent throttling/lockout
 - `is_active`: Bool (default true)
 - `created_at`: DateTime
 
@@ -125,7 +127,7 @@ Future<ApprovalEvaluationResult> evaluate({
   required ApprovalAction action,
 })
 ```
-1. If `activeUser.role == UserRole.owner`: return `ApprovalEvaluationResult.allowed()` immediately.
+1. Validate actor membership, active session/device/entitlement and action integrity in the posting use-case. Owner may then bypass approval thresholds only.
 2. Fetch merchant `PolicyLimit` for `activeUser.role`.
 3. Compare `action.value` against `policyLimit`:
    - If within threshold: return `ApprovalEvaluationResult.allowed()`.
@@ -138,7 +140,7 @@ When `required` is returned, caller displays `ManagerOverrideDialog`:
 - Cashier enters Manager/Owner PIN + reason.
 - `StaffAuthService.verifyOverridePin(pin, requiredRole)` verifies:
   1. PIN matches an active employee.
-  2. Employee role is >= `requiredRole`.
+  2. Employee has the explicit approving permission and action limit in this branch; roles have no implicit total ordering.
 - On success:
   - Appends record to `ApprovalRequestsTable` with status `approvedLocally` (or `emergencyOverride`).
   - Returns `true` to the calling action to proceed.
@@ -184,3 +186,9 @@ When `required` is returned, caller displays `ManagerOverrideDialog`:
 - **Overall System Verification**:
   - Full suite `flutter test` must pass (100%).
   - `flutter analyze` must report 0 issues.
+
+---
+
+## V4.3 Enforcement and Remote Approval Requirements
+
+Add employee policy overrides, policy version, per-action emergency caps, explicit branch memberships and immutable request/decision events. The posting use-case validates payload hash, actor, scope, expiry, policy version and unused approval, consuming approval in the same transaction as posting/outbox. UI-only checks are insufficient. Remote decision uses server compare-and-set and pending/approved/rejected/expired/cancelled/consumed lifecycle. Changes after approval require reevaluation; Owner remote never posts operational documents. PIN retry state persists across restarts.

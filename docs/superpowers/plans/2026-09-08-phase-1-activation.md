@@ -1,5 +1,7 @@
 # Phase 1 Activation Implementation Plan
 
+> **v4.3 normative baseline:** [18_BUSINESS_INTEGRITY_CONTRACT.md](../../18_BUSINESS_INTEGRITY_CONTRACT.md) governs integrity rules, entity ownership and phase numbering. This document is a design requirement, not proof of implemented behavior.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Implement Phase 1 Merchant, Branch, and Device Activation subsystem, with token redemption, Business Presets configuration, Drift atomic database storage, ActivationCubit, and Arabic RTL activation UI shell.
