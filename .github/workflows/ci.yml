@@ -1,0 +1,86 @@
+name: Flutter CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.47.9'
+
+jobs:
+  windows:
+    name: Analyze, test, and build Windows
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          (Join-Path $sdk 'bin') >> $env:GITHUB_PATH
+      - name: Resolve locked dependencies
+        run: |
+          flutter --version
+          flutter pub get --enforce-lockfile
+      - name: Analyze
+        run: flutter analyze --no-pub
+      - name: Test
+        shell: pwsh
+        run: |
+          flutter test --no-pub --reporter expanded 2>&1 | Tee-Object -FilePath flutter-test.log
+          exit $LASTEXITCODE
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-test-log
+          path: flutter-test.log
+          if-no-files-found: ignore
+      - name: Build Windows
+        run: flutter build windows --release --no-pub
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-ci-build
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error
+
+  android:
+    name: Build Android debug
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Flutter
+        shell: bash
+        run: |
+          sdk="$RUNNER_TEMP/flutter"
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$sdk"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+      - name: Resolve locked dependencies
+        run: |
+          flutter --version
+          flutter pub get --enforce-lockfile
+      - name: Build Android
+        run: flutter build apk --debug --no-pub
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-debug-ci-build
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
