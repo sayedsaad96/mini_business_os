@@ -125,16 +125,16 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
+                  const Expanded(child: Row(
                     children: [
                       Icon(Icons.badge_outlined, color: AppTheme.slatePrimary, size: 24),
                       SizedBox(width: 8),
-                      Text(
+                      Expanded(child: Text(
                         'تبديل الموظف النشط',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
+                      )),
                     ],
-                  ),
+                  )),
                   IconButton(
                     icon: const Icon(Icons.close, size: 20),
                     onPressed: () => Navigator.pop(context),

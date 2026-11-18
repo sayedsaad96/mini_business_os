@@ -1,0 +1,339 @@
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/database/migrations/database_migration_exception.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
+
+void main() {
+  late Directory dir;
+  late File file;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('migration_test_');
+    file = File('${dir.path}/test.sqlite');
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.customStatement(
+      "INSERT INTO merchants (id, merchant_code, business_name, business_preset) VALUES ('m1', 'M1', 'Shop', 'retail')",
+    );
+    await db.close();
+  });
+
+  tearDown(() async => dir.delete(recursive: true));
+
+  test(
+    'repairs v2 stamped with early v1 shape and keeps a WAL snapshot',
+    () async {
+      final initial = sqlite.sqlite3.open(file.path);
+      final outboxSql =
+          initial
+                  .select(
+                    "SELECT sql FROM sqlite_master WHERE name='sync_outbox'",
+                  )
+                  .single['sql']
+              as String;
+      initial.close();
+      await file.delete();
+      final raw = sqlite.sqlite3.open(file.path);
+      raw.execute(
+        await File('test/core/database/fixtures/v1_early.sql').readAsString(),
+      );
+      raw.execute(outboxSql);
+      raw.execute(
+        "INSERT INTO merchants (id, merchant_code, business_name, business_preset) VALUES ('m1', 'M1', 'Shop', 'retail')",
+      );
+      raw.execute(
+        "INSERT INTO sync_outbox (id, merchant_id, entity_type, entity_id, operation, payload, status, created_at) VALUES ('event', 'm1', 'sale', 's1', 'insert', '{}', 'failed', 42)",
+      );
+      raw.execute('PRAGMA user_version = 2');
+      raw.execute('PRAGMA journal_mode = WAL');
+      raw.execute(
+        "UPDATE merchants SET business_name = 'WAL Shop' WHERE id = 'm1'",
+      );
+      final migrated = AppDatabase.forTesting(NativeDatabase(file));
+      expect(
+        (await migrated
+                .customSelect('SELECT business_name FROM merchants')
+                .getSingle())
+            .read<String>('business_name'),
+        'WAL Shop',
+      );
+      expect(
+        await migrated.customSelect('SELECT * FROM products').get(),
+        isEmpty,
+      );
+      expect(
+        (await migrated
+                .customSelect(
+                  "SELECT status FROM sync_outbox WHERE id = 'event'",
+                )
+                .getSingle())
+            .read<String>('status'),
+        'failed',
+      );
+      expect(
+        (await migrated.customSelect('PRAGMA integrity_check').getSingle())
+            .data
+            .values
+            .single,
+        'ok',
+      );
+      expect(
+        await migrated.customSelect('PRAGMA foreign_key_check').get(),
+        isEmpty,
+      );
+      await migrated.close();
+      raw.close();
+      final snapshots = dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.contains('.pre-migration-'))
+          .toList();
+      expect(snapshots, hasLength(1));
+      final snapshot = sqlite.sqlite3.open(
+        snapshots.single.path,
+        mode: sqlite.OpenMode.readOnly,
+      );
+      expect(
+        snapshot
+            .select("SELECT business_name FROM merchants WHERE id='m1'")
+            .single['business_name'],
+        'WAL Shop',
+      );
+      expect(snapshot.select('PRAGMA user_version').single.values.single, 2);
+      snapshot.close();
+      final reopened = AppDatabase.forTesting(NativeDatabase(file));
+      expect(
+        (await reopened
+                .customSelect('SELECT count(*) AS n FROM merchants')
+                .getSingle())
+            .read<int>('n'),
+        1,
+      );
+      await reopened.close();
+    },
+  );
+
+  test('upgrades the early v1 schema and preserves merchant rows', () async {
+    await file.delete();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute(
+      await File('test/core/database/fixtures/v1_early.sql').readAsString(),
+    );
+    raw.execute(
+      "INSERT INTO merchants (id, merchant_code, business_name, business_preset) VALUES ('m1', 'M1', 'Shop', 'retail')",
+    );
+    raw.close();
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    expect(
+      (await db.customSelect('SELECT id FROM merchants').getSingle())
+          .read<String>('id'),
+      'm1',
+    );
+    expect(await db.customSelect('SELECT * FROM products').get(), isEmpty);
+    expect(await db.customSelect('SELECT * FROM sync_outbox').get(), isEmpty);
+    await db.close();
+  });
+
+  test(
+    'upgrades the complete v1 schema without losing merchant rows',
+    () async {
+      await file.delete();
+      final raw = sqlite.sqlite3.open(file.path);
+      raw.execute(
+        await File('test/core/database/fixtures/v1_pre_sync.sql')
+            .readAsString(),
+      );
+      raw.execute(
+        "INSERT INTO merchants (id, merchant_code, business_name, business_preset) VALUES ('m1', 'M1', 'Shop', 'retail')",
+      );
+      raw.execute(
+        "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b1', 'm1', 'B1', 'Main')",
+      );
+      raw.execute(
+        "INSERT INTO units (id, merchant_id, name, symbol) VALUES ('u1', 'm1', 'Item', 'ea')",
+      );
+      raw.execute(
+        "INSERT INTO products (id, merchant_id, name, base_unit_id, default_selling_price, purchase_cost) VALUES ('p1', 'm1', 'Item', 'u1', 150, 100)",
+      );
+      raw.execute(
+        "INSERT INTO stock_levels (id, merchant_id, branch_id, product_id, current_quantity_value, average_cost) VALUES ('stock1', 'm1', 'b1', 'p1', 125, 100)",
+      );
+      raw.close();
+      final db = AppDatabase.forTesting(NativeDatabase(file));
+      expect(
+        (await db.customSelect('SELECT id FROM merchants').getSingle())
+            .read<String>('id'),
+        'm1',
+      );
+      final stock = await db
+          .customSelect(
+            "SELECT id, current_quantity_value, average_cost FROM stock_levels",
+          )
+          .getSingle();
+      expect(stock.read<String>('id'), 'stock1');
+      expect(stock.read<int>('current_quantity_value'), 125);
+      expect(stock.read<int>('average_cost'), 100);
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+      expect(await db.customSelect('SELECT * FROM sync_outbox').get(), isEmpty);
+      expect(
+        (await db.customSelect('PRAGMA user_version').getSingle())
+            .data
+            .values
+            .single,
+        3,
+      );
+      await db.close();
+    },
+  );
+
+  test('upgrades the complete v2 schema and preserves queued events', () async {
+    final initial = sqlite.sqlite3.open(file.path);
+    final outboxSql =
+        initial
+                .select(
+                  "SELECT sql FROM sqlite_master WHERE name='sync_outbox'",
+                )
+                .single['sql']
+            as String;
+    initial.close();
+    await file.delete();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute(
+      await File('test/core/database/fixtures/v1_pre_sync.sql').readAsString(),
+    );
+    raw.execute(outboxSql);
+    raw.execute(
+      "INSERT INTO sync_outbox (id, merchant_id, entity_type, entity_id, operation, payload, status, retry_count, created_at) VALUES ('event', 'm1', 'sale', 's1', 'insert', '{}', 'failed', 3, 42)",
+    );
+    raw.execute('PRAGMA user_version = 2');
+    raw.close();
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    final event = await db
+        .customSelect('SELECT id, status, retry_count FROM sync_outbox')
+        .getSingle();
+    expect(event.read<String>('id'), 'event');
+    expect(event.read<String>('status'), 'failed');
+    expect(event.read<int>('retry_count'), 3);
+    await db.close();
+  });
+
+  test(
+    'rolls back schema additions when foreign key validation fails',
+    () async {
+      final raw = sqlite.sqlite3.open(file.path);
+      final keep = {
+        'merchants',
+        'branches',
+        'devices',
+        'users',
+        'audit_logs',
+        'categories',
+        'units',
+        'products',
+        'product_units',
+        'stock_levels',
+        'stock_movements',
+      };
+      for (final row in raw.select(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+      )) {
+        final name = row['name'] as String;
+        if (!keep.contains(name)) raw.execute('DROP TABLE "$name"');
+      }
+      raw.execute('ALTER TABLE users DROP COLUMN branch_id');
+      raw.execute(
+        "INSERT INTO stock_levels (id, merchant_id, branch_id, product_id, current_quantity_value) VALUES ('stock', 'm1', 'missing', 'missing', 5)",
+      );
+      raw.execute('PRAGMA user_version = 1');
+      raw.close();
+      final db = AppDatabase.forTesting(NativeDatabase(file));
+      await expectLater(
+        db.customSelect('SELECT 1').get(),
+        throwsA(isA<DatabaseMigrationException>()),
+      );
+      await db.close();
+      final unchanged = sqlite.sqlite3.open(
+        file.path,
+        mode: sqlite.OpenMode.readOnly,
+      );
+      expect(unchanged.select('PRAGMA user_version').single.values.single, 1);
+      expect(
+        unchanged.select(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='customers'",
+        ),
+        isEmpty,
+      );
+      expect(
+        unchanged.select("PRAGMA table_info(users)").map((r) => r['name']),
+        isNot(contains('branch_id')),
+      );
+      expect(
+        unchanged
+            .select('SELECT current_quantity_value FROM stock_levels')
+            .single['current_quantity_value'],
+        5,
+      );
+      unchanged.close();
+    },
+  );
+
+  for (final version in [0, 4]) {
+    test('rejects existing version $version without altering data', () async {
+      final raw = sqlite.sqlite3.open(file.path);
+      raw.execute('PRAGMA user_version = $version');
+      raw.close();
+      final db = AppDatabase.forTesting(NativeDatabase(file));
+      await expectLater(
+        db.customSelect('SELECT 1').get(),
+        throwsA(isA<DatabaseMigrationException>()),
+      );
+      await db.close();
+      final unchanged = sqlite.sqlite3.open(
+        file.path,
+        mode: sqlite.OpenMode.readOnly,
+      );
+      expect(
+        unchanged.select('PRAGMA user_version').single.values.single,
+        version,
+      );
+      expect(unchanged.select('SELECT id FROM merchants').single['id'], 'm1');
+      unchanged.close();
+    });
+  }
+
+  test(
+    'rejects unknown schema and preserves the original and snapshot',
+    () async {
+      final raw = sqlite.sqlite3.open(file.path);
+      raw.execute('ALTER TABLE merchants ADD COLUMN unknown_column TEXT');
+      raw.execute('PRAGMA user_version = 2');
+      raw.close();
+      final db = AppDatabase.forTesting(NativeDatabase(file));
+      DatabaseMigrationException? failure;
+      try {
+        await db.customSelect('SELECT 1').get();
+        fail('Expected a migration failure');
+      } on DatabaseMigrationException catch (error) {
+        failure = error;
+      }
+      expect(failure.backupPath, isNotNull);
+      await db.close();
+      final unchanged = sqlite.sqlite3.open(
+        file.path,
+        mode: sqlite.OpenMode.readOnly,
+      );
+      expect(unchanged.select('PRAGMA user_version').single.values.single, 2);
+      expect(unchanged.select('SELECT id FROM merchants').single['id'], 'm1');
+      unchanged.close();
+      final backup = sqlite.sqlite3.open(
+        failure.backupPath!,
+        mode: sqlite.OpenMode.readOnly,
+      );
+      expect(backup.select('SELECT id FROM merchants').single['id'], 'm1');
+      backup.close();
+    },
+  );
+}

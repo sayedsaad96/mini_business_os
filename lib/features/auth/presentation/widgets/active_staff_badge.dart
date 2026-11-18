@@ -75,10 +75,11 @@ class ActiveStaffBadge extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Text(
+                Flexible(child: Text(
                   user.name,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                ),
+                )),
                 const SizedBox(width: 4),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),

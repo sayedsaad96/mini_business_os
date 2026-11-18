@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:drift/drift.dart' hide Column;
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../core/database/app_database.dart';
+import '../core/database/migrations/database_migration_exception.dart';
 import '../core/di/injection.dart';
 import '../features/activation/domain/repositories/activation_repository.dart';
 import '../features/activation/presentation/screens/activation_screen.dart';
@@ -34,11 +36,13 @@ import '../features/auth/presentation/widgets/active_staff_badge.dart';
 import '../features/parties/domain/repositories/party_repository.dart';
 import '../features/reports/presentation/screens/reports_dashboard_screen.dart';
 import '../features/backup/presentation/screens/backup_recovery_screen.dart';
+import '../features/sync/presentation/cubit/sync_cubit.dart';
 import '../features/sync/presentation/widgets/sync_status_badge.dart';
 import '../features/owner/presentation/widgets/owner_shell_screen.dart';
 import '../features/owner/presentation/widgets/app_mode_switcher.dart';
 import '../core/money/money.dart';
 import 'app_theme.dart';
+import 'database_recovery_screen.dart';
 
 GoRouter createAppRouter({String initialLocation = '/'}) {
   return GoRouter(
@@ -219,6 +223,8 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
+  DatabaseMigrationException? _migrationFailure;
+
   @override
   void initState() {
     super.initState();
@@ -234,6 +240,8 @@ class _SplashScreenState extends State<SplashScreen> {
       if (mounted) {
         context.go(isActivated ? '/home' : '/activation');
       }
+    } on DatabaseMigrationException catch (error) {
+      if (mounted) setState(() => _migrationFailure = error);
     } catch (_) {
       if (mounted) context.go('/activation');
     }
@@ -241,6 +249,9 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final failure = _migrationFailure;
+    if (failure != null) return DatabaseRecoveryScreen(failure: failure);
+
     return const Scaffold(
       body: Center(
         child: Column(
@@ -285,71 +296,72 @@ class MerchantHomeScreen extends StatelessWidget {
 
         return Scaffold(
           appBar: AppBar(
-            title: Row(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.store_rounded, color: Colors.white),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        titleText,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        subtitleText,
-                        style: const TextStyle(fontSize: 11, color: Colors.white70),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
+                Text(titleText, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(subtitleText, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: Colors.white70)),
               ],
             ),
+            toolbarHeight: MediaQuery.textScalerOf(context).scale(56),
             actions: [
-              if (merchant != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: ActiveStaffBadge(
-                    merchantId: merchant.id,
-                    branchId: branch?.id,
-                  ),
-                ),
-              if (merchant != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                  child: SyncStatusBadge(
-                    merchantId: merchant.id,
-                    branchId: branch?.id,
-                  ),
-                ),
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+              if (isDesktop && MediaQuery.textScalerOf(context).scale(1) <= 1.3) ...[
+                if (merchant != null) ConstrainedBox(constraints: const BoxConstraints(maxWidth: 220), child: ActiveStaffBadge(merchantId: merchant.id, branchId: branch?.id)),
+                if (merchant != null) SyncStatusBadge(merchantId: merchant.id, branchId: branch?.id),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.circle, color: Color(0xFF34D399), size: 10),
                     SizedBox(width: 6),
                     Text('الفرع متصل • محلي', style: TextStyle(color: Colors.white, fontSize: 12)),
-                  ],
+                  ]),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                child: AppModeSwitcher(
-                  isOwnerMode: false,
-                  compact: !isDesktop,
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: AppModeSwitcher(isOwnerMode: false)),
+              ] else
+                IconButton(
+                  tooltip: 'إجراءات المتجر',
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    builder: (sheetContext) => SafeArea(
+                      child: SingleChildScrollView(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (merchant != null) Align(alignment: AlignmentDirectional.centerStart,
+                                child: ActiveStaffBadge(merchantId: merchant.id, branchId: branch?.id)),
+                              if (merchant != null)
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: BlocProvider<SyncCubit>(
+                                    create: (_) => getIt<SyncCubit>(
+                                      param1: merchant.id,
+                                      param2: branch?.id,
+                                    ),
+                                    child: SyncStatusBadge(
+                                      merchantId: merchant.id,
+                                      branchId: branch?.id,
+                                    ),
+                                  ),
+                                ),
+                              Container(color: AppTheme.slatePrimary,
+                                child: Align(alignment: AlignmentDirectional.centerStart,
+                                  child: AppModeSwitcher(isOwnerMode: false, onToggle: () { Navigator.pop(sheetContext); context.go('/owner'); }))),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
       body: Directionality(
@@ -853,21 +865,12 @@ class MerchantHomeScreen extends StatelessWidget {
           ),
         ];
 
-        if (isDesktop) {
-          return Row(
-            children: cards.map((c) => Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c))).toList(),
-          );
-        } else {
-          return GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            childAspectRatio: 1.6,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            children: cards,
-          );
-        }
+        return LayoutBuilder(builder: (context, constraints) {
+          final columns = isDesktop && MediaQuery.textScalerOf(context).scale(1) <= 1.3 ? 4 : (constraints.maxWidth >= 600 ? 2 : 1);
+          final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
+          return Wrap(spacing: 8, runSpacing: 8,
+            children: cards.map((card) => SizedBox(width: width, child: card)).toList());
+        });
       },
     );
   }
@@ -911,7 +914,7 @@ class MerchantHomeScreen extends StatelessWidget {
       ),
     ];
 
-    if (isDesktop) {
+    if (isDesktop && MediaQuery.textScalerOf(context).scale(1) <= 1.3) {
       return Row(
         children: actions.map((a) => Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: a))).toList(),
       );

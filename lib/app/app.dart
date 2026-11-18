@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/di/injection.dart';
 import '../features/auth/presentation/cubit/staff_auth_cubit.dart';
@@ -13,6 +14,9 @@ class MiniBusinessOSApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = MaterialApp.router(
       title: 'Mini Business OS',
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,

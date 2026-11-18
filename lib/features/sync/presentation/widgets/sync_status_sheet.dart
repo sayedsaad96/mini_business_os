@@ -34,7 +34,7 @@ class SyncStatusSheet extends StatelessWidget {
         ),
         child: BlocBuilder<SyncCubit, SyncState>(
           builder: (context, state) {
-            return Column(
+            return SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -229,7 +229,8 @@ class SyncStatusSheet extends StatelessWidget {
                 const SizedBox(height: 8),
 
                 // Outbox list stream
-                Expanded(
+                SizedBox(
+                  height: 180,
                   child: StreamBuilder<List<SyncEvent>>(
                     stream: outboxEventsStream ?? getIt<SyncRepository>().watchOutboxEvents(merchantId, limit: 10),
                     builder: (context, snapshot) {
@@ -275,7 +276,7 @@ class SyncStatusSheet extends StatelessWidget {
                   ),
                 ),
               ],
-            );
+            ));
           },
         ),
       ),

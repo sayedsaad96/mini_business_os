@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mini_business_os/app/app.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
@@ -12,9 +13,6 @@ void main() {
     await setupInjection(testDb: testDb);
   });
 
-  tearDown(() async {
-    await testDb.close();
-  });
 
   group('ActivationScreen Widget & Flow Tests', () {
     testWidgets('unactivated device opens ActivationScreen with presets and code input', (tester) async {
@@ -27,6 +25,10 @@ void main() {
       expect(find.text('مستلزمات ملابس وخياطة'), findsOneWidget);
       expect(find.text('سوبرماركت وبقالة'), findsOneWidget);
       expect(find.text('تفعيل الجهاز والبدء في التشغيل'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final closing = testDb.close();
+      await tester.pumpAndSettle();
+      await closing;
     });
 
     testWidgets('can activate device and navigate to Merchant Home', (tester) async {
@@ -47,6 +49,10 @@ void main() {
       expect(find.text('نبض النشاط اليوم (Owner Pulse)'), findsOneWidget);
       expect(find.text('بعت'), findsOneWidget);
       expect(find.text('اشتريت'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final closing = testDb.close();
+      await tester.pumpAndSettle();
+      await closing;
     });
   });
 }
