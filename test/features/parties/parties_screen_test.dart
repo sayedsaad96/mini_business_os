@@ -11,6 +11,7 @@ import 'package:mini_business_os/features/activation/domain/repositories/activat
 import 'package:mini_business_os/features/parties/domain/models/customer.dart';
 import 'package:mini_business_os/features/parties/domain/models/party_transaction.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
+import 'package:mini_business_os/features/parties/presentation/screens/dialogs/money_transfer_dialog.dart';
 
 void main() {
   late AppDatabase db;
@@ -75,6 +76,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('درج الكاشير الرئيسي'), findsOneWidget);
       expect(find.text('محفظة إنستاباي / كاش'), findsOneWidget);
+    });
+
+    testWidgets('shows a legacy unassigned account without offering it for transfers', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      final merchant = (await getIt<ActivationRepository>().getActiveMerchant())!;
+      await db.into(db.moneyAccounts).insert(MoneyAccountsCompanion.insert(
+        id: 'legacy', merchantId: merchant.id, name: 'صندوق قديم', type: 'cash',
+      ));
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+      final navigation = find.text('العملاء والموردين والحسابات');
+      await tester.ensureVisible(navigation);
+      await tester.tap(navigation);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الخزائن والحسابات'));
+      await tester.pumpAndSettle();
+      expect(find.text('حسابات قديمة تحتاج مراجعة الفرع'), findsOneWidget);
+      expect(find.text('صندوق قديم'), findsOneWidget);
+      await tester.tap(find.text('تحويل نقدية بين الخزائن والحسابات'));
+      await tester.pumpAndSettle();
+      final dialog = tester.widget<MoneyTransferDialog>(find.byType(MoneyTransferDialog));
+      expect(dialog.moneyAccounts.map((account) => account.id), isNot(contains('legacy')));
     });
 
     testWidgets('can create a new customer and see it in customers list', (tester) async {

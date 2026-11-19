@@ -39,6 +39,45 @@ void main() {
     raw.execute('PRAGMA user_version = 3');
   }
 
+  test('upgrades v6 without changing existing balances', () async {
+    var db = AppDatabase.forTesting(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute(
+      "INSERT INTO money_accounts (id, merchant_id, name, type, opening_balance, current_balance) VALUES ('a', 'm1', 'Cash', 'cash', 1200, 3456)",
+    );
+    raw.execute('DROP TABLE IF EXISTS money_account_movements');
+    raw.execute('PRAGMA user_version = 6');
+    raw.close();
+    db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    final tables = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .get();
+    expect(
+      tables.map((row) => row.read<String>('name')),
+      contains('money_account_movements'),
+    );
+    expect(
+      (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
+        'user_version',
+      ),
+      7,
+    );
+    expect(
+      await db.customSelect('SELECT * FROM money_account_movements').get(),
+      isEmpty,
+    );
+    final account = await db
+        .customSelect(
+          "SELECT opening_balance, current_balance FROM money_accounts WHERE id = 'a'",
+        )
+        .getSingle();
+    expect(account.read<int>('opening_balance'), 1200);
+    expect(account.read<int>('current_balance'), 3456);
+  });
+
   test('upgrades v4 and flags nonzero legacy stock for review', () async {
     await file.delete();
     final raw = sqlite.sqlite3.open(file.path);
@@ -90,7 +129,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      6,
+      7,
     );
     await db.close();
   });
@@ -100,6 +139,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     await db.close();
     final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE IF EXISTS money_account_movements');
     raw.execute('DROP TABLE stock_count_locks');
     raw.execute('DROP TABLE stock_count_items');
     raw.execute('DROP TABLE stock_counts');
@@ -139,6 +179,7 @@ void main() {
     await initial.customSelect('SELECT 1').get();
     await initial.close();
     final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE IF EXISTS money_account_movements');
     raw.execute('DROP TABLE stock_count_locks');
     raw.execute('DROP TABLE stock_count_items');
     raw.execute('DROP TABLE stock_counts');
@@ -208,7 +249,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 6);
+      expect(version.read<int>('user_version'), 7);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -403,7 +444,7 @@ void main() {
             .data
             .values
             .single,
-        6,
+        7,
       );
       await db.close();
     },
@@ -500,7 +541,7 @@ void main() {
     },
   );
 
-  for (final version in [0, 7]) {
+  for (final version in [0, 8]) {
     test('rejects existing version $version without altering data', () async {
       final raw = sqlite.sqlite3.open(file.path);
       raw.execute('PRAGMA user_version = $version');

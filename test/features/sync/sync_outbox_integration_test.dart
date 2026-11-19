@@ -87,6 +87,7 @@ void main() {
           MoneyAccountsCompanion.insert(
             id: moneyAccountId,
             merchantId: merchantId,
+            branchId: Value(branchId),
             name: 'الدرج الرئيسي',
             type: 'cash',
             currentBalance: const Value(100000),

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -178,18 +179,16 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 ),
               );
 
-          // Outflow from drawer / bank
-          final account = await (_db.select(_db.moneyAccounts)
-                ..where((m) => m.id.equals(payment.moneyAccountId)))
-              .getSingleOrNull();
-          if (account != null) {
-            await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(account.id))).write(
-              MoneyAccountsCompanion(
-                currentBalance: Value(account.currentBalance - payment.amount.minorUnits),
-                updatedAt: Value(purchase.createdAt),
-              ),
-            );
-          }
+          await MoneyAccountLedger(_db).post(
+            merchantId: purchase.merchantId,
+            branchId: purchase.branchId,
+            accountId: payment.moneyAccountId,
+            transactionId: purchase.id,
+            kind: 'purchase',
+            signedAmount: -payment.amount.minorUnits,
+            effectiveAt: purchase.createdAt,
+            currency: payment.amount.currency.code,
+          );
         }
       }
 

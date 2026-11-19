@@ -27,11 +27,15 @@ class BackupDeserializer {
         }.every(data.containsKey)) {
       throw StateError('Stock count data is incomplete.');
     }
+    if (package.manifest.schemaVersion >= 7 && !data.containsKey('moneyAccountMovements')) {
+      throw StateError('Money account movement data is incomplete.');
+    }
     const stockSerializer = BackupValueSerializer();
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
       // Step A: Clear all tables in child-to-parent order
+      await _db.delete(_db.moneyAccountMovements).go();
       await _db.delete(_db.returnItems).go();
       await _db.delete(_db.returns).go();
       await _db.delete(_db.purchaseItems).go();
@@ -116,6 +120,11 @@ class BackupDeserializer {
           final rows =
               data['moneyAccounts']!.map((r) => MoneyAccountEntry.fromJson(r));
           batch.insertAll(_db.moneyAccounts, rows);
+        }
+
+        if (data.containsKey('moneyAccountMovements')) {
+          batch.insertAll(_db.moneyAccountMovements,
+              data['moneyAccountMovements']!.map((r) => MoneyAccountMovementEntry.fromJson(r)));
         }
 
         // Stock

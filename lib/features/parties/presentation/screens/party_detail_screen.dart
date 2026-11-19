@@ -58,7 +58,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       _supplier = await partyRepo.getSupplierById(widget.partyId);
     }
 
-    _moneyAccounts = await partyRepo.getMoneyAccounts(merchantId: _merchantId);
+    _moneyAccounts = await partyRepo.getMoneyAccounts(merchantId: _merchantId, branchId: _branchId);
     await _partiesCubit.loadPartyTransactions(widget.partyId, widget.partyType);
 
     if (mounted) setState(() => _isLoading = false);

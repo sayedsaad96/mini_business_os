@@ -1,6 +1,9 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/database/money_account_ledger.dart';
+import 'package:mini_business_os/core/money/currency.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/features/parties/data/repositories/party_repository_impl.dart';
 import 'package:mini_business_os/features/parties/domain/models/customer.dart';
@@ -41,6 +44,134 @@ void main() {
   });
 
   group('PartyRepositoryImpl Integration Tests', () {
+    test('rejects a transfer to another branch and preserves both balances', () async {
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'branch-other', merchantId: 'm-repo-test', branchCode: 'B-02', name: 'Other',
+      ));
+      for (final (id, branch, balance) in [
+        ('from', 'b-repo-test', 10000),
+        ('to', 'branch-other', 2000),
+      ]) {
+        await db.into(db.moneyAccounts).insert(MoneyAccountsCompanion.insert(
+          id: id, merchantId: 'm-repo-test', branchId: Value(branch), name: id,
+          type: 'bank', currentBalance: Value(balance),
+        ));
+      }
+
+      await expectLater(repository.transferMoney(
+        merchantId: 'm-repo-test', branchId: 'b-repo-test', fromAccountId: 'from',
+        toAccountId: 'to', amount: const Money(1000),
+      ), throwsStateError);
+      expect((await repository.getMoneyAccountById('from'))!.currentBalance, const Money(10000));
+      expect((await repository.getMoneyAccountById('to'))!.currentBalance, const Money(2000));
+      expect(await repository.getMoneyTransfers(), isEmpty);
+      expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+      expect(
+        (await repository.getMoneyAccounts(merchantId: 'm-repo-test', branchId: 'b-repo-test'))
+            .map((account) => account.id),
+        ['from'],
+      );
+    });
+
+    test('checks that the transfer currency matches the branch accounts', () async {
+      await repository.seedDefaultPartiesIfEmpty('m-repo-test', 'b-repo-test');
+      final accounts = await repository.getMoneyAccounts(
+        merchantId: 'm-repo-test', branchId: 'b-repo-test',
+      );
+      await expectLater(repository.transferMoney(
+        merchantId: 'm-repo-test', branchId: 'b-repo-test',
+        fromAccountId: accounts.first.id, toAccountId: accounts.last.id,
+        amount: const Money(1000, currency: Currency.usd),
+      ), throwsStateError);
+      expect(await repository.getMoneyTransfers(), isEmpty);
+    });
+
+    test('posts two opposite legs and safely retries the same transfer', () async {
+      for (final (id, balance) in [('from', 10000), ('to', 2000)]) {
+        await db.into(db.moneyAccounts).insert(MoneyAccountsCompanion.insert(
+          id: id, merchantId: 'm-repo-test', branchId: const Value('b-repo-test'),
+          name: id, type: 'bank', currentBalance: Value(balance),
+        ));
+      }
+      Future<void> transfer(Money amount) => repository.transferMoney(
+        merchantId: 'm-repo-test', branchId: 'b-repo-test',
+        fromAccountId: 'from', toAccountId: 'to', transactionId: 'transfer-once',
+        amount: amount,
+      );
+      await transfer(const Money(2500));
+      await transfer(const Money(2500));
+      await expectLater(transfer(const Money(2600)), throwsStateError);
+
+      expect(await repository.getMoneyTransfers(), hasLength(1));
+      final movements = await db.select(db.moneyAccountMovements).get();
+      final legs = movements.where((row) => row.transactionId == 'transfer-once');
+      expect(legs.map((row) => row.signedAmount), unorderedEquals([-2500, 2500]));
+      expect(legs.every((row) => row.currency == 'EGP' && row.shiftId == null), isTrue);
+      for (final (id, expected) in [('from', 7500), ('to', 4500)]) {
+        final rebuilt = movements.where((row) => row.accountId == id)
+            .fold<int>(0, (balance, row) => balance + row.signedAmount);
+        expect(rebuilt, expected);
+        expect((await repository.getMoneyAccountById(id))!.currentBalance, Money(expected));
+      }
+    });
+
+    test('attributes cash movements only to a matching open shift', () async {
+      await repository.seedDefaultPartiesIfEmpty('m-repo-test', 'b-repo-test');
+      final drawer = (await repository.getMoneyAccounts(branchId: 'b-repo-test'))
+          .firstWhere((account) => account.isDefault);
+      await db.into(db.users).insert(UsersCompanion.insert(
+        id: 'cashier', merchantId: 'm-repo-test', branchId: const Value('b-repo-test'),
+        name: 'Cashier', role: 'cashier', pinHash: 'fixture',
+      ));
+      await db.into(db.devices).insert(DevicesCompanion.insert(
+        id: 'pos', merchantId: 'm-repo-test', branchId: const Value('b-repo-test'),
+        deviceName: 'POS', platform: 'windows',
+      ));
+      final now = DateTime.now();
+      await db.into(db.cashShifts).insert(CashShiftsCompanion.insert(
+        id: 'shift', merchantId: 'm-repo-test', branchId: 'b-repo-test',
+        userId: const Value('cashier'), deviceId: const Value('pos'),
+        shiftNumber: 1, openedAt: now, openingCash: 900,
+      ));
+      final ledger = MoneyAccountLedger(db);
+      Future<void> post(String id, String device) => ledger.post(
+        merchantId: 'm-repo-test', branchId: 'b-repo-test', accountId: drawer.id,
+        transactionId: id, kind: 'sale', signedAmount: 500, effectiveAt: now,
+        actorId: 'cashier', deviceId: device,
+      );
+      await post('matched', 'pos');
+      await post('unmatched', 'unknown');
+      final moves = await db.select(db.moneyAccountMovements).get();
+      final matched = moves.singleWhere((row) => row.transactionId == 'matched');
+      final unmatched = moves.singleWhere((row) => row.transactionId == 'unmatched');
+      expect(matched.shiftId, 'shift');
+      expect(matched.actorId, 'cashier');
+      expect(matched.deviceId, 'pos');
+      expect(unmatched.shiftId, isNull);
+      expect(unmatched.deviceId, isNull);
+      expect((await repository.getMoneyAccountById(drawer.id))!.currentBalance, const Money(1000));
+    });
+
+    test('account metadata edits keep the posted balance and opening intact', () async {
+      await repository.seedDefaultPartiesIfEmpty('m-repo-test', 'b-repo-test');
+      final accounts = await repository.getMoneyAccounts(branchId: 'b-repo-test');
+      final drawer = accounts.firstWhere((account) => account.isDefault);
+      final wallet = accounts.singleWhere((account) => !account.isDefault);
+      await repository.transferMoney(
+        merchantId: 'm-repo-test', branchId: 'b-repo-test',
+        fromAccountId: wallet.id, toAccountId: drawer.id, amount: const Money(500),
+      );
+      await repository.saveMoneyAccount(drawer.copyWith(name: 'Renamed drawer'));
+      await expectLater(repository.saveMoneyAccount(
+        drawer.copyWith(openingBalance: const Money(500)),
+      ), throwsStateError);
+
+      final updated = (await repository.getMoneyAccountById(drawer.id))!;
+      expect(updated.name, 'Renamed drawer');
+      expect(updated.openingBalance, Money.zero());
+      expect(updated.currentBalance, const Money(500));
+    });
+
     test('seedDefaultPartiesIfEmpty creates general cash customer and primary cash drawer', () async {
       await repository.seedDefaultPartiesIfEmpty('m-repo-test', 'b-repo-test');
 
@@ -155,18 +286,21 @@ void main() {
       // 5. Verify Cash Drawer balance increased by 400.00 EGP
       final updatedCash = await repository.getMoneyAccountById(cashDrawer.id);
       expect(updatedCash!.currentBalance, const Money(40000));
+      final ledger = await db.select(db.moneyAccountMovements).get();
+      final receipt = ledger.singleWhere((row) => row.transactionId == collectionTx.id);
+      expect(receipt.kind, 'customer_receipt');
+      expect(receipt.signedAmount, 40000);
     });
 
     test('recordPartyTransaction supplier settlement reduces payable and decreases cash drawer', () async {
       await repository.seedDefaultPartiesIfEmpty('m-repo-test', 'b-repo-test');
       final accounts = await repository.getMoneyAccounts(merchantId: 'm-repo-test');
-      final cashDrawer = accounts.firstWhere((a) => a.isDefault);
-
-      // Set initial cash in drawer: 1,000 EGP
-      await repository.saveMoneyAccount(cashDrawer.copyWith(
+      final cashDrawer = accounts.firstWhere((a) => a.isDefault).copyWith(
+        id: 'supplier-drawer',
         openingBalance: const Money(100000),
         currentBalance: const Money(100000),
-      ));
+      );
+      await repository.saveMoneyAccount(cashDrawer);
 
       // Create supplier with 500.00 EGP payable
       final supplier = Supplier(
@@ -203,6 +337,13 @@ void main() {
       // Verify cash drawer is 700.00 EGP (1,000 - 300)
       final updatedCash = await repository.getMoneyAccountById(cashDrawer.id);
       expect(updatedCash!.currentBalance, const Money(70000));
+      final ledger = await db.select(db.moneyAccountMovements).get();
+      final opening = ledger.singleWhere((row) => row.transactionId == cashDrawer.id);
+      expect(opening.kind, 'opening');
+      expect(opening.signedAmount, 100000);
+      final payment = ledger.singleWhere((row) => row.transactionId == paymentTx.id);
+      expect(payment.kind, 'supplier_payment');
+      expect(payment.signedAmount, -30000);
     });
 
     test('computes total receivables and total payables accurately without floats', () async {

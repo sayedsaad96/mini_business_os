@@ -285,6 +285,8 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
       saleRepository: getIt<SaleRepository>(),
       productRepository: getIt<ProductRepository>(),
       partyRepository: getIt<PartyRepository>(),
+      activationRepository: getIt<ActivationRepository>(),
+      staffAuth: getIt<StaffAuthService>(),
     ),
   );
   getIt.registerFactory<SalesCubit>(
@@ -300,6 +302,7 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
       purchaseRepository: getIt<PurchaseRepository>(),
       productRepository: getIt<ProductRepository>(),
       partyRepository: getIt<PartyRepository>(),
+      activationRepository: getIt<ActivationRepository>(),
     ),
   );
   getIt.registerFactory<PurchasesCubit>(

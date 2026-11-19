@@ -723,8 +723,6 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                 ? null
                 : () {
                     context.read<PurchaseFormCubit>().submitPurchase(
-                          merchantId: state.selectedSupplier?.merchantId ?? 'm-default',
-                          branchId: 'b-default',
                           notes: _notesController.text.trim().isNotEmpty ? _notesController.text.trim() : null,
                         );
                   },

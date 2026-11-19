@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/models/supplier.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
@@ -21,12 +22,16 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   final PurchaseRepository _purchaseRepo;
   final ProductRepository _productRepo;
   final PartyRepository _partyRepo;
+  final ActivationRepository? _activationRepository;
+  String? _merchantId;
+  String? _branchId;
   static const _uuid = Uuid();
 
   PurchaseFormCubit({
     required PurchaseRepository purchaseRepository,
     required ProductRepository productRepository,
     required PartyRepository partyRepository,
+    this._activationRepository,
   })  : _purchaseRepo = purchaseRepository,
         _productRepo = productRepository,
         _partyRepo = partyRepository,
@@ -35,31 +40,25 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   Future<void> init({String? merchantId, String? branchId}) async {
     emit(state.copyWith(status: PurchaseFormStatus.loading));
     try {
+      final device = await _activationRepository?.getActiveDevice();
+      merchantId ??= device?.merchantId;
+      branchId ??= device?.branchId;
+      _merchantId = merchantId;
+      _branchId = branchId;
       final products = await _productRepo.getProducts();
       final suppliers = await _partyRepo.getSuppliers(merchantId: merchantId);
-      final accounts = await _partyRepo.getMoneyAccounts(
+      var accounts = await _partyRepo.getMoneyAccounts(
         merchantId: merchantId,
         branchId: branchId,
       );
+      if (accounts.isEmpty && merchantId != null && branchId != null) {
+        await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
+        accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
+      }
 
-      final defaultAccount = accounts.firstWhere(
-        (a) => a.isDefault && a.type == MoneyAccountType.cash,
-        orElse: () => accounts.firstWhere(
-          (a) => a.type == MoneyAccountType.cash,
-          orElse: () => accounts.isNotEmpty
-              ? accounts.first
-              : MoneyAccount(
-                  id: 'acc-drawer-default',
-                  merchantId: merchantId ?? 'm-default',
-                  name: 'درج الكاشير',
-                  type: MoneyAccountType.cash,
-                  openingBalance: Money.zero(),
-                  currentBalance: Money.zero(),
-                  isDefault: true,
-                  isActive: true,
-                ),
-        ),
-      );
+      final drawers = accounts.where((a) => a.type == MoneyAccountType.cash);
+      final defaultAccount =
+          drawers.where((a) => a.isDefault).firstOrNull ?? drawers.firstOrNull ?? accounts.firstOrNull;
 
       emit(state.copyWith(
         status: PurchaseFormStatus.ready,
@@ -67,6 +66,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
         suppliers: suppliers,
         moneyAccounts: accounts,
         selectedMoneyAccount: defaultAccount,
+        clearMoneyAccount: defaultAccount == null,
       ));
     } catch (e) {
       emit(state.copyWith(
@@ -185,10 +185,19 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   }
 
   Future<void> submitPurchase({
-    required String merchantId,
-    required String branchId,
+    String? merchantId,
+    String? branchId,
     String? notes,
   }) async {
+    merchantId ??= _merchantId;
+    branchId ??= _branchId;
+    if (merchantId == null || branchId == null) {
+      emit(state.copyWith(
+        status: PurchaseFormStatus.failure,
+        errorMessage: 'لم يتم تحديد فرع فاتورة المشتريات',
+      ));
+      return;
+    }
     if (state.cart.isEmpty) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
@@ -233,8 +242,8 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
 
       final purchaseInvoice = PurchaseInvoice(
         id: purchaseId,
-        merchantId: merchantId,
-        branchId: branchId,
+          merchantId: merchantId,
+          branchId: branchId,
         invoiceNumber: invoiceNum,
         supplierInvoiceNumber: state.cart.supplierInvoiceNumber,
         supplierId: supplierId,

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -147,16 +148,18 @@ class SaleRepositoryImpl implements SaleRepository {
                 ),
               );
 
-          // Inflow into money account (drawer)
-          final account = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(payment.moneyAccountId))).getSingleOrNull();
-          if (account != null) {
-            await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(account.id))).write(
-              MoneyAccountsCompanion(
-                currentBalance: Value(account.currentBalance + payment.amount.minorUnits),
-                updatedAt: Value(sale.createdAt),
-              ),
-            );
-          }
+          await MoneyAccountLedger(_db).post(
+            merchantId: sale.merchantId,
+            branchId: sale.branchId,
+            accountId: payment.moneyAccountId,
+            transactionId: sale.id,
+            kind: 'sale',
+            signedAmount: payment.amount.minorUnits,
+            effectiveAt: sale.createdAt,
+            currency: payment.amount.currency.code,
+            actorId: sale.cashierId,
+            deviceId: sale.deviceId,
+          );
         }
       }
 

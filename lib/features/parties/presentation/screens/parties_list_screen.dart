@@ -553,6 +553,8 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
   }
 
   Widget _buildMoneyAccountsTab(PartiesLoaded state) {
+    final branchAccounts = state.moneyAccounts.length;
+    final unassigned = state.unassignedMoneyAccounts;
     return Column(
       children: [
         if (state.moneyAccounts.length >= 2)
@@ -583,9 +585,26 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
         Expanded(
           child: ListView.separated(
             padding: const EdgeInsets.all(16),
-            itemCount: state.moneyAccounts.length,
+            itemCount: branchAccounts + (unassigned.isEmpty ? 0 : unassigned.length + 1),
             separatorBuilder: (context, index) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
+        if (index >= branchAccounts) {
+          if (index == branchAccounts) {
+            return const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text('حسابات قديمة تحتاج مراجعة الفرع',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            );
+          }
+          final account = unassigned[index - branchAccounts - 1];
+          return Card(
+            child: ListTile(
+              leading: const Icon(Icons.history),
+              title: Text(account.name),
+              trailing: Text(account.currentBalance.formatArabic()),
+            ),
+          );
+        }
         final acc = state.moneyAccounts[index];
 
         return Card(

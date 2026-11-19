@@ -44,7 +44,9 @@ class ReturnCubit extends Cubit<ReturnState> {
         return;
       }
       final saleItems = await _saleRepo.getSaleItems(saleId);
-      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId);
+      final accounts = await _partyRepo.getMoneyAccounts(
+        merchantId: merchantId, branchId: sale.branchId,
+      );
 
       final items = saleItems.map((si) {
         return ReturnItemRecord(
@@ -96,7 +98,9 @@ class ReturnCubit extends Cubit<ReturnState> {
         return;
       }
       final purchaseItems = await _purchaseRepo.getPurchaseItems(purchaseId);
-      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId);
+      final accounts = await _partyRepo.getMoneyAccounts(
+        merchantId: merchantId, branchId: purchase.branchId,
+      );
 
       final items = purchaseItems.map((pi) {
         return ReturnItemRecord(
@@ -143,7 +147,7 @@ class ReturnCubit extends Cubit<ReturnState> {
   }) async {
     emit(state.copyWith(isLoading: true, errorMessage: null));
     try {
-      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId);
+      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
       final defaultAccount = accounts.where((a) => a.type == MoneyAccountType.cash).firstOrNull ??
           (accounts.isNotEmpty ? accounts.first : null);
 

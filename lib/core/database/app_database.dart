@@ -18,6 +18,7 @@ import 'tables/stock_counts_table.dart';
 import 'tables/customers_table.dart';
 import 'tables/suppliers_table.dart';
 import 'tables/money_accounts_table.dart';
+import 'tables/money_account_movements_table.dart';
 import 'tables/party_transactions_table.dart';
 import 'tables/sales_table.dart';
 import 'tables/sale_items_table.dart';
@@ -76,6 +77,7 @@ part 'app_database.g.dart';
     StockCounts,
     StockCountItems,
     StockCountLocks,
+    MoneyAccountMovements,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -84,7 +86,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   String? _backupPath;
   String? _databasePath;
@@ -111,6 +113,7 @@ class AppDatabase extends _$AppDatabase {
       }
       await m.createAll();
       await _createV6Indexes();
+      await _createV7Indexes();
     },
     onUpgrade: (m, from, to) async {
       try {
@@ -119,7 +122,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 5 || to != 6) {
+          if (currentVersion != from || from < 1 || from > 6 || to != 7) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -159,10 +162,14 @@ class AppDatabase extends _$AppDatabase {
               );
             }
           }
-          await m.createTable(stockCounts);
-          await m.createTable(stockCountItems);
-          await m.createTable(stockCountLocks);
-          await _createV6Indexes();
+          if (from < 6) {
+            await m.createTable(stockCounts);
+            await m.createTable(stockCountItems);
+            await m.createTable(stockCountLocks);
+            await _createV6Indexes();
+          }
+          await m.createTable(moneyAccountMovements);
+          await _createV7Indexes();
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -171,7 +178,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 6');
+          await customStatement('PRAGMA user_version = 7');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -194,6 +201,15 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  Future<void> _createV7Indexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS money_account_movements_scope ON money_account_movements (merchant_id, branch_id, account_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS money_account_movements_transaction ON money_account_movements (transaction_id)',
+    );
+  }
+
   Future<void> _validateHistoricalSchema(int version) async {
     final rows = await customSelect(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
@@ -202,9 +218,12 @@ class AppDatabase extends _$AppDatabase {
     final tables = allTables
         .where(
           (t) => !{
-            'stock_counts',
-            'stock_count_items',
-            'stock_count_locks',
+            'money_account_movements',
+            if (version < 6) ...{
+              'stock_counts',
+              'stock_count_items',
+              'stock_count_locks',
+            },
           }.contains(t.actualTableName),
         )
         .toList();

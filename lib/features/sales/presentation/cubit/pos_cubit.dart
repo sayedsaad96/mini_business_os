@@ -3,6 +3,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../parties/domain/models/customer.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
@@ -20,12 +22,19 @@ class PosCubit extends Cubit<PosState> {
   final SaleRepository _saleRepo;
   final ProductRepository _productRepo;
   final PartyRepository _partyRepo;
+  final ActivationRepository? _activationRepository;
+  final StaffAuthService? _staffAuth;
+  String? _merchantId;
+  String? _branchId;
+  String? _deviceId;
   static const _uuid = Uuid();
 
   PosCubit({
     required SaleRepository saleRepository,
     required ProductRepository productRepository,
     required PartyRepository partyRepository,
+    this._activationRepository,
+    this._staffAuth,
   })  : _saleRepo = saleRepository,
         _productRepo = productRepository,
         _partyRepo = partyRepository,
@@ -34,32 +43,26 @@ class PosCubit extends Cubit<PosState> {
   Future<void> init({String? merchantId, String? branchId}) async {
     emit(state.copyWith(status: PosStatus.loading));
     try {
+      final device = await _activationRepository?.getActiveDevice();
+      merchantId ??= device?.merchantId;
+      branchId ??= device?.branchId;
+      _merchantId = merchantId;
+      _branchId = branchId;
+      _deviceId = device?.id;
       final products = await _productRepo.getProducts();
       final categories = await _productRepo.getCategories(merchantId: merchantId);
-      final customers = await _partyRepo.getCustomers(merchantId: merchantId);
-      final accounts = await _partyRepo.getMoneyAccounts(
+      var accounts = await _partyRepo.getMoneyAccounts(
         merchantId: merchantId,
         branchId: branchId,
       );
+      if (accounts.isEmpty && merchantId != null && branchId != null) {
+        await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
+        accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
+      }
+      final customers = await _partyRepo.getCustomers(merchantId: merchantId);
 
-      final defaultDrawer = accounts.firstWhere(
-        (a) => a.isDefault && a.type == MoneyAccountType.cash,
-        orElse: () => accounts.firstWhere(
-          (a) => a.type == MoneyAccountType.cash,
-          orElse: () => accounts.isNotEmpty
-              ? accounts.first
-              : MoneyAccount(
-                  id: 'acc-drawer-default',
-                  merchantId: merchantId ?? 'm-default',
-                  name: 'درج الكاشير',
-                  type: MoneyAccountType.cash,
-                  openingBalance: Money.zero(),
-                  currentBalance: Money.zero(),
-                  isDefault: true,
-                  isActive: true,
-                ),
-        ),
-      );
+      final drawers = accounts.where((a) => a.type == MoneyAccountType.cash);
+      final defaultDrawer = drawers.where((a) => a.isDefault).firstOrNull ?? drawers.firstOrNull;
 
       emit(state.copyWith(
         status: PosStatus.ready,
@@ -68,6 +71,7 @@ class PosCubit extends Cubit<PosState> {
         customers: customers,
         moneyAccounts: accounts,
         defaultCashDrawer: defaultDrawer,
+        clearDefaultCashDrawer: defaultDrawer == null,
       ));
     } catch (e) {
       emit(state.copyWith(
@@ -76,6 +80,9 @@ class PosCubit extends Cubit<PosState> {
       ));
     }
   }
+
+  String? get _activeCashierId =>
+      _staffAuth?.isLocked == false ? _staffAuth?.activeUser?.id : null;
 
   void search(String query) {
     emit(state.copyWith(searchQuery: query));
@@ -189,14 +196,19 @@ class PosCubit extends Cubit<PosState> {
     final change = tenderedAmount - state.cart.total;
     final now = DateTime.now();
     final saleId = _uuid.v4();
-    final mId = merchantId ?? state.products.firstOrNull?.merchantId ?? 'm-default';
-    final bId = branchId ?? drawer.branchId ?? 'b-default';
+    final mId = merchantId ?? _merchantId ?? drawer.merchantId;
+    final bId = branchId ?? _branchId ?? drawer.branchId;
+    if (bId == null) {
+      emit(state.copyWith(errorMessage: 'لم يتم تحديد فرع نقطة البيع'));
+      return;
+    }
 
     final sale = SaleInvoice(
       id: saleId,
       merchantId: mId,
       branchId: bId,
-      cashierId: cashierId,
+      cashierId: cashierId ?? _activeCashierId,
+      deviceId: _deviceId,
       invoiceNumber: '',
       customerId: state.cart.customerId,
       customerName: state.cart.customerName,
@@ -248,14 +260,19 @@ class PosCubit extends Cubit<PosState> {
 
     final now = DateTime.now();
     final saleId = _uuid.v4();
-    final mId = merchantId ?? state.products.firstOrNull?.merchantId ?? 'm-default';
-    final bId = branchId ?? state.defaultCashDrawer?.branchId ?? 'b-default';
+    final mId = merchantId ?? _merchantId;
+    final bId = branchId ?? _branchId;
+    if (mId == null || bId == null) {
+      emit(state.copyWith(errorMessage: 'لم يتم تحديد فرع نقطة البيع'));
+      return;
+    }
 
     final sale = SaleInvoice(
       id: saleId,
       merchantId: mId,
       branchId: bId,
-      cashierId: cashierId,
+      cashierId: cashierId ?? _activeCashierId,
+      deviceId: _deviceId,
       invoiceNumber: '',
       customerId: state.cart.customerId,
       customerName: state.cart.customerName,
@@ -304,8 +321,12 @@ class PosCubit extends Cubit<PosState> {
 
     final now = DateTime.now();
     final saleId = _uuid.v4();
-    final mId = merchantId ?? state.products.firstOrNull?.merchantId ?? 'm-default';
-    final bId = branchId ?? state.defaultCashDrawer?.branchId ?? 'b-default';
+    final mId = merchantId ?? _merchantId;
+    final bId = branchId ?? _branchId;
+    if (mId == null || bId == null) {
+      emit(state.copyWith(errorMessage: 'لم يتم تحديد فرع نقطة البيع'));
+      return;
+    }
 
     final paymentStatus = totalPaid >= state.cart.total
         ? PaymentStatus.paid
@@ -315,7 +336,8 @@ class PosCubit extends Cubit<PosState> {
       id: saleId,
       merchantId: mId,
       branchId: bId,
-      cashierId: cashierId,
+      cashierId: cashierId ?? _activeCashierId,
+      deviceId: _deviceId,
       invoiceNumber: '',
       customerId: state.cart.customerId,
       customerName: state.cart.customerName,

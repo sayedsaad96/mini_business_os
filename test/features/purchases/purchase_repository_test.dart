@@ -121,6 +121,32 @@ void main() {
   });
 
   group('PurchaseRepositoryImpl Integration Tests', () {
+    test('rejects a payment account from another branch and rolls back the purchase', () async {
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'other-branch', branchCode: 'OTHER', merchantId: merchantId, name: 'Other',
+      ));
+      await (db.update(db.moneyAccounts)..where((a) => a.id.equals('acc-cash')))
+          .write(const MoneyAccountsCompanion(branchId: Value('other-branch')));
+      final now = DateTime.now();
+      await expectLater(repository.receivePurchase(
+        purchase: PurchaseInvoice(
+          id: 'bad-purchase', merchantId: merchantId, branchId: branchId,
+          invoiceNumber: 'BAD', supplierId: 'supp-1', subtotal: const Money(100),
+          totalAmount: const Money(100), paidAmount: const Money(100),
+          remainingAmount: Money.zero(), paymentStatus: PurchasePaymentStatus.paid,
+          createdAt: now, updatedAt: now,
+        ),
+        items: [],
+        payments: [PurchasePayment(
+          id: 'bad-payment', merchantId: merchantId, branchId: branchId,
+          purchaseId: 'bad-purchase', moneyAccountId: 'acc-cash', amount: const Money(100),
+          paymentMethod: PaymentMethod.cash, createdAt: now,
+        )],
+      ), throwsStateError);
+      expect(await db.select(db.purchases).get(), isEmpty);
+      expect(await db.select(db.purchasePayments).get(), isEmpty);
+      expect((await db.select(db.moneyAccounts).getSingle()).currentBalance, 500000);
+    });
     test('a 50 piastre pack keeps its value through the last sale', () async {
       await db.delete(db.stockLevels).go();
       await db.into(db.customers).insert(CustomersCompanion.insert(
@@ -302,6 +328,10 @@ void main() {
             ..where((m) => m.id.equals('acc-cash')))
           .getSingle();
       expect(drawer.currentBalance, equals(300000)); // 5000.00 - 2000.00 = 3000.00 EGP
+      final moneyMovement = (await db.select(db.moneyAccountMovements).get())
+          .singleWhere((m) => m.kind == 'purchase');
+      expect(moneyMovement.transactionId, 'pur-1');
+      expect(moneyMovement.signedAmount, -200000);
 
       // Verify Audit Log
       final audit = await (db.select(db.auditLogs)

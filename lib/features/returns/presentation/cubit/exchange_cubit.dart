@@ -39,7 +39,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
   }) async {
     emit(state.copyWith(isLoading: true, errorMessage: null));
     try {
-      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId);
+      final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
       final defaultAccount = accounts.where((a) => a.type == MoneyAccountType.cash).firstOrNull ??
           (accounts.isNotEmpty ? accounts.first : null);
 

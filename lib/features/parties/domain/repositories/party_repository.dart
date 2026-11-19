@@ -69,6 +69,7 @@ abstract class PartyRepository {
     required String fromAccountId,
     required String toAccountId,
     required Money amount,
+    String? transactionId,
     String? referenceNumber,
     String? notes,
   });

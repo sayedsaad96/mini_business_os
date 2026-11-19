@@ -249,6 +249,31 @@ void main() {
       expect(restoredCustomers.first.name, equals('أحمد محمود'));
     });
 
+    test('round trips movements and clears them for a v6 backup', () async {
+      await db.into(db.moneyAccounts).insert(MoneyAccountsCompanion.insert(
+        id: 'account', merchantId: 'm-1', name: 'Cash', type: 'cash',
+      ));
+      await db.into(db.moneyAccountMovements).insert(MoneyAccountMovementsCompanion.insert(
+        id: 'movement', merchantId: 'm-1', branchId: 'b-1', accountId: 'account',
+        transactionId: 'txn', kind: 'opening', signedAmount: 0, currency: 'EGP',
+        effectiveAt: DateTime.utc(2026),
+      ));
+      final backup = await repository.createBackupPackage(merchantId: 'm-1');
+      expect(backup.data['moneyAccountMovements'], hasLength(1));
+      await repository.restoreFromPackage(BackupPackage.fromJson(jsonDecode(backup.serialize()) as Map<String, dynamic>));
+      expect((await db.select(db.moneyAccountMovements).getSingle()).id, 'movement');
+      final legacyData = Map<String, List<Map<String, dynamic>>>.from(backup.data)
+        ..remove('moneyAccountMovements');
+      final legacy = BackupPackage(
+        manifest: BackupManifest.fromJson({
+          ...backup.manifest.toJson(), 'schemaVersion': 6,
+          'checksum': BackupPackage.computeChecksum(legacyData),
+        }),
+        data: legacyData,
+      );
+      await repository.restoreFromPackage(legacy);
+      expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+    });
     test('restores v4 stock without inventing historical carrying value', () async {
       await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
         id: 'stock', merchantId: 'm-1', branchId: 'b-1', productId: 'prod-1',

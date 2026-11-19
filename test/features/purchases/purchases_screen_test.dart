@@ -29,11 +29,8 @@ void main() {
       customPreset: BusinessPreset.supermarket,
     );
 
-    final merchant = await getIt<ActivationRepository>().getActiveMerchant();
-    final branch = await getIt<ActivationRepository>().getActiveBranch();
-
-    // Pre-seed default parties & cash drawer
-    await getIt<PartyRepository>().seedDefaultPartiesIfEmpty(merchant!.id, branch!.id);
+    final merchant = (await getIt<ActivationRepository>().getActiveMerchant())!;
+    final branch = (await getIt<ActivationRepository>().getActiveBranch())!;
 
     // Create a supplier
     await getIt<PartyRepository>().saveSupplier(
@@ -148,6 +145,13 @@ void main() {
       expect(find.text('مورد الألبان المعتمد'), findsWidgets);
       expect(find.text('إجمالي المشتريات'), findsOneWidget);
       expect(find.text('المسدد نقداً'), findsOneWidget);
+      final branch = (await getIt<ActivationRepository>().getActiveBranch())!;
+      final invoice = await db.select(db.purchases).getSingle();
+      final movements = await db.select(db.moneyAccountMovements).get();
+      final payment = movements.singleWhere((row) => row.transactionId == invoice.id);
+      expect(invoice.branchId, branch.id);
+      expect(payment.branchId, branch.id);
+      expect(payment.signedAmount, -3200);
     });
 
     testWidgets('tap invoice on purchases list opens PurchaseDetailScreen', (tester) async {

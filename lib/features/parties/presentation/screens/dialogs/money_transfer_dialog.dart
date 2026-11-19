@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 import 'package:mini_business_os/app/app_theme.dart';
 import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/quantity/quantity_input.dart';
 import 'package:mini_business_os/features/parties/domain/models/money_account.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
 
@@ -28,6 +30,7 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
   final _amountController = TextEditingController();
   final _referenceController = TextEditingController();
   final _notesController = TextEditingController();
+  final _transactionId = const Uuid().v4();
 
   MoneyAccount? _fromAccount;
   MoneyAccount? _toAccount;
@@ -53,6 +56,7 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
   }
 
   Future<void> _submit() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_fromAccount == null || _toAccount == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -67,8 +71,8 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
       return;
     }
 
-    final val = double.tryParse(_amountController.text.trim()) ?? 0.0;
-    if (val <= 0) return;
+    final amount = _parseAmount(_amountController.text);
+    if (amount == null) return;
 
     setState(() => _isSaving = true);
 
@@ -78,7 +82,8 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
         branchId: widget.branchId,
         fromAccountId: _fromAccount!.id,
         toAccountId: _toAccount!.id,
-        amount: Money.fromMajor(val),
+        amount: amount,
+        transactionId: _transactionId,
         referenceNumber: _referenceController.text.trim().isEmpty ? null : _referenceController.text.trim(),
         notes: _notesController.text.trim().isEmpty ? 'تحويل نقدية بين الحسابات' : _notesController.text.trim(),
       );
@@ -99,6 +104,16 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
           SnackBar(content: Text('فشل التحويل: $e'), backgroundColor: AppTheme.roseDanger),
         );
       }
+    }
+  }
+
+  Money? _parseAmount(String text) {
+    final currency = _fromAccount?.currentBalance.currency ?? Money.zero().currency;
+    try {
+      final quantity = parseQuantityInput(text, scale: currency.scaleFactor);
+      return quantity.isPositive ? Money(quantity.rawValue, currency: currency) : null;
+    } on ArgumentError {
+      return null;
     }
   }
 
@@ -172,11 +187,9 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
                     prefixIcon: Icon(Icons.attach_money),
                   ),
                   style: const TextStyle(fontWeight: FontWeight.bold),
-                  validator: (val) {
-                    final d = double.tryParse(val ?? '') ?? 0.0;
-                    if (d <= 0) return 'يرجى إدخال مبلغ صحيح';
-                    return null;
-                  },
+                  validator: (val) => _parseAmount(val ?? '') == null
+                      ? 'أدخل مبلغًا موجبًا بدقة العملة'
+                      : null,
                 ),
                 const SizedBox(height: 12),
 

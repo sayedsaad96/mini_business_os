@@ -24220,6 +24220,841 @@ class StockCountLocksCompanion extends UpdateCompanion<StockCountLockEntry> {
   }
 }
 
+class $MoneyAccountMovementsTable extends MoneyAccountMovements
+    with TableInfo<$MoneyAccountMovementsTable, MoneyAccountMovementEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MoneyAccountMovementsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES merchants (id)',
+    ),
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES money_accounts (id)',
+    ),
+  );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _signedAmountMeta = const VerificationMeta(
+    'signedAmount',
+  );
+  @override
+  late final GeneratedColumn<int> signedAmount = GeneratedColumn<int>(
+    'signed_amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _shiftIdMeta = const VerificationMeta(
+    'shiftId',
+  );
+  @override
+  late final GeneratedColumn<String> shiftId = GeneratedColumn<String>(
+    'shift_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _actorIdMeta = const VerificationMeta(
+    'actorId',
+  );
+  @override
+  late final GeneratedColumn<String> actorId = GeneratedColumn<String>(
+    'actor_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _effectiveAtMeta = const VerificationMeta(
+    'effectiveAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> effectiveAt = GeneratedColumn<DateTime>(
+    'effective_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordedAtMeta = const VerificationMeta(
+    'recordedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> recordedAt = GeneratedColumn<DateTime>(
+    'recorded_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    accountId,
+    transactionId,
+    kind,
+    signedAmount,
+    currency,
+    shiftId,
+    actorId,
+    sessionId,
+    deviceId,
+    effectiveAt,
+    recordedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'money_account_movements';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MoneyAccountMovementEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('signed_amount')) {
+      context.handle(
+        _signedAmountMeta,
+        signedAmount.isAcceptableOrUnknown(
+          data['signed_amount']!,
+          _signedAmountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_signedAmountMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('shift_id')) {
+      context.handle(
+        _shiftIdMeta,
+        shiftId.isAcceptableOrUnknown(data['shift_id']!, _shiftIdMeta),
+      );
+    }
+    if (data.containsKey('actor_id')) {
+      context.handle(
+        _actorIdMeta,
+        actorId.isAcceptableOrUnknown(data['actor_id']!, _actorIdMeta),
+      );
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    }
+    if (data.containsKey('effective_at')) {
+      context.handle(
+        _effectiveAtMeta,
+        effectiveAt.isAcceptableOrUnknown(
+          data['effective_at']!,
+          _effectiveAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_effectiveAtMeta);
+    }
+    if (data.containsKey('recorded_at')) {
+      context.handle(
+        _recordedAtMeta,
+        recordedAt.isAcceptableOrUnknown(data['recorded_at']!, _recordedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  MoneyAccountMovementEntry map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MoneyAccountMovementEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      signedAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}signed_amount'],
+      )!,
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      shiftId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}shift_id'],
+      ),
+      actorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor_id'],
+      ),
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      ),
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      ),
+      effectiveAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}effective_at'],
+      )!,
+      recordedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}recorded_at'],
+      )!,
+    );
+  }
+
+  @override
+  $MoneyAccountMovementsTable createAlias(String alias) {
+    return $MoneyAccountMovementsTable(attachedDatabase, alias);
+  }
+}
+
+class MoneyAccountMovementEntry extends DataClass
+    implements Insertable<MoneyAccountMovementEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String accountId;
+  final String transactionId;
+  final String kind;
+  final int signedAmount;
+  final String currency;
+  final String? shiftId;
+  final String? actorId;
+  final String? sessionId;
+  final String? deviceId;
+  final DateTime effectiveAt;
+  final DateTime recordedAt;
+  const MoneyAccountMovementEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.accountId,
+    required this.transactionId,
+    required this.kind,
+    required this.signedAmount,
+    required this.currency,
+    this.shiftId,
+    this.actorId,
+    this.sessionId,
+    this.deviceId,
+    required this.effectiveAt,
+    required this.recordedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['account_id'] = Variable<String>(accountId);
+    map['transaction_id'] = Variable<String>(transactionId);
+    map['kind'] = Variable<String>(kind);
+    map['signed_amount'] = Variable<int>(signedAmount);
+    map['currency'] = Variable<String>(currency);
+    if (!nullToAbsent || shiftId != null) {
+      map['shift_id'] = Variable<String>(shiftId);
+    }
+    if (!nullToAbsent || actorId != null) {
+      map['actor_id'] = Variable<String>(actorId);
+    }
+    if (!nullToAbsent || sessionId != null) {
+      map['session_id'] = Variable<String>(sessionId);
+    }
+    if (!nullToAbsent || deviceId != null) {
+      map['device_id'] = Variable<String>(deviceId);
+    }
+    map['effective_at'] = Variable<DateTime>(effectiveAt);
+    map['recorded_at'] = Variable<DateTime>(recordedAt);
+    return map;
+  }
+
+  MoneyAccountMovementsCompanion toCompanion(bool nullToAbsent) {
+    return MoneyAccountMovementsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      accountId: Value(accountId),
+      transactionId: Value(transactionId),
+      kind: Value(kind),
+      signedAmount: Value(signedAmount),
+      currency: Value(currency),
+      shiftId: shiftId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(shiftId),
+      actorId: actorId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(actorId),
+      sessionId: sessionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sessionId),
+      deviceId: deviceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deviceId),
+      effectiveAt: Value(effectiveAt),
+      recordedAt: Value(recordedAt),
+    );
+  }
+
+  factory MoneyAccountMovementEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MoneyAccountMovementEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      transactionId: serializer.fromJson<String>(json['transactionId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      signedAmount: serializer.fromJson<int>(json['signedAmount']),
+      currency: serializer.fromJson<String>(json['currency']),
+      shiftId: serializer.fromJson<String?>(json['shiftId']),
+      actorId: serializer.fromJson<String?>(json['actorId']),
+      sessionId: serializer.fromJson<String?>(json['sessionId']),
+      deviceId: serializer.fromJson<String?>(json['deviceId']),
+      effectiveAt: serializer.fromJson<DateTime>(json['effectiveAt']),
+      recordedAt: serializer.fromJson<DateTime>(json['recordedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'accountId': serializer.toJson<String>(accountId),
+      'transactionId': serializer.toJson<String>(transactionId),
+      'kind': serializer.toJson<String>(kind),
+      'signedAmount': serializer.toJson<int>(signedAmount),
+      'currency': serializer.toJson<String>(currency),
+      'shiftId': serializer.toJson<String?>(shiftId),
+      'actorId': serializer.toJson<String?>(actorId),
+      'sessionId': serializer.toJson<String?>(sessionId),
+      'deviceId': serializer.toJson<String?>(deviceId),
+      'effectiveAt': serializer.toJson<DateTime>(effectiveAt),
+      'recordedAt': serializer.toJson<DateTime>(recordedAt),
+    };
+  }
+
+  MoneyAccountMovementEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? accountId,
+    String? transactionId,
+    String? kind,
+    int? signedAmount,
+    String? currency,
+    Value<String?> shiftId = const Value.absent(),
+    Value<String?> actorId = const Value.absent(),
+    Value<String?> sessionId = const Value.absent(),
+    Value<String?> deviceId = const Value.absent(),
+    DateTime? effectiveAt,
+    DateTime? recordedAt,
+  }) => MoneyAccountMovementEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    accountId: accountId ?? this.accountId,
+    transactionId: transactionId ?? this.transactionId,
+    kind: kind ?? this.kind,
+    signedAmount: signedAmount ?? this.signedAmount,
+    currency: currency ?? this.currency,
+    shiftId: shiftId.present ? shiftId.value : this.shiftId,
+    actorId: actorId.present ? actorId.value : this.actorId,
+    sessionId: sessionId.present ? sessionId.value : this.sessionId,
+    deviceId: deviceId.present ? deviceId.value : this.deviceId,
+    effectiveAt: effectiveAt ?? this.effectiveAt,
+    recordedAt: recordedAt ?? this.recordedAt,
+  );
+  MoneyAccountMovementEntry copyWithCompanion(
+    MoneyAccountMovementsCompanion data,
+  ) {
+    return MoneyAccountMovementEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      signedAmount: data.signedAmount.present
+          ? data.signedAmount.value
+          : this.signedAmount,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      shiftId: data.shiftId.present ? data.shiftId.value : this.shiftId,
+      actorId: data.actorId.present ? data.actorId.value : this.actorId,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      effectiveAt: data.effectiveAt.present
+          ? data.effectiveAt.value
+          : this.effectiveAt,
+      recordedAt: data.recordedAt.present
+          ? data.recordedAt.value
+          : this.recordedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MoneyAccountMovementEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('accountId: $accountId, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('kind: $kind, ')
+          ..write('signedAmount: $signedAmount, ')
+          ..write('currency: $currency, ')
+          ..write('shiftId: $shiftId, ')
+          ..write('actorId: $actorId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('effectiveAt: $effectiveAt, ')
+          ..write('recordedAt: $recordedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    accountId,
+    transactionId,
+    kind,
+    signedAmount,
+    currency,
+    shiftId,
+    actorId,
+    sessionId,
+    deviceId,
+    effectiveAt,
+    recordedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MoneyAccountMovementEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.accountId == this.accountId &&
+          other.transactionId == this.transactionId &&
+          other.kind == this.kind &&
+          other.signedAmount == this.signedAmount &&
+          other.currency == this.currency &&
+          other.shiftId == this.shiftId &&
+          other.actorId == this.actorId &&
+          other.sessionId == this.sessionId &&
+          other.deviceId == this.deviceId &&
+          other.effectiveAt == this.effectiveAt &&
+          other.recordedAt == this.recordedAt);
+}
+
+class MoneyAccountMovementsCompanion
+    extends UpdateCompanion<MoneyAccountMovementEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> accountId;
+  final Value<String> transactionId;
+  final Value<String> kind;
+  final Value<int> signedAmount;
+  final Value<String> currency;
+  final Value<String?> shiftId;
+  final Value<String?> actorId;
+  final Value<String?> sessionId;
+  final Value<String?> deviceId;
+  final Value<DateTime> effectiveAt;
+  final Value<DateTime> recordedAt;
+  final Value<int> rowid;
+  const MoneyAccountMovementsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.signedAmount = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.shiftId = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.effectiveAt = const Value.absent(),
+    this.recordedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MoneyAccountMovementsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String accountId,
+    required String transactionId,
+    required String kind,
+    required int signedAmount,
+    required String currency,
+    this.shiftId = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    required DateTime effectiveAt,
+    this.recordedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       accountId = Value(accountId),
+       transactionId = Value(transactionId),
+       kind = Value(kind),
+       signedAmount = Value(signedAmount),
+       currency = Value(currency),
+       effectiveAt = Value(effectiveAt);
+  static Insertable<MoneyAccountMovementEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? accountId,
+    Expression<String>? transactionId,
+    Expression<String>? kind,
+    Expression<int>? signedAmount,
+    Expression<String>? currency,
+    Expression<String>? shiftId,
+    Expression<String>? actorId,
+    Expression<String>? sessionId,
+    Expression<String>? deviceId,
+    Expression<DateTime>? effectiveAt,
+    Expression<DateTime>? recordedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (accountId != null) 'account_id': accountId,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (kind != null) 'kind': kind,
+      if (signedAmount != null) 'signed_amount': signedAmount,
+      if (currency != null) 'currency': currency,
+      if (shiftId != null) 'shift_id': shiftId,
+      if (actorId != null) 'actor_id': actorId,
+      if (sessionId != null) 'session_id': sessionId,
+      if (deviceId != null) 'device_id': deviceId,
+      if (effectiveAt != null) 'effective_at': effectiveAt,
+      if (recordedAt != null) 'recorded_at': recordedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MoneyAccountMovementsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? accountId,
+    Value<String>? transactionId,
+    Value<String>? kind,
+    Value<int>? signedAmount,
+    Value<String>? currency,
+    Value<String?>? shiftId,
+    Value<String?>? actorId,
+    Value<String?>? sessionId,
+    Value<String?>? deviceId,
+    Value<DateTime>? effectiveAt,
+    Value<DateTime>? recordedAt,
+    Value<int>? rowid,
+  }) {
+    return MoneyAccountMovementsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      accountId: accountId ?? this.accountId,
+      transactionId: transactionId ?? this.transactionId,
+      kind: kind ?? this.kind,
+      signedAmount: signedAmount ?? this.signedAmount,
+      currency: currency ?? this.currency,
+      shiftId: shiftId ?? this.shiftId,
+      actorId: actorId ?? this.actorId,
+      sessionId: sessionId ?? this.sessionId,
+      deviceId: deviceId ?? this.deviceId,
+      effectiveAt: effectiveAt ?? this.effectiveAt,
+      recordedAt: recordedAt ?? this.recordedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (signedAmount.present) {
+      map['signed_amount'] = Variable<int>(signedAmount.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (shiftId.present) {
+      map['shift_id'] = Variable<String>(shiftId.value);
+    }
+    if (actorId.present) {
+      map['actor_id'] = Variable<String>(actorId.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (effectiveAt.present) {
+      map['effective_at'] = Variable<DateTime>(effectiveAt.value);
+    }
+    if (recordedAt.present) {
+      map['recorded_at'] = Variable<DateTime>(recordedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MoneyAccountMovementsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('accountId: $accountId, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('kind: $kind, ')
+          ..write('signedAmount: $signedAmount, ')
+          ..write('currency: $currency, ')
+          ..write('shiftId: $shiftId, ')
+          ..write('actorId: $actorId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('effectiveAt: $effectiveAt, ')
+          ..write('recordedAt: $recordedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -24274,6 +25109,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StockCountLocksTable stockCountLocks = $StockCountLocksTable(
     this,
   );
+  late final $MoneyAccountMovementsTable moneyAccountMovements =
+      $MoneyAccountMovementsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -24315,6 +25152,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     stockCounts,
     stockCountItems,
     stockCountLocks,
+    moneyAccountMovements,
   ];
 }
 
@@ -24485,6 +25323,31 @@ final class $$MerchantsTableReferences
     ).filter((f) => f.merchantId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_returnsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $MoneyAccountMovementsTable,
+    List<MoneyAccountMovementEntry>
+  >
+  _moneyAccountMovementsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.moneyAccountMovements,
+        aliasName: 'merchants__id__money_account_movements__merchant_id',
+      );
+
+  $$MoneyAccountMovementsTableProcessedTableManager
+  get moneyAccountMovementsRefs {
+    final manager = $$MoneyAccountMovementsTableTableManager(
+      $_db,
+      $_db.moneyAccountMovements,
+    ).filter((f) => f.merchantId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _moneyAccountMovementsRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -24732,6 +25595,32 @@ class $$MerchantsTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> moneyAccountMovementsRefs(
+    Expression<bool> Function($$MoneyAccountMovementsTableFilterComposer f) f,
+  ) {
+    final $$MoneyAccountMovementsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.moneyAccountMovements,
+          getReferencedColumn: (t) => t.merchantId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$MoneyAccountMovementsTableFilterComposer(
+                $db: $db,
+                $table: $db.moneyAccountMovements,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -25018,6 +25907,32 @@ class $$MerchantsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> moneyAccountMovementsRefs<T extends Object>(
+    Expression<T> Function($$MoneyAccountMovementsTableAnnotationComposer a) f,
+  ) {
+    final $$MoneyAccountMovementsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.moneyAccountMovements,
+          getReferencedColumn: (t) => t.merchantId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$MoneyAccountMovementsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.moneyAccountMovements,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$MerchantsTableTableManager
@@ -25042,6 +25957,7 @@ class $$MerchantsTableTableManager
             bool moneyTransfersRefs,
             bool cashShiftsRefs,
             bool returnsRefs,
+            bool moneyAccountMovementsRefs,
           })
         > {
   $$MerchantsTableTableManager(_$AppDatabase db, $MerchantsTable table)
@@ -25113,6 +26029,7 @@ class $$MerchantsTableTableManager
                 moneyTransfersRefs = false,
                 cashShiftsRefs = false,
                 returnsRefs = false,
+                moneyAccountMovementsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -25125,6 +26042,7 @@ class $$MerchantsTableTableManager
                     if (moneyTransfersRefs) db.moneyTransfers,
                     if (cashShiftsRefs) db.cashShifts,
                     if (returnsRefs) db.returns,
+                    if (moneyAccountMovementsRefs) db.moneyAccountMovements,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -25297,6 +26215,27 @@ class $$MerchantsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (moneyAccountMovementsRefs)
+                        await $_getPrefetchedData<
+                          Merchant,
+                          $MerchantsTable,
+                          MoneyAccountMovementEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MerchantsTableReferences
+                              ._moneyAccountMovementsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MerchantsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).moneyAccountMovementsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.merchantId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -25326,6 +26265,7 @@ typedef $$MerchantsTableProcessedTableManager =
         bool moneyTransfersRefs,
         bool cashShiftsRefs,
         bool returnsRefs,
+        bool moneyAccountMovementsRefs,
       })
     >;
 typedef $$BranchesTableCreateCompanionBuilder = BranchesCompanion Function({
@@ -25612,6 +26552,31 @@ final class $$BranchesTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _stockCountLocksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $MoneyAccountMovementsTable,
+    List<MoneyAccountMovementEntry>
+  >
+  _moneyAccountMovementsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.moneyAccountMovements,
+        aliasName: 'branches__id__money_account_movements__branch_id',
+      );
+
+  $$MoneyAccountMovementsTableProcessedTableManager
+  get moneyAccountMovementsRefs {
+    final manager = $$MoneyAccountMovementsTableTableManager(
+      $_db,
+      $_db.moneyAccountMovements,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _moneyAccountMovementsRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -26015,6 +26980,32 @@ class $$BranchesTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> moneyAccountMovementsRefs(
+    Expression<bool> Function($$MoneyAccountMovementsTableFilterComposer f) f,
+  ) {
+    final $$MoneyAccountMovementsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.moneyAccountMovements,
+          getReferencedColumn: (t) => t.branchId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$MoneyAccountMovementsTableFilterComposer(
+                $db: $db,
+                $table: $db.moneyAccountMovements,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -26456,6 +27447,32 @@ class $$BranchesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> moneyAccountMovementsRefs<T extends Object>(
+    Expression<T> Function($$MoneyAccountMovementsTableAnnotationComposer a) f,
+  ) {
+    final $$MoneyAccountMovementsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.moneyAccountMovements,
+          getReferencedColumn: (t) => t.branchId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$MoneyAccountMovementsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.moneyAccountMovements,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$BranchesTableTableManager
@@ -26486,6 +27503,7 @@ class $$BranchesTableTableManager
             bool returnsRefs,
             bool stockCountsRefs,
             bool stockCountLocksRefs,
+            bool moneyAccountMovementsRefs,
           })
         > {
   $$BranchesTableTableManager(_$AppDatabase db, $BranchesTable table)
@@ -26567,6 +27585,7 @@ class $$BranchesTableTableManager
                 returnsRefs = false,
                 stockCountsRefs = false,
                 stockCountLocksRefs = false,
+                moneyAccountMovementsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -26585,6 +27604,7 @@ class $$BranchesTableTableManager
                     if (returnsRefs) db.returns,
                     if (stockCountsRefs) db.stockCounts,
                     if (stockCountLocksRefs) db.stockCountLocks,
+                    if (moneyAccountMovementsRefs) db.moneyAccountMovements,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -26883,6 +27903,27 @@ class $$BranchesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (moneyAccountMovementsRefs)
+                        await $_getPrefetchedData<
+                          Branch,
+                          $BranchesTable,
+                          MoneyAccountMovementEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._moneyAccountMovementsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).moneyAccountMovementsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.branchId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -26918,6 +27959,7 @@ typedef $$BranchesTableProcessedTableManager =
         bool returnsRefs,
         bool stockCountsRefs,
         bool stockCountLocksRefs,
+        bool moneyAccountMovementsRefs,
       })
     >;
 typedef $$DevicesTableCreateCompanionBuilder = DevicesCompanion Function({
@@ -32971,6 +34013,31 @@ final class $$MoneyAccountsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $MoneyAccountMovementsTable,
+    List<MoneyAccountMovementEntry>
+  >
+  _moneyAccountMovementsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.moneyAccountMovements,
+        aliasName: 'money_accounts__id__money_account_movements__account_id',
+      );
+
+  $$MoneyAccountMovementsTableProcessedTableManager
+  get moneyAccountMovementsRefs {
+    final manager = $$MoneyAccountMovementsTableTableManager(
+      $_db,
+      $_db.moneyAccountMovements,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _moneyAccountMovementsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$MoneyAccountsTableFilterComposer
@@ -33227,6 +34294,32 @@ class $$MoneyAccountsTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> moneyAccountMovementsRefs(
+    Expression<bool> Function($$MoneyAccountMovementsTableFilterComposer f) f,
+  ) {
+    final $$MoneyAccountMovementsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.moneyAccountMovements,
+          getReferencedColumn: (t) => t.accountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$MoneyAccountMovementsTableFilterComposer(
+                $db: $db,
+                $table: $db.moneyAccountMovements,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -33557,6 +34650,32 @@ class $$MoneyAccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> moneyAccountMovementsRefs<T extends Object>(
+    Expression<T> Function($$MoneyAccountMovementsTableAnnotationComposer a) f,
+  ) {
+    final $$MoneyAccountMovementsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.moneyAccountMovements,
+          getReferencedColumn: (t) => t.accountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$MoneyAccountMovementsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.moneyAccountMovements,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$MoneyAccountsTableTableManager
@@ -33581,6 +34700,7 @@ class $$MoneyAccountsTableTableManager
             bool transfersOut,
             bool transfersIn,
             bool returnsRefs,
+            bool moneyAccountMovementsRefs,
           })
         > {
   $$MoneyAccountsTableTableManager(_$AppDatabase db, $MoneyAccountsTable table)
@@ -33668,6 +34788,7 @@ class $$MoneyAccountsTableTableManager
                 transfersOut = false,
                 transfersIn = false,
                 returnsRefs = false,
+                moneyAccountMovementsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -33679,6 +34800,7 @@ class $$MoneyAccountsTableTableManager
                     if (transfersOut) db.moneyTransfers,
                     if (transfersIn) db.moneyTransfers,
                     if (returnsRefs) db.returns,
+                    if (moneyAccountMovementsRefs) db.moneyAccountMovements,
                   ],
                   addJoins:
                       <
@@ -33859,6 +34981,27 @@ class $$MoneyAccountsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (moneyAccountMovementsRefs)
+                        await $_getPrefetchedData<
+                          MoneyAccountEntry,
+                          $MoneyAccountsTable,
+                          MoneyAccountMovementEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MoneyAccountsTableReferences
+                              ._moneyAccountMovementsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MoneyAccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).moneyAccountMovementsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.accountId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -33888,6 +35031,7 @@ typedef $$MoneyAccountsTableProcessedTableManager =
         bool transfersOut,
         bool transfersIn,
         bool returnsRefs,
+        bool moneyAccountMovementsRefs,
       })
     >;
 typedef $$PartyTransactionsTableCreateCompanionBuilder =
@@ -46652,6 +47796,703 @@ typedef $$StockCountLocksTableProcessedTableManager =
       StockCountLockEntry,
       PrefetchHooks Function({bool branchId, bool productId, bool countId})
     >;
+typedef $$MoneyAccountMovementsTableCreateCompanionBuilder =
+    MoneyAccountMovementsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String accountId,
+      required String transactionId,
+      required String kind,
+      required int signedAmount,
+      required String currency,
+      Value<String?> shiftId,
+      Value<String?> actorId,
+      Value<String?> sessionId,
+      Value<String?> deviceId,
+      required DateTime effectiveAt,
+      Value<DateTime> recordedAt,
+      Value<int> rowid,
+    });
+typedef $$MoneyAccountMovementsTableUpdateCompanionBuilder =
+    MoneyAccountMovementsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> accountId,
+      Value<String> transactionId,
+      Value<String> kind,
+      Value<int> signedAmount,
+      Value<String> currency,
+      Value<String?> shiftId,
+      Value<String?> actorId,
+      Value<String?> sessionId,
+      Value<String?> deviceId,
+      Value<DateTime> effectiveAt,
+      Value<DateTime> recordedAt,
+      Value<int> rowid,
+    });
+
+final class $$MoneyAccountMovementsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $MoneyAccountMovementsTable,
+          MoneyAccountMovementEntry
+        > {
+  $$MoneyAccountMovementsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $MerchantsTable _merchantIdTable(_$AppDatabase db) => db.merchants
+      .createAlias('money_account_movements__merchant_id__merchants__id');
+
+  $$MerchantsTableProcessedTableManager get merchantId {
+    final $_column = $_itemColumn<String>('merchant_id')!;
+
+    final manager = $$MerchantsTableTableManager(
+      $_db,
+      $_db.merchants,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_merchantIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) => db.branches
+      .createAlias('money_account_movements__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $MoneyAccountsTable _accountIdTable(_$AppDatabase db) => db
+      .moneyAccounts
+      .createAlias('money_account_movements__account_id__money_accounts__id');
+
+  $$MoneyAccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<String>('account_id')!;
+
+    final manager = $$MoneyAccountsTableTableManager(
+      $_db,
+      $_db.moneyAccounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$MoneyAccountMovementsTableFilterComposer
+    extends Composer<_$AppDatabase, $MoneyAccountMovementsTable> {
+  $$MoneyAccountMovementsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get signedAmount => $composableBuilder(
+    column: $table.signedAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get shiftId => $composableBuilder(
+    column: $table.shiftId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sessionId => $composableBuilder(
+    column: $table.sessionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get effectiveAt => $composableBuilder(
+    column: $table.effectiveAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MerchantsTableFilterComposer get merchantId {
+    final $$MerchantsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.merchantId,
+      referencedTable: $db.merchants,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MerchantsTableFilterComposer(
+            $db: $db,
+            $table: $db.merchants,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MoneyAccountsTableFilterComposer get accountId {
+    final $$MoneyAccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.moneyAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MoneyAccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.moneyAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MoneyAccountMovementsTableOrderingComposer
+    extends Composer<_$AppDatabase, $MoneyAccountMovementsTable> {
+  $$MoneyAccountMovementsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get signedAmount => $composableBuilder(
+    column: $table.signedAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get shiftId => $composableBuilder(
+    column: $table.shiftId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sessionId => $composableBuilder(
+    column: $table.sessionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get effectiveAt => $composableBuilder(
+    column: $table.effectiveAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MerchantsTableOrderingComposer get merchantId {
+    final $$MerchantsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.merchantId,
+      referencedTable: $db.merchants,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MerchantsTableOrderingComposer(
+            $db: $db,
+            $table: $db.merchants,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MoneyAccountsTableOrderingComposer get accountId {
+    final $$MoneyAccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.moneyAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MoneyAccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.moneyAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MoneyAccountMovementsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MoneyAccountMovementsTable> {
+  $$MoneyAccountMovementsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get signedAmount => $composableBuilder(
+    column: $table.signedAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get shiftId =>
+      $composableBuilder(column: $table.shiftId, builder: (column) => column);
+
+  GeneratedColumn<String> get actorId =>
+      $composableBuilder(column: $table.actorId, builder: (column) => column);
+
+  GeneratedColumn<String> get sessionId =>
+      $composableBuilder(column: $table.sessionId, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get effectiveAt => $composableBuilder(
+    column: $table.effectiveAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => column,
+  );
+
+  $$MerchantsTableAnnotationComposer get merchantId {
+    final $$MerchantsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.merchantId,
+      referencedTable: $db.merchants,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MerchantsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.merchants,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MoneyAccountsTableAnnotationComposer get accountId {
+    final $$MoneyAccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.moneyAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MoneyAccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.moneyAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MoneyAccountMovementsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MoneyAccountMovementsTable,
+          MoneyAccountMovementEntry,
+          $$MoneyAccountMovementsTableFilterComposer,
+          $$MoneyAccountMovementsTableOrderingComposer,
+          $$MoneyAccountMovementsTableAnnotationComposer,
+          $$MoneyAccountMovementsTableCreateCompanionBuilder,
+          $$MoneyAccountMovementsTableUpdateCompanionBuilder,
+          (MoneyAccountMovementEntry, $$MoneyAccountMovementsTableReferences),
+          MoneyAccountMovementEntry,
+          PrefetchHooks Function({
+            bool merchantId,
+            bool branchId,
+            bool accountId,
+          })
+        > {
+  $$MoneyAccountMovementsTableTableManager(
+    _$AppDatabase db,
+    $MoneyAccountMovementsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MoneyAccountMovementsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$MoneyAccountMovementsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$MoneyAccountMovementsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> accountId = const Value.absent(),
+                Value<String> transactionId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<int> signedAmount = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<String?> shiftId = const Value.absent(),
+                Value<String?> actorId = const Value.absent(),
+                Value<String?> sessionId = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
+                Value<DateTime> effectiveAt = const Value.absent(),
+                Value<DateTime> recordedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MoneyAccountMovementsCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                accountId: accountId,
+                transactionId: transactionId,
+                kind: kind,
+                signedAmount: signedAmount,
+                currency: currency,
+                shiftId: shiftId,
+                actorId: actorId,
+                sessionId: sessionId,
+                deviceId: deviceId,
+                effectiveAt: effectiveAt,
+                recordedAt: recordedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String accountId,
+                required String transactionId,
+                required String kind,
+                required int signedAmount,
+                required String currency,
+                Value<String?> shiftId = const Value.absent(),
+                Value<String?> actorId = const Value.absent(),
+                Value<String?> sessionId = const Value.absent(),
+                Value<String?> deviceId = const Value.absent(),
+                required DateTime effectiveAt,
+                Value<DateTime> recordedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MoneyAccountMovementsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                accountId: accountId,
+                transactionId: transactionId,
+                kind: kind,
+                signedAmount: signedAmount,
+                currency: currency,
+                shiftId: shiftId,
+                actorId: actorId,
+                sessionId: sessionId,
+                deviceId: deviceId,
+                effectiveAt: effectiveAt,
+                recordedAt: recordedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $MoneyAccountMovementsTable,
+                    MoneyAccountMovementEntry
+                  >(table),
+                  $$MoneyAccountMovementsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({merchantId = false, branchId = false, accountId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (merchantId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.merchantId,
+                            referencedTable:
+                                $$MoneyAccountMovementsTableReferences
+                                    ._merchantIdTable(db),
+                            referencedColumn:
+                                $$MoneyAccountMovementsTableReferences
+                                    ._merchantIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable:
+                                $$MoneyAccountMovementsTableReferences
+                                    ._branchIdTable(db),
+                            referencedColumn:
+                                $$MoneyAccountMovementsTableReferences
+                                    ._branchIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (accountId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.accountId,
+                            referencedTable:
+                                $$MoneyAccountMovementsTableReferences
+                                    ._accountIdTable(db),
+                            referencedColumn:
+                                $$MoneyAccountMovementsTableReferences
+                                    ._accountIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$MoneyAccountMovementsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MoneyAccountMovementsTable,
+      MoneyAccountMovementEntry,
+      $$MoneyAccountMovementsTableFilterComposer,
+      $$MoneyAccountMovementsTableOrderingComposer,
+      $$MoneyAccountMovementsTableAnnotationComposer,
+      $$MoneyAccountMovementsTableCreateCompanionBuilder,
+      $$MoneyAccountMovementsTableUpdateCompanionBuilder,
+      (MoneyAccountMovementEntry, $$MoneyAccountMovementsTableReferences),
+      MoneyAccountMovementEntry,
+      PrefetchHooks Function({bool merchantId, bool branchId, bool accountId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -46731,4 +48572,6 @@ class $AppDatabaseManager {
       $$StockCountItemsTableTableManager(_db, _db.stockCountItems);
   $$StockCountLocksTableTableManager get stockCountLocks =>
       $$StockCountLocksTableTableManager(_db, _db.stockCountLocks);
+  $$MoneyAccountMovementsTableTableManager get moneyAccountMovements =>
+      $$MoneyAccountMovementsTableTableManager(_db, _db.moneyAccountMovements);
 }

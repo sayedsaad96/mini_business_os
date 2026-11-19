@@ -78,6 +78,10 @@ void main() {
       // Verify money account balance: 200,000 - 50,000 = 150,000 minor units
       final account = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-drawer-1'))).getSingle();
       expect(account.currentBalance, equals(150000));
+      final movement = (await db.select(db.moneyAccountMovements).get())
+          .singleWhere((m) => m.kind == 'expense');
+      expect(movement.transactionId, 'exp-101');
+      expect(movement.signedAmount, -50000);
 
       // Verify audit log
       final logs = await (db.select(db.auditLogs)..where((l) => l.action.equals('expense_recorded'))).get();
@@ -85,6 +89,22 @@ void main() {
       expect(logs.first.entityId, equals('exp-101'));
     });
 
+    test('rejects an account from another branch and rolls back the expense', () async {
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'other-branch', branchCode: 'OTHER', merchantId: 'm-exp-1', name: 'Other',
+      ));
+      await (db.update(db.moneyAccounts)..where((a) => a.id.equals('acc-drawer-1')))
+          .write(const MoneyAccountsCompanion(branchId: Value('other-branch')));
+      final now = DateTime.now();
+      final expense = Expense(
+        id: 'wrong-branch', merchantId: 'm-exp-1', branchId: 'b-exp-1',
+        moneyAccountId: 'acc-drawer-1', categoryId: 'rent', categoryName: 'Rent',
+        amount: const Money(100), expenseDate: now, createdAt: now,
+      );
+      await expectLater(repo.recordExpense(expense), throwsStateError);
+      expect(await db.select(db.expenses).get(), isEmpty);
+      expect((await db.select(db.moneyAccounts).getSingle()).currentBalance, 200000);
+    });
     test('getTotalExpenses correctly computes total sum of expenses', () async {
       final now = DateTime.now();
 
@@ -144,6 +164,10 @@ void main() {
       // Account should be restored
       account = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-drawer-1'))).getSingle();
       expect(account.currentBalance, equals(200000));
+      final reversal = (await db.select(db.moneyAccountMovements).get())
+          .singleWhere((m) => m.kind == 'expense_reversal');
+      expect(reversal.transactionId, 'exp-del');
+      expect(reversal.signedAmount, 15000);
 
       final expenses = await repo.getExpenses(merchantId: 'm-exp-1');
       expect(expenses.isEmpty, isTrue);

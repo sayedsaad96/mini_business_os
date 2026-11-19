@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -138,16 +139,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
 
       // 4. Settle refund
-      if (returnRecord.refundMethod == RefundMethod.cash && returnRecord.moneyAccountId != null) {
-        final acc = await (_db.select(_db.moneyAccounts)..where((a) => a.id.equals(returnRecord.moneyAccountId!))).getSingleOrNull();
-        if (acc != null) {
-          await (_db.update(_db.moneyAccounts)..where((a) => a.id.equals(acc.id))).write(
-            MoneyAccountsCompanion(
-              currentBalance: Value(acc.currentBalance - returnRecord.totalAmount.minorUnits),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
-        }
+      if (returnRecord.refundMethod == RefundMethod.cash ||
+          returnRecord.refundMethod == RefundMethod.bank) {
+        await _postRefund(returnRecord, supplierRefund: false);
       } else if (returnRecord.refundMethod == RefundMethod.customerBalance && returnRecord.partyId != null) {
         final cust = await (_db.select(_db.customers)..where((c) => c.id.equals(returnRecord.partyId!))).getSingleOrNull();
         if (cust != null) {
@@ -172,16 +166,6 @@ class ReturnRepositoryImpl implements ReturnRepository {
                   notes: Value('مرتجع مبيعات $returnNum'),
                 ),
               );
-        }
-      } else if (returnRecord.refundMethod == RefundMethod.bank && returnRecord.moneyAccountId != null) {
-        final acc = await (_db.select(_db.moneyAccounts)..where((a) => a.id.equals(returnRecord.moneyAccountId!))).getSingleOrNull();
-        if (acc != null) {
-          await (_db.update(_db.moneyAccounts)..where((a) => a.id.equals(acc.id))).write(
-            MoneyAccountsCompanion(
-              currentBalance: Value(acc.currentBalance - returnRecord.totalAmount.minorUnits),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
         }
       }
 
@@ -342,18 +326,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 ),
               );
         }
-      } else if ((returnRecord.refundMethod == RefundMethod.cash || returnRecord.refundMethod == RefundMethod.bank) &&
-          returnRecord.moneyAccountId != null) {
-        // Supplier refunded cash/bank directly to store account
-        final acc = await (_db.select(_db.moneyAccounts)..where((a) => a.id.equals(returnRecord.moneyAccountId!))).getSingleOrNull();
-        if (acc != null) {
-          await (_db.update(_db.moneyAccounts)..where((a) => a.id.equals(acc.id))).write(
-            MoneyAccountsCompanion(
-              currentBalance: Value(acc.currentBalance + returnRecord.totalAmount.minorUnits),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
-        }
+      } else if (returnRecord.refundMethod == RefundMethod.cash ||
+          returnRecord.refundMethod == RefundMethod.bank) {
+        await _postRefund(returnRecord, supplierRefund: true);
       }
 
       // 5. Update source purchase status if linked
@@ -475,16 +450,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
       // 4. Reverse cash/bank payments
       final payments = await (_db.select(_db.payments)..where((p) => p.saleId.equals(saleId))).get();
       for (final payment in payments) {
-        if (payment.moneyAccountId.isNotEmpty) {
-          final acc = await (_db.select(_db.moneyAccounts)..where((a) => a.id.equals(payment.moneyAccountId))).getSingleOrNull();
-          if (acc != null) {
-            await (_db.update(_db.moneyAccounts)..where((a) => a.id.equals(acc.id))).write(
-              MoneyAccountsCompanion(
-                currentBalance: Value(acc.currentBalance - payment.amount),
-                updatedAt: Value(now),
-              ),
-            );
-          }
+        if (payment.amount > 0) {
+          await MoneyAccountLedger(_db).post(
+            merchantId: merchantId, branchId: branchId, accountId: payment.moneyAccountId,
+            transactionId: saleId, kind: 'sale_cancellation',
+            signedAmount: -payment.amount, effectiveAt: now,
+          );
         }
       }
 
@@ -581,13 +552,11 @@ class ReturnRepositoryImpl implements ReturnRepository {
       // 4. Reverse payments
       final payments = await (_db.select(_db.purchasePayments)..where((p) => p.purchaseId.equals(purchaseId))).get();
       for (final payment in payments) {
-        final acc = await (_db.select(_db.moneyAccounts)..where((a) => a.id.equals(payment.moneyAccountId))).getSingleOrNull();
-        if (acc != null) {
-          await (_db.update(_db.moneyAccounts)..where((a) => a.id.equals(acc.id))).write(
-            MoneyAccountsCompanion(
-              currentBalance: Value(acc.currentBalance + payment.amount),
-              updatedAt: Value(now),
-            ),
+        if (payment.amount > 0) {
+          await MoneyAccountLedger(_db).post(
+            merchantId: merchantId, branchId: branchId, accountId: payment.moneyAccountId,
+            transactionId: purchaseId, kind: 'purchase_cancellation',
+            signedAmount: payment.amount, effectiveAt: now,
           );
         }
       }
@@ -696,6 +665,20 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
     }
     return 'RET-${nextSeq.toString().padLeft(4, '0')}';
+  }
+
+  Future<void> _postRefund(ReturnRecord record, {required bool supplierRefund}) async {
+    if (record.totalAmount.isZero) return;
+    final accountId = record.moneyAccountId;
+    if (accountId == null || record.totalAmount.isNegative) {
+      throw ArgumentError('أدخل مبلغ الرد الموجب واختر حسابًا من هذا الفرع');
+    }
+    await MoneyAccountLedger(_db).post(
+      merchantId: record.merchantId, branchId: record.branchId, accountId: accountId,
+      transactionId: record.id, kind: supplierRefund ? 'supplier_refund' : 'customer_refund',
+      signedAmount: record.totalAmount.minorUnits * (supplierRefund ? 1 : -1),
+      currency: record.totalAmount.currency.code, effectiveAt: record.createdAt,
+    );
   }
 
   Future<void> _writeStock(

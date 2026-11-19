@@ -124,6 +124,34 @@ void main() {
   });
 
   group('SaleRepositoryImpl Integration Tests', () {
+    test('rejects a payment account from another branch and rolls back the sale', () async {
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'other-branch', branchCode: 'OTHER', merchantId: merchantId, name: 'Other',
+      ));
+      await (db.update(db.moneyAccounts)..where((a) => a.id.equals('acc-cash')))
+          .write(const MoneyAccountsCompanion(branchId: Value('other-branch')));
+      final now = DateTime.now();
+      await expectLater(repository.checkoutSale(
+        sale: SaleInvoice(
+          id: 'bad-sale', merchantId: merchantId, branchId: branchId,
+          invoiceNumber: 'BAD', customerId: 'cust-1', subtotal: const Money(100),
+          discountAmount: Money.zero(), taxAmount: Money.zero(),
+          totalAmount: const Money(100), paidAmount: const Money(100),
+          remainingAmount: Money.zero(), paymentStatus: PaymentStatus.paid,
+          createdAt: now, updatedAt: now,
+        ),
+        items: [],
+        payments: [SalePayment(
+          id: 'bad-payment', merchantId: merchantId, branchId: branchId,
+          saleId: 'bad-sale', moneyAccountId: 'acc-cash', amount: const Money(100),
+          paymentMethod: PaymentMethod.cash, createdAt: now,
+        )],
+      ), throwsStateError);
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(await db.select(db.payments).get(), isEmpty);
+      final account = await (db.select(db.moneyAccounts)..where((a) => a.id.equals('acc-cash'))).getSingle();
+      expect(account.currentBalance, 50000);
+    });
     test('generateNextInvoiceNumber generates sequential padded invoice numbers', () async {
       final inv1 = await repository.generateNextInvoiceNumber(merchantId, branchId);
       expect(inv1, 'INV-0001');
@@ -239,6 +267,10 @@ void main() {
       // 5. Verify cash increased from 500 to 650 EGP.
       final drawer = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-cash'))).getSingle();
       expect(drawer.currentBalance, 65000);
+      final movement = (await db.select(db.moneyAccountMovements).get())
+          .singleWhere((m) => m.kind == 'sale');
+      expect(movement.transactionId, 'sale-cash-1');
+      expect(movement.signedAmount, 15000);
 
       // 6. Verify Audit Log recorded
       final audit = await (db.select(db.auditLogs)..where((a) => a.entityId.equals('sale-cash-1'))).get();

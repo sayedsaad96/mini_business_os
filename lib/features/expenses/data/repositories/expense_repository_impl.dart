@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/expense.dart';
 import '../../domain/repositories/expense_repository.dart';
@@ -33,17 +34,19 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
             ),
           );
 
-      // 2. Deduct expense amount from targeted money account
-      final account = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(expense.moneyAccountId))).getSingle();
-      final newBalance = account.currentBalance - expense.amount.minorUnits;
-
-      await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(expense.moneyAccountId))).write(
-        MoneyAccountsCompanion(
-          currentBalance: Value(newBalance),
-          updatedAt: Value(DateTime.now()),
-        ),
+      if (expense.amount.minorUnits <= 0) {
+        throw ArgumentError('Expense amount must be positive');
+      }
+      await MoneyAccountLedger(_db).post(
+        merchantId: expense.merchantId,
+        branchId: expense.branchId,
+        accountId: expense.moneyAccountId,
+        transactionId: expense.id,
+        kind: 'expense',
+        signedAmount: -expense.amount.minorUnits,
+        effectiveAt: expense.expenseDate,
+        currency: expense.amount.currency.code,
       );
-
       // 3. Log into audit logs
       await _db.into(_db.auditLogs).insert(
             AuditLogsCompanion.insert(
@@ -172,17 +175,15 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
       final expense = await (_db.select(_db.expenses)..where((e) => e.id.equals(id))).getSingleOrNull();
       if (expense == null) return;
 
-      // Refund the money account
-      final account = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(expense.moneyAccountId))).getSingleOrNull();
-      if (account != null) {
-        await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(account.id))).write(
-          MoneyAccountsCompanion(
-            currentBalance: Value(account.currentBalance + expense.amount),
-            updatedAt: Value(DateTime.now()),
-          ),
-        );
-      }
-
+      await MoneyAccountLedger(_db).post(
+        merchantId: expense.merchantId,
+        branchId: expense.branchId,
+        accountId: expense.moneyAccountId,
+        transactionId: expense.id,
+        kind: 'expense_reversal',
+        signedAmount: expense.amount,
+        effectiveAt: DateTime.now(),
+      );
       await (_db.delete(_db.expenses)..where((e) => e.id.equals(id))).go();
 
       await _db.into(_db.auditLogs).insert(

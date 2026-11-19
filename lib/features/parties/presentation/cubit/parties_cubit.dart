@@ -41,6 +41,11 @@ class PartiesCubit extends Cubit<PartiesState> {
         merchantId: merchantId,
         branchId: branchId,
       );
+      final unassignedAccounts = merchantId == null || branchId == null
+          ? const <MoneyAccount>[]
+          : (await _partyRepo.getMoneyAccounts(merchantId: merchantId))
+              .where((account) => account.branchId == null)
+              .toList();
 
       final receivables = await _partyRepo.getTotalReceivables(merchantId: merchantId);
       final payables = await _partyRepo.getTotalPayables(merchantId: merchantId);
@@ -49,6 +54,7 @@ class PartiesCubit extends Cubit<PartiesState> {
         customers: customers,
         suppliers: suppliers,
         moneyAccounts: accounts,
+        unassignedMoneyAccounts: unassignedAccounts,
         totalReceivables: receivables,
         totalPayables: payables,
         searchQuery: query ?? '',

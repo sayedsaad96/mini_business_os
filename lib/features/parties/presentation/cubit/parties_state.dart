@@ -20,6 +20,7 @@ class PartiesLoaded extends PartiesState {
   final List<Customer> customers;
   final List<Supplier> suppliers;
   final List<MoneyAccount> moneyAccounts;
+  final List<MoneyAccount> unassignedMoneyAccounts;
   final Money totalReceivables;
   final Money totalPayables;
   final List<PartyTransaction> selectedPartyTransactions;
@@ -31,6 +32,7 @@ class PartiesLoaded extends PartiesState {
     required this.customers,
     required this.suppliers,
     required this.moneyAccounts,
+    this.unassignedMoneyAccounts = const [],
     required this.totalReceivables,
     required this.totalPayables,
     this.selectedPartyTransactions = const [],
@@ -43,6 +45,7 @@ class PartiesLoaded extends PartiesState {
     List<Customer>? customers,
     List<Supplier>? suppliers,
     List<MoneyAccount>? moneyAccounts,
+    List<MoneyAccount>? unassignedMoneyAccounts,
     Money? totalReceivables,
     Money? totalPayables,
     List<PartyTransaction>? selectedPartyTransactions,
@@ -54,6 +57,7 @@ class PartiesLoaded extends PartiesState {
       customers: customers ?? this.customers,
       suppliers: suppliers ?? this.suppliers,
       moneyAccounts: moneyAccounts ?? this.moneyAccounts,
+      unassignedMoneyAccounts: unassignedMoneyAccounts ?? this.unassignedMoneyAccounts,
       totalReceivables: totalReceivables ?? this.totalReceivables,
       totalPayables: totalPayables ?? this.totalPayables,
       selectedPartyTransactions: selectedPartyTransactions ?? this.selectedPartyTransactions,
@@ -68,6 +72,7 @@ class PartiesLoaded extends PartiesState {
         customers,
         suppliers,
         moneyAccounts,
+        unassignedMoneyAccounts,
         totalReceivables,
         totalPayables,
         selectedPartyTransactions,

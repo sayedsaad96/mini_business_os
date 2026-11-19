@@ -1,0 +1,188 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import 'app_database.dart';
+
+/// Posts a signed movement and updates the branch account balance atomically.
+class MoneyAccountLedger {
+  MoneyAccountLedger(this._db);
+
+  final AppDatabase _db;
+  static const _uuid = Uuid();
+  static final _int64Limit = BigInt.one << 63;
+
+  static int checkedMinorUnits(BigInt value) {
+    if (value < -_int64Limit || value >= _int64Limit) {
+      throw RangeError('المبلغ يتجاوز الحد المدعوم للحساب');
+    }
+    return value.toInt();
+  }
+
+  Future<void> post({
+    required String merchantId,
+    required String branchId,
+    required String accountId,
+    required String transactionId,
+    required String kind,
+    required int signedAmount,
+    required DateTime effectiveAt,
+    String? currency,
+    String? actorId,
+    String? deviceId,
+    String? sessionId,
+  }) => _db.transaction(() async {
+    if (transactionId.isEmpty ||
+        kind.isEmpty ||
+        kind == 'legacy_checkpoint' ||
+        (signedAmount == 0 && kind != 'opening')) {
+      throw ArgumentError('حركة الحساب تحتاج معرّفًا ومبلغًا صالحًا');
+    }
+    final opening = kind == 'opening';
+    final account =
+        await (_db.select(_db.moneyAccounts)..where(
+              (a) =>
+                  a.id.equals(accountId) &
+                  a.merchantId.equals(merchantId) &
+                  a.branchId.equals(branchId),
+            ))
+            .getSingleOrNull();
+    final branch =
+        await (_db.select(_db.branches)..where(
+              (b) => b.id.equals(branchId) & b.merchantId.equals(merchantId),
+            ))
+            .getSingleOrNull();
+    if (account == null ||
+        (!opening && !account.isActive) ||
+        branch == null ||
+        branch.status != 'active') {
+      throw StateError('الحساب غير متاح للترحيل في هذا الفرع');
+    }
+    final merchant = await (_db.select(
+      _db.merchants,
+    )..where((m) => m.id.equals(merchantId))).getSingle();
+    if (currency != null && merchant.currency != currency) {
+      throw StateError('عملة الحركة لا تطابق عملة الحساب');
+    }
+    final nextBalance = checkedMinorUnits(
+      BigInt.from(account.currentBalance) + BigInt.from(signedAmount),
+    );
+    final now = DateTime.now();
+    final prior =
+        await (_db.select(_db.moneyAccountMovements)
+              ..where(
+                (m) =>
+                    m.merchantId.equals(merchantId) &
+                    m.branchId.equals(branchId) &
+                    m.accountId.equals(accountId),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    if (opening && (prior != null || account.currentBalance != 0)) {
+      throw StateError('الرصيد الافتتاحي للحساب سبق تسجيله');
+    }
+    if (!opening && prior == null) {
+      // This is the balance carried forward when the ledger first sees a
+      // legacy account. Its earlier activity is still in the old documents.
+      await _db
+          .into(_db.moneyAccountMovements)
+          .insert(
+            MoneyAccountMovementsCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: merchantId,
+              branchId: branchId,
+              accountId: accountId,
+              transactionId: accountId,
+              kind: 'legacy_checkpoint',
+              signedAmount: account.currentBalance,
+              currency: merchant.currency,
+              effectiveAt: now,
+              recordedAt: Value(now),
+            ),
+          );
+    }
+    final attribution = await _resolveAttribution(
+      merchantId,
+      branchId,
+      actorId: actorId,
+      deviceId: deviceId,
+      drawer: account.type == 'cash' && !opening,
+    );
+    await _db
+        .into(_db.moneyAccountMovements)
+        .insert(
+          MoneyAccountMovementsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: merchantId,
+            branchId: branchId,
+            accountId: accountId,
+            transactionId: transactionId,
+            kind: kind,
+            signedAmount: signedAmount,
+            currency: merchant.currency,
+            shiftId: Value(attribution.shiftId),
+            actorId: Value(attribution.actorId),
+            deviceId: Value(attribution.deviceId),
+            sessionId: Value(
+              attribution.actorId != null && attribution.deviceId != null
+                  ? sessionId
+                  : null,
+            ),
+            effectiveAt: effectiveAt,
+            recordedAt: Value(now),
+          ),
+        );
+    await (_db.update(
+      _db.moneyAccounts,
+    )..where((a) => a.id.equals(accountId))).write(
+      MoneyAccountsCompanion(
+        currentBalance: Value(nextBalance),
+        updatedAt: Value(now),
+      ),
+    );
+  });
+
+  Future<({String? actorId, String? deviceId, String? shiftId})>
+  _resolveAttribution(
+    String merchantId,
+    String branchId, {
+    required String? actorId,
+    required String? deviceId,
+    required bool drawer,
+  }) async {
+    final actor = actorId == null
+        ? null
+        : await (_db.select(_db.users)..where(
+                (u) =>
+                    u.id.equals(actorId) &
+                    u.merchantId.equals(merchantId) &
+                    u.branchId.equals(branchId) &
+                    u.isActive.equals(true),
+              ))
+              .getSingleOrNull();
+    final device = deviceId == null
+        ? null
+        : await (_db.select(_db.devices)..where(
+                (d) =>
+                    d.id.equals(deviceId) &
+                    d.merchantId.equals(merchantId) &
+                    d.branchId.equals(branchId) &
+                    d.isActive.equals(true),
+              ))
+              .getSingleOrNull();
+    String? shiftId;
+    if (drawer && actor != null && device != null) {
+      final shift =
+          await (_db.select(_db.cashShifts)..where(
+                (s) =>
+                    s.merchantId.equals(merchantId) &
+                    s.branchId.equals(branchId) &
+                    s.userId.equals(actor.id) &
+                    s.deviceId.equals(device.id) &
+                    s.status.equals('open'),
+              ))
+              .getSingleOrNull();
+      shiftId = shift?.id;
+    }
+    return (actorId: actor?.id, deviceId: device?.id, shiftId: shiftId);
+  }
+}
