@@ -19,6 +19,14 @@ class BackupDeserializer {
     }
 
     final data = package.data;
+    if (package.manifest.schemaVersion >= 6 &&
+        !{
+          'stockCounts',
+          'stockCountItems',
+          'stockCountLocks',
+        }.every(data.containsKey)) {
+      throw StateError('Stock count data is incomplete.');
+    }
     const stockSerializer = BackupValueSerializer();
 
     // 2. Execute within an atomic transaction
@@ -33,6 +41,9 @@ class BackupDeserializer {
       await _db.delete(_db.payments).go();
       await _db.delete(_db.sales).go();
       await _db.delete(_db.partyTransactions).go();
+      await _db.delete(_db.stockCountLocks).go();
+      await _db.delete(_db.stockCountItems).go();
+      await _db.delete(_db.stockCounts).go();
       await _db.delete(_db.stockMovements).go();
       await _db.delete(_db.stockLevels).go();
       await _db.delete(_db.productUnits).go();
@@ -128,6 +139,33 @@ class BackupDeserializer {
           batch.insertAll(_db.stockMovements, rows);
         }
 
+        if (data.containsKey('stockCounts')) {
+          batch.insertAll(
+            _db.stockCounts,
+            data['stockCounts']!.map(
+              (r) => StockCountEntry.fromJson(r, serializer: stockSerializer),
+            ),
+          );
+        }
+        if (data.containsKey('stockCountItems')) {
+          batch.insertAll(
+            _db.stockCountItems,
+            data['stockCountItems']!.map(
+              (r) =>
+                  StockCountItemEntry.fromJson(r, serializer: stockSerializer),
+            ),
+          );
+        }
+        if (data.containsKey('stockCountLocks')) {
+          batch.insertAll(
+            _db.stockCountLocks,
+            data['stockCountLocks']!.map(
+              (r) =>
+                  StockCountLockEntry.fromJson(r, serializer: stockSerializer),
+            ),
+          );
+        }
+
         // Sales & Invoices
         if (data.containsKey('sales')) {
           final rows = data['sales']!.map((r) => SaleEntry.fromJson(r));
@@ -206,6 +244,26 @@ class BackupDeserializer {
           batch.insertAll(_db.auditLogs, rows);
         }
       });
+      if (package.manifest.schemaVersion >= 6) {
+        final invalid = await _db.customSelect('''
+          SELECT 1 FROM stock_counts c
+          WHERE c.status NOT IN ('counting', 'review', 'posted', 'cancelled')
+             OR EXISTS (
+               SELECT 1 FROM stock_count_items i
+               WHERE i.count_id = c.id AND c.status IN ('counting', 'review')
+                 AND NOT EXISTS (SELECT 1 FROM stock_count_locks l
+                   WHERE l.count_id = c.id AND l.product_id = i.product_id
+                     AND l.merchant_id = c.merchant_id AND l.branch_id = c.branch_id))
+          UNION ALL
+          SELECT 1 FROM stock_count_locks l
+          LEFT JOIN stock_counts c ON c.id = l.count_id
+          LEFT JOIN stock_count_items i ON i.count_id = l.count_id AND i.product_id = l.product_id
+          WHERE c.id IS NULL OR i.count_id IS NULL OR c.status NOT IN ('counting', 'review')
+             OR l.merchant_id != c.merchant_id OR l.branch_id != c.branch_id
+          LIMIT 1
+        ''').get();
+        if (invalid.isNotEmpty) throw StateError('Invalid stock count locks.');
+      }
     });
   }
 }

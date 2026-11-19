@@ -94,6 +94,81 @@ void main() {
   });
 
   group('BackupRepositoryImpl Integration Tests', () {
+    test('rejects an active count without its stock lock atomically', () async {
+      await db
+          .into(db.stockCounts)
+          .insert(
+            StockCountsCompanion.insert(
+              id: 'count',
+              merchantId: 'm-1',
+              branchId: 'b-1',
+              openedByUserId: 'user',
+              status: 'counting',
+            ),
+          );
+      await db
+          .into(db.stockCountItems)
+          .insert(
+            StockCountItemsCompanion.insert(
+              countId: 'count',
+              productId: 'prod-1',
+              productName: 'Item',
+              snapshotQuantity: BigInt.one,
+              quantityScale: 1,
+              snapshotVersion: 'v1',
+            ),
+          );
+      final package = await serializer.serialize(merchantId: 'm-1');
+      await expectLater(deserializer.restore(package), throwsStateError);
+      expect(await db.select(db.products).get(), hasLength(1));
+    });
+    test('round trips active stock counts and large quantities', () async {
+      await db
+          .into(db.stockCounts)
+          .insert(
+            StockCountsCompanion.insert(
+              id: 'count',
+              merchantId: 'm-1',
+              branchId: 'b-1',
+              openedByUserId: 'user',
+              status: 'counting',
+            ),
+          );
+      await db
+          .into(db.stockCountItems)
+          .insert(
+            StockCountItemsCompanion.insert(
+              countId: 'count',
+              productId: 'prod-1',
+              productName: 'Item',
+              snapshotQuantity: BigInt.parse('9007199254740993'),
+              quantityScale: 1,
+              snapshotVersion: 'v1',
+              countedQuantity: Value(BigInt.parse('9007199254740994')),
+            ),
+          );
+      await db
+          .into(db.stockCountLocks)
+          .insert(
+            StockCountLocksCompanion.insert(
+              merchantId: 'm-1',
+              branchId: 'b-1',
+              productId: 'prod-1',
+              countId: 'count',
+            ),
+          );
+      final package = await serializer.serialize(merchantId: 'm-1');
+      await deserializer.restore(package);
+      expect((await db.select(db.stockCounts).getSingle()).status, 'counting');
+      final item = await db.select(db.stockCountItems).getSingle();
+      expect(item.snapshotQuantity, BigInt.parse('9007199254740993'));
+      expect(item.countedQuantity, BigInt.parse('9007199254740994'));
+      expect(
+        (await db.select(db.stockCountLocks).getSingle()).countId,
+        'count',
+      );
+    });
+
     test('creates backup package with accurate manifest, counts and checksum',
         () async {
       final package = await repository.createBackupPackage(

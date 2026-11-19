@@ -151,6 +151,15 @@ class ProductRepositoryImpl implements ProductRepository {
 
     await _db.transaction(() async {
       final existing = await (_db.select(_db.products)..where((p) => p.id.equals(pId))).getSingleOrNull();
+      if (existing != null &&
+          (existing.baseUnitId != product.baseUnit.id ||
+              existing.trackStock != product.trackStock ||
+              existing.isActive != product.isActive)) {
+        await StockQuantity.requireUnfrozen(
+          _db, merchantId: existing.merchantId, productId: pId,
+          productName: existing.name,
+        );
+      }
       if (existing != null && existing.baseUnitId != product.baseUnit.id) {
         final movement = await (_db.select(_db.stockMovements)..where((m) => m.productId.equals(pId))..limit(1)).getSingleOrNull();
         if (movement != null) throw StateError('Cannot change the base unit after stock movement');

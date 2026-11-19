@@ -14,6 +14,7 @@ import 'tables/products_table.dart';
 import 'tables/product_units_table.dart';
 import 'tables/stock_levels_table.dart';
 import 'tables/stock_movements_table.dart';
+import 'tables/stock_counts_table.dart';
 import 'tables/customers_table.dart';
 import 'tables/suppliers_table.dart';
 import 'tables/money_accounts_table.dart';
@@ -72,6 +73,9 @@ part 'app_database.g.dart';
     IssuedDocumentNumbers,
     PostingReceipts,
     PostingDeviceSequences,
+    StockCounts,
+    StockCountItems,
+    StockCountLocks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -80,7 +84,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   String? _backupPath;
   String? _databasePath;
@@ -106,6 +110,7 @@ class AppDatabase extends _$AppDatabase {
         throw _recovery('Unversioned database has existing tables.');
       }
       await m.createAll();
+      await _createV6Indexes();
     },
     onUpgrade: (m, from, to) async {
       try {
@@ -114,41 +119,50 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 4 || to != 5) {
+          if (currentVersion != from || from < 1 || from > 5 || to != 6) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
-          if (from == 4) await _validateV4();
-          final existingTables = from < 4
-              ? await _restoreLegacyTables(m, from)
-              : _v5Columns.keys.toSet();
-          if (from < 4) {
-            await m.createTable(documentCounters);
-            await m.createTable(issuedDocumentNumbers);
-            await m.createTable(postingReceipts);
-            await m.createTable(postingDeviceSequences);
+          if (from >= 4) await _validateHistoricalSchema(from);
+          if (from < 5) {
+            final existingTables = from < 4
+                ? await _restoreLegacyTables(m, from)
+                : _v5Columns.keys.toSet();
+            if (from < 4) {
+              await m.createTable(documentCounters);
+              await m.createTable(issuedDocumentNumbers);
+              await m.createTable(postingReceipts);
+              await m.createTable(postingDeviceSequences);
+            }
+            if (existingTables.contains('stock_levels')) {
+              await m.addColumn(stockLevels, stockLevels.inventoryValue);
+              await m.addColumn(stockLevels, stockLevels.needsValuationReview);
+              await customStatement(
+                'UPDATE stock_levels SET needs_valuation_review = 1 WHERE current_quantity_value != 0',
+              );
+            }
+            if (existingTables.contains('stock_movements')) {
+              await m.addColumn(
+                stockMovements,
+                stockMovements.inventoryValueDelta,
+              );
+            }
+            if (existingTables.contains('sale_items')) {
+              await m.addColumn(saleItems, saleItems.issuedInventoryValue);
+            }
+            if (existingTables.contains('return_items')) {
+              await m.addColumn(returnItems, returnItems.sourceInvoiceItemId);
+              await m.addColumn(returnItems, returnItems.quantityScale);
+              await m.addColumn(
+                returnItems,
+                returnItems.allocatedInventoryValue,
+              );
+            }
           }
-          if (existingTables.contains('stock_levels')) {
-            await m.addColumn(stockLevels, stockLevels.inventoryValue);
-            await m.addColumn(stockLevels, stockLevels.needsValuationReview);
-            await customStatement(
-              'UPDATE stock_levels SET needs_valuation_review = 1 WHERE current_quantity_value != 0',
-            );
-          }
-          if (existingTables.contains('stock_movements')) {
-            await m.addColumn(
-              stockMovements,
-              stockMovements.inventoryValueDelta,
-            );
-          }
-          if (existingTables.contains('sale_items')) {
-            await m.addColumn(saleItems, saleItems.issuedInventoryValue);
-          }
-          if (existingTables.contains('return_items')) {
-            await m.addColumn(returnItems, returnItems.sourceInvoiceItemId);
-            await m.addColumn(returnItems, returnItems.quantityScale);
-            await m.addColumn(returnItems, returnItems.allocatedInventoryValue);
-          }
+          await m.createTable(stockCounts);
+          await m.createTable(stockCountItems);
+          await m.createTable(stockCountLocks);
+          await _createV6Indexes();
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -157,7 +171,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 5');
+          await customStatement('PRAGMA user_version = 6');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -171,18 +185,35 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
-  Future<void> _validateV4() async {
+  Future<void> _createV6Indexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS stock_count_locks_count_id ON stock_count_locks (count_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS stock_movements_scope ON stock_movements (merchant_id, branch_id, product_id)',
+    );
+  }
+
+  Future<void> _validateHistoricalSchema(int version) async {
     final rows = await customSelect(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
     ).get();
     final names = rows.map((row) => row.read<String>('name')).toSet();
-    final tables = allTables.toList();
+    final tables = allTables
+        .where(
+          (t) => !{
+            'stock_counts',
+            'stock_count_items',
+            'stock_count_locks',
+          }.contains(t.actualTableName),
+        )
+        .toList();
     if (names.length != tables.length ||
         !names.containsAll(tables.map((table) => table.actualTableName))) {
-      throw StateError('Unexpected version 4 database table set.');
+      throw StateError('Unexpected version $version database table set.');
     }
     for (final table in tables) {
-      await _validateHistoricalColumns(table);
+      await _validateHistoricalColumns(table, includeV5: version >= 5);
     }
   }
 
@@ -259,10 +290,11 @@ class AppDatabase extends _$AppDatabase {
   Future<void> _validateHistoricalColumns(
     TableInfo<Table, Object?> table, {
     int legacyMilestone = 28,
+    bool includeV5 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
-      ...?_v5Columns[name],
+      if (!includeV5) ...?_v5Columns[name],
       if (legacyMilestone < 28 && name == 'users') 'branch_id',
       if (legacyMilestone < 26 && (name == 'sales' || name == 'purchases')) ...{
         'cancellation_reason',

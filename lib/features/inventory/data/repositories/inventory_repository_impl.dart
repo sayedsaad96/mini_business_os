@@ -193,6 +193,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
                 'quantity': quantity.rawValue,
                 'quantityScale': quantity.scale,
                 'inventoryValueDelta': change.valueDelta?.toString(),
+                'referenceType': movement.referenceType,
+                'referenceId': movement.referenceId,
                 'cost': movement.costPrice.minorUnits,
               }),
               createdAt: movement.createdAt,
@@ -209,7 +211,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
     if (signed.isNegative) return stock.issue(-signed);
     if (signed.isZero) return stock.valueChange(signed, valueDelta: BigInt.zero);
 
-    if (movement.referenceType == 'stock_adjustment') {
+    if (movement.referenceType == 'stock_adjustment' ||
+        movement.referenceType == 'stock_count') {
       final currentValue = stock.carryingValue;
       final gain = currentValue == null || !stock.onHand.isPositive
           ? null

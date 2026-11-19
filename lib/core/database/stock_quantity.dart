@@ -39,6 +39,49 @@ class StockQuantity {
     required String branchId,
     required String productId,
   }) async {
+    final stock = await read(
+      db,
+      merchantId: merchantId,
+      branchId: branchId,
+      productId: productId,
+    );
+    await requireUnfrozen(
+      db,
+      merchantId: merchantId,
+      branchId: branchId,
+      productId: productId,
+      productName: stock.product.name,
+    );
+    return stock;
+  }
+
+  static Future<void> requireUnfrozen(
+    AppDatabase db, {
+    required String merchantId,
+    required String productId,
+    String? branchId,
+    required String productName,
+  }) async {
+    final query = db.select(db.stockCountLocks)
+      ..where(
+        (lock) =>
+            lock.merchantId.equals(merchantId) &
+            lock.productId.equals(productId),
+      )
+      ..limit(1);
+    if (branchId != null) query.where((lock) => lock.branchId.equals(branchId));
+    if (await query.getSingleOrNull() != null) {
+      throw StateError('الصنف $productName مجمّد حتى ترحيل الجرد أو إلغائه');
+    }
+  }
+
+  /// Read the balance for a count snapshot without acquiring permission to write.
+  static Future<StockQuantity> read(
+    AppDatabase db, {
+    required String merchantId,
+    required String branchId,
+    required String productId,
+  }) async {
     final product =
         await (db.select(db.products)..where(
               (p) => p.id.equals(productId) & p.merchantId.equals(merchantId),

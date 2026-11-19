@@ -9,7 +9,9 @@ import '../../features/products/data/repositories/product_repository_impl.dart';
 import '../../features/products/domain/repositories/product_repository.dart';
 import '../../features/products/presentation/cubit/products_cubit.dart';
 import '../../features/inventory/data/repositories/inventory_repository_impl.dart';
+import '../../features/inventory/data/repositories/stock_count_repository_impl.dart';
 import '../../features/inventory/domain/repositories/inventory_repository.dart';
+import '../../features/inventory/domain/repositories/stock_count_repository.dart';
 import '../../features/inventory/presentation/cubit/inventory_cubit.dart';
 import '../../features/parties/data/repositories/party_repository_impl.dart';
 import '../../features/parties/domain/repositories/party_repository.dart';
@@ -209,6 +211,9 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   if (getIt.isRegistered<InventoryRepository>()) {
     await getIt.unregister<InventoryRepository>();
   }
+  if (getIt.isRegistered<StockCountRepository>()) {
+    await getIt.unregister<StockCountRepository>();
+  }
   if (getIt.isRegistered<ProductsCubit>()) {
     await getIt.unregister<ProductsCubit>();
   }
@@ -253,6 +258,11 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   // Feature: Inventory
   getIt.registerLazySingleton<InventoryRepository>(
     () => InventoryRepositoryImpl(getIt<AppDatabase>()),
+  );
+  getIt.registerLazySingleton<StockCountRepository>(
+    () => StockCountRepositoryImpl(
+      getIt<AppDatabase>(), getIt<StaffAuthService>(), getIt<InventoryRepository>(),
+    ),
   );
   getIt.registerFactory<InventoryCubit>(
     () => InventoryCubit(getIt<InventoryRepository>()),

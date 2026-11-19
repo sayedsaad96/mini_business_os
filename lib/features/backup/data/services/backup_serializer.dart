@@ -13,7 +13,7 @@ class BackupSerializer {
   Future<BackupPackage> serialize({
     required String merchantId,
     String? branchId,
-  }) async {
+  }) async => _db.transaction(() async {
     // 1. Fetch Merchant & Branch metadata
     final merchant = await (_db.select(_db.merchants)
           ..where((m) => m.id.equals(merchantId)))
@@ -64,6 +64,29 @@ class BackupSerializer {
         _db.select(_db.stockLevels)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.stockMovements, 'stockMovements',
         _db.select(_db.stockMovements)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(
+      _db.stockCounts,
+      'stockCounts',
+      _db.select(_db.stockCounts)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
+    await collect(
+      _db.stockCountItems,
+      'stockCountItems',
+      _db.select(_db.stockCountItems)..where(
+        (t) => t.countId.isInQuery(
+          _db.selectOnly(_db.stockCounts)
+            ..addColumns([_db.stockCounts.id])
+            ..where(_db.stockCounts.merchantId.equals(merchantId)),
+        ),
+      ),
+    );
+    await collect(
+      _db.stockCountLocks,
+      'stockCountLocks',
+      _db.select(_db.stockCountLocks)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
     await collect(_db.customers, 'customers',
         _db.select(_db.customers)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.suppliers, 'suppliers',
@@ -113,5 +136,5 @@ class BackupSerializer {
     );
 
     return BackupPackage(manifest: manifest, data: data);
-  }
+  });
 }

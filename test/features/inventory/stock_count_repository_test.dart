@@ -1,0 +1,424 @@
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
+import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
+import 'package:mini_business_os/features/inventory/data/repositories/inventory_repository_impl.dart';
+import 'package:mini_business_os/features/inventory/data/repositories/stock_count_repository_impl.dart';
+import 'package:mini_business_os/features/inventory/domain/models/stock_movement.dart';
+import 'package:mini_business_os/features/inventory/domain/repositories/stock_count_repository.dart';
+import 'package:mini_business_os/features/purchases/data/repositories/purchase_repository_impl.dart';
+import 'package:mini_business_os/features/purchases/domain/models/purchase_invoice.dart';
+import 'package:mini_business_os/features/purchases/domain/models/purchase_item.dart';
+import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
+
+void main() {
+  const merchant = 'merchant';
+  const branch = 'branch';
+  const otherBranch = 'other-branch';
+  const counted = 'counted';
+  const available = 'available';
+  late AppDatabase db;
+  late StaffRepositoryImpl staff;
+  late StaffAuthServiceImpl auth;
+  late InventoryRepositoryImpl inventory;
+  late StockCountRepository counts;
+  late DateTime now;
+
+  Future<void> signIn(String id) async {
+    auth.setActiveUser((await staff.getStaffById(id))!);
+  }
+
+  Future<String> sell(String productId, {String branchId = branch}) {
+    return SaleRepositoryImpl(db).checkoutSale(
+      sale: SaleInvoice(
+        id: 'sale-$branchId-$productId',
+        merchantId: merchant,
+        branchId: branchId,
+        invoiceNumber: 'SALE-$productId',
+        customerId: 'customer',
+        subtotal: const Money(10),
+        discountAmount: const Money(0),
+        taxAmount: const Money(0),
+        totalAmount: const Money(10),
+        paidAmount: const Money(0),
+        remainingAmount: const Money(10),
+        paymentStatus: PaymentStatus.unpaid,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      items: [
+        SaleItem(
+          id: 'line-$branchId-$productId',
+          saleId: 'sale-$branchId-$productId',
+          productId: productId,
+          productName: productId,
+          unitId: 'unit',
+          unitName: 'قطعة',
+          quantity: const Quantity(1),
+          unitPrice: const Money(10),
+          totalPrice: const Money(10),
+          createdAt: now,
+        ),
+      ],
+      payments: const [],
+    );
+  }
+
+  Future<String> receive() => PurchaseRepositoryImpl(db).receivePurchase(
+    purchase: PurchaseInvoice(
+      id: 'purchase',
+      merchantId: merchant,
+      branchId: branch,
+      invoiceNumber: 'PUR-1',
+      supplierId: 'supplier',
+      subtotal: const Money(10),
+      totalAmount: const Money(10),
+      paidAmount: const Money(0),
+      remainingAmount: const Money(10),
+      paymentStatus: PurchasePaymentStatus.unpaid,
+      createdAt: now,
+      updatedAt: now,
+    ),
+    items: [
+      PurchaseItem(
+        id: 'purchase-line',
+        purchaseId: 'purchase',
+        productId: counted,
+        productName: counted,
+        unitId: 'unit',
+        unitName: 'قطعة',
+        quantity: const Quantity(1),
+        unitCost: const Money(10),
+        totalCost: const Money(10),
+        createdAt: now,
+      ),
+    ],
+    payments: const [],
+  );
+
+  setUp(() async {
+    now = DateTime.now();
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    staff = StaffRepositoryImpl(db);
+    auth = StaffAuthServiceImpl(staff);
+    inventory = InventoryRepositoryImpl(db);
+    counts = StockCountRepositoryImpl(db, auth, inventory);
+    await db
+        .into(db.merchants)
+        .insert(
+          MerchantsCompanion.insert(
+            id: merchant,
+            merchantCode: 'M',
+            businessName: 'Store',
+            businessPreset: 'grocery',
+          ),
+        );
+    for (final id in [branch, otherBranch]) {
+      await db
+          .into(db.branches)
+          .insert(
+            BranchesCompanion.insert(
+              id: id,
+              merchantId: merchant,
+              branchCode: id,
+              name: id,
+            ),
+          );
+    }
+    for (final (id, role, branchId) in [
+      ('worker', 'cashier', branch),
+      ('manager', 'manager', branch),
+      ('other-manager', 'manager', otherBranch),
+      ('viewer', 'viewer', branch),
+      ('unassigned-owner', 'owner', null),
+    ]) {
+      await db
+          .into(db.users)
+          .insert(
+            UsersCompanion.insert(
+              id: id,
+              merchantId: merchant,
+              branchId: Value(branchId),
+              name: id,
+              role: role,
+              pinHash: 'unused',
+            ),
+          );
+    }
+    await db
+        .into(db.customers)
+        .insert(
+          CustomersCompanion.insert(
+            id: 'customer',
+            merchantId: merchant,
+            name: 'Buyer',
+          ),
+        );
+    await db
+        .into(db.suppliers)
+        .insert(
+          SuppliersCompanion.insert(
+            id: 'supplier',
+            merchantId: merchant,
+            name: 'Supplier',
+          ),
+        );
+    await db
+        .into(db.units)
+        .insert(
+          UnitsCompanion.insert(
+            id: 'unit',
+            merchantId: merchant,
+            name: 'قطعة',
+            symbol: 'ق',
+          ),
+        );
+    for (final id in [counted, available]) {
+      await db
+          .into(db.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: id,
+              merchantId: merchant,
+              name: id,
+              baseUnitId: 'unit',
+              defaultSellingPrice: 10,
+              purchaseCost: 10,
+            ),
+          );
+    }
+    for (final (branchId, productId) in [
+      (branch, counted),
+      (branch, available),
+      (otherBranch, counted),
+    ]) {
+      await inventory.recordMovement(
+        StockMovement(
+          id: 'opening-$branchId-$productId',
+          merchantId: merchant,
+          branchId: branchId,
+          productId: productId,
+          movementType: StockMovementType.opening,
+          quantity: const Quantity(10),
+          costPrice: const Money(10),
+          createdAt: now,
+        ),
+      );
+    }
+    await signIn('worker');
+  });
+
+  tearDown(() async {
+    auth.dispose();
+    await db.close();
+  });
+
+  test(
+    'blocks stock writes only for selected branch positions until cancelled',
+    () async {
+      final count = await counts.start(branchId: branch, productIds: {counted});
+
+      await expectLater(sell(counted), throwsStateError);
+      await expectLater(receive(), throwsStateError);
+      await expectLater(
+        inventory.recordDamage(
+          branchId: branch,
+          productId: counted,
+          damagedQuantity: const Quantity(1),
+          reason: 'Test',
+          userId: 'worker',
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        counts.start(branchId: branch, productIds: {counted, available}),
+        throwsStateError,
+      );
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(await db.select(db.purchases).get(), isEmpty);
+
+      await sell(available);
+      await sell(counted, branchId: otherBranch);
+      final cancelled = await counts.cancel(count.id);
+      expect(cancelled.status, StockCountStatus.cancelled);
+      expect(
+        (await inventory.getStockLevel(branch, counted))!.currentQuantity,
+        const Quantity(10),
+      );
+      await sell(counted);
+      expect(
+        (await inventory.getStockLevel(branch, counted))!.currentQuantity,
+        const Quantity(9),
+      );
+    },
+  );
+
+  test(
+    'a signed-in reviewer posts one valued adjustment and releases the freeze',
+    () async {
+      final count = await counts.start(
+        branchId: branch,
+        productIds: {counted, available},
+        blind: true,
+      );
+      final submitted = await counts.submit(
+        countId: count.id,
+        quantities: {counted: const Quantity(8), available: const Quantity(10)},
+      );
+      expect(submitted.status, StockCountStatus.review);
+      expect(submitted.items.first.countedQuantity, isNotNull);
+      await expectLater(sell(counted), throwsStateError);
+      await expectLater(counts.post(count.id), throwsStateError);
+      await signIn('unassigned-owner');
+      await expectLater(counts.post(count.id), throwsStateError);
+      await signIn('other-manager');
+      await expectLater(counts.post(count.id), throwsStateError);
+      await signIn('manager');
+      auth.lockSession();
+      await expectLater(counts.post(count.id), throwsStateError);
+      await signIn('manager');
+
+      final posted = await counts.post(count.id);
+      expect(posted.status, StockCountStatus.posted);
+      expect(posted.reviewedByUserId, 'manager');
+      final changed = posted.items.singleWhere(
+        (item) => item.productId == counted,
+      );
+      final unchanged = posted.items.singleWhere(
+        (item) => item.productId == available,
+      );
+      expect(changed.adjustmentMovementId, isNotNull);
+      expect(unchanged.adjustmentMovementId, isNull);
+      final movement =
+          await (db.select(db.stockMovements)
+                ..where((row) => row.id.equals(changed.adjustmentMovementId!)))
+              .getSingle();
+      expect(movement.referenceId, count.id);
+      expect(movement.quantityValue, BigInt.from(-2));
+      expect(movement.inventoryValueDelta, BigInt.from(-2000));
+      await expectLater(counts.post(count.id), throwsStateError);
+      await receive();
+      expect(
+        (await inventory.getStockLevel(branch, counted))!.currentQuantity,
+        const Quantity(9),
+      );
+    },
+  );
+
+  test('stale snapshot stops posting without releasing its freezes', () async {
+    final count = await counts.start(
+      branchId: branch,
+      productIds: {counted, available},
+    );
+    await counts.submit(
+      countId: count.id,
+      quantities: {counted: const Quantity(8), available: const Quantity(7)},
+    );
+    await (db.update(db.stockLevels)..where(
+          (row) =>
+              row.branchId.equals(branch) & row.productId.equals(available),
+        ))
+        .write(
+          StockLevelsCompanion(currentQuantityValue: Value(BigInt.from(9))),
+        );
+    await signIn('manager');
+
+    await expectLater(counts.post(count.id), throwsStateError);
+    expect(
+      (await counts.listCounts(branch)).single.status,
+      StockCountStatus.review,
+    );
+    expect(
+      (await inventory.getStockLevel(branch, counted))!.currentQuantity,
+      const Quantity(10),
+    );
+    await expectLater(sell(counted), throwsStateError);
+    await expectLater(sell(available), throwsStateError);
+    await counts.cancel(count.id);
+    await sell(counted);
+  });
+
+  test('viewer cannot open a stock count', () async {
+    await signIn('viewer');
+    await expectLater(
+      counts.start(branchId: branch, productIds: {counted}),
+      throwsStateError,
+    );
+    expect(await counts.listCounts(branch), isEmpty);
+  });
+
+  test(
+    'a restored count preserves the freeze and still validates its snapshot',
+    () async {
+      final count = await counts.start(branchId: branch, productIds: {counted});
+      await counts.submit(
+        countId: count.id,
+        quantities: {counted: const Quantity(11)},
+      );
+      final backup = await BackupSerializer(db).serialize(merchantId: merchant);
+      await BackupDeserializer(db).restore(backup);
+
+      await expectLater(sell(counted), throwsStateError);
+      await signIn('manager');
+      final posted = await counts.post(count.id);
+      expect(posted.status, StockCountStatus.posted);
+      final stock = await db.select(db.stockLevels).get();
+      final position = stock.singleWhere(
+        (row) => row.branchId == branch && row.productId == counted,
+      );
+      expect(position.currentQuantityValue, BigInt.from(11));
+      expect(position.inventoryValue, BigInt.from(11000));
+    },
+  );
+
+  test(
+    'an adjustment failure rolls back earlier adjustments and lock release',
+    () async {
+      final count = await counts.start(
+        branchId: branch,
+        productIds: {counted, available},
+      );
+      await counts.submit(
+        countId: count.id,
+        quantities: {counted: const Quantity(8), available: const Quantity(7)},
+      );
+      await db.customStatement('''
+      CREATE TRIGGER reject_counted_adjustment BEFORE INSERT ON stock_movements
+      WHEN NEW.reference_type = 'stock_count' AND NEW.product_id = 'counted'
+      BEGIN SELECT RAISE(ABORT, 'count test failure'); END
+    ''');
+      await signIn('manager');
+
+      await expectLater(
+        counts.post(count.id),
+        throwsA(
+          predicate<Object>(
+            (error) => error.toString().contains('count test failure'),
+          ),
+        ),
+      );
+      expect(
+        (await counts.listCounts(branch)).single.status,
+        StockCountStatus.review,
+      );
+      expect(
+        (await inventory.getStockLevel(branch, available))!.currentQuantity,
+        const Quantity(10),
+      );
+      final adjustments = await (db.select(
+        db.stockMovements,
+      )..where((row) => row.referenceId.equals(count.id))).get();
+      expect(adjustments, isEmpty);
+      await expectLater(sell(counted), throwsStateError);
+      await expectLater(sell(available), throwsStateError);
+    },
+  );
+}

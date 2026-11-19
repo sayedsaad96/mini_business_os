@@ -22746,6 +22746,1480 @@ class PostingDeviceSequencesCompanion
   }
 }
 
+class $StockCountsTable extends StockCounts
+    with TableInfo<$StockCountsTable, StockCountEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockCountsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _openedByUserIdMeta = const VerificationMeta(
+    'openedByUserId',
+  );
+  @override
+  late final GeneratedColumn<String> openedByUserId = GeneratedColumn<String>(
+    'opened_by_user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _blindMeta = const VerificationMeta('blind');
+  @override
+  late final GeneratedColumn<bool> blind = GeneratedColumn<bool>(
+    'blind',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("blind" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _reviewedByUserIdMeta = const VerificationMeta(
+    'reviewedByUserId',
+  );
+  @override
+  late final GeneratedColumn<String> reviewedByUserId = GeneratedColumn<String>(
+    'reviewed_by_user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _closedAtMeta = const VerificationMeta(
+    'closedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> closedAt = GeneratedColumn<DateTime>(
+    'closed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    openedByUserId,
+    status,
+    blind,
+    reviewedByUserId,
+    createdAt,
+    closedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_counts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockCountEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('opened_by_user_id')) {
+      context.handle(
+        _openedByUserIdMeta,
+        openedByUserId.isAcceptableOrUnknown(
+          data['opened_by_user_id']!,
+          _openedByUserIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_openedByUserIdMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('blind')) {
+      context.handle(
+        _blindMeta,
+        blind.isAcceptableOrUnknown(data['blind']!, _blindMeta),
+      );
+    }
+    if (data.containsKey('reviewed_by_user_id')) {
+      context.handle(
+        _reviewedByUserIdMeta,
+        reviewedByUserId.isAcceptableOrUnknown(
+          data['reviewed_by_user_id']!,
+          _reviewedByUserIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('closed_at')) {
+      context.handle(
+        _closedAtMeta,
+        closedAt.isAcceptableOrUnknown(data['closed_at']!, _closedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StockCountEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockCountEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      openedByUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}opened_by_user_id'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      blind: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}blind'],
+      )!,
+      reviewedByUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reviewed_by_user_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      closedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}closed_at'],
+      ),
+    );
+  }
+
+  @override
+  $StockCountsTable createAlias(String alias) {
+    return $StockCountsTable(attachedDatabase, alias);
+  }
+}
+
+class StockCountEntry extends DataClass implements Insertable<StockCountEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String openedByUserId;
+  final String status;
+  final bool blind;
+  final String? reviewedByUserId;
+  final DateTime createdAt;
+  final DateTime? closedAt;
+  const StockCountEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.openedByUserId,
+    required this.status,
+    required this.blind,
+    this.reviewedByUserId,
+    required this.createdAt,
+    this.closedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['opened_by_user_id'] = Variable<String>(openedByUserId);
+    map['status'] = Variable<String>(status);
+    map['blind'] = Variable<bool>(blind);
+    if (!nullToAbsent || reviewedByUserId != null) {
+      map['reviewed_by_user_id'] = Variable<String>(reviewedByUserId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || closedAt != null) {
+      map['closed_at'] = Variable<DateTime>(closedAt);
+    }
+    return map;
+  }
+
+  StockCountsCompanion toCompanion(bool nullToAbsent) {
+    return StockCountsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      openedByUserId: Value(openedByUserId),
+      status: Value(status),
+      blind: Value(blind),
+      reviewedByUserId: reviewedByUserId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reviewedByUserId),
+      createdAt: Value(createdAt),
+      closedAt: closedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(closedAt),
+    );
+  }
+
+  factory StockCountEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockCountEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      openedByUserId: serializer.fromJson<String>(json['openedByUserId']),
+      status: serializer.fromJson<String>(json['status']),
+      blind: serializer.fromJson<bool>(json['blind']),
+      reviewedByUserId: serializer.fromJson<String?>(json['reviewedByUserId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      closedAt: serializer.fromJson<DateTime?>(json['closedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'openedByUserId': serializer.toJson<String>(openedByUserId),
+      'status': serializer.toJson<String>(status),
+      'blind': serializer.toJson<bool>(blind),
+      'reviewedByUserId': serializer.toJson<String?>(reviewedByUserId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'closedAt': serializer.toJson<DateTime?>(closedAt),
+    };
+  }
+
+  StockCountEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? openedByUserId,
+    String? status,
+    bool? blind,
+    Value<String?> reviewedByUserId = const Value.absent(),
+    DateTime? createdAt,
+    Value<DateTime?> closedAt = const Value.absent(),
+  }) => StockCountEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    openedByUserId: openedByUserId ?? this.openedByUserId,
+    status: status ?? this.status,
+    blind: blind ?? this.blind,
+    reviewedByUserId: reviewedByUserId.present
+        ? reviewedByUserId.value
+        : this.reviewedByUserId,
+    createdAt: createdAt ?? this.createdAt,
+    closedAt: closedAt.present ? closedAt.value : this.closedAt,
+  );
+  StockCountEntry copyWithCompanion(StockCountsCompanion data) {
+    return StockCountEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      openedByUserId: data.openedByUserId.present
+          ? data.openedByUserId.value
+          : this.openedByUserId,
+      status: data.status.present ? data.status.value : this.status,
+      blind: data.blind.present ? data.blind.value : this.blind,
+      reviewedByUserId: data.reviewedByUserId.present
+          ? data.reviewedByUserId.value
+          : this.reviewedByUserId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockCountEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('openedByUserId: $openedByUserId, ')
+          ..write('status: $status, ')
+          ..write('blind: $blind, ')
+          ..write('reviewedByUserId: $reviewedByUserId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('closedAt: $closedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    openedByUserId,
+    status,
+    blind,
+    reviewedByUserId,
+    createdAt,
+    closedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockCountEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.openedByUserId == this.openedByUserId &&
+          other.status == this.status &&
+          other.blind == this.blind &&
+          other.reviewedByUserId == this.reviewedByUserId &&
+          other.createdAt == this.createdAt &&
+          other.closedAt == this.closedAt);
+}
+
+class StockCountsCompanion extends UpdateCompanion<StockCountEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> openedByUserId;
+  final Value<String> status;
+  final Value<bool> blind;
+  final Value<String?> reviewedByUserId;
+  final Value<DateTime> createdAt;
+  final Value<DateTime?> closedAt;
+  final Value<int> rowid;
+  const StockCountsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.openedByUserId = const Value.absent(),
+    this.status = const Value.absent(),
+    this.blind = const Value.absent(),
+    this.reviewedByUserId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.closedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockCountsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String openedByUserId,
+    required String status,
+    this.blind = const Value.absent(),
+    this.reviewedByUserId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.closedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       openedByUserId = Value(openedByUserId),
+       status = Value(status);
+  static Insertable<StockCountEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? openedByUserId,
+    Expression<String>? status,
+    Expression<bool>? blind,
+    Expression<String>? reviewedByUserId,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? closedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (openedByUserId != null) 'opened_by_user_id': openedByUserId,
+      if (status != null) 'status': status,
+      if (blind != null) 'blind': blind,
+      if (reviewedByUserId != null) 'reviewed_by_user_id': reviewedByUserId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (closedAt != null) 'closed_at': closedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockCountsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? openedByUserId,
+    Value<String>? status,
+    Value<bool>? blind,
+    Value<String?>? reviewedByUserId,
+    Value<DateTime>? createdAt,
+    Value<DateTime?>? closedAt,
+    Value<int>? rowid,
+  }) {
+    return StockCountsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      openedByUserId: openedByUserId ?? this.openedByUserId,
+      status: status ?? this.status,
+      blind: blind ?? this.blind,
+      reviewedByUserId: reviewedByUserId ?? this.reviewedByUserId,
+      createdAt: createdAt ?? this.createdAt,
+      closedAt: closedAt ?? this.closedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (openedByUserId.present) {
+      map['opened_by_user_id'] = Variable<String>(openedByUserId.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (blind.present) {
+      map['blind'] = Variable<bool>(blind.value);
+    }
+    if (reviewedByUserId.present) {
+      map['reviewed_by_user_id'] = Variable<String>(reviewedByUserId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (closedAt.present) {
+      map['closed_at'] = Variable<DateTime>(closedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockCountsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('openedByUserId: $openedByUserId, ')
+          ..write('status: $status, ')
+          ..write('blind: $blind, ')
+          ..write('reviewedByUserId: $reviewedByUserId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('closedAt: $closedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StockCountItemsTable extends StockCountItems
+    with TableInfo<$StockCountItemsTable, StockCountItemEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockCountItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _countIdMeta = const VerificationMeta(
+    'countId',
+  );
+  @override
+  late final GeneratedColumn<String> countId = GeneratedColumn<String>(
+    'count_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES stock_counts (id)',
+    ),
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _productNameMeta = const VerificationMeta(
+    'productName',
+  );
+  @override
+  late final GeneratedColumn<String> productName = GeneratedColumn<String>(
+    'product_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snapshotQuantityMeta = const VerificationMeta(
+    'snapshotQuantity',
+  );
+  @override
+  late final GeneratedColumn<BigInt> snapshotQuantity = GeneratedColumn<BigInt>(
+    'snapshot_quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.bigInt,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _quantityScaleMeta = const VerificationMeta(
+    'quantityScale',
+  );
+  @override
+  late final GeneratedColumn<int> quantityScale = GeneratedColumn<int>(
+    'quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _snapshotVersionMeta = const VerificationMeta(
+    'snapshotVersion',
+  );
+  @override
+  late final GeneratedColumn<String> snapshotVersion = GeneratedColumn<String>(
+    'snapshot_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _countedQuantityMeta = const VerificationMeta(
+    'countedQuantity',
+  );
+  @override
+  late final GeneratedColumn<BigInt> countedQuantity = GeneratedColumn<BigInt>(
+    'counted_quantity',
+    aliasedName,
+    true,
+    type: DriftSqlType.bigInt,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _adjustmentMovementIdMeta =
+      const VerificationMeta('adjustmentMovementId');
+  @override
+  late final GeneratedColumn<String> adjustmentMovementId =
+      GeneratedColumn<String>(
+        'adjustment_movement_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES stock_movements (id)',
+        ),
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    countId,
+    productId,
+    productName,
+    snapshotQuantity,
+    quantityScale,
+    snapshotVersion,
+    countedQuantity,
+    adjustmentMovementId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_count_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockCountItemEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('count_id')) {
+      context.handle(
+        _countIdMeta,
+        countId.isAcceptableOrUnknown(data['count_id']!, _countIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_countIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('product_name')) {
+      context.handle(
+        _productNameMeta,
+        productName.isAcceptableOrUnknown(
+          data['product_name']!,
+          _productNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_productNameMeta);
+    }
+    if (data.containsKey('snapshot_quantity')) {
+      context.handle(
+        _snapshotQuantityMeta,
+        snapshotQuantity.isAcceptableOrUnknown(
+          data['snapshot_quantity']!,
+          _snapshotQuantityMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotQuantityMeta);
+    }
+    if (data.containsKey('quantity_scale')) {
+      context.handle(
+        _quantityScaleMeta,
+        quantityScale.isAcceptableOrUnknown(
+          data['quantity_scale']!,
+          _quantityScaleMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_quantityScaleMeta);
+    }
+    if (data.containsKey('snapshot_version')) {
+      context.handle(
+        _snapshotVersionMeta,
+        snapshotVersion.isAcceptableOrUnknown(
+          data['snapshot_version']!,
+          _snapshotVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotVersionMeta);
+    }
+    if (data.containsKey('counted_quantity')) {
+      context.handle(
+        _countedQuantityMeta,
+        countedQuantity.isAcceptableOrUnknown(
+          data['counted_quantity']!,
+          _countedQuantityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('adjustment_movement_id')) {
+      context.handle(
+        _adjustmentMovementIdMeta,
+        adjustmentMovementId.isAcceptableOrUnknown(
+          data['adjustment_movement_id']!,
+          _adjustmentMovementIdMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {countId, productId};
+  @override
+  StockCountItemEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockCountItemEntry(
+      countId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}count_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      productName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_name'],
+      )!,
+      snapshotQuantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}snapshot_quantity'],
+      )!,
+      quantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity_scale'],
+      )!,
+      snapshotVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot_version'],
+      )!,
+      countedQuantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}counted_quantity'],
+      ),
+      adjustmentMovementId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}adjustment_movement_id'],
+      ),
+    );
+  }
+
+  @override
+  $StockCountItemsTable createAlias(String alias) {
+    return $StockCountItemsTable(attachedDatabase, alias);
+  }
+}
+
+class StockCountItemEntry extends DataClass
+    implements Insertable<StockCountItemEntry> {
+  final String countId;
+  final String productId;
+  final String productName;
+  final BigInt snapshotQuantity;
+  final int quantityScale;
+  final String snapshotVersion;
+  final BigInt? countedQuantity;
+  final String? adjustmentMovementId;
+  const StockCountItemEntry({
+    required this.countId,
+    required this.productId,
+    required this.productName,
+    required this.snapshotQuantity,
+    required this.quantityScale,
+    required this.snapshotVersion,
+    this.countedQuantity,
+    this.adjustmentMovementId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['count_id'] = Variable<String>(countId);
+    map['product_id'] = Variable<String>(productId);
+    map['product_name'] = Variable<String>(productName);
+    map['snapshot_quantity'] = Variable<BigInt>(snapshotQuantity);
+    map['quantity_scale'] = Variable<int>(quantityScale);
+    map['snapshot_version'] = Variable<String>(snapshotVersion);
+    if (!nullToAbsent || countedQuantity != null) {
+      map['counted_quantity'] = Variable<BigInt>(countedQuantity);
+    }
+    if (!nullToAbsent || adjustmentMovementId != null) {
+      map['adjustment_movement_id'] = Variable<String>(adjustmentMovementId);
+    }
+    return map;
+  }
+
+  StockCountItemsCompanion toCompanion(bool nullToAbsent) {
+    return StockCountItemsCompanion(
+      countId: Value(countId),
+      productId: Value(productId),
+      productName: Value(productName),
+      snapshotQuantity: Value(snapshotQuantity),
+      quantityScale: Value(quantityScale),
+      snapshotVersion: Value(snapshotVersion),
+      countedQuantity: countedQuantity == null && nullToAbsent
+          ? const Value.absent()
+          : Value(countedQuantity),
+      adjustmentMovementId: adjustmentMovementId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(adjustmentMovementId),
+    );
+  }
+
+  factory StockCountItemEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockCountItemEntry(
+      countId: serializer.fromJson<String>(json['countId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      productName: serializer.fromJson<String>(json['productName']),
+      snapshotQuantity: serializer.fromJson<BigInt>(json['snapshotQuantity']),
+      quantityScale: serializer.fromJson<int>(json['quantityScale']),
+      snapshotVersion: serializer.fromJson<String>(json['snapshotVersion']),
+      countedQuantity: serializer.fromJson<BigInt?>(json['countedQuantity']),
+      adjustmentMovementId: serializer.fromJson<String?>(
+        json['adjustmentMovementId'],
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'countId': serializer.toJson<String>(countId),
+      'productId': serializer.toJson<String>(productId),
+      'productName': serializer.toJson<String>(productName),
+      'snapshotQuantity': serializer.toJson<BigInt>(snapshotQuantity),
+      'quantityScale': serializer.toJson<int>(quantityScale),
+      'snapshotVersion': serializer.toJson<String>(snapshotVersion),
+      'countedQuantity': serializer.toJson<BigInt?>(countedQuantity),
+      'adjustmentMovementId': serializer.toJson<String?>(adjustmentMovementId),
+    };
+  }
+
+  StockCountItemEntry copyWith({
+    String? countId,
+    String? productId,
+    String? productName,
+    BigInt? snapshotQuantity,
+    int? quantityScale,
+    String? snapshotVersion,
+    Value<BigInt?> countedQuantity = const Value.absent(),
+    Value<String?> adjustmentMovementId = const Value.absent(),
+  }) => StockCountItemEntry(
+    countId: countId ?? this.countId,
+    productId: productId ?? this.productId,
+    productName: productName ?? this.productName,
+    snapshotQuantity: snapshotQuantity ?? this.snapshotQuantity,
+    quantityScale: quantityScale ?? this.quantityScale,
+    snapshotVersion: snapshotVersion ?? this.snapshotVersion,
+    countedQuantity: countedQuantity.present
+        ? countedQuantity.value
+        : this.countedQuantity,
+    adjustmentMovementId: adjustmentMovementId.present
+        ? adjustmentMovementId.value
+        : this.adjustmentMovementId,
+  );
+  StockCountItemEntry copyWithCompanion(StockCountItemsCompanion data) {
+    return StockCountItemEntry(
+      countId: data.countId.present ? data.countId.value : this.countId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      productName: data.productName.present
+          ? data.productName.value
+          : this.productName,
+      snapshotQuantity: data.snapshotQuantity.present
+          ? data.snapshotQuantity.value
+          : this.snapshotQuantity,
+      quantityScale: data.quantityScale.present
+          ? data.quantityScale.value
+          : this.quantityScale,
+      snapshotVersion: data.snapshotVersion.present
+          ? data.snapshotVersion.value
+          : this.snapshotVersion,
+      countedQuantity: data.countedQuantity.present
+          ? data.countedQuantity.value
+          : this.countedQuantity,
+      adjustmentMovementId: data.adjustmentMovementId.present
+          ? data.adjustmentMovementId.value
+          : this.adjustmentMovementId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockCountItemEntry(')
+          ..write('countId: $countId, ')
+          ..write('productId: $productId, ')
+          ..write('productName: $productName, ')
+          ..write('snapshotQuantity: $snapshotQuantity, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('snapshotVersion: $snapshotVersion, ')
+          ..write('countedQuantity: $countedQuantity, ')
+          ..write('adjustmentMovementId: $adjustmentMovementId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    countId,
+    productId,
+    productName,
+    snapshotQuantity,
+    quantityScale,
+    snapshotVersion,
+    countedQuantity,
+    adjustmentMovementId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockCountItemEntry &&
+          other.countId == this.countId &&
+          other.productId == this.productId &&
+          other.productName == this.productName &&
+          other.snapshotQuantity == this.snapshotQuantity &&
+          other.quantityScale == this.quantityScale &&
+          other.snapshotVersion == this.snapshotVersion &&
+          other.countedQuantity == this.countedQuantity &&
+          other.adjustmentMovementId == this.adjustmentMovementId);
+}
+
+class StockCountItemsCompanion extends UpdateCompanion<StockCountItemEntry> {
+  final Value<String> countId;
+  final Value<String> productId;
+  final Value<String> productName;
+  final Value<BigInt> snapshotQuantity;
+  final Value<int> quantityScale;
+  final Value<String> snapshotVersion;
+  final Value<BigInt?> countedQuantity;
+  final Value<String?> adjustmentMovementId;
+  final Value<int> rowid;
+  const StockCountItemsCompanion({
+    this.countId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.productName = const Value.absent(),
+    this.snapshotQuantity = const Value.absent(),
+    this.quantityScale = const Value.absent(),
+    this.snapshotVersion = const Value.absent(),
+    this.countedQuantity = const Value.absent(),
+    this.adjustmentMovementId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockCountItemsCompanion.insert({
+    required String countId,
+    required String productId,
+    required String productName,
+    required BigInt snapshotQuantity,
+    required int quantityScale,
+    required String snapshotVersion,
+    this.countedQuantity = const Value.absent(),
+    this.adjustmentMovementId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : countId = Value(countId),
+       productId = Value(productId),
+       productName = Value(productName),
+       snapshotQuantity = Value(snapshotQuantity),
+       quantityScale = Value(quantityScale),
+       snapshotVersion = Value(snapshotVersion);
+  static Insertable<StockCountItemEntry> custom({
+    Expression<String>? countId,
+    Expression<String>? productId,
+    Expression<String>? productName,
+    Expression<BigInt>? snapshotQuantity,
+    Expression<int>? quantityScale,
+    Expression<String>? snapshotVersion,
+    Expression<BigInt>? countedQuantity,
+    Expression<String>? adjustmentMovementId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (countId != null) 'count_id': countId,
+      if (productId != null) 'product_id': productId,
+      if (productName != null) 'product_name': productName,
+      if (snapshotQuantity != null) 'snapshot_quantity': snapshotQuantity,
+      if (quantityScale != null) 'quantity_scale': quantityScale,
+      if (snapshotVersion != null) 'snapshot_version': snapshotVersion,
+      if (countedQuantity != null) 'counted_quantity': countedQuantity,
+      if (adjustmentMovementId != null)
+        'adjustment_movement_id': adjustmentMovementId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockCountItemsCompanion copyWith({
+    Value<String>? countId,
+    Value<String>? productId,
+    Value<String>? productName,
+    Value<BigInt>? snapshotQuantity,
+    Value<int>? quantityScale,
+    Value<String>? snapshotVersion,
+    Value<BigInt?>? countedQuantity,
+    Value<String?>? adjustmentMovementId,
+    Value<int>? rowid,
+  }) {
+    return StockCountItemsCompanion(
+      countId: countId ?? this.countId,
+      productId: productId ?? this.productId,
+      productName: productName ?? this.productName,
+      snapshotQuantity: snapshotQuantity ?? this.snapshotQuantity,
+      quantityScale: quantityScale ?? this.quantityScale,
+      snapshotVersion: snapshotVersion ?? this.snapshotVersion,
+      countedQuantity: countedQuantity ?? this.countedQuantity,
+      adjustmentMovementId: adjustmentMovementId ?? this.adjustmentMovementId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (countId.present) {
+      map['count_id'] = Variable<String>(countId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (productName.present) {
+      map['product_name'] = Variable<String>(productName.value);
+    }
+    if (snapshotQuantity.present) {
+      map['snapshot_quantity'] = Variable<BigInt>(snapshotQuantity.value);
+    }
+    if (quantityScale.present) {
+      map['quantity_scale'] = Variable<int>(quantityScale.value);
+    }
+    if (snapshotVersion.present) {
+      map['snapshot_version'] = Variable<String>(snapshotVersion.value);
+    }
+    if (countedQuantity.present) {
+      map['counted_quantity'] = Variable<BigInt>(countedQuantity.value);
+    }
+    if (adjustmentMovementId.present) {
+      map['adjustment_movement_id'] = Variable<String>(
+        adjustmentMovementId.value,
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockCountItemsCompanion(')
+          ..write('countId: $countId, ')
+          ..write('productId: $productId, ')
+          ..write('productName: $productName, ')
+          ..write('snapshotQuantity: $snapshotQuantity, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('snapshotVersion: $snapshotVersion, ')
+          ..write('countedQuantity: $countedQuantity, ')
+          ..write('adjustmentMovementId: $adjustmentMovementId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StockCountLocksTable extends StockCountLocks
+    with TableInfo<$StockCountLocksTable, StockCountLockEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StockCountLocksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _countIdMeta = const VerificationMeta(
+    'countId',
+  );
+  @override
+  late final GeneratedColumn<String> countId = GeneratedColumn<String>(
+    'count_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES stock_counts (id)',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantId,
+    branchId,
+    productId,
+    countId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'stock_count_locks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StockCountLockEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('count_id')) {
+      context.handle(
+        _countIdMeta,
+        countId.isAcceptableOrUnknown(data['count_id']!, _countIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_countIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchantId, branchId, productId};
+  @override
+  StockCountLockEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StockCountLockEntry(
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      countId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}count_id'],
+      )!,
+    );
+  }
+
+  @override
+  $StockCountLocksTable createAlias(String alias) {
+    return $StockCountLocksTable(attachedDatabase, alias);
+  }
+}
+
+class StockCountLockEntry extends DataClass
+    implements Insertable<StockCountLockEntry> {
+  final String merchantId;
+  final String branchId;
+  final String productId;
+  final String countId;
+  const StockCountLockEntry({
+    required this.merchantId,
+    required this.branchId,
+    required this.productId,
+    required this.countId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['product_id'] = Variable<String>(productId);
+    map['count_id'] = Variable<String>(countId);
+    return map;
+  }
+
+  StockCountLocksCompanion toCompanion(bool nullToAbsent) {
+    return StockCountLocksCompanion(
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      productId: Value(productId),
+      countId: Value(countId),
+    );
+  }
+
+  factory StockCountLockEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StockCountLockEntry(
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      countId: serializer.fromJson<String>(json['countId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'productId': serializer.toJson<String>(productId),
+      'countId': serializer.toJson<String>(countId),
+    };
+  }
+
+  StockCountLockEntry copyWith({
+    String? merchantId,
+    String? branchId,
+    String? productId,
+    String? countId,
+  }) => StockCountLockEntry(
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    productId: productId ?? this.productId,
+    countId: countId ?? this.countId,
+  );
+  StockCountLockEntry copyWithCompanion(StockCountLocksCompanion data) {
+    return StockCountLockEntry(
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      countId: data.countId.present ? data.countId.value : this.countId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockCountLockEntry(')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('productId: $productId, ')
+          ..write('countId: $countId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(merchantId, branchId, productId, countId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StockCountLockEntry &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.productId == this.productId &&
+          other.countId == this.countId);
+}
+
+class StockCountLocksCompanion extends UpdateCompanion<StockCountLockEntry> {
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> productId;
+  final Value<String> countId;
+  final Value<int> rowid;
+  const StockCountLocksCompanion({
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.countId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StockCountLocksCompanion.insert({
+    required String merchantId,
+    required String branchId,
+    required String productId,
+    required String countId,
+    this.rowid = const Value.absent(),
+  }) : merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       productId = Value(productId),
+       countId = Value(countId);
+  static Insertable<StockCountLockEntry> custom({
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? productId,
+    Expression<String>? countId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (productId != null) 'product_id': productId,
+      if (countId != null) 'count_id': countId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StockCountLocksCompanion copyWith({
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? productId,
+    Value<String>? countId,
+    Value<int>? rowid,
+  }) {
+    return StockCountLocksCompanion(
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      productId: productId ?? this.productId,
+      countId: countId ?? this.countId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (countId.present) {
+      map['count_id'] = Variable<String>(countId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StockCountLocksCompanion(')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('productId: $productId, ')
+          ..write('countId: $countId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -22793,6 +24267,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $PostingDeviceSequencesTable postingDeviceSequences =
       $PostingDeviceSequencesTable(this);
+  late final $StockCountsTable stockCounts = $StockCountsTable(this);
+  late final $StockCountItemsTable stockCountItems = $StockCountItemsTable(
+    this,
+  );
+  late final $StockCountLocksTable stockCountLocks = $StockCountLocksTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -22831,6 +24312,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     issuedDocumentNumbers,
     postingReceipts,
     postingDeviceSequences,
+    stockCounts,
+    stockCountItems,
+    stockCountLocks,
   ];
 }
 
@@ -24095,6 +25579,44 @@ final class $$BranchesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$StockCountsTable, List<StockCountEntry>>
+  _stockCountsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stockCounts,
+    aliasName: 'branches__id__stock_counts__branch_id',
+  );
+
+  $$StockCountsTableProcessedTableManager get stockCountsRefs {
+    final manager = $$StockCountsTableTableManager(
+      $_db,
+      $_db.stockCounts,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_stockCountsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$StockCountLocksTable, List<StockCountLockEntry>>
+  _stockCountLocksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stockCountLocks,
+    aliasName: 'branches__id__stock_count_locks__branch_id',
+  );
+
+  $$StockCountLocksTableProcessedTableManager get stockCountLocksRefs {
+    final manager = $$StockCountLocksTableTableManager(
+      $_db,
+      $_db.stockCountLocks,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockCountLocksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$BranchesTableFilterComposer
@@ -24437,6 +25959,56 @@ class $$BranchesTableFilterComposer
           }) => $$ReturnsTableFilterComposer(
             $db: $db,
             $table: $db.returns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> stockCountsRefs(
+    Expression<bool> Function($$StockCountsTableFilterComposer f) f,
+  ) {
+    final $$StockCountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCounts,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> stockCountLocksRefs(
+    Expression<bool> Function($$StockCountLocksTableFilterComposer f) f,
+  ) {
+    final $$StockCountLocksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountLocks,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountLocksTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCountLocks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -24834,6 +26406,56 @@ class $$BranchesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> stockCountsRefs<T extends Object>(
+    Expression<T> Function($$StockCountsTableAnnotationComposer a) f,
+  ) {
+    final $$StockCountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCounts,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> stockCountLocksRefs<T extends Object>(
+    Expression<T> Function($$StockCountLocksTableAnnotationComposer a) f,
+  ) {
+    final $$StockCountLocksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountLocks,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountLocksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCountLocks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$BranchesTableTableManager
@@ -24862,6 +26484,8 @@ class $$BranchesTableTableManager
             bool moneyTransfersRefs,
             bool cashShiftsRefs,
             bool returnsRefs,
+            bool stockCountsRefs,
+            bool stockCountLocksRefs,
           })
         > {
   $$BranchesTableTableManager(_$AppDatabase db, $BranchesTable table)
@@ -24941,6 +26565,8 @@ class $$BranchesTableTableManager
                 moneyTransfersRefs = false,
                 cashShiftsRefs = false,
                 returnsRefs = false,
+                stockCountsRefs = false,
+                stockCountLocksRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -24957,6 +26583,8 @@ class $$BranchesTableTableManager
                     if (moneyTransfersRefs) db.moneyTransfers,
                     if (cashShiftsRefs) db.cashShifts,
                     if (returnsRefs) db.returns,
+                    if (stockCountsRefs) db.stockCounts,
+                    if (stockCountLocksRefs) db.stockCountLocks,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -25213,6 +26841,48 @@ class $$BranchesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (stockCountsRefs)
+                        await $_getPrefetchedData<
+                          Branch,
+                          $BranchesTable,
+                          StockCountEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._stockCountsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockCountsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.branchId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (stockCountLocksRefs)
+                        await $_getPrefetchedData<
+                          Branch,
+                          $BranchesTable,
+                          StockCountLockEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._stockCountLocksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockCountLocksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.branchId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -25246,6 +26916,8 @@ typedef $$BranchesTableProcessedTableManager =
         bool moneyTransfersRefs,
         bool cashShiftsRefs,
         bool returnsRefs,
+        bool stockCountsRefs,
+        bool stockCountLocksRefs,
       })
     >;
 typedef $$DevicesTableCreateCompanionBuilder = DevicesCompanion Function({
@@ -27402,6 +29074,46 @@ final class $$ProductsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$StockCountItemsTable, List<StockCountItemEntry>>
+  _stockCountItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stockCountItems,
+    aliasName: 'products__id__stock_count_items__product_id',
+  );
+
+  $$StockCountItemsTableProcessedTableManager get stockCountItemsRefs {
+    final manager = $$StockCountItemsTableTableManager(
+      $_db,
+      $_db.stockCountItems,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockCountItemsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$StockCountLocksTable, List<StockCountLockEntry>>
+  _stockCountLocksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stockCountLocks,
+    aliasName: 'products__id__stock_count_locks__product_id',
+  );
+
+  $$StockCountLocksTableProcessedTableManager get stockCountLocksRefs {
+    final manager = $$StockCountLocksTableTableManager(
+      $_db,
+      $_db.stockCountLocks,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockCountLocksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ProductsTableFilterComposer
@@ -27660,6 +29372,56 @@ class $$ProductsTableFilterComposer
           }) => $$ReturnItemsTableFilterComposer(
             $db: $db,
             $table: $db.returnItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> stockCountItemsRefs(
+    Expression<bool> Function($$StockCountItemsTableFilterComposer f) f,
+  ) {
+    final $$StockCountItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountItems,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCountItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> stockCountLocksRefs(
+    Expression<bool> Function($$StockCountLocksTableFilterComposer f) f,
+  ) {
+    final $$StockCountLocksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountLocks,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountLocksTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCountLocks,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -28036,6 +29798,56 @@ class $$ProductsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> stockCountItemsRefs<T extends Object>(
+    Expression<T> Function($$StockCountItemsTableAnnotationComposer a) f,
+  ) {
+    final $$StockCountItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountItems,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCountItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> stockCountLocksRefs<T extends Object>(
+    Expression<T> Function($$StockCountLocksTableAnnotationComposer a) f,
+  ) {
+    final $$StockCountLocksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountLocks,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountLocksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCountLocks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ProductsTableTableManager
@@ -28060,6 +29872,8 @@ class $$ProductsTableTableManager
             bool saleItemsRefs,
             bool purchaseItemsRefs,
             bool returnItemsRefs,
+            bool stockCountItemsRefs,
+            bool stockCountLocksRefs,
           })
         > {
   $$ProductsTableTableManager(_$AppDatabase db, $ProductsTable table)
@@ -28159,6 +29973,8 @@ class $$ProductsTableTableManager
                 saleItemsRefs = false,
                 purchaseItemsRefs = false,
                 returnItemsRefs = false,
+                stockCountItemsRefs = false,
+                stockCountLocksRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -28169,6 +29985,8 @@ class $$ProductsTableTableManager
                     if (saleItemsRefs) db.saleItems,
                     if (purchaseItemsRefs) db.purchaseItems,
                     if (returnItemsRefs) db.returnItems,
+                    if (stockCountItemsRefs) db.stockCountItems,
+                    if (stockCountLocksRefs) db.stockCountLocks,
                   ],
                   addJoins:
                       <
@@ -28339,6 +30157,48 @@ class $$ProductsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (stockCountItemsRefs)
+                        await $_getPrefetchedData<
+                          ProductEntry,
+                          $ProductsTable,
+                          StockCountItemEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._stockCountItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockCountItemsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.productId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (stockCountLocksRefs)
+                        await $_getPrefetchedData<
+                          ProductEntry,
+                          $ProductsTable,
+                          StockCountLockEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._stockCountLocksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockCountLocksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.productId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -28368,6 +30228,8 @@ typedef $$ProductsTableProcessedTableManager =
         bool saleItemsRefs,
         bool purchaseItemsRefs,
         bool returnItemsRefs,
+        bool stockCountItemsRefs,
+        bool stockCountLocksRefs,
       })
     >;
 typedef $$ProductUnitsTableCreateCompanionBuilder =
@@ -29420,6 +31282,27 @@ final class $$StockMovementsTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<$StockCountItemsTable, List<StockCountItemEntry>>
+  _stockCountItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stockCountItems,
+    aliasName: 'stock_movements__id__stock_count_items__adjustment_movement_id',
+  );
+
+  $$StockCountItemsTableProcessedTableManager get stockCountItemsRefs {
+    final manager =
+        $$StockCountItemsTableTableManager($_db, $_db.stockCountItems).filter(
+          (f) =>
+              f.adjustmentMovementId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockCountItemsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$StockMovementsTableFilterComposer
@@ -29535,6 +31418,31 @@ class $$StockMovementsTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> stockCountItemsRefs(
+    Expression<bool> Function($$StockCountItemsTableFilterComposer f) f,
+  ) {
+    final $$StockCountItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountItems,
+      getReferencedColumn: (t) => t.adjustmentMovementId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCountItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -29760,6 +31668,31 @@ class $$StockMovementsTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> stockCountItemsRefs<T extends Object>(
+    Expression<T> Function($$StockCountItemsTableAnnotationComposer a) f,
+  ) {
+    final $$StockCountItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountItems,
+      getReferencedColumn: (t) => t.adjustmentMovementId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCountItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$StockMovementsTableTableManager
@@ -29775,7 +31708,11 @@ class $$StockMovementsTableTableManager
           $$StockMovementsTableUpdateCompanionBuilder,
           (StockMovementEntry, $$StockMovementsTableReferences),
           StockMovementEntry,
-          PrefetchHooks Function({bool branchId, bool productId})
+          PrefetchHooks Function({
+            bool branchId,
+            bool productId,
+            bool stockCountItemsRefs,
+          })
         > {
   $$StockMovementsTableTableManager(
     _$AppDatabase db,
@@ -29866,56 +31803,85 @@ class $$StockMovementsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({branchId = false, productId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (branchId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.branchId,
-                        referencedTable: $$StockMovementsTableReferences
-                            ._branchIdTable(db),
-                        referencedColumn: $$StockMovementsTableReferences
-                            ._branchIdTable(db)
-                            .id,
-                      ) as T;
-                    }
-                    if (productId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.productId,
-                        referencedTable: $$StockMovementsTableReferences
-                            ._productIdTable(db),
-                        referencedColumn: $$StockMovementsTableReferences
-                            ._productIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                branchId = false,
+                productId = false,
+                stockCountItemsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (stockCountItemsRefs) db.stockCountItems,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$StockMovementsTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn: $$StockMovementsTableReferences
+                                ._branchIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (productId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.productId,
+                            referencedTable: $$StockMovementsTableReferences
+                                ._productIdTable(db),
+                            referencedColumn: $$StockMovementsTableReferences
+                                ._productIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (stockCountItemsRefs)
+                        await $_getPrefetchedData<
+                          StockMovementEntry,
+                          $StockMovementsTable,
+                          StockCountItemEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StockMovementsTableReferences
+                              ._stockCountItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StockMovementsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockCountItemsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.adjustmentMovementId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -29932,7 +31898,11 @@ typedef $$StockMovementsTableProcessedTableManager =
       $$StockMovementsTableUpdateCompanionBuilder,
       (StockMovementEntry, $$StockMovementsTableReferences),
       StockMovementEntry,
-      PrefetchHooks Function({bool branchId, bool productId})
+      PrefetchHooks Function({
+        bool branchId,
+        bool productId,
+        bool stockCountItemsRefs,
+      })
     >;
 typedef $$CustomersTableCreateCompanionBuilder = CustomersCompanion Function({
   required String id,
@@ -43026,6 +44996,1662 @@ typedef $$PostingDeviceSequencesTableProcessedTableManager =
       PostingDeviceSequence,
       PrefetchHooks Function()
     >;
+typedef $$StockCountsTableCreateCompanionBuilder =
+    StockCountsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String openedByUserId,
+      required String status,
+      Value<bool> blind,
+      Value<String?> reviewedByUserId,
+      Value<DateTime> createdAt,
+      Value<DateTime?> closedAt,
+      Value<int> rowid,
+    });
+typedef $$StockCountsTableUpdateCompanionBuilder =
+    StockCountsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> openedByUserId,
+      Value<String> status,
+      Value<bool> blind,
+      Value<String?> reviewedByUserId,
+      Value<DateTime> createdAt,
+      Value<DateTime?> closedAt,
+      Value<int> rowid,
+    });
+
+final class $$StockCountsTableReferences
+    extends BaseReferences<_$AppDatabase, $StockCountsTable, StockCountEntry> {
+  $$StockCountsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('stock_counts__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$StockCountItemsTable, List<StockCountItemEntry>>
+  _stockCountItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stockCountItems,
+    aliasName: 'stock_counts__id__stock_count_items__count_id',
+  );
+
+  $$StockCountItemsTableProcessedTableManager get stockCountItemsRefs {
+    final manager = $$StockCountItemsTableTableManager(
+      $_db,
+      $_db.stockCountItems,
+    ).filter((f) => f.countId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockCountItemsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$StockCountLocksTable, List<StockCountLockEntry>>
+  _stockCountLocksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.stockCountLocks,
+    aliasName: 'stock_counts__id__stock_count_locks__count_id',
+  );
+
+  $$StockCountLocksTableProcessedTableManager get stockCountLocksRefs {
+    final manager = $$StockCountLocksTableTableManager(
+      $_db,
+      $_db.stockCountLocks,
+    ).filter((f) => f.countId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _stockCountLocksRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$StockCountsTableFilterComposer
+    extends Composer<_$AppDatabase, $StockCountsTable> {
+  $$StockCountsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get openedByUserId => $composableBuilder(
+    column: $table.openedByUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get blind => $composableBuilder(
+    column: $table.blind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reviewedByUserId => $composableBuilder(
+    column: $table.reviewedByUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get closedAt => $composableBuilder(
+    column: $table.closedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> stockCountItemsRefs(
+    Expression<bool> Function($$StockCountItemsTableFilterComposer f) f,
+  ) {
+    final $$StockCountItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountItems,
+      getReferencedColumn: (t) => t.countId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCountItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> stockCountLocksRefs(
+    Expression<bool> Function($$StockCountLocksTableFilterComposer f) f,
+  ) {
+    final $$StockCountLocksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountLocks,
+      getReferencedColumn: (t) => t.countId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountLocksTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCountLocks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$StockCountsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockCountsTable> {
+  $$StockCountsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get openedByUserId => $composableBuilder(
+    column: $table.openedByUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get blind => $composableBuilder(
+    column: $table.blind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reviewedByUserId => $composableBuilder(
+    column: $table.reviewedByUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get closedAt => $composableBuilder(
+    column: $table.closedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockCountsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockCountsTable> {
+  $$StockCountsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get openedByUserId => $composableBuilder(
+    column: $table.openedByUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<bool> get blind =>
+      $composableBuilder(column: $table.blind, builder: (column) => column);
+
+  GeneratedColumn<String> get reviewedByUserId => $composableBuilder(
+    column: $table.reviewedByUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get closedAt =>
+      $composableBuilder(column: $table.closedAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> stockCountItemsRefs<T extends Object>(
+    Expression<T> Function($$StockCountItemsTableAnnotationComposer a) f,
+  ) {
+    final $$StockCountItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountItems,
+      getReferencedColumn: (t) => t.countId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCountItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> stockCountLocksRefs<T extends Object>(
+    Expression<T> Function($$StockCountLocksTableAnnotationComposer a) f,
+  ) {
+    final $$StockCountLocksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.stockCountLocks,
+      getReferencedColumn: (t) => t.countId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountLocksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCountLocks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$StockCountsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockCountsTable,
+          StockCountEntry,
+          $$StockCountsTableFilterComposer,
+          $$StockCountsTableOrderingComposer,
+          $$StockCountsTableAnnotationComposer,
+          $$StockCountsTableCreateCompanionBuilder,
+          $$StockCountsTableUpdateCompanionBuilder,
+          (StockCountEntry, $$StockCountsTableReferences),
+          StockCountEntry,
+          PrefetchHooks Function({
+            bool branchId,
+            bool stockCountItemsRefs,
+            bool stockCountLocksRefs,
+          })
+        > {
+  $$StockCountsTableTableManager(_$AppDatabase db, $StockCountsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockCountsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockCountsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockCountsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> openedByUserId = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<bool> blind = const Value.absent(),
+                Value<String?> reviewedByUserId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> closedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockCountsCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                openedByUserId: openedByUserId,
+                status: status,
+                blind: blind,
+                reviewedByUserId: reviewedByUserId,
+                createdAt: createdAt,
+                closedAt: closedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String openedByUserId,
+                required String status,
+                Value<bool> blind = const Value.absent(),
+                Value<String?> reviewedByUserId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime?> closedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockCountsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                openedByUserId: openedByUserId,
+                status: status,
+                blind: blind,
+                reviewedByUserId: reviewedByUserId,
+                createdAt: createdAt,
+                closedAt: closedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StockCountsTable, StockCountEntry>(table),
+                  $$StockCountsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                branchId = false,
+                stockCountItemsRefs = false,
+                stockCountLocksRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (stockCountItemsRefs) db.stockCountItems,
+                    if (stockCountLocksRefs) db.stockCountLocks,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$StockCountsTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn: $$StockCountsTableReferences
+                                ._branchIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (stockCountItemsRefs)
+                        await $_getPrefetchedData<
+                          StockCountEntry,
+                          $StockCountsTable,
+                          StockCountItemEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StockCountsTableReferences
+                              ._stockCountItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StockCountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockCountItemsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.countId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (stockCountLocksRefs)
+                        await $_getPrefetchedData<
+                          StockCountEntry,
+                          $StockCountsTable,
+                          StockCountLockEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StockCountsTableReferences
+                              ._stockCountLocksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StockCountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).stockCountLocksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.countId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$StockCountsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockCountsTable,
+      StockCountEntry,
+      $$StockCountsTableFilterComposer,
+      $$StockCountsTableOrderingComposer,
+      $$StockCountsTableAnnotationComposer,
+      $$StockCountsTableCreateCompanionBuilder,
+      $$StockCountsTableUpdateCompanionBuilder,
+      (StockCountEntry, $$StockCountsTableReferences),
+      StockCountEntry,
+      PrefetchHooks Function({
+        bool branchId,
+        bool stockCountItemsRefs,
+        bool stockCountLocksRefs,
+      })
+    >;
+typedef $$StockCountItemsTableCreateCompanionBuilder =
+    StockCountItemsCompanion Function({
+      required String countId,
+      required String productId,
+      required String productName,
+      required BigInt snapshotQuantity,
+      required int quantityScale,
+      required String snapshotVersion,
+      Value<BigInt?> countedQuantity,
+      Value<String?> adjustmentMovementId,
+      Value<int> rowid,
+    });
+typedef $$StockCountItemsTableUpdateCompanionBuilder =
+    StockCountItemsCompanion Function({
+      Value<String> countId,
+      Value<String> productId,
+      Value<String> productName,
+      Value<BigInt> snapshotQuantity,
+      Value<int> quantityScale,
+      Value<String> snapshotVersion,
+      Value<BigInt?> countedQuantity,
+      Value<String?> adjustmentMovementId,
+      Value<int> rowid,
+    });
+
+final class $$StockCountItemsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StockCountItemsTable,
+          StockCountItemEntry
+        > {
+  $$StockCountItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $StockCountsTable _countIdTable(_$AppDatabase db) => db.stockCounts
+      .createAlias('stock_count_items__count_id__stock_counts__id');
+
+  $$StockCountsTableProcessedTableManager get countId {
+    final $_column = $_itemColumn<String>('count_id')!;
+
+    final manager = $$StockCountsTableTableManager(
+      $_db,
+      $_db.stockCounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_countIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) =>
+      db.products.createAlias('stock_count_items__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $StockMovementsTable _adjustmentMovementIdTable(_$AppDatabase db) =>
+      db.stockMovements.createAlias(
+        'stock_count_items__adjustment_movement_id__stock_movements__id',
+      );
+
+  $$StockMovementsTableProcessedTableManager? get adjustmentMovementId {
+    final $_column = $_itemColumn<String>('adjustment_movement_id');
+    if ($_column == null) return null;
+    final manager = $$StockMovementsTableTableManager(
+      $_db,
+      $_db.stockMovements,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(
+      _adjustmentMovementIdTable($_db),
+    );
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StockCountItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $StockCountItemsTable> {
+  $$StockCountItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get productName => $composableBuilder(
+    column: $table.productName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get snapshotQuantity => $composableBuilder(
+    column: $table.snapshotQuantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snapshotVersion => $composableBuilder(
+    column: $table.snapshotVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get countedQuantity => $composableBuilder(
+    column: $table.countedQuantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$StockCountsTableFilterComposer get countId {
+    final $$StockCountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.countId,
+      referencedTable: $db.stockCounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StockMovementsTableFilterComposer get adjustmentMovementId {
+    final $$StockMovementsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.adjustmentMovementId,
+      referencedTable: $db.stockMovements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockMovementsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockMovements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockCountItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockCountItemsTable> {
+  $$StockCountItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get productName => $composableBuilder(
+    column: $table.productName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get snapshotQuantity => $composableBuilder(
+    column: $table.snapshotQuantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snapshotVersion => $composableBuilder(
+    column: $table.snapshotVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get countedQuantity => $composableBuilder(
+    column: $table.countedQuantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StockCountsTableOrderingComposer get countId {
+    final $$StockCountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.countId,
+      referencedTable: $db.stockCounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.stockCounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StockMovementsTableOrderingComposer get adjustmentMovementId {
+    final $$StockMovementsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.adjustmentMovementId,
+      referencedTable: $db.stockMovements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockMovementsTableOrderingComposer(
+            $db: $db,
+            $table: $db.stockMovements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockCountItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockCountItemsTable> {
+  $$StockCountItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get productName => $composableBuilder(
+    column: $table.productName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get snapshotQuantity => $composableBuilder(
+    column: $table.snapshotQuantity,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get snapshotVersion => $composableBuilder(
+    column: $table.snapshotVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get countedQuantity => $composableBuilder(
+    column: $table.countedQuantity,
+    builder: (column) => column,
+  );
+
+  $$StockCountsTableAnnotationComposer get countId {
+    final $$StockCountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.countId,
+      referencedTable: $db.stockCounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StockMovementsTableAnnotationComposer get adjustmentMovementId {
+    final $$StockMovementsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.adjustmentMovementId,
+      referencedTable: $db.stockMovements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockMovementsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockMovements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockCountItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockCountItemsTable,
+          StockCountItemEntry,
+          $$StockCountItemsTableFilterComposer,
+          $$StockCountItemsTableOrderingComposer,
+          $$StockCountItemsTableAnnotationComposer,
+          $$StockCountItemsTableCreateCompanionBuilder,
+          $$StockCountItemsTableUpdateCompanionBuilder,
+          (StockCountItemEntry, $$StockCountItemsTableReferences),
+          StockCountItemEntry,
+          PrefetchHooks Function({
+            bool countId,
+            bool productId,
+            bool adjustmentMovementId,
+          })
+        > {
+  $$StockCountItemsTableTableManager(
+    _$AppDatabase db,
+    $StockCountItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockCountItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockCountItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockCountItemsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> countId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<String> productName = const Value.absent(),
+                Value<BigInt> snapshotQuantity = const Value.absent(),
+                Value<int> quantityScale = const Value.absent(),
+                Value<String> snapshotVersion = const Value.absent(),
+                Value<BigInt?> countedQuantity = const Value.absent(),
+                Value<String?> adjustmentMovementId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockCountItemsCompanion(
+                countId: countId,
+                productId: productId,
+                productName: productName,
+                snapshotQuantity: snapshotQuantity,
+                quantityScale: quantityScale,
+                snapshotVersion: snapshotVersion,
+                countedQuantity: countedQuantity,
+                adjustmentMovementId: adjustmentMovementId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String countId,
+                required String productId,
+                required String productName,
+                required BigInt snapshotQuantity,
+                required int quantityScale,
+                required String snapshotVersion,
+                Value<BigInt?> countedQuantity = const Value.absent(),
+                Value<String?> adjustmentMovementId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockCountItemsCompanion.insert(
+                countId: countId,
+                productId: productId,
+                productName: productName,
+                snapshotQuantity: snapshotQuantity,
+                quantityScale: quantityScale,
+                snapshotVersion: snapshotVersion,
+                countedQuantity: countedQuantity,
+                adjustmentMovementId: adjustmentMovementId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StockCountItemsTable, StockCountItemEntry>(
+                    table,
+                  ),
+                  $$StockCountItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                countId = false,
+                productId = false,
+                adjustmentMovementId = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (countId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.countId,
+                            referencedTable: $$StockCountItemsTableReferences
+                                ._countIdTable(db),
+                            referencedColumn: $$StockCountItemsTableReferences
+                                ._countIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (productId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.productId,
+                            referencedTable: $$StockCountItemsTableReferences
+                                ._productIdTable(db),
+                            referencedColumn: $$StockCountItemsTableReferences
+                                ._productIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (adjustmentMovementId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.adjustmentMovementId,
+                            referencedTable: $$StockCountItemsTableReferences
+                                ._adjustmentMovementIdTable(db),
+                            referencedColumn: $$StockCountItemsTableReferences
+                                ._adjustmentMovementIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$StockCountItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockCountItemsTable,
+      StockCountItemEntry,
+      $$StockCountItemsTableFilterComposer,
+      $$StockCountItemsTableOrderingComposer,
+      $$StockCountItemsTableAnnotationComposer,
+      $$StockCountItemsTableCreateCompanionBuilder,
+      $$StockCountItemsTableUpdateCompanionBuilder,
+      (StockCountItemEntry, $$StockCountItemsTableReferences),
+      StockCountItemEntry,
+      PrefetchHooks Function({
+        bool countId,
+        bool productId,
+        bool adjustmentMovementId,
+      })
+    >;
+typedef $$StockCountLocksTableCreateCompanionBuilder =
+    StockCountLocksCompanion Function({
+      required String merchantId,
+      required String branchId,
+      required String productId,
+      required String countId,
+      Value<int> rowid,
+    });
+typedef $$StockCountLocksTableUpdateCompanionBuilder =
+    StockCountLocksCompanion Function({
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> productId,
+      Value<String> countId,
+      Value<int> rowid,
+    });
+
+final class $$StockCountLocksTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StockCountLocksTable,
+          StockCountLockEntry
+        > {
+  $$StockCountLocksTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('stock_count_locks__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) =>
+      db.products.createAlias('stock_count_locks__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $StockCountsTable _countIdTable(_$AppDatabase db) => db.stockCounts
+      .createAlias('stock_count_locks__count_id__stock_counts__id');
+
+  $$StockCountsTableProcessedTableManager get countId {
+    final $_column = $_itemColumn<String>('count_id')!;
+
+    final manager = $$StockCountsTableTableManager(
+      $_db,
+      $_db.stockCounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_countIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StockCountLocksTableFilterComposer
+    extends Composer<_$AppDatabase, $StockCountLocksTable> {
+  $$StockCountLocksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StockCountsTableFilterComposer get countId {
+    final $$StockCountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.countId,
+      referencedTable: $db.stockCounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountsTableFilterComposer(
+            $db: $db,
+            $table: $db.stockCounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockCountLocksTableOrderingComposer
+    extends Composer<_$AppDatabase, $StockCountLocksTable> {
+  $$StockCountLocksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StockCountsTableOrderingComposer get countId {
+    final $$StockCountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.countId,
+      referencedTable: $db.stockCounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.stockCounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockCountLocksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StockCountLocksTable> {
+  $$StockCountLocksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StockCountsTableAnnotationComposer get countId {
+    final $$StockCountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.countId,
+      referencedTable: $db.stockCounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StockCountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.stockCounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StockCountLocksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StockCountLocksTable,
+          StockCountLockEntry,
+          $$StockCountLocksTableFilterComposer,
+          $$StockCountLocksTableOrderingComposer,
+          $$StockCountLocksTableAnnotationComposer,
+          $$StockCountLocksTableCreateCompanionBuilder,
+          $$StockCountLocksTableUpdateCompanionBuilder,
+          (StockCountLockEntry, $$StockCountLocksTableReferences),
+          StockCountLockEntry,
+          PrefetchHooks Function({bool branchId, bool productId, bool countId})
+        > {
+  $$StockCountLocksTableTableManager(
+    _$AppDatabase db,
+    $StockCountLocksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StockCountLocksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StockCountLocksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StockCountLocksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<String> countId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StockCountLocksCompanion(
+                merchantId: merchantId,
+                branchId: branchId,
+                productId: productId,
+                countId: countId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantId,
+                required String branchId,
+                required String productId,
+                required String countId,
+                Value<int> rowid = const Value.absent(),
+              }) => StockCountLocksCompanion.insert(
+                merchantId: merchantId,
+                branchId: branchId,
+                productId: productId,
+                countId: countId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StockCountLocksTable, StockCountLockEntry>(
+                    table,
+                  ),
+                  $$StockCountLocksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({branchId = false, productId = false, countId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$StockCountLocksTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn: $$StockCountLocksTableReferences
+                                ._branchIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (productId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.productId,
+                            referencedTable: $$StockCountLocksTableReferences
+                                ._productIdTable(db),
+                            referencedColumn: $$StockCountLocksTableReferences
+                                ._productIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (countId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.countId,
+                            referencedTable: $$StockCountLocksTableReferences
+                                ._countIdTable(db),
+                            referencedColumn: $$StockCountLocksTableReferences
+                                ._countIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$StockCountLocksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StockCountLocksTable,
+      StockCountLockEntry,
+      $$StockCountLocksTableFilterComposer,
+      $$StockCountLocksTableOrderingComposer,
+      $$StockCountLocksTableAnnotationComposer,
+      $$StockCountLocksTableCreateCompanionBuilder,
+      $$StockCountLocksTableUpdateCompanionBuilder,
+      (StockCountLockEntry, $$StockCountLocksTableReferences),
+      StockCountLockEntry,
+      PrefetchHooks Function({bool branchId, bool productId, bool countId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -43099,4 +46725,10 @@ class $AppDatabaseManager {
         _db,
         _db.postingDeviceSequences,
       );
+  $$StockCountsTableTableManager get stockCounts =>
+      $$StockCountsTableTableManager(_db, _db.stockCounts);
+  $$StockCountItemsTableTableManager get stockCountItems =>
+      $$StockCountItemsTableTableManager(_db, _db.stockCountItems);
+  $$StockCountLocksTableTableManager get stockCountLocks =>
+      $$StockCountLocksTableTableManager(_db, _db.stockCountLocks);
 }

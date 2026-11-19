@@ -8,6 +8,9 @@ import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/stock_level.dart';
+import '../../domain/repositories/stock_count_repository.dart';
+import '../../../products/domain/repositories/product_repository.dart';
+import 'stock_count_screen.dart';
 import '../cubit/inventory_cubit.dart';
 import '../cubit/inventory_state.dart';
 
@@ -76,6 +79,33 @@ class _InventoryView extends StatelessWidget {
             ],
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () async {
+                final activation = getIt<ActivationRepository>();
+                final branch = await activation.getActiveBranch();
+                final merchant = await activation.getActiveMerchant();
+                if (!context.mounted) return;
+                if (branch == null || merchant == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('يجب تفعيل الفرع أولاً')),
+                  );
+                  return;
+                }
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => StockCountScreen(
+                    branchId: branch.id,
+                    merchantId: merchant.id,
+                    repository: getIt<StockCountRepository>(),
+                    products: getIt<ProductRepository>(),
+                  ),
+                ));
+                if (context.mounted) {
+                  context.read<InventoryCubit>().loadInventory(branchId);
+                }
+              },
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('الجرد'),
+            ),
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: 'تحديث المخزون',
@@ -292,7 +322,7 @@ class _InventoryView extends StatelessWidget {
                     }
                   },
                   itemBuilder: (context) => [
-                    const PopupMenuItem(value: 'adjust', child: Text('تسوية جردية')),
+                    const PopupMenuItem(value: 'adjust', child: Text('تسوية يدوية')),
                     const PopupMenuItem(value: 'damage', child: Text('تسجيل تالف / هالك')),
                   ],
                 ),

@@ -90,11 +90,80 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      5,
+      6,
     );
     await db.close();
   });
 
+  test('upgrades v5 with stock count tables and indexes', () async {
+    var db = AppDatabase.forTesting(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE stock_count_locks');
+    raw.execute('DROP TABLE stock_count_items');
+    raw.execute('DROP TABLE stock_counts');
+    raw.execute('PRAGMA user_version = 5');
+    raw.close();
+    db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    final tables = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .get();
+    expect(
+      tables.map((row) => row.read<String>('name')),
+      containsAll(['stock_counts', 'stock_count_items', 'stock_count_locks']),
+    );
+    final columns = await db
+        .customSelect('PRAGMA table_info(stock_count_items)')
+        .get();
+    expect(
+      columns.map((row) => row.read<String>('name')),
+      containsAll([
+        'snapshot_quantity',
+        'snapshot_version',
+        'counted_quantity',
+        'adjustment_movement_id',
+      ]),
+    );
+    final indexes = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
+        .get();
+    expect(
+      indexes.map((row) => row.read<String>('name')),
+      containsAll(['stock_count_locks_count_id', 'stock_movements_scope']),
+    );
+  });
+  test('rejects an incomplete v5 schema without applying changes', () async {
+    final initial = AppDatabase.forTesting(NativeDatabase(file));
+    await initial.customSelect('SELECT 1').get();
+    await initial.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE stock_count_locks');
+    raw.execute('DROP TABLE stock_count_items');
+    raw.execute('DROP TABLE stock_counts');
+    raw.execute('DROP TABLE posting_receipts');
+    raw.execute('PRAGMA user_version = 5');
+    raw.close();
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    await expectLater(
+      db.customSelect('SELECT 1').get(),
+      throwsA(isA<DatabaseMigrationException>()),
+    );
+    await db.close();
+    final unchanged = sqlite.sqlite3.open(
+      file.path,
+      mode: sqlite.OpenMode.readOnly,
+    );
+    expect(unchanged.select('PRAGMA user_version').single['user_version'], 5);
+    expect(
+      unchanged.select(
+        "SELECT name FROM sqlite_master WHERE name = 'stock_counts'",
+      ),
+      isEmpty,
+    );
+    unchanged.close();
+  });
   test('rejects an incomplete v4 schema without applying changes', () async {
     final raw = sqlite.sqlite3.open(file.path);
     raw.execute('DROP TABLE posting_receipts');
@@ -139,7 +208,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 5);
+      expect(version.read<int>('user_version'), 6);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -334,7 +403,7 @@ void main() {
             .data
             .values
             .single,
-        5,
+        6,
       );
       await db.close();
     },
@@ -431,7 +500,7 @@ void main() {
     },
   );
 
-  for (final version in [0, 6]) {
+  for (final version in [0, 7]) {
     test('rejects existing version $version without altering data', () async {
       final raw = sqlite.sqlite3.open(file.path);
       raw.execute('PRAGMA user_version = $version');
