@@ -27,10 +27,10 @@ class ExchangeCubit extends Cubit<ExchangeState> {
     required ReturnRepository returnRepository,
     required SaleRepository saleRepository,
     required PartyRepository partyRepository,
-  })  : _returnRepo = returnRepository,
-        _saleRepo = saleRepository,
-        _partyRepo = partyRepository,
-        super(const ExchangeState());
+  }) : _returnRepo = returnRepository,
+       _saleRepo = saleRepository,
+       _partyRepo = partyRepository,
+       super(const ExchangeState());
 
   Future<void> loadPrerequisites({
     required String merchantId,
@@ -39,8 +39,12 @@ class ExchangeCubit extends Cubit<ExchangeState> {
   }) async {
     emit(state.copyWith(isLoading: true, errorMessage: null));
     try {
+      if (sourceSaleId == null) {
+        await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
+      }
       final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
-      final defaultAccount = accounts.where((a) => a.type == MoneyAccountType.cash).firstOrNull ??
+      final defaultAccount =
+          accounts.where((a) => a.type == MoneyAccountType.cash).firstOrNull ??
           (accounts.isNotEmpty ? accounts.first : null);
 
       List<ReturnItemRecord> prefilledReturns = [];
@@ -49,36 +53,34 @@ class ExchangeCubit extends Cubit<ExchangeState> {
 
       if (sourceSaleId != null) {
         final sale = await _saleRepo.getSaleById(sourceSaleId);
-        if (sale != null) {
-          customerId = sale.customerId;
-          customerName = sale.customerName;
-          final saleItems = await _saleRepo.getSaleItems(sourceSaleId);
-          prefilledReturns = saleItems.map((si) {
-            return ReturnItemRecord(
-              sourceInvoiceItemId: si.id,
-              id: _uuid.v4(),
-              returnId: '',
-              productId: si.productId,
-              productName: si.productName,
-              unitId: si.unitId,
-              unitName: si.unitName,
-              baseUnitMultiplier: si.baseUnitMultiplier,
-              quantity: si.quantity,
-              unitCost: si.costPriceSnapshot,
-              unitPrice: si.unitPrice,
-              totalAmount: si.totalPrice,
-              condition: ReturnCondition.resaleable,
-            );
-          }).toList();
+        if (sale == null || sale.merchantId != merchantId || sale.branchId != branchId) {
+          throw StateError('الفاتورة الأصلية غير متاحة في هذا الفرع');
         }
-      }
-
-      if (customerId == null) {
-        final customers = await _partyRepo.getCustomers(merchantId: merchantId);
-        if (customers.isNotEmpty) {
-          customerId = customers.first.id;
-          customerName = customers.first.name;
-        }
+        customerId = sale.customerId;
+        customerName = sale.customerName;
+        final saleItems = await _saleRepo.getSaleItems(sourceSaleId);
+        prefilledReturns = saleItems.map((si) {
+          return ReturnItemRecord(
+            sourceInvoiceItemId: si.id,
+            id: _uuid.v4(),
+            returnId: '',
+            productId: si.productId,
+            productName: si.productName,
+            unitId: si.unitId,
+            unitName: si.unitName,
+            baseUnitMultiplier: si.baseUnitMultiplier,
+            quantity: si.quantity,
+            unitCost: si.costPriceSnapshot,
+            unitPrice: si.unitPrice,
+            totalAmount: si.totalPrice,
+            condition: ReturnCondition.resaleable,
+          );
+        }).toList();
+      } else {
+        final customers = await _partyRepo.getCustomers(merchantId: merchantId, branchId: branchId);
+        final walkIn = customers.where((c) => c.isWalkIn).firstOrNull;
+        customerId = walkIn?.id;
+        customerName = walkIn?.name;
       }
 
       emit(state.copyWith(

@@ -35,11 +35,13 @@ class ReturnCubit extends Cubit<ReturnState> {
   Future<void> loadForSale({
     required String saleId,
     required String merchantId,
+    String? branchId,
   }) async {
     emit(state.copyWith(isLoading: true, errorMessage: null));
     try {
       final sale = await _saleRepo.getSaleById(saleId);
-      if (sale == null) {
+      if (sale == null || sale.merchantId != merchantId ||
+          (branchId != null && sale.branchId != branchId)) {
         emit(state.copyWith(isLoading: false, errorMessage: 'فاتورة المبيعات غير موجودة'));
         return;
       }
@@ -89,11 +91,13 @@ class ReturnCubit extends Cubit<ReturnState> {
   Future<void> loadForPurchase({
     required String purchaseId,
     required String merchantId,
+    String? branchId,
   }) async {
     emit(state.copyWith(isLoading: true, errorMessage: null));
     try {
       final purchase = await _purchaseRepo.getPurchaseById(purchaseId);
-      if (purchase == null) {
+      if (purchase == null || purchase.merchantId != merchantId ||
+          (branchId != null && purchase.branchId != branchId)) {
         emit(state.copyWith(isLoading: false, errorMessage: 'فاتورة المشتريات غير موجودة'));
         return;
       }

@@ -37,6 +37,7 @@ void main() {
       Supplier(
         id: 'supp-widget-1',
         merchantId: merchant.id,
+        branchId: branch.id,
         name: 'مورد الألبان المعتمد',
         phone: '01001122334',
         openingBalance: Money.zero(),

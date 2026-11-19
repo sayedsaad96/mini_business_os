@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/money/money.dart';
 import '../../domain/models/money_account.dart';
 import '../../domain/models/party_transaction.dart';
@@ -12,8 +13,8 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
   final Uuid _uuid;
 
   DisbursementVoucherCubit(this._partyRepo, [Uuid? uuid])
-      : _uuid = uuid ?? const Uuid(),
-        super(const DisbursementVoucherState());
+    : _uuid = uuid ?? const Uuid(),
+      super(const DisbursementVoucherState());
 
   Future<void> loadInitialData({
     required String merchantId,
@@ -23,15 +24,15 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
     emit(state.copyWith(isLoading: true, errorMessage: null));
 
     try {
-      final suppliers = await _partyRepo.getSuppliers(merchantId: merchantId);
+      if (branchId == null) throw StateError('لم يتم تحديد فرع نشط');
+      final suppliers = await _partyRepo.getSuppliers(merchantId: merchantId, branchId: branchId);
       final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
 
       Supplier? preselectedSupplier;
       if (preselectedSupplierId != null) {
-        preselectedSupplier = suppliers.firstWhere(
-          (s) => s.id == preselectedSupplierId,
-          orElse: () => suppliers.first,
-        );
+        preselectedSupplier = suppliers
+            .where((p) => p.id == preselectedSupplierId)
+            .firstOrNull;
       }
 
       final defaultAccount = accounts.isNotEmpty

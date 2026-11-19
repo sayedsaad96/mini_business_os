@@ -72,6 +72,7 @@ void main() {
           SuppliersCompanion.insert(
             id: 's-tea-co',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'شركة الشاي الوطنية',
             phone: const Value('01112223334'),
             openingBalance: const Value(0),

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
@@ -30,6 +31,8 @@ class ReturnRepositoryImpl implements ReturnRepository {
     String? sourceSaleId,
   }) async {
     return await _db.transaction(() async {
+      final effectiveSaleId = sourceSaleId ?? returnRecord.sourceInvoiceId;
+      final customer = await _customerForReturn(returnRecord, effectiveSaleId);
       // 1. Generate return number
       final returnNum = returnRecord.returnNumber.isNotEmpty
           ? returnRecord.returnNumber
@@ -43,10 +46,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
               branchId: returnRecord.branchId,
               returnNumber: returnNum,
               returnType: 'sale_return',
-              sourceInvoiceId: Value(sourceSaleId ?? returnRecord.sourceInvoiceId),
+              sourceInvoiceId: Value(effectiveSaleId),
               sourceInvoiceNumber: Value(returnRecord.sourceInvoiceNumber),
-              partyId: Value(returnRecord.partyId),
-              partyName: Value(returnRecord.partyName),
+              partyId: Value(customer?.id),
+              partyName: Value(returnRecord.partyName ?? customer?.name),
               subtotal: returnRecord.subtotal.minorUnits,
               taxAmount: Value(returnRecord.taxAmount.minorUnits),
               totalAmount: returnRecord.totalAmount.minorUnits,
@@ -60,7 +63,6 @@ class ReturnRepositoryImpl implements ReturnRepository {
           );
 
       // 3. Process each returned item
-      final effectiveSaleId = sourceSaleId ?? returnRecord.sourceInvoiceId;
       for (final item in items) {
         final allocatedValue = await _allocateSaleReturn(returnRecord, item, effectiveSaleId);
         await _db
@@ -142,31 +144,31 @@ class ReturnRepositoryImpl implements ReturnRepository {
       if (returnRecord.refundMethod == RefundMethod.cash ||
           returnRecord.refundMethod == RefundMethod.bank) {
         await _postRefund(returnRecord, supplierRefund: false);
-      } else if (returnRecord.refundMethod == RefundMethod.customerBalance && returnRecord.partyId != null) {
-        final cust = await (_db.select(_db.customers)..where((c) => c.id.equals(returnRecord.partyId!))).getSingleOrNull();
-        if (cust != null) {
-          await (_db.update(_db.customers)..where((c) => c.id.equals(cust.id))).write(
-            CustomersCompanion(
-              currentBalance: Value(cust.currentBalance - returnRecord.totalAmount.minorUnits),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
-
-          await _db.into(_db.partyTransactions).insert(
-                PartyTransactionsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: returnRecord.merchantId,
-                  branchId: returnRecord.branchId,
-                  partyId: cust.id,
-                  partyType: 'customer',
-                  transactionType: 'return',
-                  direction: 'credit',
-                  amount: returnRecord.totalAmount.minorUnits,
-                  referenceId: Value(returnRecord.id),
-                  notes: Value('مرتجع مبيعات $returnNum'),
-                ),
-              );
+      } else if (returnRecord.refundMethod == RefundMethod.customerBalance) {
+        if (customer == null || customer.isWalkIn) {
+          throw StateError('رد الرصيد يحتاج عميلًا مسجّلًا لهذا الفرع');
         }
+        final balance = MoneyAccountLedger.checkedMinorUnits(
+          BigInt.from(customer.currentBalance) - BigInt.from(returnRecord.totalAmount.minorUnits),
+        );
+        await (_db.update(_db.customers)..where((c) => c.id.equals(customer.id))).write(
+          CustomersCompanion(currentBalance: Value(balance), updatedAt: Value(DateTime.now())),
+        );
+
+        await _db.into(_db.partyTransactions).insert(
+              PartyTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: returnRecord.merchantId,
+                branchId: returnRecord.branchId,
+                partyId: customer.id,
+                partyType: 'customer',
+                transactionType: 'return',
+                direction: 'credit',
+                amount: returnRecord.totalAmount.minorUnits,
+                referenceId: Value(returnRecord.id),
+                notes: Value('مرتجع مبيعات $returnNum'),
+              ),
+            );
       }
 
       // 5. Update source sale status
@@ -206,6 +208,8 @@ class ReturnRepositoryImpl implements ReturnRepository {
     String? sourcePurchaseId,
   }) async {
     return await _db.transaction(() async {
+      final effectivePurId = sourcePurchaseId ?? returnRecord.sourceInvoiceId;
+      final supplier = await _supplierForReturn(returnRecord, effectivePurId);
       // 1. Generate return number
       final returnNum = returnRecord.returnNumber.isNotEmpty
           ? returnRecord.returnNumber
@@ -219,10 +223,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
               branchId: returnRecord.branchId,
               returnNumber: returnNum,
               returnType: 'purchase_return',
-              sourceInvoiceId: Value(sourcePurchaseId ?? returnRecord.sourceInvoiceId),
+              sourceInvoiceId: Value(effectivePurId),
               sourceInvoiceNumber: Value(returnRecord.sourceInvoiceNumber),
-              partyId: Value(returnRecord.partyId),
-              partyName: Value(returnRecord.partyName),
+              partyId: Value(supplier?.id),
+              partyName: Value(returnRecord.partyName ?? supplier?.name),
               subtotal: returnRecord.subtotal.minorUnits,
               taxAmount: Value(returnRecord.taxAmount.minorUnits),
               totalAmount: returnRecord.totalAmount.minorUnits,
@@ -300,41 +304,41 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
 
       // 4. Settle supplier refund
-      if (returnRecord.refundMethod == RefundMethod.customerBalance && returnRecord.partyId != null) {
-        // Deduct from supplier payable balance
-        final supp = await (_db.select(_db.suppliers)..where((s) => s.id.equals(returnRecord.partyId!))).getSingleOrNull();
-        if (supp != null) {
-          await (_db.update(_db.suppliers)..where((s) => s.id.equals(supp.id))).write(
-            SuppliersCompanion(
-              currentBalance: Value(supp.currentBalance - returnRecord.totalAmount.minorUnits),
-              updatedAt: Value(DateTime.now()),
-            ),
-          );
-
-          await _db.into(_db.partyTransactions).insert(
-                PartyTransactionsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: returnRecord.merchantId,
-                  branchId: returnRecord.branchId,
-                  partyId: supp.id,
-                  partyType: 'supplier',
-                  transactionType: 'return',
-                  direction: 'debit',
-                  amount: returnRecord.totalAmount.minorUnits,
-                  referenceId: Value(returnRecord.id),
-                  notes: Value('مرتجع مشتريات للمورد $returnNum'),
-                ),
-              );
+      if (returnRecord.refundMethod == RefundMethod.customerBalance) {
+        if (supplier == null) {
+          throw StateError('رد الرصيد يحتاج موردًا مسجّلًا لهذا الفرع');
         }
+        final balance = MoneyAccountLedger.checkedMinorUnits(
+          BigInt.from(supplier.currentBalance) - BigInt.from(returnRecord.totalAmount.minorUnits),
+        );
+        await (_db.update(_db.suppliers)..where((s) => s.id.equals(supplier.id))).write(
+          SuppliersCompanion(currentBalance: Value(balance), updatedAt: Value(DateTime.now())),
+        );
+
+        await _db.into(_db.partyTransactions).insert(
+              PartyTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: returnRecord.merchantId,
+                branchId: returnRecord.branchId,
+                partyId: supplier.id,
+                partyType: 'supplier',
+                transactionType: 'return',
+                direction: 'debit',
+                amount: returnRecord.totalAmount.minorUnits,
+                referenceId: Value(returnRecord.id),
+                notes: Value('مرتجع مشتريات للمورد $returnNum'),
+              ),
+            );
       } else if (returnRecord.refundMethod == RefundMethod.cash ||
           returnRecord.refundMethod == RefundMethod.bank) {
         await _postRefund(returnRecord, supplierRefund: true);
       }
 
       // 5. Update source purchase status if linked
-      final effectivePurId = sourcePurchaseId ?? returnRecord.sourceInvoiceId;
       if (effectivePurId != null) {
-        await (_db.update(_db.purchases)..where((p) => p.id.equals(effectivePurId))).write(
+        await (_db.update(_db.purchases)..where((p) => p.id.equals(effectivePurId) &
+            p.merchantId.equals(returnRecord.merchantId) &
+            p.branchId.equals(returnRecord.branchId))).write(
           PurchasesCompanion(
             status: const Value('partially_returned'),
             updatedAt: Value(DateTime.now()),
@@ -369,7 +373,13 @@ class ReturnRepositoryImpl implements ReturnRepository {
   }) async {
     return await _db.transaction(() async {
       // 1. Process return with exchange link
+      if (returnRecord.merchantId != newSale.merchantId ||
+          returnRecord.branchId != newSale.branchId ||
+          (returnRecord.partyId != null && returnRecord.partyId != newSale.customerId)) {
+        throw StateError('الاستبدال يحتاج فرعًا وعميلًا واحدًا للمستندين');
+      }
       final linkedReturn = returnRecord.copyWith(
+        partyId: newSale.customerId,
         refundMethod: RefundMethod.exchange,
         exchangeInvoiceId: newSale.id,
       );
@@ -424,6 +434,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
       if (sale.status == 'cancelled') {
         throw StateError('الفاتورة ملغاة بالفعل: ${sale.invoiceNumber}');
       }
+      final customer = await BranchParties(_db).customer(
+        merchantId, branchId, sale.customerId, activeOnly: false,
+      );
       await _ensureNoLinkedReturn(merchantId, branchId, saleId, ReturnType.saleReturn);
 
       final now = DateTime.now();
@@ -461,30 +474,27 @@ class ReturnRepositoryImpl implements ReturnRepository {
 
       // 5. Reverse customer debt if any remaining amount
       if (sale.remainingAmount > 0) {
-        final cust = await (_db.select(_db.customers)..where((c) => c.id.equals(sale.customerId))).getSingleOrNull();
-        if (cust != null) {
-          await (_db.update(_db.customers)..where((c) => c.id.equals(cust.id))).write(
-            CustomersCompanion(
-              currentBalance: Value(cust.currentBalance - sale.remainingAmount),
-              updatedAt: Value(now),
-            ),
-          );
+        final balance = MoneyAccountLedger.checkedMinorUnits(
+          BigInt.from(customer.currentBalance) - BigInt.from(sale.remainingAmount),
+        );
+        await (_db.update(_db.customers)..where((c) => c.id.equals(customer.id))).write(
+          CustomersCompanion(currentBalance: Value(balance), updatedAt: Value(now)),
+        );
 
-          await _db.into(_db.partyTransactions).insert(
-                PartyTransactionsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: merchantId,
-                  branchId: branchId,
-                  partyId: cust.id,
-                  partyType: 'customer',
-                  transactionType: 'adjustment',
-                  direction: 'credit',
-                  amount: sale.remainingAmount,
-                  referenceId: Value(saleId),
-                  notes: Value('إلغاء فاتورة مبيعات ${sale.invoiceNumber} - تسوية المتبقي'),
-                ),
-              );
-        }
+        await _db.into(_db.partyTransactions).insert(
+              PartyTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: merchantId,
+                branchId: branchId,
+                partyId: customer.id,
+                partyType: 'customer',
+                transactionType: 'adjustment',
+                direction: 'credit',
+                amount: sale.remainingAmount,
+                referenceId: Value(saleId),
+                notes: Value('إلغاء فاتورة مبيعات ${sale.invoiceNumber} - تسوية المتبقي'),
+              ),
+            );
       }
 
       // 6. Audit Log
@@ -524,6 +534,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
           'فاتورة المشتريات ملغاة بالفعل: ${purchase.invoiceNumber}',
         );
       }
+      final supplier = await BranchParties(_db).supplier(
+        merchantId, branchId, purchase.supplierId, activeOnly: false,
+      );
       await _ensureNoLinkedReturn(merchantId, branchId, purchaseId, ReturnType.purchaseReturn);
 
       final now = DateTime.now();
@@ -563,30 +576,27 @@ class ReturnRepositoryImpl implements ReturnRepository {
 
       // 5. Reverse supplier payable debt if remaining amount exists
       if (purchase.remainingAmount > 0) {
-        final supp = await (_db.select(_db.suppliers)..where((s) => s.id.equals(purchase.supplierId))).getSingleOrNull();
-        if (supp != null) {
-          await (_db.update(_db.suppliers)..where((s) => s.id.equals(supp.id))).write(
-            SuppliersCompanion(
-              currentBalance: Value(supp.currentBalance - purchase.remainingAmount),
-              updatedAt: Value(now),
-            ),
-          );
+        final balance = MoneyAccountLedger.checkedMinorUnits(
+          BigInt.from(supplier.currentBalance) - BigInt.from(purchase.remainingAmount),
+        );
+        await (_db.update(_db.suppliers)..where((s) => s.id.equals(supplier.id))).write(
+          SuppliersCompanion(currentBalance: Value(balance), updatedAt: Value(now)),
+        );
 
-          await _db.into(_db.partyTransactions).insert(
-                PartyTransactionsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: merchantId,
-                  branchId: branchId,
-                  partyId: supp.id,
-                  partyType: 'supplier',
-                  transactionType: 'adjustment',
-                  direction: 'debit',
-                  amount: purchase.remainingAmount,
-                  referenceId: Value(purchaseId),
-                  notes: Value('إلغاء فاتورة مشتريات ${purchase.invoiceNumber} - تسوية المتبقي'),
-                ),
-              );
-        }
+        await _db.into(_db.partyTransactions).insert(
+              PartyTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: merchantId,
+                branchId: branchId,
+                partyId: supplier.id,
+                partyType: 'supplier',
+                transactionType: 'adjustment',
+                direction: 'debit',
+                amount: purchase.remainingAmount,
+                referenceId: Value(purchaseId),
+                notes: Value('إلغاء فاتورة مشتريات ${purchase.invoiceNumber} - تسوية المتبقي'),
+              ),
+            );
       }
 
       // 6. Audit Log
@@ -665,6 +675,46 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
     }
     return 'RET-${nextSeq.toString().padLeft(4, '0')}';
+  }
+
+  Future<CustomerEntry?> _customerForReturn(ReturnRecord record, String? saleId) async {
+    final parties = BranchParties(_db);
+    var partyId = record.partyId;
+    if (saleId != null) {
+      final sale = await (_db.select(_db.sales)..where((row) =>
+          row.id.equals(saleId) & row.merchantId.equals(record.merchantId) &
+          row.branchId.equals(record.branchId))).getSingleOrNull();
+      if (sale == null || sale.status == 'cancelled' ||
+          (partyId != null && partyId != sale.customerId)) {
+        throw StateError('الفاتورة الأصلية أو عميلها غير متاح لهذا المرتجع');
+      }
+      partyId = sale.customerId;
+    }
+    if (partyId == null) {
+      await parties.requireBranch(record.merchantId, record.branchId);
+      return null;
+    }
+    return parties.customer(record.merchantId, record.branchId, partyId, activeOnly: false);
+  }
+
+  Future<SupplierEntry?> _supplierForReturn(ReturnRecord record, String? purchaseId) async {
+    final parties = BranchParties(_db);
+    var partyId = record.partyId;
+    if (purchaseId != null) {
+      final purchase = await (_db.select(_db.purchases)..where((row) =>
+          row.id.equals(purchaseId) & row.merchantId.equals(record.merchantId) &
+          row.branchId.equals(record.branchId))).getSingleOrNull();
+      if (purchase == null || purchase.status == 'cancelled' ||
+          (partyId != null && partyId != purchase.supplierId)) {
+        throw StateError('الفاتورة الأصلية أو موردها غير متاح لهذا المرتجع');
+      }
+      partyId = purchase.supplierId;
+    }
+    if (partyId == null) {
+      await parties.requireBranch(record.merchantId, record.branchId);
+      return null;
+    }
+    return parties.supplier(record.merchantId, record.branchId, partyId, activeOnly: false);
   }
 
   Future<void> _postRefund(ReturnRecord record, {required bool supplierRefund}) async {

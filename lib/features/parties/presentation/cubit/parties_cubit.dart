@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../../../core/money/money.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/supplier.dart';
@@ -9,6 +10,8 @@ import 'parties_state.dart';
 
 class PartiesCubit extends Cubit<PartiesState> {
   final PartyRepository _partyRepo;
+  String? _merchantId;
+  String? _branchId;
 
   PartiesCubit(this._partyRepo) : super(PartiesInitial());
 
@@ -19,36 +22,59 @@ class PartiesCubit extends Cubit<PartiesState> {
     bool? onlyWithBalance,
     int? activeTab,
   }) async {
+    _merchantId = merchantId;
+    _branchId = branchId;
     emit(PartiesLoading());
     try {
       if (merchantId != null && branchId != null) {
         await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
       }
 
+      if (merchantId == null || branchId == null) {
+        throw StateError('لم يتم تحديد فرع نشط');
+      }
       final customers = await _partyRepo.getCustomers(
         merchantId: merchantId,
+        branchId: branchId,
         searchQuery: query,
         onlyWithBalance: onlyWithBalance,
       );
 
       final suppliers = await _partyRepo.getSuppliers(
         merchantId: merchantId,
+        branchId: branchId,
         searchQuery: query,
         onlyWithBalance: onlyWithBalance,
       );
 
+      customers.addAll(
+        (await _partyRepo.getCustomers(
+        merchantId: merchantId,
+        searchQuery: query,
+        onlyWithBalance: onlyWithBalance,
+      )).where((c) => c.branchId == null),
+      );
+      suppliers.addAll(
+        (await _partyRepo.getSuppliers(
+        merchantId: merchantId,
+        searchQuery: query,
+        onlyWithBalance: onlyWithBalance,
+      )).where((s) => s.branchId == null),
+      );
       final accounts = await _partyRepo.getMoneyAccounts(
         merchantId: merchantId,
         branchId: branchId,
       );
-      final unassignedAccounts = merchantId == null || branchId == null
-          ? const <MoneyAccount>[]
-          : (await _partyRepo.getMoneyAccounts(merchantId: merchantId))
-              .where((account) => account.branchId == null)
-              .toList();
+      final unassignedAccounts = (await _partyRepo.getMoneyAccounts(merchantId: merchantId)).where((account) => account.branchId == null).toList();
 
-      final receivables = await _partyRepo.getTotalReceivables(merchantId: merchantId);
-      final payables = await _partyRepo.getTotalPayables(merchantId: merchantId);
+      final receivables = await _partyRepo.getTotalReceivables(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final payables = await _partyRepo.getTotalPayables(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
 
       emit(PartiesLoaded(
         customers: customers,
@@ -77,13 +103,18 @@ class PartiesCubit extends Cubit<PartiesState> {
     final s = state;
     if (s is PartiesLoaded) {
       await loadParties(
-        merchantId: merchantId,
+        merchantId: merchantId ?? _merchantId,
+        branchId: _branchId,
         query: query,
         onlyWithBalance: s.filterOnlyWithBalance,
         activeTab: s.activeTab,
       );
     } else {
-      await loadParties(merchantId: merchantId, query: query);
+      await loadParties(
+        merchantId: merchantId ?? _merchantId,
+        branchId: _branchId,
+        query: query,
+      );
     }
   }
 
@@ -91,13 +122,18 @@ class PartiesCubit extends Cubit<PartiesState> {
     final s = state;
     if (s is PartiesLoaded) {
       await loadParties(
-        merchantId: merchantId,
+        merchantId: merchantId ?? _merchantId,
+        branchId: _branchId,
         query: s.searchQuery,
         onlyWithBalance: onlyWithBalance,
         activeTab: s.activeTab,
       );
     } else {
-      await loadParties(merchantId: merchantId, onlyWithBalance: onlyWithBalance);
+      await loadParties(
+        merchantId: merchantId ?? _merchantId,
+        branchId: _branchId,
+        onlyWithBalance: onlyWithBalance,
+      );
     }
   }
 
@@ -162,9 +198,17 @@ class PartiesCubit extends Cubit<PartiesState> {
     }
   }
 
-  Future<void> loadPartyTransactions(String partyId, PartyType partyType) async {
+  Future<void> loadPartyTransactions(
+    String partyId,
+    PartyType partyType,
+  ) async {
     try {
-      final txs = await _partyRepo.getPartyTransactions(partyId, partyType);
+      final txs = await _partyRepo.getPartyTransactions(
+        partyId,
+        partyType,
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
       final s = state;
       if (s is PartiesLoaded) {
         emit(s.copyWith(selectedPartyTransactions: txs));

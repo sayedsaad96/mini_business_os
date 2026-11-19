@@ -60,6 +60,7 @@ void main() {
           CustomersCompanion.insert(
             id: 'cust-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'عميل آجل',
             currentBalance: const Value(50000), // owes 500.00 EGP
           ),
@@ -69,6 +70,7 @@ void main() {
           SuppliersCompanion.insert(
             id: 'supp-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'مورد الألبان',
             currentBalance: const Value(200000), // store owes supplier 2,000.00 EGP
           ),
@@ -112,6 +114,32 @@ void main() {
   });
 
   group('ReturnRepositoryImpl Integration Tests', () {
+    test('a linked return cannot alter an invoice from another branch', () async {
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'other', merchantId: merchantId, branchCode: 'B2', name: 'Other',
+      ));
+      await db.into(db.customers).insert(CustomersCompanion.insert(
+        id: 'other-customer', merchantId: merchantId,
+        branchId: const Value('other'), name: 'Other customer',
+      ));
+      await db.into(db.sales).insert(SalesCompanion.insert(
+        id: 'other-sale', merchantId: merchantId, branchId: 'other',
+        invoiceNumber: 'OTHER', customerId: 'other-customer', subtotal: 10, totalAmount: 10,
+      ));
+      await expectLater(returnRepo.processSaleReturn(
+        returnRecord: ReturnRecord(
+          id: 'wrong-return', merchantId: merchantId, branchId: branchId,
+          returnNumber: 'WRONG', returnType: ReturnType.saleReturn,
+          sourceInvoiceId: 'other-sale', subtotal: const Money(0),
+          totalAmount: const Money(0), refundMethod: RefundMethod.exchange,
+          createdAt: DateTime.now(),
+        ),
+        items: const [],
+      ), throwsStateError);
+      expect(await db.select(db.returns).get(), isEmpty);
+      expect((await db.select(db.sales).getSingle()).status, 'completed');
+    });
+
     test('sale cancellation reverses the signed historical carrying value', () async {
       await (db.update(db.stockLevels)..where((s) => s.id.equals('sl-milk')))
           .write(StockLevelsCompanion(inventoryValue: Value(BigInt.from(100))));
@@ -629,7 +657,9 @@ void main() {
       expect(cust.currentBalance, 50000);
     });
 
-    test('processExchange links return and replacement sale atomically', () async {
+    test('a walk-in exchange links both documents and accepts the net cash difference', () async {
+      await (db.update(db.customers)..where((row) => row.id.equals('cust-1')))
+          .write(const CustomersCompanion(isWalkIn: Value(true), currentBalance: Value(0)));
       await db.into(db.products).insert(
             ProductsCompanion.insert(
               id: 'prod-juice',

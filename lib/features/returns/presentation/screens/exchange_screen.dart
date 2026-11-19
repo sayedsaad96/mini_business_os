@@ -48,19 +48,20 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
 
   Future<void> _initData() async {
     final actRepo = getIt<ActivationRepository>();
-    final merchant = await actRepo.getActiveMerchant();
-    final branch = await actRepo.getActiveBranch();
+    final device = await actRepo.getActiveDevice();
+    final branchId = device?.branchId;
 
-    if (!mounted || merchant == null || branch == null) return;
+    if (!mounted || device == null || branchId == null) return;
+    final merchantId = device.merchantId;
     setState(() {
-      _merchantId = merchant.id;
-      _branchId = branch.id;
+      _merchantId = merchantId;
+      _branchId = branchId;
     });
 
     final cubit = context.read<ExchangeCubit>();
     await cubit.loadPrerequisites(
-      merchantId: merchant.id,
-      branchId: branch.id,
+      merchantId: merchantId,
+      branchId: branchId,
       sourceSaleId: widget.saleId,
     );
   }

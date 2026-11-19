@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
@@ -47,18 +48,30 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     final partyRepo = getIt<PartyRepository>();
     final activationRepo = getIt<ActivationRepository>();
 
-    final merchant = await activationRepo.getActiveMerchant();
-    final branch = await activationRepo.getActiveBranch();
-    _merchantId = merchant?.id ?? 'default-merchant';
-    _branchId = branch?.id ?? 'default-branch';
+    final device = await activationRepo.getActiveDevice();
+    _merchantId = device?.merchantId;
+    _branchId = device?.branchId;
 
+    if (_merchantId == null || _branchId == null) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     if (widget.partyType == PartyType.customer) {
-      _customer = await partyRepo.getCustomerById(widget.partyId);
+      _customer = await partyRepo.getCustomerById(
+        widget.partyId,
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
     } else {
-      _supplier = await partyRepo.getSupplierById(widget.partyId);
+      _supplier = await partyRepo.getSupplierById(
+        widget.partyId,
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
     }
 
     _moneyAccounts = await partyRepo.getMoneyAccounts(merchantId: _merchantId, branchId: _branchId);
+    await _partiesCubit.loadParties(merchantId: _merchantId, branchId: _branchId);
     await _partiesCubit.loadPartyTransactions(widget.partyId, widget.partyType);
 
     if (mounted) setState(() => _isLoading = false);
@@ -95,7 +108,9 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final isCustomer = widget.partyType == PartyType.customer;
-    final partyName = isCustomer ? (_customer?.name ?? '') : (_supplier?.name ?? '');
+    final partyName = isCustomer
+        ? (_customer?.name ?? '')
+        : (_supplier?.name ?? '');
 
     return BlocProvider.value(
       value: _partiesCubit,
@@ -114,6 +129,8 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
           textDirection: TextDirection.rtl,
           child: _isLoading
               ? const Center(child: CircularProgressIndicator())
+              : (_customer == null && _supplier == null)
+              ? const Center(child: Text('الطرف غير متاح في هذا الفرع'))
               : SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -133,7 +150,9 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
   }
 
   Widget _buildCommercialMemoryHeader(bool isCustomer) {
-    final balance = isCustomer ? _customer!.currentBalance : _supplier!.currentBalance;
+    final balance = isCustomer
+        ? _customer!.currentBalance
+        : _supplier!.currentBalance;
     final phone = isCustomer ? _customer!.phone : _supplier!.phone;
     final address = isCustomer ? _customer!.address : _supplier!.address;
     final notes = isCustomer ? _customer!.notes : _supplier!.notes;
@@ -265,7 +284,8 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
           const SizedBox(height: 16),
 
           // Quick Action Bar
-          ElevatedButton.icon(
+          if (_customer?.isWalkIn != true)
+            ElevatedButton.icon(
             onPressed: _openPaymentDialog,
             icon: Icon(isCustomer ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded),
             label: Text(isCustomer ? 'سجل تحصيل / قبض من العميل' : 'سجل سداد / دفع للمورد'),

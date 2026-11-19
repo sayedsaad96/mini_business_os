@@ -109,11 +109,17 @@ class BackupDeserializer {
 
         // Parties & Accounts
         if (data.containsKey('customers')) {
-          final rows = data['customers']!.map((r) => CustomerEntry.fromJson(r));
+          final rows = data['customers']!.map((r) => CustomerEntry.fromJson(
+                package.manifest.schemaVersion < 8
+                    ? {...r, 'branchId': null, 'isWalkIn': false}
+                    : r,
+              ));
           batch.insertAll(_db.customers, rows);
         }
         if (data.containsKey('suppliers')) {
-          final rows = data['suppliers']!.map((r) => SupplierEntry.fromJson(r));
+          final rows = data['suppliers']!.map((r) => SupplierEntry.fromJson(
+                package.manifest.schemaVersion < 8 ? {...r, 'branchId': null} : r,
+              ));
           batch.insertAll(_db.suppliers, rows);
         }
         if (data.containsKey('moneyAccounts')) {
@@ -253,6 +259,9 @@ class BackupDeserializer {
           batch.insertAll(_db.auditLogs, rows);
         }
       });
+      if (package.manifest.schemaVersion < 8) {
+        await _db.inferLegacyPartyBranches();
+      }
       if (package.manifest.schemaVersion >= 6) {
         final invalid = await _db.customSelect('''
           SELECT 1 FROM stock_counts c

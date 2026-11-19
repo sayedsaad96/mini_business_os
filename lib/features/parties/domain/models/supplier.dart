@@ -5,6 +5,7 @@ import '../../../../core/money/money.dart';
 class Supplier extends Equatable {
   final String id;
   final String merchantId;
+  final String? branchId;
   final String name;
   final String? phone;
   final String? address;
@@ -19,6 +20,7 @@ class Supplier extends Equatable {
   Supplier({
     required this.id,
     required this.merchantId,
+    this.branchId,
     required this.name,
     this.phone,
     this.address,
@@ -46,6 +48,7 @@ class Supplier extends Equatable {
   Supplier copyWith({
     String? id,
     String? merchantId,
+    String? branchId,
     String? name,
     String? phone,
     String? address,
@@ -60,6 +63,7 @@ class Supplier extends Equatable {
     return Supplier(
       id: id ?? this.id,
       merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
       name: name ?? this.name,
       phone: phone ?? this.phone,
       address: address ?? this.address,
@@ -77,6 +81,7 @@ class Supplier extends Equatable {
   List<Object?> get props => [
         id,
         merchantId,
+        branchId,
         name,
         phone,
         address,

@@ -6205,6 +6205,20 @@ class $CustomersTable extends Customers
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
   late final GeneratedColumn<String> name = GeneratedColumn<String>(
@@ -6278,6 +6292,21 @@ class $CustomersTable extends Customers
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _isWalkInMeta = const VerificationMeta(
+    'isWalkIn',
+  );
+  @override
+  late final GeneratedColumn<bool> isWalkIn = GeneratedColumn<bool>(
+    'is_walk_in',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_walk_in" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _isActiveMeta = const VerificationMeta(
     'isActive',
   );
@@ -6321,6 +6350,7 @@ class $CustomersTable extends Customers
   List<GeneratedColumn> get $columns => [
     id,
     merchantId,
+    branchId,
     name,
     phone,
     address,
@@ -6328,6 +6358,7 @@ class $CustomersTable extends Customers
     creditLimit,
     openingBalance,
     currentBalance,
+    isWalkIn,
     isActive,
     createdAt,
     updatedAt,
@@ -6356,6 +6387,12 @@ class $CustomersTable extends Customers
       );
     } else if (isInserting) {
       context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
     }
     if (data.containsKey('name')) {
       context.handle(
@@ -6410,6 +6447,12 @@ class $CustomersTable extends Customers
         ),
       );
     }
+    if (data.containsKey('is_walk_in')) {
+      context.handle(
+        _isWalkInMeta,
+        isWalkIn.isAcceptableOrUnknown(data['is_walk_in']!, _isWalkInMeta),
+      );
+    }
     if (data.containsKey('is_active')) {
       context.handle(
         _isActiveMeta,
@@ -6445,6 +6488,10 @@ class $CustomersTable extends Customers
         DriftSqlType.string,
         data['${effectivePrefix}merchant_id'],
       )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      ),
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -6473,6 +6520,10 @@ class $CustomersTable extends Customers
         DriftSqlType.int,
         data['${effectivePrefix}current_balance'],
       )!,
+      isWalkIn: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_walk_in'],
+      )!,
       isActive: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
@@ -6497,6 +6548,7 @@ class $CustomersTable extends Customers
 class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
   final String id;
   final String merchantId;
+  final String? branchId;
   final String name;
   final String? phone;
   final String? address;
@@ -6504,12 +6556,14 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
   final int? creditLimit;
   final int openingBalance;
   final int currentBalance;
+  final bool isWalkIn;
   final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
   const CustomerEntry({
     required this.id,
     required this.merchantId,
+    this.branchId,
     required this.name,
     this.phone,
     this.address,
@@ -6517,6 +6571,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     this.creditLimit,
     required this.openingBalance,
     required this.currentBalance,
+    required this.isWalkIn,
     required this.isActive,
     required this.createdAt,
     required this.updatedAt,
@@ -6526,6 +6581,9 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['merchant_id'] = Variable<String>(merchantId);
+    if (!nullToAbsent || branchId != null) {
+      map['branch_id'] = Variable<String>(branchId);
+    }
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || phone != null) {
       map['phone'] = Variable<String>(phone);
@@ -6541,6 +6599,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     }
     map['opening_balance'] = Variable<int>(openingBalance);
     map['current_balance'] = Variable<int>(currentBalance);
+    map['is_walk_in'] = Variable<bool>(isWalkIn);
     map['is_active'] = Variable<bool>(isActive);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -6551,6 +6610,9 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     return CustomersCompanion(
       id: Value(id),
       merchantId: Value(merchantId),
+      branchId: branchId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(branchId),
       name: Value(name),
       phone: phone == null && nullToAbsent
           ? const Value.absent()
@@ -6566,6 +6628,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
           : Value(creditLimit),
       openingBalance: Value(openingBalance),
       currentBalance: Value(currentBalance),
+      isWalkIn: Value(isWalkIn),
       isActive: Value(isActive),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -6580,6 +6643,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     return CustomerEntry(
       id: serializer.fromJson<String>(json['id']),
       merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String?>(json['branchId']),
       name: serializer.fromJson<String>(json['name']),
       phone: serializer.fromJson<String?>(json['phone']),
       address: serializer.fromJson<String?>(json['address']),
@@ -6587,6 +6651,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
       creditLimit: serializer.fromJson<int?>(json['creditLimit']),
       openingBalance: serializer.fromJson<int>(json['openingBalance']),
       currentBalance: serializer.fromJson<int>(json['currentBalance']),
+      isWalkIn: serializer.fromJson<bool>(json['isWalkIn']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -6598,6 +6663,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String?>(branchId),
       'name': serializer.toJson<String>(name),
       'phone': serializer.toJson<String?>(phone),
       'address': serializer.toJson<String?>(address),
@@ -6605,6 +6671,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
       'creditLimit': serializer.toJson<int?>(creditLimit),
       'openingBalance': serializer.toJson<int>(openingBalance),
       'currentBalance': serializer.toJson<int>(currentBalance),
+      'isWalkIn': serializer.toJson<bool>(isWalkIn),
       'isActive': serializer.toJson<bool>(isActive),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -6614,6 +6681,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
   CustomerEntry copyWith({
     String? id,
     String? merchantId,
+    Value<String?> branchId = const Value.absent(),
     String? name,
     Value<String?> phone = const Value.absent(),
     Value<String?> address = const Value.absent(),
@@ -6621,12 +6689,14 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     Value<int?> creditLimit = const Value.absent(),
     int? openingBalance,
     int? currentBalance,
+    bool? isWalkIn,
     bool? isActive,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => CustomerEntry(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
+    branchId: branchId.present ? branchId.value : this.branchId,
     name: name ?? this.name,
     phone: phone.present ? phone.value : this.phone,
     address: address.present ? address.value : this.address,
@@ -6634,6 +6704,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     creditLimit: creditLimit.present ? creditLimit.value : this.creditLimit,
     openingBalance: openingBalance ?? this.openingBalance,
     currentBalance: currentBalance ?? this.currentBalance,
+    isWalkIn: isWalkIn ?? this.isWalkIn,
     isActive: isActive ?? this.isActive,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -6644,6 +6715,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
       merchantId: data.merchantId.present
           ? data.merchantId.value
           : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
       name: data.name.present ? data.name.value : this.name,
       phone: data.phone.present ? data.phone.value : this.phone,
       address: data.address.present ? data.address.value : this.address,
@@ -6657,6 +6729,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
       currentBalance: data.currentBalance.present
           ? data.currentBalance.value
           : this.currentBalance,
+      isWalkIn: data.isWalkIn.present ? data.isWalkIn.value : this.isWalkIn,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -6668,6 +6741,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     return (StringBuffer('CustomerEntry(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('phone: $phone, ')
           ..write('address: $address, ')
@@ -6675,6 +6749,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
           ..write('creditLimit: $creditLimit, ')
           ..write('openingBalance: $openingBalance, ')
           ..write('currentBalance: $currentBalance, ')
+          ..write('isWalkIn: $isWalkIn, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -6686,6 +6761,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
   int get hashCode => Object.hash(
     id,
     merchantId,
+    branchId,
     name,
     phone,
     address,
@@ -6693,6 +6769,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
     creditLimit,
     openingBalance,
     currentBalance,
+    isWalkIn,
     isActive,
     createdAt,
     updatedAt,
@@ -6703,6 +6780,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
       (other is CustomerEntry &&
           other.id == this.id &&
           other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
           other.name == this.name &&
           other.phone == this.phone &&
           other.address == this.address &&
@@ -6710,6 +6788,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
           other.creditLimit == this.creditLimit &&
           other.openingBalance == this.openingBalance &&
           other.currentBalance == this.currentBalance &&
+          other.isWalkIn == this.isWalkIn &&
           other.isActive == this.isActive &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -6718,6 +6797,7 @@ class CustomerEntry extends DataClass implements Insertable<CustomerEntry> {
 class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
   final Value<String> id;
   final Value<String> merchantId;
+  final Value<String?> branchId;
   final Value<String> name;
   final Value<String?> phone;
   final Value<String?> address;
@@ -6725,6 +6805,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
   final Value<int?> creditLimit;
   final Value<int> openingBalance;
   final Value<int> currentBalance;
+  final Value<bool> isWalkIn;
   final Value<bool> isActive;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -6732,6 +6813,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
   const CustomersCompanion({
     this.id = const Value.absent(),
     this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
     this.name = const Value.absent(),
     this.phone = const Value.absent(),
     this.address = const Value.absent(),
@@ -6739,6 +6821,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     this.creditLimit = const Value.absent(),
     this.openingBalance = const Value.absent(),
     this.currentBalance = const Value.absent(),
+    this.isWalkIn = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -6747,6 +6830,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
   CustomersCompanion.insert({
     required String id,
     required String merchantId,
+    this.branchId = const Value.absent(),
     required String name,
     this.phone = const Value.absent(),
     this.address = const Value.absent(),
@@ -6754,6 +6838,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     this.creditLimit = const Value.absent(),
     this.openingBalance = const Value.absent(),
     this.currentBalance = const Value.absent(),
+    this.isWalkIn = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -6764,6 +6849,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
   static Insertable<CustomerEntry> custom({
     Expression<String>? id,
     Expression<String>? merchantId,
+    Expression<String>? branchId,
     Expression<String>? name,
     Expression<String>? phone,
     Expression<String>? address,
@@ -6771,6 +6857,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     Expression<int>? creditLimit,
     Expression<int>? openingBalance,
     Expression<int>? currentBalance,
+    Expression<bool>? isWalkIn,
     Expression<bool>? isActive,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -6779,6 +6866,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
       if (name != null) 'name': name,
       if (phone != null) 'phone': phone,
       if (address != null) 'address': address,
@@ -6786,6 +6874,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
       if (creditLimit != null) 'credit_limit': creditLimit,
       if (openingBalance != null) 'opening_balance': openingBalance,
       if (currentBalance != null) 'current_balance': currentBalance,
+      if (isWalkIn != null) 'is_walk_in': isWalkIn,
       if (isActive != null) 'is_active': isActive,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -6796,6 +6885,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
   CustomersCompanion copyWith({
     Value<String>? id,
     Value<String>? merchantId,
+    Value<String?>? branchId,
     Value<String>? name,
     Value<String?>? phone,
     Value<String?>? address,
@@ -6803,6 +6893,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     Value<int?>? creditLimit,
     Value<int>? openingBalance,
     Value<int>? currentBalance,
+    Value<bool>? isWalkIn,
     Value<bool>? isActive,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -6811,6 +6902,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     return CustomersCompanion(
       id: id ?? this.id,
       merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
       name: name ?? this.name,
       phone: phone ?? this.phone,
       address: address ?? this.address,
@@ -6818,6 +6910,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
       creditLimit: creditLimit ?? this.creditLimit,
       openingBalance: openingBalance ?? this.openingBalance,
       currentBalance: currentBalance ?? this.currentBalance,
+      isWalkIn: isWalkIn ?? this.isWalkIn,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -6833,6 +6926,9 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     }
     if (merchantId.present) {
       map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
     }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
@@ -6855,6 +6951,9 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     if (currentBalance.present) {
       map['current_balance'] = Variable<int>(currentBalance.value);
     }
+    if (isWalkIn.present) {
+      map['is_walk_in'] = Variable<bool>(isWalkIn.value);
+    }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
@@ -6875,6 +6974,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
     return (StringBuffer('CustomersCompanion(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('phone: $phone, ')
           ..write('address: $address, ')
@@ -6882,6 +6982,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerEntry> {
           ..write('creditLimit: $creditLimit, ')
           ..write('openingBalance: $openingBalance, ')
           ..write('currentBalance: $currentBalance, ')
+          ..write('isWalkIn: $isWalkIn, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -6916,6 +7017,20 @@ class $SuppliersTable extends Suppliers
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
   );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
@@ -7033,6 +7148,7 @@ class $SuppliersTable extends Suppliers
   List<GeneratedColumn> get $columns => [
     id,
     merchantId,
+    branchId,
     name,
     phone,
     address,
@@ -7068,6 +7184,12 @@ class $SuppliersTable extends Suppliers
       );
     } else if (isInserting) {
       context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
     }
     if (data.containsKey('name')) {
       context.handle(
@@ -7157,6 +7279,10 @@ class $SuppliersTable extends Suppliers
         DriftSqlType.string,
         data['${effectivePrefix}merchant_id'],
       )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      ),
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -7209,6 +7335,7 @@ class $SuppliersTable extends Suppliers
 class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
   final String id;
   final String merchantId;
+  final String? branchId;
   final String name;
   final String? phone;
   final String? address;
@@ -7222,6 +7349,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
   const SupplierEntry({
     required this.id,
     required this.merchantId,
+    this.branchId,
     required this.name,
     this.phone,
     this.address,
@@ -7238,6 +7366,9 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['merchant_id'] = Variable<String>(merchantId);
+    if (!nullToAbsent || branchId != null) {
+      map['branch_id'] = Variable<String>(branchId);
+    }
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || phone != null) {
       map['phone'] = Variable<String>(phone);
@@ -7263,6 +7394,9 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
     return SuppliersCompanion(
       id: Value(id),
       merchantId: Value(merchantId),
+      branchId: branchId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(branchId),
       name: Value(name),
       phone: phone == null && nullToAbsent
           ? const Value.absent()
@@ -7292,6 +7426,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
     return SupplierEntry(
       id: serializer.fromJson<String>(json['id']),
       merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String?>(json['branchId']),
       name: serializer.fromJson<String>(json['name']),
       phone: serializer.fromJson<String?>(json['phone']),
       address: serializer.fromJson<String?>(json['address']),
@@ -7310,6 +7445,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String?>(branchId),
       'name': serializer.toJson<String>(name),
       'phone': serializer.toJson<String?>(phone),
       'address': serializer.toJson<String?>(address),
@@ -7326,6 +7462,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
   SupplierEntry copyWith({
     String? id,
     String? merchantId,
+    Value<String?> branchId = const Value.absent(),
     String? name,
     Value<String?> phone = const Value.absent(),
     Value<String?> address = const Value.absent(),
@@ -7339,6 +7476,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
   }) => SupplierEntry(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
+    branchId: branchId.present ? branchId.value : this.branchId,
     name: name ?? this.name,
     phone: phone.present ? phone.value : this.phone,
     address: address.present ? address.value : this.address,
@@ -7358,6 +7496,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
       merchantId: data.merchantId.present
           ? data.merchantId.value
           : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
       name: data.name.present ? data.name.value : this.name,
       phone: data.phone.present ? data.phone.value : this.phone,
       address: data.address.present ? data.address.value : this.address,
@@ -7382,6 +7521,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
     return (StringBuffer('SupplierEntry(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('phone: $phone, ')
           ..write('address: $address, ')
@@ -7400,6 +7540,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
   int get hashCode => Object.hash(
     id,
     merchantId,
+    branchId,
     name,
     phone,
     address,
@@ -7417,6 +7558,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
       (other is SupplierEntry &&
           other.id == this.id &&
           other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
           other.name == this.name &&
           other.phone == this.phone &&
           other.address == this.address &&
@@ -7432,6 +7574,7 @@ class SupplierEntry extends DataClass implements Insertable<SupplierEntry> {
 class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
   final Value<String> id;
   final Value<String> merchantId;
+  final Value<String?> branchId;
   final Value<String> name;
   final Value<String?> phone;
   final Value<String?> address;
@@ -7446,6 +7589,7 @@ class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
   const SuppliersCompanion({
     this.id = const Value.absent(),
     this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
     this.name = const Value.absent(),
     this.phone = const Value.absent(),
     this.address = const Value.absent(),
@@ -7461,6 +7605,7 @@ class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
   SuppliersCompanion.insert({
     required String id,
     required String merchantId,
+    this.branchId = const Value.absent(),
     required String name,
     this.phone = const Value.absent(),
     this.address = const Value.absent(),
@@ -7478,6 +7623,7 @@ class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
   static Insertable<SupplierEntry> custom({
     Expression<String>? id,
     Expression<String>? merchantId,
+    Expression<String>? branchId,
     Expression<String>? name,
     Expression<String>? phone,
     Expression<String>? address,
@@ -7493,6 +7639,7 @@ class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
       if (name != null) 'name': name,
       if (phone != null) 'phone': phone,
       if (address != null) 'address': address,
@@ -7510,6 +7657,7 @@ class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
   SuppliersCompanion copyWith({
     Value<String>? id,
     Value<String>? merchantId,
+    Value<String?>? branchId,
     Value<String>? name,
     Value<String?>? phone,
     Value<String?>? address,
@@ -7525,6 +7673,7 @@ class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
     return SuppliersCompanion(
       id: id ?? this.id,
       merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
       name: name ?? this.name,
       phone: phone ?? this.phone,
       address: address ?? this.address,
@@ -7547,6 +7696,9 @@ class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
     }
     if (merchantId.present) {
       map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
     }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
@@ -7589,6 +7741,7 @@ class SuppliersCompanion extends UpdateCompanion<SupplierEntry> {
     return (StringBuffer('SuppliersCompanion(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('phone: $phone, ')
           ..write('address: $address, ')
@@ -26331,6 +26484,42 @@ final class $$BranchesTableReferences
     );
   }
 
+  static MultiTypedResultKey<$CustomersTable, List<CustomerEntry>>
+  _customersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.customers,
+    aliasName: 'branches__id__customers__branch_id',
+  );
+
+  $$CustomersTableProcessedTableManager get customersRefs {
+    final manager = $$CustomersTableTableManager(
+      $_db,
+      $_db.customers,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_customersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SuppliersTable, List<SupplierEntry>>
+  _suppliersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.suppliers,
+    aliasName: 'branches__id__suppliers__branch_id',
+  );
+
+  $$SuppliersTableProcessedTableManager get suppliersRefs {
+    final manager = $$SuppliersTableTableManager(
+      $_db,
+      $_db.suppliers,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_suppliersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
   static MultiTypedResultKey<$MoneyAccountsTable, List<MoneyAccountEntry>>
   _moneyAccountsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.moneyAccounts,
@@ -26674,6 +26863,56 @@ class $$BranchesTableFilterComposer
           }) => $$StockMovementsTableFilterComposer(
             $db: $db,
             $table: $db.stockMovements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> customersRefs(
+    Expression<bool> Function($$CustomersTableFilterComposer f) f,
+  ) {
+    final $$CustomersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customers,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomersTableFilterComposer(
+            $db: $db,
+            $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> suppliersRefs(
+    Expression<bool> Function($$SuppliersTableFilterComposer f) f,
+  ) {
+    final $$SuppliersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.suppliers,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SuppliersTableFilterComposer(
+            $db: $db,
+            $table: $db.suppliers,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -27147,6 +27386,56 @@ class $$BranchesTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> customersRefs<T extends Object>(
+    Expression<T> Function($$CustomersTableAnnotationComposer a) f,
+  ) {
+    final $$CustomersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customers,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> suppliersRefs<T extends Object>(
+    Expression<T> Function($$SuppliersTableAnnotationComposer a) f,
+  ) {
+    final $$SuppliersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.suppliers,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SuppliersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.suppliers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> moneyAccountsRefs<T extends Object>(
     Expression<T> Function($$MoneyAccountsTableAnnotationComposer a) f,
   ) {
@@ -27491,6 +27780,8 @@ class $$BranchesTableTableManager
           PrefetchHooks Function({
             bool stockLevelsRefs,
             bool stockMovementsRefs,
+            bool customersRefs,
+            bool suppliersRefs,
             bool moneyAccountsRefs,
             bool partyTransactionsRefs,
             bool salesRefs,
@@ -27573,6 +27864,8 @@ class $$BranchesTableTableManager
               ({
                 stockLevelsRefs = false,
                 stockMovementsRefs = false,
+                customersRefs = false,
+                suppliersRefs = false,
                 moneyAccountsRefs = false,
                 partyTransactionsRefs = false,
                 salesRefs = false,
@@ -27592,6 +27885,8 @@ class $$BranchesTableTableManager
                   explicitlyWatchedTables: [
                     if (stockLevelsRefs) db.stockLevels,
                     if (stockMovementsRefs) db.stockMovements,
+                    if (customersRefs) db.customers,
+                    if (suppliersRefs) db.suppliers,
                     if (moneyAccountsRefs) db.moneyAccounts,
                     if (partyTransactionsRefs) db.partyTransactions,
                     if (salesRefs) db.sales,
@@ -27645,6 +27940,48 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).stockMovementsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.branchId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (customersRefs)
+                        await $_getPrefetchedData<
+                          Branch,
+                          $BranchesTable,
+                          CustomerEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._customersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customersRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.branchId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (suppliersRefs)
+                        await $_getPrefetchedData<
+                          Branch,
+                          $BranchesTable,
+                          SupplierEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._suppliersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).suppliersRefs,
                           referencedItemsForCurrentItem:
                               (item, referencedItems) => referencedItems.where(
                                 (e) => e.branchId == item.id,
@@ -27947,6 +28284,8 @@ typedef $$BranchesTableProcessedTableManager =
       PrefetchHooks Function({
         bool stockLevelsRefs,
         bool stockMovementsRefs,
+        bool customersRefs,
+        bool suppliersRefs,
         bool moneyAccountsRefs,
         bool partyTransactionsRefs,
         bool salesRefs,
@@ -32949,6 +33288,7 @@ typedef $$StockMovementsTableProcessedTableManager =
 typedef $$CustomersTableCreateCompanionBuilder = CustomersCompanion Function({
   required String id,
   required String merchantId,
+  Value<String?> branchId,
   required String name,
   Value<String?> phone,
   Value<String?> address,
@@ -32956,6 +33296,7 @@ typedef $$CustomersTableCreateCompanionBuilder = CustomersCompanion Function({
   Value<int?> creditLimit,
   Value<int> openingBalance,
   Value<int> currentBalance,
+  Value<bool> isWalkIn,
   Value<bool> isActive,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -32964,6 +33305,7 @@ typedef $$CustomersTableCreateCompanionBuilder = CustomersCompanion Function({
 typedef $$CustomersTableUpdateCompanionBuilder = CustomersCompanion Function({
   Value<String> id,
   Value<String> merchantId,
+  Value<String?> branchId,
   Value<String> name,
   Value<String?> phone,
   Value<String?> address,
@@ -32971,6 +33313,7 @@ typedef $$CustomersTableUpdateCompanionBuilder = CustomersCompanion Function({
   Value<int?> creditLimit,
   Value<int> openingBalance,
   Value<int> currentBalance,
+  Value<bool> isWalkIn,
   Value<bool> isActive,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -32980,6 +33323,23 @@ typedef $$CustomersTableUpdateCompanionBuilder = CustomersCompanion Function({
 final class $$CustomersTableReferences
     extends BaseReferences<_$AppDatabase, $CustomersTable, CustomerEntry> {
   $$CustomersTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('customers__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager? get branchId {
+    final $_column = $_itemColumn<String>('branch_id');
+    if ($_column == null) return null;
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
 
   static MultiTypedResultKey<$SalesTable, List<SaleEntry>> _salesRefsTable(
     _$AppDatabase db,
@@ -33055,6 +33415,11 @@ class $$CustomersTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<bool> get isWalkIn => $composableBuilder(
+    column: $table.isWalkIn,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
     builder: (column) => ColumnFilters(column),
@@ -33069,6 +33434,29 @@ class $$CustomersTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<bool> salesRefs(
     Expression<bool> Function($$SalesTableFilterComposer f) f,
@@ -33150,6 +33538,11 @@ class $$CustomersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isWalkIn => $composableBuilder(
+    column: $table.isWalkIn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isActive => $composableBuilder(
     column: $table.isActive,
     builder: (column) => ColumnOrderings(column),
@@ -33164,6 +33557,29 @@ class $$CustomersTableOrderingComposer
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$CustomersTableAnnotationComposer
@@ -33210,6 +33626,9 @@ class $$CustomersTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get isWalkIn =>
+      $composableBuilder(column: $table.isWalkIn, builder: (column) => column);
+
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
 
@@ -33218,6 +33637,29 @@ class $$CustomersTableAnnotationComposer
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<T> salesRefs<T extends Object>(
     Expression<T> Function($$SalesTableAnnotationComposer a) f,
@@ -33258,7 +33700,7 @@ class $$CustomersTableTableManager
           $$CustomersTableUpdateCompanionBuilder,
           (CustomerEntry, $$CustomersTableReferences),
           CustomerEntry,
-          PrefetchHooks Function({bool salesRefs})
+          PrefetchHooks Function({bool branchId, bool salesRefs})
         > {
   $$CustomersTableTableManager(_$AppDatabase db, $CustomersTable table)
     : super(
@@ -33275,6 +33717,7 @@ class $$CustomersTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> merchantId = const Value.absent(),
+                Value<String?> branchId = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String?> phone = const Value.absent(),
                 Value<String?> address = const Value.absent(),
@@ -33282,6 +33725,7 @@ class $$CustomersTableTableManager
                 Value<int?> creditLimit = const Value.absent(),
                 Value<int> openingBalance = const Value.absent(),
                 Value<int> currentBalance = const Value.absent(),
+                Value<bool> isWalkIn = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -33289,6 +33733,7 @@ class $$CustomersTableTableManager
               }) => CustomersCompanion(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 phone: phone,
                 address: address,
@@ -33296,6 +33741,7 @@ class $$CustomersTableTableManager
                 creditLimit: creditLimit,
                 openingBalance: openingBalance,
                 currentBalance: currentBalance,
+                isWalkIn: isWalkIn,
                 isActive: isActive,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -33305,6 +33751,7 @@ class $$CustomersTableTableManager
               ({
                 required String id,
                 required String merchantId,
+                Value<String?> branchId = const Value.absent(),
                 required String name,
                 Value<String?> phone = const Value.absent(),
                 Value<String?> address = const Value.absent(),
@@ -33312,6 +33759,7 @@ class $$CustomersTableTableManager
                 Value<int?> creditLimit = const Value.absent(),
                 Value<int> openingBalance = const Value.absent(),
                 Value<int> currentBalance = const Value.absent(),
+                Value<bool> isWalkIn = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -33319,6 +33767,7 @@ class $$CustomersTableTableManager
               }) => CustomersCompanion.insert(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 phone: phone,
                 address: address,
@@ -33326,6 +33775,7 @@ class $$CustomersTableTableManager
                 creditLimit: creditLimit,
                 openingBalance: openingBalance,
                 currentBalance: currentBalance,
+                isWalkIn: isWalkIn,
                 isActive: isActive,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -33339,11 +33789,40 @@ class $$CustomersTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({salesRefs = false}) {
+          prefetchHooksCallback: ({branchId = false, salesRefs = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [if (salesRefs) db.sales],
-              addJoins: null,
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (branchId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.branchId,
+                        referencedTable: $$CustomersTableReferences
+                            ._branchIdTable(db),
+                        referencedColumn: $$CustomersTableReferences
+                            ._branchIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (salesRefs)
@@ -33381,11 +33860,12 @@ typedef $$CustomersTableProcessedTableManager =
       $$CustomersTableUpdateCompanionBuilder,
       (CustomerEntry, $$CustomersTableReferences),
       CustomerEntry,
-      PrefetchHooks Function({bool salesRefs})
+      PrefetchHooks Function({bool branchId, bool salesRefs})
     >;
 typedef $$SuppliersTableCreateCompanionBuilder = SuppliersCompanion Function({
   required String id,
   required String merchantId,
+  Value<String?> branchId,
   required String name,
   Value<String?> phone,
   Value<String?> address,
@@ -33401,6 +33881,7 @@ typedef $$SuppliersTableCreateCompanionBuilder = SuppliersCompanion Function({
 typedef $$SuppliersTableUpdateCompanionBuilder = SuppliersCompanion Function({
   Value<String> id,
   Value<String> merchantId,
+  Value<String?> branchId,
   Value<String> name,
   Value<String?> phone,
   Value<String?> address,
@@ -33417,6 +33898,23 @@ typedef $$SuppliersTableUpdateCompanionBuilder = SuppliersCompanion Function({
 final class $$SuppliersTableReferences
     extends BaseReferences<_$AppDatabase, $SuppliersTable, SupplierEntry> {
   $$SuppliersTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('suppliers__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager? get branchId {
+    final $_column = $_itemColumn<String>('branch_id');
+    if ($_column == null) return null;
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
 
   static MultiTypedResultKey<$PurchasesTable, List<PurchaseEntry>>
   _purchasesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
@@ -33505,6 +34003,29 @@ class $$SuppliersTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 
   Expression<bool> purchasesRefs(
     Expression<bool> Function($$PurchasesTableFilterComposer f) f,
@@ -33600,6 +34121,29 @@ class $$SuppliersTableOrderingComposer
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SuppliersTableAnnotationComposer
@@ -33655,6 +34199,29 @@ class $$SuppliersTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   Expression<T> purchasesRefs<T extends Object>(
     Expression<T> Function($$PurchasesTableAnnotationComposer a) f,
   ) {
@@ -33694,7 +34261,7 @@ class $$SuppliersTableTableManager
           $$SuppliersTableUpdateCompanionBuilder,
           (SupplierEntry, $$SuppliersTableReferences),
           SupplierEntry,
-          PrefetchHooks Function({bool purchasesRefs})
+          PrefetchHooks Function({bool branchId, bool purchasesRefs})
         > {
   $$SuppliersTableTableManager(_$AppDatabase db, $SuppliersTable table)
     : super(
@@ -33711,6 +34278,7 @@ class $$SuppliersTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> merchantId = const Value.absent(),
+                Value<String?> branchId = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String?> phone = const Value.absent(),
                 Value<String?> address = const Value.absent(),
@@ -33725,6 +34293,7 @@ class $$SuppliersTableTableManager
               }) => SuppliersCompanion(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 phone: phone,
                 address: address,
@@ -33741,6 +34310,7 @@ class $$SuppliersTableTableManager
               ({
                 required String id,
                 required String merchantId,
+                Value<String?> branchId = const Value.absent(),
                 required String name,
                 Value<String?> phone = const Value.absent(),
                 Value<String?> address = const Value.absent(),
@@ -33755,6 +34325,7 @@ class $$SuppliersTableTableManager
               }) => SuppliersCompanion.insert(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 phone: phone,
                 address: address,
@@ -33775,11 +34346,40 @@ class $$SuppliersTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({purchasesRefs = false}) {
+          prefetchHooksCallback: ({branchId = false, purchasesRefs = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [if (purchasesRefs) db.purchases],
-              addJoins: null,
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (branchId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.branchId,
+                        referencedTable: $$SuppliersTableReferences
+                            ._branchIdTable(db),
+                        referencedColumn: $$SuppliersTableReferences
+                            ._branchIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (purchasesRefs)
@@ -33821,7 +34421,7 @@ typedef $$SuppliersTableProcessedTableManager =
       $$SuppliersTableUpdateCompanionBuilder,
       (SupplierEntry, $$SuppliersTableReferences),
       SupplierEntry,
-      PrefetchHooks Function({bool purchasesRefs})
+      PrefetchHooks Function({bool branchId, bool purchasesRefs})
     >;
 typedef $$MoneyAccountsTableCreateCompanionBuilder =
     MoneyAccountsCompanion Function({

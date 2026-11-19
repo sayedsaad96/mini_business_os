@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
@@ -32,7 +33,8 @@ class _PartiesListView extends StatefulWidget {
   State<_PartiesListView> createState() => _PartiesListViewState();
 }
 
-class _PartiesListViewState extends State<_PartiesListView> with SingleTickerProviderStateMixin {
+class _PartiesListViewState extends State<_PartiesListView>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final _searchController = TextEditingController();
   String? _merchantId;
@@ -52,16 +54,12 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
 
   Future<void> _initData() async {
     final activationRepo = getIt<ActivationRepository>();
-    final merchant = await activationRepo.getActiveMerchant();
-    final branch = await activationRepo.getActiveBranch();
-    _merchantId = merchant?.id ?? 'default-merchant';
-    _branchId = branch?.id ?? 'default-branch';
+    final device = await activationRepo.getActiveDevice();
+    _merchantId = device?.merchantId;
+    _branchId = device?.branchId;
 
     if (mounted) {
-      context.read<PartiesCubit>().loadParties(
-            merchantId: _merchantId,
-            branchId: _branchId,
-          );
+      context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
     }
   }
 
@@ -371,6 +369,8 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (c.branchId == null)
+                        const Text('غير معين لفرع — للعرض فقط'),
                       Text(c.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                       if (c.phone != null && c.phone!.isNotEmpty) ...[
                         const SizedBox(height: 2),
@@ -400,7 +400,8 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
                   ],
                 ),
                 const SizedBox(width: 12),
-                PopupMenuButton<String>(
+                if (c.branchId != null && !c.isWalkIn)
+                  PopupMenuButton<String>(
                   onSelected: (val) {
                     if (val == 'collect') {
                       _openPaymentDialog(customer: c, accounts: state.moneyAccounts);
@@ -487,6 +488,8 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (s.branchId == null)
+                        const Text('غير معين لفرع — للعرض فقط'),
                       Text(s.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                       if (s.contactPerson != null && s.contactPerson!.isNotEmpty) ...[
                         const SizedBox(height: 2),
@@ -513,7 +516,8 @@ class _PartiesListViewState extends State<_PartiesListView> with SingleTickerPro
                   ],
                 ),
                 const SizedBox(width: 12),
-                PopupMenuButton<String>(
+                if (s.branchId != null)
+                  PopupMenuButton<String>(
                   onSelected: (val) {
                     if (val == 'pay') {
                       _openPaymentDialog(supplier: s, accounts: state.moneyAccounts);

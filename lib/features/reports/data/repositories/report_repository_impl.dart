@@ -510,6 +510,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final customersQuery = _db.select(_db.customers)
       ..where((c) => c.merchantId.equals(merchantId) & c.currentBalance.isBiggerThanValue(0) & c.isActive.equals(true))
       ..orderBy([(c) => OrderingTerm.desc(c.currentBalance)]);
+    if (branchId != null) customersQuery.where((c) => c.branchId.equals(branchId));
     final customers = await customersQuery.get();
 
     var totalCustomerReceivablesMinor = 0;
@@ -551,6 +552,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final suppliersQuery = _db.select(_db.suppliers)
       ..where((s) => s.merchantId.equals(merchantId) & s.currentBalance.isBiggerThanValue(0) & s.isActive.equals(true))
       ..orderBy([(s) => OrderingTerm.desc(s.currentBalance)]);
+    if (branchId != null) suppliersQuery.where((s) => s.branchId.equals(branchId));
     final suppliers = await suppliersQuery.get();
 
     var totalSupplierPayablesMinor = 0;

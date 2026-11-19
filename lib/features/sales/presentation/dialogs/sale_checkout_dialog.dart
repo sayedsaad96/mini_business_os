@@ -16,7 +16,8 @@ class SaleCheckoutDialog extends StatefulWidget {
   State<SaleCheckoutDialog> createState() => _SaleCheckoutDialogState();
 }
 
-class _SaleCheckoutDialogState extends State<SaleCheckoutDialog> with SingleTickerProviderStateMixin {
+class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late TextEditingController _cashTenderedController;
   final TextEditingController _notesController = TextEditingController();
@@ -292,7 +293,11 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog> with SingleTick
   // 2. CREDIT PAYMENT TAB (آجل / شكك)
   // ==========================================
   Widget _buildCreditTab(BuildContext context, PosState state) {
-    final isGeneralCash = state.cart.customerId == 'cust-general-cash' && _selectedCreditCustomer == null;
+    final isGeneralCash =
+        state.customers.any(
+          (c) => c.id == state.cart.customerId && c.isWalkIn,
+        ) &&
+        _selectedCreditCustomer == null;
 
     return SingleChildScrollView(
       child: Column(
@@ -325,7 +330,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog> with SingleTick
             DropdownButtonFormField<Customer>(
               initialValue: _selectedCreditCustomer,
               hint: const Text('اختر من قائمة العملاء'),
-              items: state.customers.map((c) {
+              items: state.customers.where((c) => !c.isWalkIn).map((c) {
                 return DropdownMenuItem(
                   value: c,
                   child: Text('${c.name} (${c.currentBalance.formatArabic()})'),

@@ -43,7 +43,7 @@ void main() {
         merchantId: merchant,
         branchId: branchId,
         invoiceNumber: 'SALE-$productId',
-        customerId: 'customer',
+        customerId: branchId == branch ? 'customer' : 'other-customer',
         subtotal: const Money(10),
         discountAmount: const Money(0),
         taxAmount: const Money(0),
@@ -159,15 +159,21 @@ void main() {
           CustomersCompanion.insert(
             id: 'customer',
             merchantId: merchant,
+            branchId: const Value(branch),
             name: 'Buyer',
           ),
         );
+    await db.into(db.customers).insert(CustomersCompanion.insert(
+      id: 'other-customer', merchantId: merchant,
+      branchId: const Value(otherBranch), name: 'Second branch buyer',
+    ));
     await db
         .into(db.suppliers)
         .insert(
           SuppliersCompanion.insert(
             id: 'supplier',
             merchantId: merchant,
+            branchId: const Value(branch),
             name: 'Supplier',
           ),
         );

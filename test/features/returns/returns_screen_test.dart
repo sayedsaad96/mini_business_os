@@ -65,6 +65,7 @@ void main() {
       Customer(
         id: 'cust-1',
         merchantId: merchantId,
+        branchId: branchId,
         name: 'عميل نقدي تجريبي',
         currentBalance: const Money(0),
         openingBalance: const Money(0),

@@ -85,6 +85,7 @@ void main() {
           SuppliersCompanion.insert(
             id: 's-delta',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'شركة الدلتا للسكر',
             phone: const Value('01234567890'),
             openingBalance: const Value(0),

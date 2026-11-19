@@ -51,18 +51,18 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
 
   Future<void> _loadPrerequisites() async {
     final actRepo = getIt<ActivationRepository>();
-    final merchant = await actRepo.getActiveMerchant();
-    final branch = await actRepo.getActiveBranch();
+    final device = await actRepo.getActiveDevice();
+    final branchId = device?.branchId;
 
-    if (merchant != null && mounted) {
+    if (device != null && branchId != null && mounted) {
       setState(() {
-        _merchantId = merchant.id;
-        _branchId = branch?.id;
+        _merchantId = device.merchantId;
+        _branchId = branchId;
       });
 
       context.read<ReceiptVoucherCubit>().loadInitialData(
-            merchantId: merchant.id,
-            branchId: branch?.id,
+            merchantId: device.merchantId,
+            branchId: branchId,
             preselectedCustomerId: widget.initialCustomerId,
           );
     }

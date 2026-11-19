@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
@@ -24,6 +25,26 @@ class SaleRepositoryImpl implements SaleRepository {
     required List<SalePayment> payments,
   }) async {
     return await _db.transaction(() async {
+      final customer = await BranchParties(_db).customer(
+        sale.merchantId, sale.branchId, sale.customerId,
+      );
+      if (customer.isWalkIn) {
+        final postedPayments = payments.fold(BigInt.zero,
+            (total, payment) => total + BigInt.from(payment.amount.minorUnits));
+        final linkedReturn = await (_db.select(_db.returns)
+              ..where((row) => row.merchantId.equals(sale.merchantId) &
+                  row.branchId.equals(sale.branchId) & row.partyId.equals(customer.id) &
+                  row.exchangeInvoiceId.equals(sale.id) &
+                  row.returnType.equals('sale_return') & row.refundMethod.equals('exchange')))
+            .getSingleOrNull();
+        final exchangeCredit = BigInt.from(linkedReturn?.totalAmount ?? 0);
+        final total = BigInt.from(sale.totalAmount.minorUnits);
+        if (!sale.remainingAmount.isZero ||
+            BigInt.from(sale.paidAmount.minorUnits) + exchangeCredit < total ||
+            postedPayments + exchangeCredit < total) {
+          throw StateError('العميل النقدي العام لا يقبل البيع الآجل');
+        }
+      }
       // 1. Generate or verify invoice number
       final invoiceNum = sale.invoiceNumber.isNotEmpty
           ? sale.invoiceNumber
@@ -165,32 +186,28 @@ class SaleRepositoryImpl implements SaleRepository {
 
       // 5. Update customer credit balance & append party transaction if remaining amount > 0
       if (sale.remainingAmount > Money.zero()) {
-        final customer = await (_db.select(_db.customers)..where((c) => c.id.equals(sale.customerId))).getSingleOrNull();
-        if (customer != null) {
-          // Debit (+) increases customer debt
-          await (_db.update(_db.customers)..where((c) => c.id.equals(customer.id))).write(
-            CustomersCompanion(
-              currentBalance: Value(customer.currentBalance + sale.remainingAmount.minorUnits),
-              updatedAt: Value(sale.createdAt),
-            ),
-          );
+        final balance = MoneyAccountLedger.checkedMinorUnits(
+          BigInt.from(customer.currentBalance) + BigInt.from(sale.remainingAmount.minorUnits),
+        );
+        await (_db.update(_db.customers)..where((c) => c.id.equals(customer.id))).write(
+          CustomersCompanion(currentBalance: Value(balance), updatedAt: Value(sale.createdAt)),
+        );
 
-          await _db.into(_db.partyTransactions).insert(
-                PartyTransactionsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: sale.merchantId,
-                  branchId: sale.branchId,
-                  partyType: 'customer',
-                  partyId: customer.id,
-                  transactionType: 'invoice',
-                  amount: sale.remainingAmount.minorUnits,
-                  direction: 'debit',
-                  referenceId: Value(sale.id),
-                  notes: Value('متبقي فاتورة بيع آجل #$invoiceNum'),
-                  createdAt: Value(sale.createdAt),
-                ),
-              );
-        }
+        await _db.into(_db.partyTransactions).insert(
+              PartyTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: sale.merchantId,
+                branchId: sale.branchId,
+                partyType: 'customer',
+                partyId: customer.id,
+                transactionType: 'invoice',
+                amount: sale.remainingAmount.minorUnits,
+                direction: 'debit',
+                referenceId: Value(sale.id),
+                notes: Value('متبقي فاتورة بيع آجل #$invoiceNum'),
+                createdAt: Value(sale.createdAt),
+              ),
+            );
       }
 
       // 6. Append audit log entry
@@ -238,7 +255,8 @@ class SaleRepositoryImpl implements SaleRepository {
     String? searchQuery,
   }) async {
     final query = _db.select(_db.sales).join([
-      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_db.sales.customerId)),
+      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_db.sales.customerId) &
+          _db.customers.merchantId.equalsExp(_db.sales.merchantId)),
     ]);
 
     if (merchantId != null) {
@@ -274,7 +292,8 @@ class SaleRepositoryImpl implements SaleRepository {
   @override
   Future<SaleInvoice?> getSaleById(String saleId) async {
     final query = _db.select(_db.sales).join([
-      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_db.sales.customerId)),
+      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_db.sales.customerId) &
+          _db.customers.merchantId.equalsExp(_db.sales.merchantId)),
     ])..where(_db.sales.id.equals(saleId));
 
     final row = await query.getSingleOrNull();

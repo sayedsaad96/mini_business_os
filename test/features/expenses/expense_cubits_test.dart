@@ -58,6 +58,7 @@ void main() {
       Customer(
         id: 'cust-1',
         merchantId: 'm-1',
+        branchId: 'b-1',
         name: 'عميل آجل',
         currentBalance: const Money(30000),
         openingBalance: const Money(30000),
@@ -70,6 +71,7 @@ void main() {
       Supplier(
         id: 'sup-1',
         merchantId: 'm-1',
+        branchId: 'b-1',
         name: 'مورد أقمشة',
         currentBalance: const Money(40000),
         openingBalance: const Money(40000),
@@ -105,6 +107,17 @@ void main() {
       await listCubit.loadExpenses(merchantId: 'm-1', branchId: 'b-1');
       expect(listCubit.state.expenses.length, equals(1));
       expect(listCubit.state.totalAmount.minorUnits, equals(15000));
+    });
+
+    test('receipt customer list excludes the branch walk-in', () async {
+      await partyRepo.seedDefaultPartiesIfEmpty('m-1', 'b-1');
+      final walkIn = (await partyRepo.getCustomers(merchantId: 'm-1', branchId: 'b-1'))
+          .singleWhere((customer) => customer.isWalkIn);
+      final cubit = ReceiptVoucherCubit(partyRepo);
+      await cubit.loadInitialData(merchantId: 'm-1', branchId: 'b-1', preselectedCustomerId: walkIn.id);
+      expect(cubit.state.customers.any((customer) => customer.isWalkIn), isFalse);
+      expect(cubit.state.selectedCustomer, isNull);
+      await cubit.close();
     });
 
     test('ReceiptVoucherCubit loads customers, selects customer and records collection', () async {

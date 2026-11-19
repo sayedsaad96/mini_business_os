@@ -49,6 +49,7 @@ void main() {
           CustomersCompanion.insert(
             id: 'c-test-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'سارة للخياطة',
             creditLimit: const Value(500000),
             currentBalance: const Value(0),

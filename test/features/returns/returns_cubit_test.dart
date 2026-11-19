@@ -80,6 +80,7 @@ void main() {
           CustomersCompanion.insert(
             id: 'cust-cubit-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'عميل تجريبي',
           ),
         );

@@ -97,6 +97,7 @@ void main() {
           CustomersCompanion.insert(
             id: 'cust-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'عميل آجل ممتاز',
             currentBalance: const Value(15000), // 150.00 EGP debt
           ),
@@ -106,6 +107,7 @@ void main() {
           SuppliersCompanion.insert(
             id: 'supp-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'شركة الأغذية المتحدة',
             currentBalance: const Value(30000), // 300.00 EGP payable
           ),

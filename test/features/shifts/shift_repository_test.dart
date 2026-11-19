@@ -63,6 +63,7 @@ void main() {
           CustomersCompanion.insert(
             id: 'c-1',
             merchantId: 'm-shift-1',
+            branchId: const Value('b-shift-1'),
             name: 'عميل آجل تجريبي',
             currentBalance: const Value(100000),
           ),
@@ -72,6 +73,7 @@ void main() {
           SuppliersCompanion.insert(
             id: 's-1',
             merchantId: 'm-shift-1',
+            branchId: const Value('b-shift-1'),
             name: 'مورد جملة تجريبي',
             currentBalance: const Value(150000),
           ),

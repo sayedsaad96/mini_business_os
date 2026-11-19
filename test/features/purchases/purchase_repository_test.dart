@@ -96,6 +96,7 @@ void main() {
           SuppliersCompanion.insert(
             id: 'supp-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'شركة الزيوت المتحدة',
             phone: const Value('01012345678'),
             openingBalance: const Value(0),
@@ -121,6 +122,34 @@ void main() {
   });
 
   group('PurchaseRepositoryImpl Integration Tests', () {
+    test('rejects a fully paid purchase for a supplier from another branch', () async {
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'other', merchantId: merchantId, branchCode: 'B2', name: 'Other',
+      ));
+      await db.into(db.suppliers).insert(SuppliersCompanion.insert(
+        id: 'other-supplier', merchantId: merchantId,
+        branchId: const Value('other'), name: 'Other supplier',
+      ));
+      final now = DateTime.now();
+      await expectLater(repository.receivePurchase(
+        purchase: PurchaseInvoice(
+          id: 'wrong-supplier', merchantId: merchantId, branchId: branchId,
+          invoiceNumber: 'BAD-PARTY', supplierId: 'other-supplier',
+          subtotal: const Money(100), totalAmount: const Money(100),
+          paidAmount: const Money(100), remainingAmount: Money.zero(),
+          paymentStatus: PurchasePaymentStatus.paid, createdAt: now, updatedAt: now,
+        ),
+        items: const [],
+        payments: [PurchasePayment(
+          id: 'payment', merchantId: merchantId, branchId: branchId,
+          purchaseId: 'wrong-supplier', moneyAccountId: 'acc-cash',
+          amount: const Money(100), paymentMethod: PaymentMethod.cash, createdAt: now,
+        )],
+      ), throwsStateError);
+      expect(await db.select(db.purchases).get(), isEmpty);
+      expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+    });
+
     test('rejects a payment account from another branch and rolls back the purchase', () async {
       await db.into(db.branches).insert(BranchesCompanion.insert(
         id: 'other-branch', branchCode: 'OTHER', merchantId: merchantId, name: 'Other',
@@ -150,7 +179,7 @@ void main() {
     test('a 50 piastre pack keeps its value through the last sale', () async {
       await db.delete(db.stockLevels).go();
       await db.into(db.customers).insert(CustomersCompanion.insert(
-        id: 'buyer', merchantId: merchantId, name: 'Buyer',
+        id: 'buyer', merchantId: merchantId, branchId: const Value(branchId), name: 'Buyer',
       ));
       final now = DateTime.now();
       await repository.receivePurchase(

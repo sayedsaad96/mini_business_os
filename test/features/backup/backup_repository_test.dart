@@ -301,6 +301,42 @@ void main() {
       expect(stock.needsValuationReview, isTrue);
     });
 
+    test('restores v7 party ownership from branch evidence', () async {
+      await db.into(db.customers).insert(CustomersCompanion.insert(
+        id: 'unassigned', merchantId: 'm-1', name: 'Needs review',
+        phone: const Value('01012345678'),
+      ));
+      await db.into(db.partyTransactions).insert(PartyTransactionsCompanion.insert(
+        id: 'evidence', merchantId: 'm-1', branchId: 'b-1',
+        partyType: 'customer', partyId: 'cust-1',
+        transactionType: 'opening_balance', direction: 'debit', amount: 10,
+      ));
+      final backup = await repository.createBackupPackage(merchantId: 'm-1');
+      final data = {
+        ...backup.data,
+        'customers': backup.data['customers']!.map((row) {
+          return Map<String, dynamic>.of(row)
+            ..remove('branchId')
+            ..remove('isWalkIn');
+        }).toList(),
+      };
+      final legacy = BackupPackage(
+        manifest: BackupManifest.fromJson({
+          ...backup.manifest.toJson(),
+          'schemaVersion': 7,
+          'checksum': BackupPackage.computeChecksum(data),
+        }),
+        data: data,
+      );
+
+      await repository.restoreFromPackage(legacy);
+
+      final parties = {for (final row in await db.select(db.customers).get()) row.id: row};
+      expect(parties['cust-1']!.branchId, 'b-1');
+      expect(parties['unassigned']!.branchId, isNull);
+      expect(parties.values.every((row) => !row.isWalkIn), isTrue);
+    });
+
     test('preserves accounting-precision values through the backup JSON', () async {
       final carryingValue = BigInt.parse('9007199254740993');
       await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(

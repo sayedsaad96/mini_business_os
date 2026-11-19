@@ -52,6 +52,7 @@ void main() {
       Customer(
         id: 'c-1',
         merchantId: merchant.id,
+        branchId: branch.id,
         name: 'عميل آجل',
         currentBalance: const Money(25000),
         openingBalance: const Money(25000),
@@ -64,6 +65,7 @@ void main() {
       Supplier(
         id: 's-1',
         merchantId: merchant.id,
+        branchId: branch.id,
         name: 'مورد مواد غذائية',
         currentBalance: const Money(35000),
         openingBalance: const Money(35000),

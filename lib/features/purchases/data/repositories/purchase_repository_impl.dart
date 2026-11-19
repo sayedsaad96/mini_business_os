@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
@@ -27,6 +28,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   }) async {
     final lineCosts = _capitalizedLineCosts(items, purchase.discountAmount);
     return await _db.transaction(() async {
+      final supplier = await BranchParties(_db).supplier(
+        purchase.merchantId, purchase.branchId, purchase.supplierId,
+      );
       // 1. Determine invoice number
       final invoiceNum = purchase.invoiceNumber.isNotEmpty
           ? purchase.invoiceNumber
@@ -194,35 +198,28 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
 
       // 5. Update supplier debt / payable if remainingAmount > 0
       if (purchase.remainingAmount > Money.zero()) {
-        final supplier = await (_db.select(_db.suppliers)
-              ..where((s) => s.id.equals(purchase.supplierId)))
-            .getSingleOrNull();
+        final balance = MoneyAccountLedger.checkedMinorUnits(
+          BigInt.from(supplier.currentBalance) + BigInt.from(purchase.remainingAmount.minorUnits),
+        );
+        await (_db.update(_db.suppliers)..where((s) => s.id.equals(supplier.id))).write(
+          SuppliersCompanion(currentBalance: Value(balance), updatedAt: Value(purchase.createdAt)),
+        );
 
-        if (supplier != null) {
-          // Increase payable balance (credit)
-          await (_db.update(_db.suppliers)..where((s) => s.id.equals(supplier.id))).write(
-            SuppliersCompanion(
-              currentBalance: Value(supplier.currentBalance + purchase.remainingAmount.minorUnits),
-              updatedAt: Value(purchase.createdAt),
-            ),
-          );
-
-          await _db.into(_db.partyTransactions).insert(
-                PartyTransactionsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: purchase.merchantId,
-                  branchId: purchase.branchId,
-                  partyType: 'supplier',
-                  partyId: supplier.id,
-                  transactionType: 'invoice',
-                  amount: purchase.remainingAmount.minorUnits,
-                  direction: 'credit',
-                  referenceId: Value(purchase.id),
-                  notes: Value('متبقي فاتورة مشتريات #$invoiceNum'),
-                  createdAt: Value(purchase.createdAt),
-                ),
-              );
-        }
+        await _db.into(_db.partyTransactions).insert(
+              PartyTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: purchase.merchantId,
+                branchId: purchase.branchId,
+                partyType: 'supplier',
+                partyId: supplier.id,
+                transactionType: 'invoice',
+                amount: purchase.remainingAmount.minorUnits,
+                direction: 'credit',
+                referenceId: Value(purchase.id),
+                notes: Value('متبقي فاتورة مشتريات #$invoiceNum'),
+                createdAt: Value(purchase.createdAt),
+              ),
+            );
       }
 
       // 6. Audit log entry
@@ -255,7 +252,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     String? searchQuery,
   }) async {
     final query = _db.select(_db.purchases).join([
-      leftOuterJoin(_db.suppliers, _db.suppliers.id.equalsExp(_db.purchases.supplierId)),
+      leftOuterJoin(_db.suppliers, _db.suppliers.id.equalsExp(_db.purchases.supplierId) &
+          _db.suppliers.merchantId.equalsExp(_db.purchases.merchantId)),
     ]);
 
     if (merchantId != null) {
@@ -295,7 +293,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   @override
   Future<PurchaseInvoice?> getPurchaseById(String purchaseId) async {
     final query = _db.select(_db.purchases).join([
-      leftOuterJoin(_db.suppliers, _db.suppliers.id.equalsExp(_db.purchases.supplierId)),
+      leftOuterJoin(_db.suppliers, _db.suppliers.id.equalsExp(_db.purchases.supplierId) &
+          _db.suppliers.merchantId.equalsExp(_db.purchases.merchantId)),
     ])..where(_db.purchases.id.equals(purchaseId));
 
     final row = await query.getSingleOrNull();

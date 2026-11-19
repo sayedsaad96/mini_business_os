@@ -107,6 +107,7 @@ void main() {
           CustomersCompanion.insert(
             id: 'c-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'مشغل الأمانة',
             creditLimit: const Value(500000),
             currentBalance: const Value(0),
@@ -144,12 +145,22 @@ void main() {
   });
 
   group('PosCubit Unit & Workflow Tests', () {
+    test('initializes and resets to the branch walk-in customer', () async {
+      await cubit.init(merchantId: merchantId, branchId: branchId);
+      final walkIn = cubit.state.customers.singleWhere((c) => c.isWalkIn);
+      expect(walkIn.branchId, branchId);
+      expect(cubit.state.cart.customerId, walkIn.id);
+      cubit.clearCart();
+      expect(cubit.state.cart.customerId, walkIn.id);
+    });
+
     test('init loads catalog, customers, and default cash drawer', () async {
       await cubit.init(merchantId: merchantId, branchId: branchId);
 
       expect(cubit.state.status, PosStatus.ready);
       expect(cubit.state.products.length, 2);
-      expect(cubit.state.customers.length, 1);
+      expect(cubit.state.customers.where((c) => !c.isWalkIn), hasLength(1));
+      expect(cubit.state.customers.where((c) => c.isWalkIn), hasLength(1));
       expect(cubit.state.defaultCashDrawer, isNotNull);
       expect(cubit.state.defaultCashDrawer!.id, 'acc-drawer');
       expect(cubit.state.cart.isEmpty, true);
@@ -229,7 +240,7 @@ void main() {
       expect(cubit.state.errorMessage!.contains('لا يمكن البيع بالآجل للعميل النقدي العام'), true);
 
       // 2. Select registered customer
-      cubit.selectCustomer(cubit.state.customers.first);
+      cubit.selectCustomer(cubit.state.customers.firstWhere((c) => !c.isWalkIn));
       expect(cubit.state.cart.customerId, 'c-1');
 
       // Attempt credit with registered customer -> succeeds

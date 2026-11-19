@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/customer.dart';
@@ -23,6 +26,7 @@ class PartyRepositoryImpl implements PartyRepository {
   @override
   Future<List<Customer>> getCustomers({
     String? merchantId,
+    String? branchId,
     String? searchQuery,
     bool? onlyWithBalance,
   }) async {
@@ -31,6 +35,7 @@ class PartyRepositoryImpl implements PartyRepository {
     if (merchantId != null) {
       query = query..where((c) => c.merchantId.equals(merchantId));
     }
+    if (branchId != null) query.where((c) => c.branchId.equals(branchId));
 
     query = query..where((c) => c.isActive.equals(true));
 
@@ -50,8 +55,13 @@ class PartyRepositoryImpl implements PartyRepository {
   }
 
   @override
-  Future<Customer?> getCustomerById(String id) async {
-    final entry = await (_db.select(_db.customers)..where((c) => c.id.equals(id))).getSingleOrNull();
+  Future<Customer?> getCustomerById(
+    String id, {String? merchantId, String? branchId}
+  ) async {
+    final query = _db.select(_db.customers)..where((c) => c.id.equals(id));
+    if (merchantId != null) query.where((c) => c.merchantId.equals(merchantId));
+    if (branchId != null) query.where((c) => c.branchId.equals(branchId));
+    final entry = await query.getSingleOrNull();
     return entry != null ? _mapCustomerEntryToDomain(entry) : null;
   }
 
@@ -63,7 +73,14 @@ class PartyRepositoryImpl implements PartyRepository {
     String? branchId,
   }) async {
     await _db.transaction(() async {
+      final ownerBranch = _ownerBranch(branchId, customer.branchId);
+      await BranchParties(_db).requireBranch(customer.merchantId, ownerBranch);
       final existing = await (_db.select(_db.customers)..where((c) => c.id.equals(customer.id))).getSingleOrNull();
+      if (customer.isWalkIn || customer.id == 'cust-general-cash' || existing?.isWalkIn == true ||
+          (existing != null && (existing.merchantId != customer.merchantId ||
+              existing.branchId != ownerBranch))) {
+        throw StateError('العميل غير متاح للتعديل في هذا الفرع');
+      }
 
       if (existing != null) {
         await (_db.update(_db.customers)..where((c) => c.id.equals(customer.id))).write(
@@ -82,11 +99,12 @@ class PartyRepositoryImpl implements PartyRepository {
               SyncOutboxCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: customer.merchantId,
-                branchId: Value(branchId),
+                branchId: Value(ownerBranch),
                 entityType: 'customer',
                 entityId: customer.id,
                 operation: 'update',
-                payload: '{"id":"${customer.id}","name":"${customer.name}","phone":"${customer.phone ?? ""}"}',
+                payload: jsonEncode({'id': customer.id, 'branchId': ownerBranch,
+                  'name': customer.name, 'phone': customer.phone ?? ''}),
                 createdAt: DateTime.now(),
               ),
             );
@@ -101,6 +119,7 @@ class PartyRepositoryImpl implements PartyRepository {
               CustomersCompanion.insert(
                 id: customer.id,
                 merchantId: customer.merchantId,
+                branchId: Value(ownerBranch),
                 name: customer.name,
                 phone: Value(customer.phone),
                 address: Value(customer.address),
@@ -114,13 +133,13 @@ class PartyRepositoryImpl implements PartyRepository {
               ),
             );
 
-        if (signedOpening != 0 && branchId != null) {
+        if (signedOpening != 0) {
           final isDebit = signedOpening > 0;
           await _db.into(_db.partyTransactions).insert(
                 PartyTransactionsCompanion.insert(
                   id: _uuid.v4(),
                   merchantId: customer.merchantId,
-                  branchId: branchId,
+                  branchId: ownerBranch,
                   partyType: 'customer',
                   partyId: customer.id,
                   transactionType: 'opening_balance',
@@ -136,12 +155,12 @@ class PartyRepositoryImpl implements PartyRepository {
               AuditLogsCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: customer.merchantId,
-                branchId: Value(branchId ?? 'system'),
+                branchId: Value(ownerBranch),
                 userId: const Value('system'),
                 action: 'customer_created',
                 entityType: 'customer',
                 entityId: customer.id,
-                detailsJson: Value('{"name":"${customer.name}","balance":$signedOpening}'),
+                detailsJson: Value(jsonEncode({'name': customer.name, 'balance': signedOpening})),
               ),
             );
 
@@ -149,11 +168,12 @@ class PartyRepositoryImpl implements PartyRepository {
               SyncOutboxCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: customer.merchantId,
-                branchId: Value(branchId),
+                branchId: Value(ownerBranch),
                 entityType: 'customer',
                 entityId: customer.id,
                 operation: 'insert',
-                payload: '{"id":"${customer.id}","name":"${customer.name}","phone":"${customer.phone ?? ""}"}',
+                payload: jsonEncode({'id': customer.id, 'branchId': ownerBranch,
+                  'name': customer.name, 'phone': customer.phone ?? ''}),
                 createdAt: customer.createdAt,
               ),
             );
@@ -162,14 +182,21 @@ class PartyRepositoryImpl implements PartyRepository {
   }
 
   @override
-  Future<void> deleteCustomer(String id) async {
+  Future<void> deleteCustomer(
+    String id, {String? merchantId, String? branchId}
+  ) => _db.transaction(() async {
+    if (merchantId == null || branchId == null) {
+      throw StateError('حدّد فرع العميل قبل إيقافه');
+    }
+    final customer = await BranchParties(_db).customer(merchantId, branchId, id);
+    if (customer.isWalkIn) throw StateError('العميل النقدي العام لا يمكن إيقافه');
     await (_db.update(_db.customers)..where((c) => c.id.equals(id))).write(
       CustomersCompanion(
         isActive: const Value(false),
         updatedAt: Value(DateTime.now()),
       ),
     );
-  }
+  });
 
   // ==========================================
   // SUPPLIER OPERATIONS
@@ -178,6 +205,7 @@ class PartyRepositoryImpl implements PartyRepository {
   @override
   Future<List<Supplier>> getSuppliers({
     String? merchantId,
+    String? branchId,
     String? searchQuery,
     bool? onlyWithBalance,
   }) async {
@@ -186,6 +214,7 @@ class PartyRepositoryImpl implements PartyRepository {
     if (merchantId != null) {
       query = query..where((s) => s.merchantId.equals(merchantId));
     }
+    if (branchId != null) query.where((s) => s.branchId.equals(branchId));
 
     query = query..where((s) => s.isActive.equals(true));
 
@@ -205,8 +234,13 @@ class PartyRepositoryImpl implements PartyRepository {
   }
 
   @override
-  Future<Supplier?> getSupplierById(String id) async {
-    final entry = await (_db.select(_db.suppliers)..where((s) => s.id.equals(id))).getSingleOrNull();
+  Future<Supplier?> getSupplierById(
+    String id, {String? merchantId, String? branchId}
+  ) async {
+    final query = _db.select(_db.suppliers)..where((s) => s.id.equals(id));
+    if (merchantId != null) query.where((s) => s.merchantId.equals(merchantId));
+    if (branchId != null) query.where((s) => s.branchId.equals(branchId));
+    final entry = await query.getSingleOrNull();
     return entry != null ? _mapSupplierEntryToDomain(entry) : null;
   }
 
@@ -218,7 +252,13 @@ class PartyRepositoryImpl implements PartyRepository {
     String? branchId,
   }) async {
     await _db.transaction(() async {
+      final ownerBranch = _ownerBranch(branchId, supplier.branchId);
+      await BranchParties(_db).requireBranch(supplier.merchantId, ownerBranch);
       final existing = await (_db.select(_db.suppliers)..where((s) => s.id.equals(supplier.id))).getSingleOrNull();
+      if (existing != null && (existing.merchantId != supplier.merchantId ||
+          existing.branchId != ownerBranch)) {
+        throw StateError('المورد غير متاح للتعديل في هذا الفرع');
+      }
 
       if (existing != null) {
         await (_db.update(_db.suppliers)..where((s) => s.id.equals(supplier.id))).write(
@@ -237,11 +277,12 @@ class PartyRepositoryImpl implements PartyRepository {
               SyncOutboxCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: supplier.merchantId,
-                branchId: Value(branchId),
+                branchId: Value(ownerBranch),
                 entityType: 'supplier',
                 entityId: supplier.id,
                 operation: 'update',
-                payload: '{"id":"${supplier.id}","name":"${supplier.name}","phone":"${supplier.phone ?? ""}"}',
+                payload: jsonEncode({'id': supplier.id, 'branchId': ownerBranch,
+                  'name': supplier.name, 'phone': supplier.phone ?? ''}),
                 createdAt: DateTime.now(),
               ),
             );
@@ -257,6 +298,7 @@ class PartyRepositoryImpl implements PartyRepository {
               SuppliersCompanion.insert(
                 id: supplier.id,
                 merchantId: supplier.merchantId,
+                branchId: Value(ownerBranch),
                 name: supplier.name,
                 phone: Value(supplier.phone),
                 address: Value(supplier.address),
@@ -270,13 +312,13 @@ class PartyRepositoryImpl implements PartyRepository {
               ),
             );
 
-        if (signedOpening != 0 && branchId != null) {
+        if (signedOpening != 0) {
           final isDebit = signedOpening < 0;
           await _db.into(_db.partyTransactions).insert(
                 PartyTransactionsCompanion.insert(
                   id: _uuid.v4(),
                   merchantId: supplier.merchantId,
-                  branchId: branchId,
+                  branchId: ownerBranch,
                   partyType: 'supplier',
                   partyId: supplier.id,
                   transactionType: 'opening_balance',
@@ -292,12 +334,12 @@ class PartyRepositoryImpl implements PartyRepository {
               AuditLogsCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: supplier.merchantId,
-                branchId: Value(branchId ?? 'system'),
+                branchId: Value(ownerBranch),
                 userId: const Value('system'),
                 action: 'supplier_created',
                 entityType: 'supplier',
                 entityId: supplier.id,
-                detailsJson: Value('{"name":"${supplier.name}","balance":$signedOpening}'),
+                detailsJson: Value(jsonEncode({'name': supplier.name, 'balance': signedOpening})),
               ),
             );
 
@@ -305,11 +347,12 @@ class PartyRepositoryImpl implements PartyRepository {
               SyncOutboxCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: supplier.merchantId,
-                branchId: Value(branchId),
+                branchId: Value(ownerBranch),
                 entityType: 'supplier',
                 entityId: supplier.id,
                 operation: 'insert',
-                payload: '{"id":"${supplier.id}","name":"${supplier.name}","phone":"${supplier.phone ?? ""}"}',
+                payload: jsonEncode({'id': supplier.id, 'branchId': ownerBranch,
+                  'name': supplier.name, 'phone': supplier.phone ?? ''}),
                 createdAt: supplier.createdAt,
               ),
             );
@@ -318,13 +361,27 @@ class PartyRepositoryImpl implements PartyRepository {
   }
 
   @override
-  Future<void> deleteSupplier(String id) async {
+  Future<void> deleteSupplier(
+    String id, {String? merchantId, String? branchId}
+  ) => _db.transaction(() async {
+    if (merchantId == null || branchId == null) {
+      throw StateError('حدّد فرع المورد قبل إيقافه');
+    }
+    await BranchParties(_db).supplier(merchantId, branchId, id);
     await (_db.update(_db.suppliers)..where((s) => s.id.equals(id))).write(
       SuppliersCompanion(
         isActive: const Value(false),
         updatedAt: Value(DateTime.now()),
       ),
     );
+  });
+
+  String _ownerBranch(String? requested, String? storedInProfile) {
+    final branch = requested ?? storedInProfile;
+    if (branch == null || (storedInProfile != null && storedInProfile != branch)) {
+      throw StateError('حدّد فرعًا واحدًا صحيحًا للطرف');
+    }
+    return branch;
   }
 
   // ==========================================
@@ -412,12 +469,7 @@ class PartyRepositoryImpl implements PartyRepository {
   Future<void> recordPartyTransaction(PartyTransaction transaction) async {
     if (!transaction.amount.isPositive) throw ArgumentError('مبلغ السند يجب أن يكون موجبًا');
     await _db.transaction(() async {
-      final branch = await (_db.select(_db.branches)..where((b) =>
-          b.id.equals(transaction.branchId) & b.merchantId.equals(transaction.merchantId)))
-          .getSingleOrNull();
-      if (branch == null || branch.status != 'active') {
-        throw StateError('فرع السند غير متاح');
-      }
+      final parties = BranchParties(_db);
       // 1. Insert transaction into party_transactions
       await _db.into(_db.partyTransactions).insert(
             PartyTransactionsCompanion.insert(
@@ -440,10 +492,10 @@ class PartyRepositoryImpl implements PartyRepository {
 
       // 2. Update Party Balance
       if (transaction.partyType == PartyType.customer) {
-        final customer = await (_db.select(_db.customers)..where((c) =>
-            c.id.equals(transaction.partyId) & c.merchantId.equals(transaction.merchantId)))
-            .getSingleOrNull();
-        if (customer == null) throw StateError('العميل غير متاح في هذا النشاط');
+        final customer = await parties.customer(
+          transaction.merchantId, transaction.branchId, transaction.partyId,
+        );
+        if (customer.isWalkIn) throw StateError('العميل النقدي العام لا يقبل حركة على حسابه');
         // For customer: debit (+) increases debt, credit (-) decreases debt (payment/collection)
         final newBalance = MoneyAccountLedger.checkedMinorUnits(
           BigInt.from(customer.currentBalance) + BigInt.from(
@@ -458,10 +510,9 @@ class PartyRepositoryImpl implements PartyRepository {
           ),
         );
       } else {
-        final supplier = await (_db.select(_db.suppliers)..where((s) =>
-            s.id.equals(transaction.partyId) & s.merchantId.equals(transaction.merchantId)))
-            .getSingleOrNull();
-        if (supplier == null) throw StateError('المورد غير متاح في هذا النشاط');
+        final supplier = await parties.supplier(
+          transaction.merchantId, transaction.branchId, transaction.partyId,
+        );
         // For supplier: credit (+) increases payable, debit (-) decreases payable (settlement/payment)
         final newBalance = MoneyAccountLedger.checkedMinorUnits(
           BigInt.from(supplier.currentBalance) + BigInt.from(
@@ -516,10 +567,14 @@ class PartyRepositoryImpl implements PartyRepository {
   }
 
   @override
-  Future<List<PartyTransaction>> getPartyTransactions(String partyId, PartyType partyType) async {
+  Future<List<PartyTransaction>> getPartyTransactions(
+    String partyId, PartyType partyType, {String? merchantId, String? branchId}
+  ) async {
     final query = _db.select(_db.partyTransactions)
       ..where((t) => t.partyId.equals(partyId) & t.partyType.equals(partyType.toDbString()))
       ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
+    if (merchantId != null) query.where((t) => t.merchantId.equals(merchantId));
+    if (branchId != null) query.where((t) => t.branchId.equals(branchId));
 
     final entries = await query.get();
 
@@ -555,22 +610,24 @@ class PartyRepositoryImpl implements PartyRepository {
   }
 
   @override
-  Future<Money> getTotalReceivables({String? merchantId}) async {
+  Future<Money> getTotalReceivables({String? merchantId, String? branchId}) async {
     var query = _db.select(_db.customers)..where((c) => c.isActive.equals(true) & c.currentBalance.isBiggerThanValue(0));
     if (merchantId != null) {
       query = query..where((c) => c.merchantId.equals(merchantId));
     }
+    if (branchId != null) query.where((c) => c.branchId.equals(branchId));
     final list = await query.get();
     final totalUnits = list.fold<int>(0, (sum, c) => sum + c.currentBalance);
     return Money(totalUnits);
   }
 
   @override
-  Future<Money> getTotalPayables({String? merchantId}) async {
+  Future<Money> getTotalPayables({String? merchantId, String? branchId}) async {
     var query = _db.select(_db.suppliers)..where((s) => s.isActive.equals(true) & s.currentBalance.isBiggerThanValue(0));
     if (merchantId != null) {
       query = query..where((s) => s.merchantId.equals(merchantId));
     }
+    if (branchId != null) query.where((s) => s.branchId.equals(branchId));
     final list = await query.get();
     final totalUnits = list.fold<int>(0, (sum, s) => sum + s.currentBalance);
     return Money(totalUnits);
@@ -579,15 +636,17 @@ class PartyRepositoryImpl implements PartyRepository {
   @override
   Future<void> seedDefaultPartiesIfEmpty(String merchantId, String branchId) =>
       _db.transaction(() async {
-        // The general customer remains merchant-wide until party ownership changes.
-        final customer = await (_db.select(_db.customers)
-              ..where((c) => c.merchantId.equals(merchantId))
-              ..limit(1))
+        await BranchParties(_db).requireBranch(merchantId, branchId);
+        final walkInCustomer = await (_db.select(_db.customers)
+              ..where((c) => c.merchantId.equals(merchantId) &
+                  c.branchId.equals(branchId) & c.isWalkIn.equals(true)))
             .getSingleOrNull();
-        if (customer == null) {
+        if (walkInCustomer == null) {
           await _db.into(_db.customers).insert(CustomersCompanion.insert(
-            id: 'cust-general-cash',
+            id: _uuid.v4(),
             merchantId: merchantId,
+            branchId: Value(branchId),
+            isWalkIn: const Value(true),
             name: 'عميل نقدي عام',
             phone: const Value(''),
             notes: const Value('العميل الافتراضي للمبيعات النقدية السريعة'),
@@ -750,6 +809,8 @@ class PartyRepositoryImpl implements PartyRepository {
     return Customer(
       id: entry.id,
       merchantId: entry.merchantId,
+      branchId: entry.branchId,
+      isWalkIn: entry.isWalkIn,
       name: entry.name,
       phone: entry.phone,
       address: entry.address,
@@ -767,6 +828,7 @@ class PartyRepositoryImpl implements PartyRepository {
     return Supplier(
       id: entry.id,
       merchantId: entry.merchantId,
+      branchId: entry.branchId,
       name: entry.name,
       phone: entry.phone,
       address: entry.address,

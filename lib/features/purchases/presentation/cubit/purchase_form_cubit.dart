@@ -32,33 +32,40 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     required ProductRepository productRepository,
     required PartyRepository partyRepository,
     this._activationRepository,
-  })  : _purchaseRepo = purchaseRepository,
-        _productRepo = productRepository,
-        _partyRepo = partyRepository,
-        super(PurchaseFormState.initial());
+  }) : _purchaseRepo = purchaseRepository,
+       _productRepo = productRepository,
+       _partyRepo = partyRepository,
+       super(PurchaseFormState.initial());
 
   Future<void> init({String? merchantId, String? branchId}) async {
     emit(state.copyWith(status: PurchaseFormStatus.loading));
     try {
       final device = await _activationRepository?.getActiveDevice();
+      if (device != null &&
+          ((merchantId != null && merchantId != device.merchantId) ||
+              (branchId != null && branchId != device.branchId))) {
+        throw StateError('Active device scope does not match');
+      }
       merchantId ??= device?.merchantId;
       branchId ??= device?.branchId;
+      if (merchantId == null || branchId == null) {
+        throw StateError('لم يتم تحديد فرع نشط');
+      }
       _merchantId = merchantId;
       _branchId = branchId;
       final products = await _productRepo.getProducts();
-      final suppliers = await _partyRepo.getSuppliers(merchantId: merchantId);
-      var accounts = await _partyRepo.getMoneyAccounts(
-        merchantId: merchantId,
-        branchId: branchId,
-      );
-      if (accounts.isEmpty && merchantId != null && branchId != null) {
+      final suppliers = await _partyRepo.getSuppliers(merchantId: merchantId, branchId: branchId);
+      var accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
+      if (accounts.isEmpty) {
         await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
         accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
       }
 
       final drawers = accounts.where((a) => a.type == MoneyAccountType.cash);
       final defaultAccount =
-          drawers.where((a) => a.isDefault).firstOrNull ?? drawers.firstOrNull ?? accounts.firstOrNull;
+          drawers.where((a) => a.isDefault).firstOrNull ??
+          drawers.firstOrNull ??
+          accounts.firstOrNull;
 
       emit(state.copyWith(
         status: PurchaseFormStatus.ready,
@@ -91,6 +98,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
         clearSupplier: true,
       ));
     } else {
+      if (!state.suppliers.any((s) => s.id == supplier.id)) return;
       final updatedCart = state.cart.setSupplier(supplier.id, supplier.name);
       emit(state.copyWith(
         cart: updatedCart,

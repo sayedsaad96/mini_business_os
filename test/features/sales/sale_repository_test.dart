@@ -89,6 +89,7 @@ void main() {
           CustomersCompanion.insert(
             id: 'cust-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'أتيليه ريم',
             creditLimit: const Value(1000000), // 10,000 EGP
             currentBalance: const Value(0),
@@ -124,6 +125,55 @@ void main() {
   });
 
   group('SaleRepositoryImpl Integration Tests', () {
+    test('rejects a fully paid sale for a customer from another branch', () async {
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'other', merchantId: merchantId, branchCode: 'B2', name: 'Other',
+      ));
+      await db.into(db.customers).insert(CustomersCompanion.insert(
+        id: 'other-customer', merchantId: merchantId,
+        branchId: const Value('other'), name: 'Other customer',
+      ));
+      final now = DateTime.now();
+      await expectLater(repository.checkoutSale(
+        sale: SaleInvoice(
+          id: 'wrong-party', merchantId: merchantId, branchId: branchId,
+          invoiceNumber: 'BAD-PARTY', customerId: 'other-customer',
+          subtotal: const Money(100), discountAmount: Money.zero(),
+          taxAmount: Money.zero(), totalAmount: const Money(100),
+          paidAmount: const Money(100), remainingAmount: Money.zero(),
+          paymentStatus: PaymentStatus.paid, createdAt: now, updatedAt: now,
+        ),
+        items: const [],
+        payments: [SalePayment(
+          id: 'payment', merchantId: merchantId, branchId: branchId,
+          saleId: 'wrong-party', moneyAccountId: 'acc-cash',
+          amount: const Money(100), paymentMethod: PaymentMethod.cash, createdAt: now,
+        )],
+      ), throwsStateError);
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+    });
+
+    test('requires actual payment for a walk-in sale even if its header claims paid', () async {
+      await db.into(db.customers).insert(CustomersCompanion.insert(
+        id: 'walk-in', merchantId: merchantId, branchId: const Value(branchId),
+        name: 'Walk in', isWalkIn: const Value(true),
+      ));
+      final now = DateTime.now();
+      await expectLater(repository.checkoutSale(
+        sale: SaleInvoice(
+          id: 'unpaid-walk-in', merchantId: merchantId, branchId: branchId,
+          invoiceNumber: 'WALK', customerId: 'walk-in',
+          subtotal: const Money(100), discountAmount: Money.zero(),
+          taxAmount: Money.zero(), totalAmount: const Money(100),
+          paidAmount: const Money(100), remainingAmount: Money.zero(),
+          paymentStatus: PaymentStatus.paid, createdAt: now, updatedAt: now,
+        ),
+        items: const [], payments: const [],
+      ), throwsStateError);
+      expect(await db.select(db.sales).get(), isEmpty);
+    });
+
     test('rejects a payment account from another branch and rolls back the sale', () async {
       await db.into(db.branches).insert(BranchesCompanion.insert(
         id: 'other-branch', branchCode: 'OTHER', merchantId: merchantId, name: 'Other',

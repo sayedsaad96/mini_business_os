@@ -32,6 +32,55 @@ void main() {
     'posting_device_sequences',
   ];
 
+  void restoreV7PartyShape(sqlite.Database raw) {
+    raw.execute('DROP INDEX IF EXISTS customers_walk_in_scope');
+    raw.execute('DROP INDEX IF EXISTS customers_scope');
+    raw.execute('DROP INDEX IF EXISTS suppliers_scope');
+    raw.execute('ALTER TABLE customers DROP COLUMN branch_id');
+    raw.execute('ALTER TABLE customers DROP COLUMN is_walk_in');
+    raw.execute('ALTER TABLE suppliers DROP COLUMN branch_id');
+  }
+
+  test('v4 infers only unanimous valid typed party evidence', () async {
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute("INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b1', 'm1', 'B1', 'First'), ('b2', 'm1', 'B2', 'Second')");
+    raw.execute("INSERT INTO customers (id, merchant_id, name) VALUES ('agreed', 'm1', 'A'), ('conflict', 'm1', 'C'), ('none', 'm1', 'N'), ('cust-general-cash', 'm1', 'Cash')");
+    raw.execute("INSERT INTO audit_logs (id, merchant_id, branch_id, action, entity_type, entity_id) VALUES ('a', 'm1', 'b1', 'customer_created', 'customer', 'agreed'), ('b', 'm1', 'b1', 'customer_created', 'customer', 'conflict'), ('c', 'm1', 'b2', 'customer_created', 'customer', 'conflict'), ('d', 'm1', 'b1', 'customer_created', 'customer', 'cust-general-cash'), ('e', 'm1', 'system', 'customer_created', 'customer', 'none')");
+    raw.close();
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    final rows = await db.customSelect('SELECT id, branch_id, is_walk_in FROM customers').get();
+    final byId = {for (final row in rows) row.read<String>('id'): row.data};
+    expect(byId['agreed']!['branch_id'], 'b1');
+    expect(byId['conflict']!['branch_id'], isNull);
+    expect(byId['none']!['branch_id'], isNull);
+    expect(byId['cust-general-cash']!['branch_id'], isNull);
+    expect(byId['cust-general-cash']!['is_walk_in'], 0);
+  });
+
+  test('upgrades v7 and enforces one walk-in per branch', () async {
+    var db = AppDatabase.forTesting(NativeDatabase(file));
+    await db.customSelect('SELECT 1').get();
+    await db.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    restoreV7PartyShape(raw);
+    raw.execute('PRAGMA user_version = 7');
+    raw.execute("INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b', 'm1', 'B', 'Main')");
+    raw.execute("INSERT INTO customers (id, merchant_id, name) VALUES ('c', 'm1', 'Customer')");
+    raw.execute("INSERT INTO audit_logs (id, merchant_id, branch_id, action, entity_type, entity_id) VALUES ('a', 'm1', 'b', 'customer_created', 'customer', 'c')");
+    raw.close();
+    db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    final row = await db.customSelect("SELECT branch_id, is_walk_in FROM customers WHERE id = 'c'").getSingle();
+    expect(row.data, containsPair('branch_id', 'b'));
+    expect(row.data, containsPair('is_walk_in', 0));
+    await db.customStatement("UPDATE customers SET is_walk_in = 1 WHERE id = 'c'");
+    await expectLater(
+      db.customStatement("INSERT INTO customers (id, merchant_id, branch_id, name, is_walk_in) VALUES ('other', 'm1', 'b', 'Other', 1)"),
+      throwsA(anything),
+    );
+  });
+
   void restoreV3Shape(sqlite.Database raw) {
     for (final table in postingTables) {
       raw.execute('DROP TABLE IF EXISTS $table');
@@ -44,6 +93,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     await db.close();
     final raw = sqlite.sqlite3.open(file.path);
+    restoreV7PartyShape(raw);
     raw.execute(
       "INSERT INTO money_accounts (id, merchant_id, name, type, opening_balance, current_balance) VALUES ('a', 'm1', 'Cash', 'cash', 1200, 3456)",
     );
@@ -63,7 +113,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      7,
+      8,
     );
     expect(
       await db.customSelect('SELECT * FROM money_account_movements').get(),
@@ -129,7 +179,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      7,
+      8,
     );
     await db.close();
   });
@@ -139,6 +189,7 @@ void main() {
     await db.customSelect('SELECT 1').get();
     await db.close();
     final raw = sqlite.sqlite3.open(file.path);
+    restoreV7PartyShape(raw);
     raw.execute('DROP TABLE IF EXISTS money_account_movements');
     raw.execute('DROP TABLE stock_count_locks');
     raw.execute('DROP TABLE stock_count_items');
@@ -249,7 +300,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 7);
+      expect(version.read<int>('user_version'), 8);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -444,7 +495,7 @@ void main() {
             .data
             .values
             .single,
-        7,
+        8,
       );
       await db.close();
     },
@@ -541,7 +592,7 @@ void main() {
     },
   );
 
-  for (final version in [0, 8]) {
+  for (final version in [0, 9]) {
     test('rejects existing version $version without altering data', () async {
       final raw = sqlite.sqlite3.open(file.path);
       raw.execute('PRAGMA user_version = $version');

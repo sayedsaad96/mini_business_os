@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
@@ -28,7 +29,8 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
   final _notesController = TextEditingController();
   final _openingBalanceController = TextEditingController();
 
-  TransactionDirection _openingDirection = TransactionDirection.credit; // Default for supplier: payable (علينا فلوس له)
+  TransactionDirection _openingDirection = TransactionDirection
+      .credit; // Default for supplier: payable (علينا فلوس له)
   bool _isSaving = false;
   late final PartiesCubit _partiesCubit;
   String? _merchantId;
@@ -43,10 +45,9 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
 
   Future<void> _loadMetadata() async {
     final activationRepo = getIt<ActivationRepository>();
-    final merchant = await activationRepo.getActiveMerchant();
-    final branch = await activationRepo.getActiveBranch();
-    _merchantId = merchant?.id ?? 'default-merchant';
-    _branchId = branch?.id ?? 'default-branch';
+    final device = await activationRepo.getActiveDevice();
+    _merchantId = device?.merchantId;
+    _branchId = device?.branchId;
 
     if (widget.supplierToEdit != null) {
       final s = widget.supplierToEdit!;
@@ -73,22 +74,39 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_merchantId == null || _branchId == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('يرجى تفعيل الفرع أولاً')));
+      return;
+    }
     setState(() => _isSaving = true);
 
     try {
       final openVal = double.tryParse(_openingBalanceController.text.trim());
-      final openingBalance = openVal != null && openVal > 0 ? Money.fromMajor(openVal) : null;
+      final openingBalance = openVal != null && openVal > 0
+          ? Money.fromMajor(openVal)
+          : null;
 
       final suppId = widget.supplierToEdit?.id ?? const Uuid().v4();
 
       final supplier = Supplier(
         id: suppId,
         merchantId: _merchantId!,
+        branchId: _branchId,
         name: _nameController.text.trim(),
-        contactPerson: _contactPersonController.text.trim().isEmpty ? null : _contactPersonController.text.trim(),
-        phone: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
-        address: _addressController.text.trim().isEmpty ? null : _addressController.text.trim(),
-        notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+        contactPerson: _contactPersonController.text.trim().isEmpty
+            ? null
+            : _contactPersonController.text.trim(),
+        phone: _phoneController.text.trim().isEmpty
+            ? null
+            : _phoneController.text.trim(),
+        address: _addressController.text.trim().isEmpty
+            ? null
+            : _addressController.text.trim(),
+        notes: _notesController.text.trim().isEmpty
+            ? null
+            : _notesController.text.trim(),
         isActive: true,
       );
 

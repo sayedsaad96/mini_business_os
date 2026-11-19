@@ -44,6 +44,74 @@ void main() {
   });
 
   group('PartyRepositoryImpl Integration Tests', () {
+    test('a customer profile cannot be overwritten from another branch', () async {
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'second-branch', merchantId: 'm-repo-test', branchCode: 'B-02', name: 'Second',
+      ));
+      final customer = Customer(
+        id: 'branch-owned', merchantId: 'm-repo-test', name: 'Original',
+        phone: '01000000123',
+      );
+      await repository.saveCustomer(customer, branchId: 'b-repo-test');
+
+      await expectLater(repository.saveCustomer(
+        customer.copyWith(name: 'Changed from another branch'),
+        branchId: 'second-branch',
+      ), throwsStateError);
+      expect((await repository.getCustomerById(customer.id))!.name, 'Original');
+    });
+
+    test('same-phone customers keep separate balances and vouchers by branch', () async {
+      const firstBranch = 'b-repo-test';
+      const secondBranch = 'second-branch';
+      const merchant = 'm-repo-test';
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: secondBranch, merchantId: merchant, branchCode: 'B-02', name: 'Second',
+      ));
+      for (final (id, branch, balance) in [
+        ('customer-one', firstBranch, 10000),
+        ('customer-two', secondBranch, 24000),
+      ]) {
+        await repository.saveCustomer(
+          Customer(id: id, merchantId: merchant, name: id, phone: '01000000123'),
+          branchId: branch, initialBalance: Money(balance),
+        );
+      }
+      await expectLater(repository.recordPartyTransaction(PartyTransaction(
+        id: 'wrong-branch-receipt',
+        merchantId: merchant, branchId: secondBranch, partyId: 'customer-one',
+        partyType: PartyType.customer, transactionType: PartyTransactionType.paymentCollection,
+        amount: const Money(1000), direction: TransactionDirection.credit,
+      )), throwsStateError);
+      expect(await repository.getPartyTransactions('customer-one', PartyType.customer), hasLength(1));
+
+      for (final (id, branch, balance) in [
+        ('customer-one', firstBranch, 10000),
+        ('customer-two', secondBranch, 24000),
+      ]) {
+        final parties = await repository.getCustomers(merchantId: merchant, branchId: branch);
+        expect(parties.single.id, id);
+        expect(parties.single.phone, '01000000123');
+        expect(parties.single.currentBalance, Money(balance));
+        expect(await repository.getTotalReceivables(merchantId: merchant, branchId: branch), Money(balance));
+      }
+    });
+
+    test('unassigned historical parties remain readable and cannot be edited', () async {
+      await db.into(db.suppliers).insert(SuppliersCompanion.insert(
+        id: 'legacy', merchantId: 'm-repo-test', name: 'Legacy supplier',
+        currentBalance: const Value(2500),
+      ));
+      final supplier = (await repository.getSupplierById('legacy'))!;
+      expect(supplier.branchId, isNull);
+      expect(supplier.currentBalance, const Money(2500));
+      expect(await repository.getSuppliers(branchId: 'b-repo-test'), isEmpty);
+      await expectLater(repository.saveSupplier(
+        supplier.copyWith(name: 'Reassigned'), branchId: 'b-repo-test',
+      ), throwsStateError);
+      expect((await repository.getSupplierById('legacy'))!.name, 'Legacy supplier');
+    });
+
     test('rejects a transfer to another branch and preserves both balances', () async {
       await db.into(db.branches).insert(BranchesCompanion.insert(
         id: 'branch-other', merchantId: 'm-repo-test', branchCode: 'B-02', name: 'Other',

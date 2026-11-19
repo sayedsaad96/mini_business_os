@@ -35,44 +35,59 @@ class PosCubit extends Cubit<PosState> {
     required PartyRepository partyRepository,
     this._activationRepository,
     this._staffAuth,
-  })  : _saleRepo = saleRepository,
-        _productRepo = productRepository,
-        _partyRepo = partyRepository,
-        super(PosState.initial());
+  }) : _saleRepo = saleRepository,
+       _productRepo = productRepository,
+       _partyRepo = partyRepository,
+       super(PosState.initial());
 
   Future<void> init({String? merchantId, String? branchId}) async {
     emit(state.copyWith(status: PosStatus.loading));
     try {
       final device = await _activationRepository?.getActiveDevice();
+      if (device != null &&
+          ((merchantId != null && merchantId != device.merchantId) ||
+              (branchId != null && branchId != device.branchId))) {
+        throw StateError('Active device scope does not match');
+      }
       merchantId ??= device?.merchantId;
       branchId ??= device?.branchId;
+      if (merchantId == null || branchId == null) {
+        throw StateError('لم يتم تحديد فرع نشط');
+      }
       _merchantId = merchantId;
       _branchId = branchId;
       _deviceId = device?.id;
       final products = await _productRepo.getProducts();
-      final categories = await _productRepo.getCategories(merchantId: merchantId);
-      var accounts = await _partyRepo.getMoneyAccounts(
+      final categories = await _productRepo.getCategories(
         merchantId: merchantId,
-        branchId: branchId,
       );
-      if (accounts.isEmpty && merchantId != null && branchId != null) {
-        await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
-        accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
-      }
-      final customers = await _partyRepo.getCustomers(merchantId: merchantId);
+      var accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
+      await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
+      accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
+      final customers = await _partyRepo.getCustomers(merchantId: merchantId, branchId: branchId);
+      final walkIn = customers.where((c) => c.isWalkIn).firstOrNull;
+      if (walkIn == null) throw StateError('العميل النقدي العام غير متاح لهذا الفرع');
 
       final drawers = accounts.where((a) => a.type == MoneyAccountType.cash);
-      final defaultDrawer = drawers.where((a) => a.isDefault).firstOrNull ?? drawers.firstOrNull;
+      final defaultDrawer =
+          drawers.where((a) => a.isDefault).firstOrNull ?? drawers.firstOrNull;
 
-      emit(state.copyWith(
-        status: PosStatus.ready,
-        products: products,
-        categories: categories,
-        customers: customers,
-        moneyAccounts: accounts,
-        defaultCashDrawer: defaultDrawer,
-        clearDefaultCashDrawer: defaultDrawer == null,
-      ));
+      emit(
+        state.copyWith(
+          status: PosStatus.ready,
+          cart: Cart().copyWith(
+            customerId: walkIn.id,
+            customerName: walkIn.name,
+          ),
+          clearCustomer: true,
+          products: products,
+          categories: categories,
+          customers: customers,
+          moneyAccounts: accounts,
+          defaultCashDrawer: defaultDrawer,
+          clearDefaultCashDrawer: defaultDrawer == null,
+        ),
+      );
     } catch (e) {
       emit(state.copyWith(
         status: PosStatus.failure,
@@ -152,12 +167,15 @@ class PosCubit extends Cubit<PosState> {
 
   void selectCustomer(Customer? customer) {
     if (customer == null) {
+      final walkIn = state.customers.where((c) => c.isWalkIn).firstOrNull;
+      if (walkIn == null) return;
       final updatedCart = state.cart.copyWith(
-        customerId: 'cust-general-cash',
-        customerName: 'عميل نقدي عام',
+        customerId: walkIn.id,
+        customerName: walkIn.name,
       );
       emit(state.copyWith(cart: updatedCart, clearCustomer: true));
     } else {
+      if (!state.customers.any((c) => c.id == customer.id)) return;
       final updatedCart = state.cart.copyWith(
         customerId: customer.id,
         customerName: customer.name,
@@ -167,7 +185,14 @@ class PosCubit extends Cubit<PosState> {
   }
 
   void clearCart() {
-    emit(state.copyWith(cart: Cart()));
+    final walkIn = state.customers.where((c) => c.isWalkIn).firstOrNull;
+    if (walkIn == null) return;
+    emit(
+      state.copyWith(
+        cart: Cart().copyWith(customerId: walkIn.id, customerName: walkIn.name),
+        clearCustomer: true,
+      ),
+    );
   }
 
   /// 1-Tap Cash Checkout with change calculation
@@ -253,7 +278,9 @@ class PosCubit extends Cubit<PosState> {
       return;
     }
 
-    if (state.cart.customerId == 'cust-general-cash') {
+    if (state.customers.any(
+      (c) => c.id == state.cart.customerId && c.isWalkIn,
+    )) {
       emit(state.copyWith(errorMessage: 'لا يمكن البيع بالآجل للعميل النقدي العام. الرجاء اختيار عميل أولاً.'));
       return;
     }
@@ -314,7 +341,10 @@ class PosCubit extends Cubit<PosState> {
     }
 
     final remaining = state.cart.total - totalPaid;
-    if (remaining.isPositive && state.cart.customerId == 'cust-general-cash') {
+    if (remaining.isPositive &&
+        state.customers.any(
+          (c) => c.id == state.cart.customerId && c.isWalkIn,
+        )) {
       emit(state.copyWith(errorMessage: 'يوجد متبقي بالآجل. لا يمكن إبقاء متبقي للعميل النقدي العام.'));
       return;
     }
@@ -419,21 +449,31 @@ class PosCubit extends Cubit<PosState> {
       );
 
       // Refresh customers and money accounts in background to reflect updated balances
-      final updatedCustomers = await _partyRepo.getCustomers(merchantId: sale.merchantId);
+      final updatedCustomers = await _partyRepo.getCustomers(
+        merchantId: sale.merchantId,
+        branchId: sale.branchId,
+      );
       final updatedAccounts = await _partyRepo.getMoneyAccounts(
         merchantId: sale.merchantId,
         branchId: sale.branchId,
       );
 
-      emit(state.copyWith(
-        status: PosStatus.checkoutSuccess,
-        cart: Cart(),
-        clearCustomer: true,
-        customers: updatedCustomers,
-        moneyAccounts: updatedAccounts,
-        lastCheckoutSaleId: saleId,
-        lastChangeGiven: changeGiven,
-      ));
+      final walkIn = updatedCustomers.where((c) => c.isWalkIn).firstOrNull;
+      if (walkIn == null) throw StateError('العميل النقدي العام غير متاح لهذا الفرع');
+      emit(
+        state.copyWith(
+          status: PosStatus.checkoutSuccess,
+          cart: Cart().copyWith(
+            customerId: walkIn.id,
+            customerName: walkIn.name,
+          ),
+          clearCustomer: true,
+          customers: updatedCustomers,
+          moneyAccounts: updatedAccounts,
+          lastCheckoutSaleId: saleId,
+          lastChangeGiven: changeGiven,
+        ),
+      );
     } catch (e) {
       emit(state.copyWith(
         status: PosStatus.failure,

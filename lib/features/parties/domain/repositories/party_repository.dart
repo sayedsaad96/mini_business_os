@@ -10,11 +10,12 @@ abstract class PartyRepository {
   // Customer Operations
   Future<List<Customer>> getCustomers({
     String? merchantId,
+    String? branchId,
     String? searchQuery,
     bool? onlyWithBalance,
   });
 
-  Future<Customer?> getCustomerById(String id);
+  Future<Customer?> getCustomerById(String id, {String? merchantId, String? branchId});
 
   Future<void> saveCustomer(
     Customer customer, {
@@ -23,16 +24,17 @@ abstract class PartyRepository {
     String? branchId,
   });
 
-  Future<void> deleteCustomer(String id);
+  Future<void> deleteCustomer(String id, {String? merchantId, String? branchId});
 
   // Supplier Operations
   Future<List<Supplier>> getSuppliers({
     String? merchantId,
+    String? branchId,
     String? searchQuery,
     bool? onlyWithBalance,
   });
 
-  Future<Supplier?> getSupplierById(String id);
+  Future<Supplier?> getSupplierById(String id, {String? merchantId, String? branchId});
 
   Future<void> saveSupplier(
     Supplier supplier, {
@@ -41,7 +43,7 @@ abstract class PartyRepository {
     String? branchId,
   });
 
-  Future<void> deleteSupplier(String id);
+  Future<void> deleteSupplier(String id, {String? merchantId, String? branchId});
 
   // Money Accounts Operations
   Future<List<MoneyAccount>> getMoneyAccounts({
@@ -56,11 +58,13 @@ abstract class PartyRepository {
   // Statement of Account / Ledger Operations
   Future<void> recordPartyTransaction(PartyTransaction transaction);
 
-  Future<List<PartyTransaction>> getPartyTransactions(String partyId, PartyType partyType);
+  Future<List<PartyTransaction>> getPartyTransactions(
+    String partyId, PartyType partyType, {String? merchantId, String? branchId}
+  );
 
-  Future<Money> getTotalReceivables({String? merchantId});
+  Future<Money> getTotalReceivables({String? merchantId, String? branchId});
 
-  Future<Money> getTotalPayables({String? merchantId});
+  Future<Money> getTotalPayables({String? merchantId, String? branchId});
 
   // Internal Money Transfers Operations
   Future<void> transferMoney({

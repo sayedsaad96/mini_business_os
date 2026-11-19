@@ -119,6 +119,7 @@ void main() {
             CustomersCompanion.insert(
               id: customerId,
               merchantId: merchantId,
+              branchId: Value(branchId),
               name: 'عميل نقدي',
               createdAt: Value(DateTime.now()),
               updatedAt: Value(DateTime.now()),

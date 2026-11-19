@@ -1,9 +1,11 @@
 import 'package:drift/drift.dart';
+import 'branches_table.dart';
 
 @DataClassName('SupplierEntry')
 class Suppliers extends Table {
   TextColumn get id => text()();
   TextColumn get merchantId => text()();
+  TextColumn get branchId => text().nullable().references(Branches, #id)();
   TextColumn get name => text()();
   TextColumn get phone => text().nullable()();
   TextColumn get address => text().nullable()();

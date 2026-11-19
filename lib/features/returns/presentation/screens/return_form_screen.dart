@@ -58,22 +58,23 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
 
   Future<void> _loadPrerequisites() async {
     final actRepo = getIt<ActivationRepository>();
-    final merchant = await actRepo.getActiveMerchant();
-    final branch = await actRepo.getActiveBranch();
+    final device = await actRepo.getActiveDevice();
+    final branchId = device?.branchId;
 
-    if (!mounted || merchant == null || branch == null) return;
+    if (!mounted || device == null || branchId == null) return;
+    final merchantId = device.merchantId;
     setState(() {
-      _merchantId = merchant.id;
-      _branchId = branch.id;
+      _merchantId = merchantId;
+      _branchId = branchId;
     });
 
     final cubit = context.read<ReturnCubit>();
     if (widget.saleId != null) {
-      await cubit.loadForSale(saleId: widget.saleId!, merchantId: merchant.id);
+      await cubit.loadForSale(saleId: widget.saleId!, merchantId: merchantId, branchId: branchId);
     } else if (widget.purchaseId != null) {
-      await cubit.loadForPurchase(purchaseId: widget.purchaseId!, merchantId: merchant.id);
+      await cubit.loadForPurchase(purchaseId: widget.purchaseId!, merchantId: merchantId, branchId: branchId);
     } else {
-      await cubit.loadDirectReturnPrerequisites(merchantId: merchant.id, branchId: branch.id);
+      await cubit.loadDirectReturnPrerequisites(merchantId: merchantId, branchId: branchId);
     }
   }
 
