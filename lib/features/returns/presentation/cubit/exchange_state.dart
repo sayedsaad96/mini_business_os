@@ -10,6 +10,7 @@ class ExchangeState {
   final String? selectedMoneyAccountId;
   final List<MoneyAccount> moneyAccounts;
   final String? customerId;
+  final String? sourceSaleId;
   final String? customerName;
   final String? errorMessage;
   final bool isSuccess;
@@ -23,6 +24,7 @@ class ExchangeState {
     this.selectedMoneyAccountId,
     this.moneyAccounts = const [],
     this.customerId,
+    this.sourceSaleId,
     this.customerName,
     this.errorMessage,
     this.isSuccess = false,
@@ -37,6 +39,7 @@ class ExchangeState {
     String? selectedMoneyAccountId,
     List<MoneyAccount>? moneyAccounts,
     String? customerId,
+    String? sourceSaleId,
     String? customerName,
     String? errorMessage,
     bool? isSuccess,
@@ -50,6 +53,7 @@ class ExchangeState {
       selectedMoneyAccountId: selectedMoneyAccountId ?? this.selectedMoneyAccountId,
       moneyAccounts: moneyAccounts ?? this.moneyAccounts,
       customerId: customerId ?? this.customerId,
+      sourceSaleId: sourceSaleId ?? this.sourceSaleId,
       customerName: customerName ?? this.customerName,
       errorMessage: errorMessage,
       isSuccess: isSuccess ?? this.isSuccess,

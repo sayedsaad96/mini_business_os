@@ -1,5 +1,6 @@
 import '../../../../core/database/app_database.dart';
 import '../../domain/models/backup_package.dart';
+import 'backup_value_serializer.dart';
 
 class BackupDeserializer {
   final AppDatabase _db;
@@ -18,6 +19,7 @@ class BackupDeserializer {
     }
 
     final data = package.data;
+    const stockSerializer = BackupValueSerializer();
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
@@ -107,13 +109,22 @@ class BackupDeserializer {
 
         // Stock
         if (data.containsKey('stockLevels')) {
-          final rows =
-              data['stockLevels']!.map((r) => StockLevelEntry.fromJson(r));
+          final rows = data['stockLevels']!.map((row) {
+            final json = package.manifest.schemaVersion < 5
+                ? {
+                    ...row,
+                    'needsValuationReview': stockSerializer.fromJson<BigInt>(
+                      row['currentQuantityValue'],
+                    ) != BigInt.zero,
+                  }
+                : row;
+            return StockLevelEntry.fromJson(json, serializer: stockSerializer);
+          });
           batch.insertAll(_db.stockLevels, rows);
         }
         if (data.containsKey('stockMovements')) {
           final rows =
-              data['stockMovements']!.map((r) => StockMovementEntry.fromJson(r));
+              data['stockMovements']!.map((r) => StockMovementEntry.fromJson(r, serializer: stockSerializer));
           batch.insertAll(_db.stockMovements, rows);
         }
 
@@ -123,7 +134,7 @@ class BackupDeserializer {
           batch.insertAll(_db.sales, rows);
         }
         if (data.containsKey('saleItems')) {
-          final rows = data['saleItems']!.map((r) => SaleItemEntry.fromJson(r));
+          final rows = data['saleItems']!.map((r) => SaleItemEntry.fromJson(r, serializer: stockSerializer));
           batch.insertAll(_db.saleItems, rows);
         }
         if (data.containsKey('payments')) {
@@ -175,7 +186,7 @@ class BackupDeserializer {
         }
         if (data.containsKey('returnItems')) {
           final rows =
-              data['returnItems']!.map((r) => ReturnItemEntry.fromJson(r));
+              data['returnItems']!.map((r) => ReturnItemEntry.fromJson(r, serializer: stockSerializer));
           batch.insertAll(_db.returnItems, rows);
         }
 

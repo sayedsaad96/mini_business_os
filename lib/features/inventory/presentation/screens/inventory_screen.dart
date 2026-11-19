@@ -274,7 +274,9 @@ class _InventoryView extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppTheme.slatePrimary),
                     ),
                     Text(
-                      'القيمة: ${level.totalValuation.formatArabic()}',
+                        level.inventoryValue == null && level.needsValuationReview
+                            ? 'قيمة تقديرية: ${level.totalValuation.formatArabic()}'
+                            : 'القيمة: ${level.totalValuation.formatArabic()}',
                       style: const TextStyle(fontSize: 12, color: AppTheme.emeraldAction),
                     ),
                   ],

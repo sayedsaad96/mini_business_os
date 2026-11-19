@@ -6,6 +6,7 @@ class ReturnItemRecord {
   final String id;
   final String returnId;
   final String productId;
+  final String? sourceInvoiceItemId;
   final String productName;
   final String? unitId;
   final String? unitName;
@@ -20,6 +21,7 @@ class ReturnItemRecord {
     required this.id,
     required this.returnId,
     required this.productId,
+    this.sourceInvoiceItemId,
     required this.productName,
     this.unitId,
     this.unitName,
@@ -43,6 +45,7 @@ class ReturnItemRecord {
     String? id,
     String? returnId,
     String? productId,
+    String? sourceInvoiceItemId,
     String? productName,
     String? unitId,
     String? unitName,
@@ -57,6 +60,7 @@ class ReturnItemRecord {
       id: id ?? this.id,
       returnId: returnId ?? this.returnId,
       productId: productId ?? this.productId,
+      sourceInvoiceItemId: sourceInvoiceItemId ?? this.sourceInvoiceItemId,
       productName: productName ?? this.productName,
       unitId: unitId ?? this.unitId,
       unitName: unitName ?? this.unitName,

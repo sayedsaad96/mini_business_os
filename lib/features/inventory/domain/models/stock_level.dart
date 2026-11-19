@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/stock_valuation.dart';
 
 class StockLevel extends Equatable {
   final String id;
@@ -10,6 +11,8 @@ class StockLevel extends Equatable {
   final Quantity currentQuantity;
   final Money averageCost;
   final Money lastCost;
+  final BigInt? inventoryValue;
+  final bool needsValuationReview;
   final DateTime updatedAt;
 
   const StockLevel({
@@ -20,17 +23,18 @@ class StockLevel extends Equatable {
     required this.currentQuantity,
     required this.averageCost,
     required this.lastCost,
+    this.inventoryValue,
+    this.needsValuationReview = false,
     required this.updatedAt,
   });
 
-  /// Computes the total inventory valuation deterministically using integer arithmetic
-  Money get totalValuation {
-    if (currentQuantity.rawValue <= 0) {
-      return const Money(0);
-    }
-    final totalMinor = (currentQuantity.rawValue * averageCost.minorUnits) ~/ currentQuantity.scale;
-    return Money(totalMinor);
-  }
+  /// Legacy positions retain the old display estimate until reviewed.
+  BigInt get displayInventoryValue => inventoryValue ??
+      (currentQuantity.isPositive && averageCost.isPositive
+          ? StockValuation.valueAtUnitCost(currentQuantity, averageCost.minorUnits)
+          : BigInt.zero);
+
+  Money get totalValuation => Money(StockValuation.toMinorUnits(displayInventoryValue));
 
   @override
   List<Object?> get props => [
@@ -41,6 +45,8 @@ class StockLevel extends Equatable {
         currentQuantity,
         averageCost,
         lastCost,
+        inventoryValue,
+        needsValuationReview,
         updatedAt,
       ];
 }

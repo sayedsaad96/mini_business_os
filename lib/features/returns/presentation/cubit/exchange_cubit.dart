@@ -55,6 +55,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
           final saleItems = await _saleRepo.getSaleItems(sourceSaleId);
           prefilledReturns = saleItems.map((si) {
             return ReturnItemRecord(
+              sourceInvoiceItemId: si.id,
               id: _uuid.v4(),
               returnId: '',
               productId: si.productId,
@@ -83,6 +84,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
       emit(state.copyWith(
         isLoading: false,
         cart: ExchangeCart(returnedItems: prefilledReturns),
+        sourceSaleId: sourceSaleId,
         customerId: customerId,
         customerName: customerName,
         moneyAccounts: accounts,
@@ -205,6 +207,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
 
       // Return Record
       final returnRecord = ReturnRecord(
+        sourceInvoiceId: state.sourceSaleId,
         id: returnId,
         merchantId: merchantId,
         branchId: branchId,

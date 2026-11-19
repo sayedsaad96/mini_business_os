@@ -13,12 +13,14 @@ void main() {
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('migration_test_');
     file = File('${dir.path}/test.sqlite');
-    final db = AppDatabase.forTesting(NativeDatabase(file));
-    await db.customSelect('SELECT 1').get();
-    await db.customStatement(
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute(
+      await File('test/core/database/fixtures/v4.sql').readAsString(),
+    );
+    raw.execute(
       "INSERT INTO merchants (id, merchant_code, business_name, business_preset) VALUES ('m1', 'M1', 'Shop', 'retail')",
     );
-    await db.close();
+    raw.close();
   });
 
   tearDown(() async => dir.delete(recursive: true));
@@ -36,6 +38,84 @@ void main() {
     }
     raw.execute('PRAGMA user_version = 3');
   }
+
+  test('upgrades v4 and flags nonzero legacy stock for review', () async {
+    await file.delete();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute(
+      await File('test/core/database/fixtures/v4.sql').readAsString(),
+    );
+    raw.execute(
+      "INSERT INTO merchants (id, merchant_code, business_name, business_preset) VALUES ('m', 'M', 'Shop', 'retail')",
+    );
+    raw.execute(
+      "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b', 'm', 'B', 'Main')",
+    );
+    raw.execute(
+      "INSERT INTO units (id, merchant_id, name, symbol) VALUES ('u', 'm', 'Item', 'ea')",
+    );
+    raw.execute(
+      "INSERT INTO products (id, merchant_id, name, base_unit_id, default_selling_price, purchase_cost) VALUES ('p', 'm', 'Item', 'u', 150, 100)",
+    );
+    raw.execute(
+      "INSERT INTO stock_levels (id, merchant_id, branch_id, product_id, current_quantity_value, average_cost) VALUES ('nonzero', 'm', 'b', 'p', 125, 99), ('zero', 'm', 'b', 'p', 0, 99)",
+    );
+    raw.close();
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    final rows = await db
+        .customSelect(
+          'SELECT id, current_quantity_value, average_cost, inventory_value, needs_valuation_review FROM stock_levels ORDER BY id',
+        )
+        .get();
+    expect(rows[0].data, containsPair('current_quantity_value', 125));
+    expect(rows[0].data, containsPair('average_cost', 99));
+    expect(rows[0].data, containsPair('inventory_value', null));
+    expect(rows[0].data, containsPair('needs_valuation_review', 1));
+    expect(rows[1].data, containsPair('needs_valuation_review', 0));
+    for (final entry in {
+      'stock_movements': 'inventory_value_delta',
+      'sale_items': 'issued_inventory_value',
+      'return_items': 'source_invoice_item_id',
+      'return_items.quantity_scale': 'quantity_scale',
+      'return_items.allocated_inventory_value': 'allocated_inventory_value',
+    }.entries) {
+      final table = entry.key.split('.').first;
+      final columns = await db.customSelect('PRAGMA table_info($table)').get();
+      expect(
+        columns.map((row) => row.read<String>('name')),
+        contains(entry.value),
+      );
+    }
+    expect(
+      (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
+        'user_version',
+      ),
+      5,
+    );
+    await db.close();
+  });
+
+  test('rejects an incomplete v4 schema without applying changes', () async {
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE posting_receipts');
+    raw.close();
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    await expectLater(
+      db.customSelect('SELECT 1').get(),
+      throwsA(isA<DatabaseMigrationException>()),
+    );
+    await db.close();
+    final unchanged = sqlite.sqlite3.open(
+      file.path,
+      mode: sqlite.OpenMode.readOnly,
+    );
+    expect(unchanged.select('PRAGMA user_version').single['user_version'], 4);
+    expect(
+      unchanged.select('PRAGMA table_info(stock_levels)').map((r) => r['name']),
+      isNot(contains('inventory_value')),
+    );
+    unchanged.close();
+  });
 
   test(
     'upgrades v3 atomically without changing queued legacy events',
@@ -59,7 +139,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 4);
+      expect(version.read<int>('user_version'), 5);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -254,7 +334,7 @@ void main() {
             .data
             .values
             .single,
-        4,
+        5,
       );
       await db.close();
     },
@@ -351,7 +431,7 @@ void main() {
     },
   );
 
-  for (final version in [0, 5]) {
+  for (final version in [0, 6]) {
     test('rejects existing version $version without altering data', () async {
       final raw = sqlite.sqlite3.open(file.path);
       raw.execute('PRAGMA user_version = $version');

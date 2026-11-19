@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/stock_valuation.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
@@ -423,8 +424,9 @@ class ReportRepositoryImpl implements ReportRepository {
       stockMap[s.productId] = s;
     }
 
-    var totalCostMinor = 0;
+    var totalInventoryValue = BigInt.zero;
     var totalRetailMinor = 0;
+    var hasEstimatedValuation = false;
     var lowStockCount = 0;
     var outOfStockCount = 0;
     final lowStockItems = <LowStockAlertItem>[];
@@ -433,13 +435,19 @@ class ReportRepositoryImpl implements ReportRepository {
       final s = stockMap[p.id];
       final qtyVal = s != null ? s.currentQuantityValue.toInt() : 0;
       final scale = s?.quantityScale ?? 1;
-      final effectiveCost = (s != null && s.averageCost > 0) ? s.averageCost : p.purchaseCost;
+      final effectiveCost = (s != null &&
+              (s.inventoryValue != null || s.averageCost > 0))
+          ? s.averageCost
+          : p.purchaseCost;
 
-      if (scale > 0) {
-        final costVal = (effectiveCost * qtyVal) ~/ scale;
+      if (scale > 0 && qtyVal > 0) {
+        final inventoryValue = s?.inventoryValue;
+        hasEstimatedValuation |= inventoryValue == null;
+        totalInventoryValue += inventoryValue ?? StockValuation.valueAtUnitCost(
+          Quantity(qtyVal, scale: scale),
+          effectiveCost > 0 ? effectiveCost : 0,
+        );
         final retailVal = (p.defaultSellingPrice * qtyVal) ~/ scale;
-
-        if (costVal > 0) totalCostMinor += costVal;
         if (retailVal > 0) totalRetailMinor += retailVal;
       }
 
@@ -476,12 +484,14 @@ class ReportRepositoryImpl implements ReportRepository {
       }
     }
 
+    final totalCostMinor = StockValuation.toMinorUnits(totalInventoryValue);
     final potentialProfitMinor = totalRetailMinor - totalCostMinor;
 
     return InventoryValuationReport(
       totalCostValue: Money(totalCostMinor),
       totalRetailValue: Money(totalRetailMinor),
       potentialGrossProfit: Money(potentialProfitMinor),
+      hasEstimatedValuation: hasEstimatedValuation,
       totalUniqueProducts: products.length,
       lowStockCount: lowStockCount,
       outOfStockCount: outOfStockCount,

@@ -4,6 +4,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/stock_valuation.dart';
 import '../../../activation/domain/models/business_preset.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/product.dart';
@@ -202,7 +203,9 @@ class ProductRepositoryImpl implements ProductRepository {
             m.branchId.equals(branchId) & m.productId.equals(pId))..limit(1)).getSingleOrNull();
         if (stock.level != null || prior != null) throw StateError('Opening stock already exists');
         final quantity = stock.normalize(initialStock);
-        final newQuantity = stock.apply(quantity);
+        final opening = stock.valueChange(
+          quantity, valueDelta: StockValuation.valueAtUnitCost(quantity, cost.minorUnits),
+        );
 
         await _db.into(_db.stockLevels).insertOnConflictUpdate(
               StockLevelsCompanion.insert(
@@ -210,10 +213,11 @@ class ProductRepositoryImpl implements ProductRepository {
                 merchantId: product.merchantId,
                 branchId: branchId,
                 productId: pId,
-                currentQuantityValue: newQuantity,
+                currentQuantityValue: opening.quantityRaw,
                 quantityScale: Value(quantity.scale),
-                averageCost: Value(cost.minorUnits),
+                averageCost: Value(opening.averageCost(quantity.scale)!),
                 lastCost: Value(cost.minorUnits),
+                inventoryValue: Value(opening.inventoryValue),
                 updatedAt: Value(now),
               ),
             );
@@ -228,6 +232,7 @@ class ProductRepositoryImpl implements ProductRepository {
                 quantityValue: BigInt.from(quantity.rawValue),
                 quantityScale: quantity.scale,
                 costPrice: cost.minorUnits,
+                inventoryValueDelta: Value(opening.valueDelta),
                 referenceType: const Value('initial_stock'),
                 notes: const Value('رصيد افتتاحي عند تعريف الصنف'),
                 createdAt: Value(now),

@@ -4,10 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/inventory/data/repositories/inventory_repository_impl.dart';
 import 'package:mini_business_os/features/purchases/data/repositories/purchase_repository_impl.dart';
 import 'package:mini_business_os/features/purchases/domain/models/purchase_invoice.dart';
 import 'package:mini_business_os/features/purchases/domain/models/purchase_item.dart';
 import 'package:mini_business_os/features/purchases/domain/models/purchase_payment.dart';
+import 'package:mini_business_os/features/reports/data/repositories/report_repository_impl.dart';
+import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
 
 void main() {
@@ -116,6 +121,103 @@ void main() {
   });
 
   group('PurchaseRepositoryImpl Integration Tests', () {
+    test('a 50 piastre pack keeps its value through the last sale', () async {
+      await db.delete(db.stockLevels).go();
+      await db.into(db.customers).insert(CustomersCompanion.insert(
+        id: 'buyer', merchantId: merchantId, name: 'Buyer',
+      ));
+      final now = DateTime.now();
+      await repository.receivePurchase(
+        purchase: PurchaseInvoice(
+          id: 'pack', merchantId: merchantId, branchId: branchId,
+          invoiceNumber: 'PUR-PACK', supplierId: 'supp-1',
+          subtotal: const Money(51), discountAmount: const Money(1),
+          taxAmount: const Money(7), totalAmount: const Money(57),
+          paidAmount: const Money(0), remainingAmount: const Money(57),
+          paymentStatus: PurchasePaymentStatus.unpaid, createdAt: now, updatedAt: now,
+        ),
+        items: [
+          PurchaseItem(
+            id: 'pack-line', purchaseId: 'pack', productId: 'prod-oil',
+            productName: 'Pack', unitId: 'unit-piece', unitName: 'Piece',
+            quantity: const Quantity(100), unitCost: const Money(1),
+            discountAmount: const Money(49), totalCost: const Money(51),
+            createdAt: now,
+          ),
+        ],
+        payments: [],
+      );
+      final inventory = InventoryRepositoryImpl(db);
+      expect(await inventory.getTotalInventoryValuation(branchId), const Money(50));
+      expect((await db.select(db.stockLevels).getSingle()).inventoryValue, BigInt.from(5000));
+      final report = await ReportRepositoryImpl(db).getInventoryValuationReport(
+        merchantId: merchantId, branchId: branchId,
+      );
+      expect(report.totalCostValue, const Money(50));
+
+      final sales = SaleRepositoryImpl(db);
+      Future<void> sell(String id, int pieces) => sales.checkoutSale(
+        sale: SaleInvoice(
+          id: id, merchantId: merchantId, branchId: branchId,
+          invoiceNumber: id, customerId: 'buyer', subtotal: Money(pieces),
+          discountAmount: const Money(0), taxAmount: const Money(0),
+          totalAmount: Money(pieces), paidAmount: const Money(0),
+          remainingAmount: Money(pieces), paymentStatus: PaymentStatus.unpaid,
+          createdAt: now, updatedAt: now,
+        ),
+        items: [
+          SaleItem(
+            id: '$id-line', saleId: id, productId: 'prod-oil', productName: 'Pack',
+            unitId: 'unit-piece', unitName: 'Piece', quantity: Quantity(pieces),
+            unitPrice: const Money(1), totalPrice: Money(pieces), createdAt: now,
+          ),
+        ],
+        payments: [],
+      );
+      await sell('sale-99', 99);
+      expect(await inventory.getTotalInventoryValuation(branchId), const Money(1));
+      expect((await db.select(db.stockLevels).getSingle()).inventoryValue, BigInt.from(50));
+      await sell('sale-last', 1);
+      final empty = await inventory.getStockLevel(branchId, 'prod-oil');
+      expect(empty!.currentQuantity, const Quantity(0));
+      expect(empty.totalValuation, const Money(0));
+      expect(empty.inventoryValue, BigInt.zero);
+      final issuedValues = (await db.select(db.saleItems).get())
+          .map((line) => line.issuedInventoryValue);
+      expect(issuedValues, unorderedEquals([BigInt.from(4950), BigInt.from(50)]));
+    });
+
+    test('a fractional receipt derives the cost per physical meter', () async {
+      await db.delete(db.stockLevels).go();
+      await (db.update(db.units)..where((unit) => unit.id.equals('unit-piece')))
+          .write(const UnitsCompanion(scale: Value(1000)));
+      final now = DateTime.now();
+      await repository.receivePurchase(
+        purchase: PurchaseInvoice(
+          id: 'measurement', merchantId: merchantId, branchId: branchId,
+          invoiceNumber: 'PUR-MEASUREMENT', supplierId: 'supp-1',
+          subtotal: const Money(15000), totalAmount: const Money(15000),
+          paidAmount: const Money(0), remainingAmount: const Money(15000),
+          paymentStatus: PurchasePaymentStatus.unpaid, createdAt: now, updatedAt: now,
+        ),
+        items: [
+          PurchaseItem(
+            id: 'measurement-line', purchaseId: 'measurement', productId: 'prod-oil',
+            productName: 'Measured goods', unitId: 'unit-piece', unitName: 'Meter',
+            quantity: const Quantity(1500, scale: 1000),
+            unitCost: const Money(10000), totalCost: const Money(15000), createdAt: now,
+          ),
+        ],
+        payments: [],
+      );
+
+      final stock = await db.select(db.stockLevels).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(1500));
+      expect(stock.quantityScale, 1000);
+      expect(stock.inventoryValue, BigInt.from(1500000));
+      expect(stock.averageCost, 10000);
+    });
+
     test('receivePurchase with full cash payment updates stock, MWA, drawer, and audit', () async {
       final now = DateTime.now();
 

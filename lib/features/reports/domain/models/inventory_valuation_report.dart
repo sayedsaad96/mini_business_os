@@ -39,6 +39,7 @@ class InventoryValuationReport extends Equatable {
   final Money totalCostValue;
   final Money totalRetailValue;
   final Money potentialGrossProfit;
+  final bool hasEstimatedValuation;
   final int totalUniqueProducts;
   final int lowStockCount;
   final int outOfStockCount;
@@ -48,6 +49,7 @@ class InventoryValuationReport extends Equatable {
     required this.totalCostValue,
     required this.totalRetailValue,
     required this.potentialGrossProfit,
+    this.hasEstimatedValuation = false,
     required this.totalUniqueProducts,
     required this.lowStockCount,
     required this.outOfStockCount,
@@ -71,6 +73,7 @@ class InventoryValuationReport extends Equatable {
         totalCostValue,
         totalRetailValue,
         potentialGrossProfit,
+        hasEstimatedValuation,
         totalUniqueProducts,
         lowStockCount,
         outOfStockCount,

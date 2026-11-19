@@ -4694,6 +4694,31 @@ class $StockLevelsTable extends StockLevels
         type: DriftSqlType.bigInt,
         requiredDuringInsert: true,
       );
+  static const VerificationMeta _inventoryValueMeta = const VerificationMeta(
+    'inventoryValue',
+  );
+  @override
+  late final GeneratedColumn<BigInt> inventoryValue = GeneratedColumn<BigInt>(
+    'inventory_value',
+    aliasedName,
+    true,
+    type: DriftSqlType.bigInt,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _needsValuationReviewMeta =
+      const VerificationMeta('needsValuationReview');
+  @override
+  late final GeneratedColumn<bool> needsValuationReview = GeneratedColumn<bool>(
+    'needs_valuation_review',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("needs_valuation_review" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _quantityScaleMeta = const VerificationMeta(
     'quantityScale',
   );
@@ -4749,6 +4774,8 @@ class $StockLevelsTable extends StockLevels
     branchId,
     productId,
     currentQuantityValue,
+    inventoryValue,
+    needsValuationReview,
     quantityScale,
     averageCost,
     lastCost,
@@ -4805,6 +4832,24 @@ class $StockLevelsTable extends StockLevels
       );
     } else if (isInserting) {
       context.missing(_currentQuantityValueMeta);
+    }
+    if (data.containsKey('inventory_value')) {
+      context.handle(
+        _inventoryValueMeta,
+        inventoryValue.isAcceptableOrUnknown(
+          data['inventory_value']!,
+          _inventoryValueMeta,
+        ),
+      );
+    }
+    if (data.containsKey('needs_valuation_review')) {
+      context.handle(
+        _needsValuationReviewMeta,
+        needsValuationReview.isAcceptableOrUnknown(
+          data['needs_valuation_review']!,
+          _needsValuationReviewMeta,
+        ),
+      );
     }
     if (data.containsKey('quantity_scale')) {
       context.handle(
@@ -4865,6 +4910,14 @@ class $StockLevelsTable extends StockLevels
         DriftSqlType.bigInt,
         data['${effectivePrefix}current_quantity_value'],
       )!,
+      inventoryValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}inventory_value'],
+      ),
+      needsValuationReview: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}needs_valuation_review'],
+      )!,
       quantityScale: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}quantity_scale'],
@@ -4896,6 +4949,8 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
   final String branchId;
   final String productId;
   final BigInt currentQuantityValue;
+  final BigInt? inventoryValue;
+  final bool needsValuationReview;
   final int quantityScale;
   final int averageCost;
   final int lastCost;
@@ -4906,6 +4961,8 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
     required this.branchId,
     required this.productId,
     required this.currentQuantityValue,
+    this.inventoryValue,
+    required this.needsValuationReview,
     required this.quantityScale,
     required this.averageCost,
     required this.lastCost,
@@ -4919,6 +4976,10 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
     map['branch_id'] = Variable<String>(branchId);
     map['product_id'] = Variable<String>(productId);
     map['current_quantity_value'] = Variable<BigInt>(currentQuantityValue);
+    if (!nullToAbsent || inventoryValue != null) {
+      map['inventory_value'] = Variable<BigInt>(inventoryValue);
+    }
+    map['needs_valuation_review'] = Variable<bool>(needsValuationReview);
     map['quantity_scale'] = Variable<int>(quantityScale);
     map['average_cost'] = Variable<int>(averageCost);
     map['last_cost'] = Variable<int>(lastCost);
@@ -4933,6 +4994,10 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
       branchId: Value(branchId),
       productId: Value(productId),
       currentQuantityValue: Value(currentQuantityValue),
+      inventoryValue: inventoryValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inventoryValue),
+      needsValuationReview: Value(needsValuationReview),
       quantityScale: Value(quantityScale),
       averageCost: Value(averageCost),
       lastCost: Value(lastCost),
@@ -4953,6 +5018,10 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
       currentQuantityValue: serializer.fromJson<BigInt>(
         json['currentQuantityValue'],
       ),
+      inventoryValue: serializer.fromJson<BigInt?>(json['inventoryValue']),
+      needsValuationReview: serializer.fromJson<bool>(
+        json['needsValuationReview'],
+      ),
       quantityScale: serializer.fromJson<int>(json['quantityScale']),
       averageCost: serializer.fromJson<int>(json['averageCost']),
       lastCost: serializer.fromJson<int>(json['lastCost']),
@@ -4968,6 +5037,8 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
       'branchId': serializer.toJson<String>(branchId),
       'productId': serializer.toJson<String>(productId),
       'currentQuantityValue': serializer.toJson<BigInt>(currentQuantityValue),
+      'inventoryValue': serializer.toJson<BigInt?>(inventoryValue),
+      'needsValuationReview': serializer.toJson<bool>(needsValuationReview),
       'quantityScale': serializer.toJson<int>(quantityScale),
       'averageCost': serializer.toJson<int>(averageCost),
       'lastCost': serializer.toJson<int>(lastCost),
@@ -4981,6 +5052,8 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
     String? branchId,
     String? productId,
     BigInt? currentQuantityValue,
+    Value<BigInt?> inventoryValue = const Value.absent(),
+    bool? needsValuationReview,
     int? quantityScale,
     int? averageCost,
     int? lastCost,
@@ -4991,6 +5064,10 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
     branchId: branchId ?? this.branchId,
     productId: productId ?? this.productId,
     currentQuantityValue: currentQuantityValue ?? this.currentQuantityValue,
+    inventoryValue: inventoryValue.present
+        ? inventoryValue.value
+        : this.inventoryValue,
+    needsValuationReview: needsValuationReview ?? this.needsValuationReview,
     quantityScale: quantityScale ?? this.quantityScale,
     averageCost: averageCost ?? this.averageCost,
     lastCost: lastCost ?? this.lastCost,
@@ -5007,6 +5084,12 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
       currentQuantityValue: data.currentQuantityValue.present
           ? data.currentQuantityValue.value
           : this.currentQuantityValue,
+      inventoryValue: data.inventoryValue.present
+          ? data.inventoryValue.value
+          : this.inventoryValue,
+      needsValuationReview: data.needsValuationReview.present
+          ? data.needsValuationReview.value
+          : this.needsValuationReview,
       quantityScale: data.quantityScale.present
           ? data.quantityScale.value
           : this.quantityScale,
@@ -5026,6 +5109,8 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
           ..write('branchId: $branchId, ')
           ..write('productId: $productId, ')
           ..write('currentQuantityValue: $currentQuantityValue, ')
+          ..write('inventoryValue: $inventoryValue, ')
+          ..write('needsValuationReview: $needsValuationReview, ')
           ..write('quantityScale: $quantityScale, ')
           ..write('averageCost: $averageCost, ')
           ..write('lastCost: $lastCost, ')
@@ -5041,6 +5126,8 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
     branchId,
     productId,
     currentQuantityValue,
+    inventoryValue,
+    needsValuationReview,
     quantityScale,
     averageCost,
     lastCost,
@@ -5055,6 +5142,8 @@ class StockLevelEntry extends DataClass implements Insertable<StockLevelEntry> {
           other.branchId == this.branchId &&
           other.productId == this.productId &&
           other.currentQuantityValue == this.currentQuantityValue &&
+          other.inventoryValue == this.inventoryValue &&
+          other.needsValuationReview == this.needsValuationReview &&
           other.quantityScale == this.quantityScale &&
           other.averageCost == this.averageCost &&
           other.lastCost == this.lastCost &&
@@ -5067,6 +5156,8 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
   final Value<String> branchId;
   final Value<String> productId;
   final Value<BigInt> currentQuantityValue;
+  final Value<BigInt?> inventoryValue;
+  final Value<bool> needsValuationReview;
   final Value<int> quantityScale;
   final Value<int> averageCost;
   final Value<int> lastCost;
@@ -5078,6 +5169,8 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
     this.branchId = const Value.absent(),
     this.productId = const Value.absent(),
     this.currentQuantityValue = const Value.absent(),
+    this.inventoryValue = const Value.absent(),
+    this.needsValuationReview = const Value.absent(),
     this.quantityScale = const Value.absent(),
     this.averageCost = const Value.absent(),
     this.lastCost = const Value.absent(),
@@ -5090,6 +5183,8 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
     required String branchId,
     required String productId,
     required BigInt currentQuantityValue,
+    this.inventoryValue = const Value.absent(),
+    this.needsValuationReview = const Value.absent(),
     this.quantityScale = const Value.absent(),
     this.averageCost = const Value.absent(),
     this.lastCost = const Value.absent(),
@@ -5106,6 +5201,8 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
     Expression<String>? branchId,
     Expression<String>? productId,
     Expression<BigInt>? currentQuantityValue,
+    Expression<BigInt>? inventoryValue,
+    Expression<bool>? needsValuationReview,
     Expression<int>? quantityScale,
     Expression<int>? averageCost,
     Expression<int>? lastCost,
@@ -5119,6 +5216,9 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
       if (productId != null) 'product_id': productId,
       if (currentQuantityValue != null)
         'current_quantity_value': currentQuantityValue,
+      if (inventoryValue != null) 'inventory_value': inventoryValue,
+      if (needsValuationReview != null)
+        'needs_valuation_review': needsValuationReview,
       if (quantityScale != null) 'quantity_scale': quantityScale,
       if (averageCost != null) 'average_cost': averageCost,
       if (lastCost != null) 'last_cost': lastCost,
@@ -5133,6 +5233,8 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
     Value<String>? branchId,
     Value<String>? productId,
     Value<BigInt>? currentQuantityValue,
+    Value<BigInt?>? inventoryValue,
+    Value<bool>? needsValuationReview,
     Value<int>? quantityScale,
     Value<int>? averageCost,
     Value<int>? lastCost,
@@ -5145,6 +5247,8 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
       branchId: branchId ?? this.branchId,
       productId: productId ?? this.productId,
       currentQuantityValue: currentQuantityValue ?? this.currentQuantityValue,
+      inventoryValue: inventoryValue ?? this.inventoryValue,
+      needsValuationReview: needsValuationReview ?? this.needsValuationReview,
       quantityScale: quantityScale ?? this.quantityScale,
       averageCost: averageCost ?? this.averageCost,
       lastCost: lastCost ?? this.lastCost,
@@ -5173,6 +5277,14 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
         currentQuantityValue.value,
       );
     }
+    if (inventoryValue.present) {
+      map['inventory_value'] = Variable<BigInt>(inventoryValue.value);
+    }
+    if (needsValuationReview.present) {
+      map['needs_valuation_review'] = Variable<bool>(
+        needsValuationReview.value,
+      );
+    }
     if (quantityScale.present) {
       map['quantity_scale'] = Variable<int>(quantityScale.value);
     }
@@ -5199,6 +5311,8 @@ class StockLevelsCompanion extends UpdateCompanion<StockLevelEntry> {
           ..write('branchId: $branchId, ')
           ..write('productId: $productId, ')
           ..write('currentQuantityValue: $currentQuantityValue, ')
+          ..write('inventoryValue: $inventoryValue, ')
+          ..write('needsValuationReview: $needsValuationReview, ')
           ..write('quantityScale: $quantityScale, ')
           ..write('averageCost: $averageCost, ')
           ..write('lastCost: $lastCost, ')
@@ -5285,6 +5399,17 @@ class $StockMovementsTable extends StockMovements
     type: DriftSqlType.bigInt,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _inventoryValueDeltaMeta =
+      const VerificationMeta('inventoryValueDelta');
+  @override
+  late final GeneratedColumn<BigInt> inventoryValueDelta =
+      GeneratedColumn<BigInt>(
+        'inventory_value_delta',
+        aliasedName,
+        true,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _quantityScaleMeta = const VerificationMeta(
     'quantityScale',
   );
@@ -5369,6 +5494,7 @@ class $StockMovementsTable extends StockMovements
     productId,
     movementType,
     quantityValue,
+    inventoryValueDelta,
     quantityScale,
     costPrice,
     referenceType,
@@ -5439,6 +5565,15 @@ class $StockMovementsTable extends StockMovements
       );
     } else if (isInserting) {
       context.missing(_quantityValueMeta);
+    }
+    if (data.containsKey('inventory_value_delta')) {
+      context.handle(
+        _inventoryValueDeltaMeta,
+        inventoryValueDelta.isAcceptableOrUnknown(
+          data['inventory_value_delta']!,
+          _inventoryValueDeltaMeta,
+        ),
+      );
     }
     if (data.containsKey('quantity_scale')) {
       context.handle(
@@ -5531,6 +5666,10 @@ class $StockMovementsTable extends StockMovements
         DriftSqlType.bigInt,
         data['${effectivePrefix}quantity_value'],
       )!,
+      inventoryValueDelta: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}inventory_value_delta'],
+      ),
       quantityScale: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}quantity_scale'],
@@ -5576,6 +5715,7 @@ class StockMovementEntry extends DataClass
   final String productId;
   final String movementType;
   final BigInt quantityValue;
+  final BigInt? inventoryValueDelta;
   final int quantityScale;
   final int costPrice;
   final String? referenceType;
@@ -5590,6 +5730,7 @@ class StockMovementEntry extends DataClass
     required this.productId,
     required this.movementType,
     required this.quantityValue,
+    this.inventoryValueDelta,
     required this.quantityScale,
     required this.costPrice,
     this.referenceType,
@@ -5607,6 +5748,9 @@ class StockMovementEntry extends DataClass
     map['product_id'] = Variable<String>(productId);
     map['movement_type'] = Variable<String>(movementType);
     map['quantity_value'] = Variable<BigInt>(quantityValue);
+    if (!nullToAbsent || inventoryValueDelta != null) {
+      map['inventory_value_delta'] = Variable<BigInt>(inventoryValueDelta);
+    }
     map['quantity_scale'] = Variable<int>(quantityScale);
     map['cost_price'] = Variable<int>(costPrice);
     if (!nullToAbsent || referenceType != null) {
@@ -5633,6 +5777,9 @@ class StockMovementEntry extends DataClass
       productId: Value(productId),
       movementType: Value(movementType),
       quantityValue: Value(quantityValue),
+      inventoryValueDelta: inventoryValueDelta == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inventoryValueDelta),
       quantityScale: Value(quantityScale),
       costPrice: Value(costPrice),
       referenceType: referenceType == null && nullToAbsent
@@ -5663,6 +5810,9 @@ class StockMovementEntry extends DataClass
       productId: serializer.fromJson<String>(json['productId']),
       movementType: serializer.fromJson<String>(json['movementType']),
       quantityValue: serializer.fromJson<BigInt>(json['quantityValue']),
+      inventoryValueDelta: serializer.fromJson<BigInt?>(
+        json['inventoryValueDelta'],
+      ),
       quantityScale: serializer.fromJson<int>(json['quantityScale']),
       costPrice: serializer.fromJson<int>(json['costPrice']),
       referenceType: serializer.fromJson<String?>(json['referenceType']),
@@ -5682,6 +5832,7 @@ class StockMovementEntry extends DataClass
       'productId': serializer.toJson<String>(productId),
       'movementType': serializer.toJson<String>(movementType),
       'quantityValue': serializer.toJson<BigInt>(quantityValue),
+      'inventoryValueDelta': serializer.toJson<BigInt?>(inventoryValueDelta),
       'quantityScale': serializer.toJson<int>(quantityScale),
       'costPrice': serializer.toJson<int>(costPrice),
       'referenceType': serializer.toJson<String?>(referenceType),
@@ -5699,6 +5850,7 @@ class StockMovementEntry extends DataClass
     String? productId,
     String? movementType,
     BigInt? quantityValue,
+    Value<BigInt?> inventoryValueDelta = const Value.absent(),
     int? quantityScale,
     int? costPrice,
     Value<String?> referenceType = const Value.absent(),
@@ -5713,6 +5865,9 @@ class StockMovementEntry extends DataClass
     productId: productId ?? this.productId,
     movementType: movementType ?? this.movementType,
     quantityValue: quantityValue ?? this.quantityValue,
+    inventoryValueDelta: inventoryValueDelta.present
+        ? inventoryValueDelta.value
+        : this.inventoryValueDelta,
     quantityScale: quantityScale ?? this.quantityScale,
     costPrice: costPrice ?? this.costPrice,
     referenceType: referenceType.present
@@ -5739,6 +5894,9 @@ class StockMovementEntry extends DataClass
       quantityValue: data.quantityValue.present
           ? data.quantityValue.value
           : this.quantityValue,
+      inventoryValueDelta: data.inventoryValueDelta.present
+          ? data.inventoryValueDelta.value
+          : this.inventoryValueDelta,
       quantityScale: data.quantityScale.present
           ? data.quantityScale.value
           : this.quantityScale,
@@ -5766,6 +5924,7 @@ class StockMovementEntry extends DataClass
           ..write('productId: $productId, ')
           ..write('movementType: $movementType, ')
           ..write('quantityValue: $quantityValue, ')
+          ..write('inventoryValueDelta: $inventoryValueDelta, ')
           ..write('quantityScale: $quantityScale, ')
           ..write('costPrice: $costPrice, ')
           ..write('referenceType: $referenceType, ')
@@ -5785,6 +5944,7 @@ class StockMovementEntry extends DataClass
     productId,
     movementType,
     quantityValue,
+    inventoryValueDelta,
     quantityScale,
     costPrice,
     referenceType,
@@ -5803,6 +5963,7 @@ class StockMovementEntry extends DataClass
           other.productId == this.productId &&
           other.movementType == this.movementType &&
           other.quantityValue == this.quantityValue &&
+          other.inventoryValueDelta == this.inventoryValueDelta &&
           other.quantityScale == this.quantityScale &&
           other.costPrice == this.costPrice &&
           other.referenceType == this.referenceType &&
@@ -5819,6 +5980,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
   final Value<String> productId;
   final Value<String> movementType;
   final Value<BigInt> quantityValue;
+  final Value<BigInt?> inventoryValueDelta;
   final Value<int> quantityScale;
   final Value<int> costPrice;
   final Value<String?> referenceType;
@@ -5834,6 +5996,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     this.productId = const Value.absent(),
     this.movementType = const Value.absent(),
     this.quantityValue = const Value.absent(),
+    this.inventoryValueDelta = const Value.absent(),
     this.quantityScale = const Value.absent(),
     this.costPrice = const Value.absent(),
     this.referenceType = const Value.absent(),
@@ -5850,6 +6013,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     required String productId,
     required String movementType,
     required BigInt quantityValue,
+    this.inventoryValueDelta = const Value.absent(),
     required int quantityScale,
     required int costPrice,
     this.referenceType = const Value.absent(),
@@ -5873,6 +6037,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     Expression<String>? productId,
     Expression<String>? movementType,
     Expression<BigInt>? quantityValue,
+    Expression<BigInt>? inventoryValueDelta,
     Expression<int>? quantityScale,
     Expression<int>? costPrice,
     Expression<String>? referenceType,
@@ -5889,6 +6054,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
       if (productId != null) 'product_id': productId,
       if (movementType != null) 'movement_type': movementType,
       if (quantityValue != null) 'quantity_value': quantityValue,
+      if (inventoryValueDelta != null)
+        'inventory_value_delta': inventoryValueDelta,
       if (quantityScale != null) 'quantity_scale': quantityScale,
       if (costPrice != null) 'cost_price': costPrice,
       if (referenceType != null) 'reference_type': referenceType,
@@ -5907,6 +6074,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     Value<String>? productId,
     Value<String>? movementType,
     Value<BigInt>? quantityValue,
+    Value<BigInt?>? inventoryValueDelta,
     Value<int>? quantityScale,
     Value<int>? costPrice,
     Value<String?>? referenceType,
@@ -5923,6 +6091,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
       productId: productId ?? this.productId,
       movementType: movementType ?? this.movementType,
       quantityValue: quantityValue ?? this.quantityValue,
+      inventoryValueDelta: inventoryValueDelta ?? this.inventoryValueDelta,
       quantityScale: quantityScale ?? this.quantityScale,
       costPrice: costPrice ?? this.costPrice,
       referenceType: referenceType ?? this.referenceType,
@@ -5954,6 +6123,11 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     }
     if (quantityValue.present) {
       map['quantity_value'] = Variable<BigInt>(quantityValue.value);
+    }
+    if (inventoryValueDelta.present) {
+      map['inventory_value_delta'] = Variable<BigInt>(
+        inventoryValueDelta.value,
+      );
     }
     if (quantityScale.present) {
       map['quantity_scale'] = Variable<int>(quantityScale.value);
@@ -5991,6 +6165,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
           ..write('productId: $productId, ')
           ..write('movementType: $movementType, ')
           ..write('quantityValue: $quantityValue, ')
+          ..write('inventoryValueDelta: $inventoryValueDelta, ')
           ..write('quantityScale: $quantityScale, ')
           ..write('costPrice: $costPrice, ')
           ..write('referenceType: $referenceType, ')
@@ -10047,6 +10222,17 @@ class $SaleItemsTable extends SaleItems
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _issuedInventoryValueMeta =
+      const VerificationMeta('issuedInventoryValue');
+  @override
+  late final GeneratedColumn<BigInt> issuedInventoryValue =
+      GeneratedColumn<BigInt>(
+        'issued_inventory_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _quantityScaleMeta = const VerificationMeta(
     'quantityScale',
   );
@@ -10137,6 +10323,7 @@ class $SaleItemsTable extends SaleItems
     unitId,
     unitName,
     quantityValue,
+    issuedInventoryValue,
     quantityScale,
     baseUnitMultiplier,
     unitPrice,
@@ -10224,6 +10411,15 @@ class $SaleItemsTable extends SaleItems
       );
     } else if (isInserting) {
       context.missing(_quantityValueMeta);
+    }
+    if (data.containsKey('issued_inventory_value')) {
+      context.handle(
+        _issuedInventoryValueMeta,
+        issuedInventoryValue.isAcceptableOrUnknown(
+          data['issued_inventory_value']!,
+          _issuedInventoryValueMeta,
+        ),
+      );
     }
     if (data.containsKey('quantity_scale')) {
       context.handle(
@@ -10326,6 +10522,10 @@ class $SaleItemsTable extends SaleItems
         DriftSqlType.int,
         data['${effectivePrefix}quantity_value'],
       )!,
+      issuedInventoryValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}issued_inventory_value'],
+      ),
       quantityScale: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}quantity_scale'],
@@ -10372,6 +10572,7 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
   final String unitId;
   final String unitName;
   final int quantityValue;
+  final BigInt? issuedInventoryValue;
   final int quantityScale;
   final int baseUnitMultiplier;
   final int unitPrice;
@@ -10388,6 +10589,7 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     required this.unitId,
     required this.unitName,
     required this.quantityValue,
+    this.issuedInventoryValue,
     required this.quantityScale,
     required this.baseUnitMultiplier,
     required this.unitPrice,
@@ -10409,6 +10611,9 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     map['unit_id'] = Variable<String>(unitId);
     map['unit_name'] = Variable<String>(unitName);
     map['quantity_value'] = Variable<int>(quantityValue);
+    if (!nullToAbsent || issuedInventoryValue != null) {
+      map['issued_inventory_value'] = Variable<BigInt>(issuedInventoryValue);
+    }
     map['quantity_scale'] = Variable<int>(quantityScale);
     map['base_unit_multiplier'] = Variable<int>(baseUnitMultiplier);
     map['unit_price'] = Variable<int>(unitPrice);
@@ -10431,6 +10636,9 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
       unitId: Value(unitId),
       unitName: Value(unitName),
       quantityValue: Value(quantityValue),
+      issuedInventoryValue: issuedInventoryValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(issuedInventoryValue),
       quantityScale: Value(quantityScale),
       baseUnitMultiplier: Value(baseUnitMultiplier),
       unitPrice: Value(unitPrice),
@@ -10455,6 +10663,9 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
       unitId: serializer.fromJson<String>(json['unitId']),
       unitName: serializer.fromJson<String>(json['unitName']),
       quantityValue: serializer.fromJson<int>(json['quantityValue']),
+      issuedInventoryValue: serializer.fromJson<BigInt?>(
+        json['issuedInventoryValue'],
+      ),
       quantityScale: serializer.fromJson<int>(json['quantityScale']),
       baseUnitMultiplier: serializer.fromJson<int>(json['baseUnitMultiplier']),
       unitPrice: serializer.fromJson<int>(json['unitPrice']),
@@ -10476,6 +10687,7 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
       'unitId': serializer.toJson<String>(unitId),
       'unitName': serializer.toJson<String>(unitName),
       'quantityValue': serializer.toJson<int>(quantityValue),
+      'issuedInventoryValue': serializer.toJson<BigInt?>(issuedInventoryValue),
       'quantityScale': serializer.toJson<int>(quantityScale),
       'baseUnitMultiplier': serializer.toJson<int>(baseUnitMultiplier),
       'unitPrice': serializer.toJson<int>(unitPrice),
@@ -10495,6 +10707,7 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     String? unitId,
     String? unitName,
     int? quantityValue,
+    Value<BigInt?> issuedInventoryValue = const Value.absent(),
     int? quantityScale,
     int? baseUnitMultiplier,
     int? unitPrice,
@@ -10513,6 +10726,9 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     unitId: unitId ?? this.unitId,
     unitName: unitName ?? this.unitName,
     quantityValue: quantityValue ?? this.quantityValue,
+    issuedInventoryValue: issuedInventoryValue.present
+        ? issuedInventoryValue.value
+        : this.issuedInventoryValue,
     quantityScale: quantityScale ?? this.quantityScale,
     baseUnitMultiplier: baseUnitMultiplier ?? this.baseUnitMultiplier,
     unitPrice: unitPrice ?? this.unitPrice,
@@ -10537,6 +10753,9 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
       quantityValue: data.quantityValue.present
           ? data.quantityValue.value
           : this.quantityValue,
+      issuedInventoryValue: data.issuedInventoryValue.present
+          ? data.issuedInventoryValue.value
+          : this.issuedInventoryValue,
       quantityScale: data.quantityScale.present
           ? data.quantityScale.value
           : this.quantityScale,
@@ -10568,6 +10787,7 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
           ..write('unitId: $unitId, ')
           ..write('unitName: $unitName, ')
           ..write('quantityValue: $quantityValue, ')
+          ..write('issuedInventoryValue: $issuedInventoryValue, ')
           ..write('quantityScale: $quantityScale, ')
           ..write('baseUnitMultiplier: $baseUnitMultiplier, ')
           ..write('unitPrice: $unitPrice, ')
@@ -10589,6 +10809,7 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     unitId,
     unitName,
     quantityValue,
+    issuedInventoryValue,
     quantityScale,
     baseUnitMultiplier,
     unitPrice,
@@ -10609,6 +10830,7 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
           other.unitId == this.unitId &&
           other.unitName == this.unitName &&
           other.quantityValue == this.quantityValue &&
+          other.issuedInventoryValue == this.issuedInventoryValue &&
           other.quantityScale == this.quantityScale &&
           other.baseUnitMultiplier == this.baseUnitMultiplier &&
           other.unitPrice == this.unitPrice &&
@@ -10627,6 +10849,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
   final Value<String> unitId;
   final Value<String> unitName;
   final Value<int> quantityValue;
+  final Value<BigInt?> issuedInventoryValue;
   final Value<int> quantityScale;
   final Value<int> baseUnitMultiplier;
   final Value<int> unitPrice;
@@ -10644,6 +10867,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     this.unitId = const Value.absent(),
     this.unitName = const Value.absent(),
     this.quantityValue = const Value.absent(),
+    this.issuedInventoryValue = const Value.absent(),
     this.quantityScale = const Value.absent(),
     this.baseUnitMultiplier = const Value.absent(),
     this.unitPrice = const Value.absent(),
@@ -10662,6 +10886,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     required String unitId,
     required String unitName,
     required int quantityValue,
+    this.issuedInventoryValue = const Value.absent(),
     required int quantityScale,
     this.baseUnitMultiplier = const Value.absent(),
     required int unitPrice,
@@ -10689,6 +10914,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     Expression<String>? unitId,
     Expression<String>? unitName,
     Expression<int>? quantityValue,
+    Expression<BigInt>? issuedInventoryValue,
     Expression<int>? quantityScale,
     Expression<int>? baseUnitMultiplier,
     Expression<int>? unitPrice,
@@ -10707,6 +10933,8 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
       if (unitId != null) 'unit_id': unitId,
       if (unitName != null) 'unit_name': unitName,
       if (quantityValue != null) 'quantity_value': quantityValue,
+      if (issuedInventoryValue != null)
+        'issued_inventory_value': issuedInventoryValue,
       if (quantityScale != null) 'quantity_scale': quantityScale,
       if (baseUnitMultiplier != null)
         'base_unit_multiplier': baseUnitMultiplier,
@@ -10728,6 +10956,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     Value<String>? unitId,
     Value<String>? unitName,
     Value<int>? quantityValue,
+    Value<BigInt?>? issuedInventoryValue,
     Value<int>? quantityScale,
     Value<int>? baseUnitMultiplier,
     Value<int>? unitPrice,
@@ -10746,6 +10975,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
       unitId: unitId ?? this.unitId,
       unitName: unitName ?? this.unitName,
       quantityValue: quantityValue ?? this.quantityValue,
+      issuedInventoryValue: issuedInventoryValue ?? this.issuedInventoryValue,
       quantityScale: quantityScale ?? this.quantityScale,
       baseUnitMultiplier: baseUnitMultiplier ?? this.baseUnitMultiplier,
       unitPrice: unitPrice ?? this.unitPrice,
@@ -10783,6 +11013,11 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     }
     if (quantityValue.present) {
       map['quantity_value'] = Variable<int>(quantityValue.value);
+    }
+    if (issuedInventoryValue.present) {
+      map['issued_inventory_value'] = Variable<BigInt>(
+        issuedInventoryValue.value,
+      );
     }
     if (quantityScale.present) {
       map['quantity_scale'] = Variable<int>(quantityScale.value);
@@ -10822,6 +11057,7 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
           ..write('unitId: $unitId, ')
           ..write('unitName: $unitName, ')
           ..write('quantityValue: $quantityValue, ')
+          ..write('issuedInventoryValue: $issuedInventoryValue, ')
           ..write('quantityScale: $quantityScale, ')
           ..write('baseUnitMultiplier: $baseUnitMultiplier, ')
           ..write('unitPrice: $unitPrice, ')
@@ -17588,6 +17824,39 @@ class $ReturnItemsTable extends ReturnItems
     requiredDuringInsert: false,
     defaultValue: const Constant(1),
   );
+  static const VerificationMeta _sourceInvoiceItemIdMeta =
+      const VerificationMeta('sourceInvoiceItemId');
+  @override
+  late final GeneratedColumn<String> sourceInvoiceItemId =
+      GeneratedColumn<String>(
+        'source_invoice_item_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _quantityScaleMeta = const VerificationMeta(
+    'quantityScale',
+  );
+  @override
+  late final GeneratedColumn<int> quantityScale = GeneratedColumn<int>(
+    'quantity_scale',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _allocatedInventoryValueMeta =
+      const VerificationMeta('allocatedInventoryValue');
+  @override
+  late final GeneratedColumn<BigInt> allocatedInventoryValue =
+      GeneratedColumn<BigInt>(
+        'allocated_inventory_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _quantityMeta = const VerificationMeta(
     'quantity',
   );
@@ -17653,6 +17922,9 @@ class $ReturnItemsTable extends ReturnItems
     unitId,
     unitName,
     baseUnitMultiplier,
+    sourceInvoiceItemId,
+    quantityScale,
+    allocatedInventoryValue,
     quantity,
     unitCost,
     unitPrice,
@@ -17721,6 +17993,33 @@ class $ReturnItemsTable extends ReturnItems
         baseUnitMultiplier.isAcceptableOrUnknown(
           data['base_unit_multiplier']!,
           _baseUnitMultiplierMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_invoice_item_id')) {
+      context.handle(
+        _sourceInvoiceItemIdMeta,
+        sourceInvoiceItemId.isAcceptableOrUnknown(
+          data['source_invoice_item_id']!,
+          _sourceInvoiceItemIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('quantity_scale')) {
+      context.handle(
+        _quantityScaleMeta,
+        quantityScale.isAcceptableOrUnknown(
+          data['quantity_scale']!,
+          _quantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('allocated_inventory_value')) {
+      context.handle(
+        _allocatedInventoryValueMeta,
+        allocatedInventoryValue.isAcceptableOrUnknown(
+          data['allocated_inventory_value']!,
+          _allocatedInventoryValueMeta,
         ),
       );
     }
@@ -17802,6 +18101,18 @@ class $ReturnItemsTable extends ReturnItems
         DriftSqlType.int,
         data['${effectivePrefix}base_unit_multiplier'],
       )!,
+      sourceInvoiceItemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_invoice_item_id'],
+      ),
+      quantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity_scale'],
+      ),
+      allocatedInventoryValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}allocated_inventory_value'],
+      ),
       quantity: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}quantity'],
@@ -17839,6 +18150,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
   final String? unitId;
   final String? unitName;
   final int baseUnitMultiplier;
+  final String? sourceInvoiceItemId;
+  final int? quantityScale;
+  final BigInt? allocatedInventoryValue;
   final int quantity;
   final int unitCost;
   final int unitPrice;
@@ -17852,6 +18166,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     this.unitId,
     this.unitName,
     required this.baseUnitMultiplier,
+    this.sourceInvoiceItemId,
+    this.quantityScale,
+    this.allocatedInventoryValue,
     required this.quantity,
     required this.unitCost,
     required this.unitPrice,
@@ -17872,6 +18189,17 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
       map['unit_name'] = Variable<String>(unitName);
     }
     map['base_unit_multiplier'] = Variable<int>(baseUnitMultiplier);
+    if (!nullToAbsent || sourceInvoiceItemId != null) {
+      map['source_invoice_item_id'] = Variable<String>(sourceInvoiceItemId);
+    }
+    if (!nullToAbsent || quantityScale != null) {
+      map['quantity_scale'] = Variable<int>(quantityScale);
+    }
+    if (!nullToAbsent || allocatedInventoryValue != null) {
+      map['allocated_inventory_value'] = Variable<BigInt>(
+        allocatedInventoryValue,
+      );
+    }
     map['quantity'] = Variable<int>(quantity);
     map['unit_cost'] = Variable<int>(unitCost);
     map['unit_price'] = Variable<int>(unitPrice);
@@ -17893,6 +18221,15 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
           ? const Value.absent()
           : Value(unitName),
       baseUnitMultiplier: Value(baseUnitMultiplier),
+      sourceInvoiceItemId: sourceInvoiceItemId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceInvoiceItemId),
+      quantityScale: quantityScale == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quantityScale),
+      allocatedInventoryValue: allocatedInventoryValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(allocatedInventoryValue),
       quantity: Value(quantity),
       unitCost: Value(unitCost),
       unitPrice: Value(unitPrice),
@@ -17914,6 +18251,13 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
       unitId: serializer.fromJson<String?>(json['unitId']),
       unitName: serializer.fromJson<String?>(json['unitName']),
       baseUnitMultiplier: serializer.fromJson<int>(json['baseUnitMultiplier']),
+      sourceInvoiceItemId: serializer.fromJson<String?>(
+        json['sourceInvoiceItemId'],
+      ),
+      quantityScale: serializer.fromJson<int?>(json['quantityScale']),
+      allocatedInventoryValue: serializer.fromJson<BigInt?>(
+        json['allocatedInventoryValue'],
+      ),
       quantity: serializer.fromJson<int>(json['quantity']),
       unitCost: serializer.fromJson<int>(json['unitCost']),
       unitPrice: serializer.fromJson<int>(json['unitPrice']),
@@ -17932,6 +18276,11 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
       'unitId': serializer.toJson<String?>(unitId),
       'unitName': serializer.toJson<String?>(unitName),
       'baseUnitMultiplier': serializer.toJson<int>(baseUnitMultiplier),
+      'sourceInvoiceItemId': serializer.toJson<String?>(sourceInvoiceItemId),
+      'quantityScale': serializer.toJson<int?>(quantityScale),
+      'allocatedInventoryValue': serializer.toJson<BigInt?>(
+        allocatedInventoryValue,
+      ),
       'quantity': serializer.toJson<int>(quantity),
       'unitCost': serializer.toJson<int>(unitCost),
       'unitPrice': serializer.toJson<int>(unitPrice),
@@ -17948,6 +18297,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     Value<String?> unitId = const Value.absent(),
     Value<String?> unitName = const Value.absent(),
     int? baseUnitMultiplier,
+    Value<String?> sourceInvoiceItemId = const Value.absent(),
+    Value<int?> quantityScale = const Value.absent(),
+    Value<BigInt?> allocatedInventoryValue = const Value.absent(),
     int? quantity,
     int? unitCost,
     int? unitPrice,
@@ -17961,6 +18313,15 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     unitId: unitId.present ? unitId.value : this.unitId,
     unitName: unitName.present ? unitName.value : this.unitName,
     baseUnitMultiplier: baseUnitMultiplier ?? this.baseUnitMultiplier,
+    sourceInvoiceItemId: sourceInvoiceItemId.present
+        ? sourceInvoiceItemId.value
+        : this.sourceInvoiceItemId,
+    quantityScale: quantityScale.present
+        ? quantityScale.value
+        : this.quantityScale,
+    allocatedInventoryValue: allocatedInventoryValue.present
+        ? allocatedInventoryValue.value
+        : this.allocatedInventoryValue,
     quantity: quantity ?? this.quantity,
     unitCost: unitCost ?? this.unitCost,
     unitPrice: unitPrice ?? this.unitPrice,
@@ -17980,6 +18341,15 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
       baseUnitMultiplier: data.baseUnitMultiplier.present
           ? data.baseUnitMultiplier.value
           : this.baseUnitMultiplier,
+      sourceInvoiceItemId: data.sourceInvoiceItemId.present
+          ? data.sourceInvoiceItemId.value
+          : this.sourceInvoiceItemId,
+      quantityScale: data.quantityScale.present
+          ? data.quantityScale.value
+          : this.quantityScale,
+      allocatedInventoryValue: data.allocatedInventoryValue.present
+          ? data.allocatedInventoryValue.value
+          : this.allocatedInventoryValue,
       quantity: data.quantity.present ? data.quantity.value : this.quantity,
       unitCost: data.unitCost.present ? data.unitCost.value : this.unitCost,
       unitPrice: data.unitPrice.present ? data.unitPrice.value : this.unitPrice,
@@ -18000,6 +18370,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
           ..write('unitId: $unitId, ')
           ..write('unitName: $unitName, ')
           ..write('baseUnitMultiplier: $baseUnitMultiplier, ')
+          ..write('sourceInvoiceItemId: $sourceInvoiceItemId, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('allocatedInventoryValue: $allocatedInventoryValue, ')
           ..write('quantity: $quantity, ')
           ..write('unitCost: $unitCost, ')
           ..write('unitPrice: $unitPrice, ')
@@ -18018,6 +18391,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     unitId,
     unitName,
     baseUnitMultiplier,
+    sourceInvoiceItemId,
+    quantityScale,
+    allocatedInventoryValue,
     quantity,
     unitCost,
     unitPrice,
@@ -18035,6 +18411,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
           other.unitId == this.unitId &&
           other.unitName == this.unitName &&
           other.baseUnitMultiplier == this.baseUnitMultiplier &&
+          other.sourceInvoiceItemId == this.sourceInvoiceItemId &&
+          other.quantityScale == this.quantityScale &&
+          other.allocatedInventoryValue == this.allocatedInventoryValue &&
           other.quantity == this.quantity &&
           other.unitCost == this.unitCost &&
           other.unitPrice == this.unitPrice &&
@@ -18050,6 +18429,9 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
   final Value<String?> unitId;
   final Value<String?> unitName;
   final Value<int> baseUnitMultiplier;
+  final Value<String?> sourceInvoiceItemId;
+  final Value<int?> quantityScale;
+  final Value<BigInt?> allocatedInventoryValue;
   final Value<int> quantity;
   final Value<int> unitCost;
   final Value<int> unitPrice;
@@ -18064,6 +18446,9 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     this.unitId = const Value.absent(),
     this.unitName = const Value.absent(),
     this.baseUnitMultiplier = const Value.absent(),
+    this.sourceInvoiceItemId = const Value.absent(),
+    this.quantityScale = const Value.absent(),
+    this.allocatedInventoryValue = const Value.absent(),
     this.quantity = const Value.absent(),
     this.unitCost = const Value.absent(),
     this.unitPrice = const Value.absent(),
@@ -18079,6 +18464,9 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     this.unitId = const Value.absent(),
     this.unitName = const Value.absent(),
     this.baseUnitMultiplier = const Value.absent(),
+    this.sourceInvoiceItemId = const Value.absent(),
+    this.quantityScale = const Value.absent(),
+    this.allocatedInventoryValue = const Value.absent(),
     required int quantity,
     required int unitCost,
     required int unitPrice,
@@ -18101,6 +18489,9 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     Expression<String>? unitId,
     Expression<String>? unitName,
     Expression<int>? baseUnitMultiplier,
+    Expression<String>? sourceInvoiceItemId,
+    Expression<int>? quantityScale,
+    Expression<BigInt>? allocatedInventoryValue,
     Expression<int>? quantity,
     Expression<int>? unitCost,
     Expression<int>? unitPrice,
@@ -18117,6 +18508,11 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
       if (unitName != null) 'unit_name': unitName,
       if (baseUnitMultiplier != null)
         'base_unit_multiplier': baseUnitMultiplier,
+      if (sourceInvoiceItemId != null)
+        'source_invoice_item_id': sourceInvoiceItemId,
+      if (quantityScale != null) 'quantity_scale': quantityScale,
+      if (allocatedInventoryValue != null)
+        'allocated_inventory_value': allocatedInventoryValue,
       if (quantity != null) 'quantity': quantity,
       if (unitCost != null) 'unit_cost': unitCost,
       if (unitPrice != null) 'unit_price': unitPrice,
@@ -18134,6 +18530,9 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     Value<String?>? unitId,
     Value<String?>? unitName,
     Value<int>? baseUnitMultiplier,
+    Value<String?>? sourceInvoiceItemId,
+    Value<int?>? quantityScale,
+    Value<BigInt?>? allocatedInventoryValue,
     Value<int>? quantity,
     Value<int>? unitCost,
     Value<int>? unitPrice,
@@ -18149,6 +18548,10 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
       unitId: unitId ?? this.unitId,
       unitName: unitName ?? this.unitName,
       baseUnitMultiplier: baseUnitMultiplier ?? this.baseUnitMultiplier,
+      sourceInvoiceItemId: sourceInvoiceItemId ?? this.sourceInvoiceItemId,
+      quantityScale: quantityScale ?? this.quantityScale,
+      allocatedInventoryValue:
+          allocatedInventoryValue ?? this.allocatedInventoryValue,
       quantity: quantity ?? this.quantity,
       unitCost: unitCost ?? this.unitCost,
       unitPrice: unitPrice ?? this.unitPrice,
@@ -18182,6 +18585,19 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     if (baseUnitMultiplier.present) {
       map['base_unit_multiplier'] = Variable<int>(baseUnitMultiplier.value);
     }
+    if (sourceInvoiceItemId.present) {
+      map['source_invoice_item_id'] = Variable<String>(
+        sourceInvoiceItemId.value,
+      );
+    }
+    if (quantityScale.present) {
+      map['quantity_scale'] = Variable<int>(quantityScale.value);
+    }
+    if (allocatedInventoryValue.present) {
+      map['allocated_inventory_value'] = Variable<BigInt>(
+        allocatedInventoryValue.value,
+      );
+    }
     if (quantity.present) {
       map['quantity'] = Variable<int>(quantity.value);
     }
@@ -18213,6 +18629,9 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
           ..write('unitId: $unitId, ')
           ..write('unitName: $unitName, ')
           ..write('baseUnitMultiplier: $baseUnitMultiplier, ')
+          ..write('sourceInvoiceItemId: $sourceInvoiceItemId, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('allocatedInventoryValue: $allocatedInventoryValue, ')
           ..write('quantity: $quantity, ')
           ..write('unitCost: $unitCost, ')
           ..write('unitPrice: $unitPrice, ')
@@ -28400,6 +28819,8 @@ typedef $$StockLevelsTableCreateCompanionBuilder =
       required String branchId,
       required String productId,
       required BigInt currentQuantityValue,
+      Value<BigInt?> inventoryValue,
+      Value<bool> needsValuationReview,
       Value<int> quantityScale,
       Value<int> averageCost,
       Value<int> lastCost,
@@ -28413,6 +28834,8 @@ typedef $$StockLevelsTableUpdateCompanionBuilder =
       Value<String> branchId,
       Value<String> productId,
       Value<BigInt> currentQuantityValue,
+      Value<BigInt?> inventoryValue,
+      Value<bool> needsValuationReview,
       Value<int> quantityScale,
       Value<int> averageCost,
       Value<int> lastCost,
@@ -28480,6 +28903,16 @@ class $$StockLevelsTableFilterComposer
 
   ColumnFilters<BigInt> get currentQuantityValue => $composableBuilder(
     column: $table.currentQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get inventoryValue => $composableBuilder(
+    column: $table.inventoryValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get needsValuationReview => $composableBuilder(
+    column: $table.needsValuationReview,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -28574,6 +29007,16 @@ class $$StockLevelsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<BigInt> get inventoryValue => $composableBuilder(
+    column: $table.inventoryValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get needsValuationReview => $composableBuilder(
+    column: $table.needsValuationReview,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get quantityScale => $composableBuilder(
     column: $table.quantityScale,
     builder: (column) => ColumnOrderings(column),
@@ -28660,6 +29103,16 @@ class $$StockLevelsTableAnnotationComposer
 
   GeneratedColumn<BigInt> get currentQuantityValue => $composableBuilder(
     column: $table.currentQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get inventoryValue => $composableBuilder(
+    column: $table.inventoryValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get needsValuationReview => $composableBuilder(
+    column: $table.needsValuationReview,
     builder: (column) => column,
   );
 
@@ -28759,6 +29212,8 @@ class $$StockLevelsTableTableManager
                 Value<String> branchId = const Value.absent(),
                 Value<String> productId = const Value.absent(),
                 Value<BigInt> currentQuantityValue = const Value.absent(),
+                Value<BigInt?> inventoryValue = const Value.absent(),
+                Value<bool> needsValuationReview = const Value.absent(),
                 Value<int> quantityScale = const Value.absent(),
                 Value<int> averageCost = const Value.absent(),
                 Value<int> lastCost = const Value.absent(),
@@ -28770,6 +29225,8 @@ class $$StockLevelsTableTableManager
                 branchId: branchId,
                 productId: productId,
                 currentQuantityValue: currentQuantityValue,
+                inventoryValue: inventoryValue,
+                needsValuationReview: needsValuationReview,
                 quantityScale: quantityScale,
                 averageCost: averageCost,
                 lastCost: lastCost,
@@ -28783,6 +29240,8 @@ class $$StockLevelsTableTableManager
                 required String branchId,
                 required String productId,
                 required BigInt currentQuantityValue,
+                Value<BigInt?> inventoryValue = const Value.absent(),
+                Value<bool> needsValuationReview = const Value.absent(),
                 Value<int> quantityScale = const Value.absent(),
                 Value<int> averageCost = const Value.absent(),
                 Value<int> lastCost = const Value.absent(),
@@ -28794,6 +29253,8 @@ class $$StockLevelsTableTableManager
                 branchId: branchId,
                 productId: productId,
                 currentQuantityValue: currentQuantityValue,
+                inventoryValue: inventoryValue,
+                needsValuationReview: needsValuationReview,
                 quantityScale: quantityScale,
                 averageCost: averageCost,
                 lastCost: lastCost,
@@ -28884,6 +29345,7 @@ typedef $$StockMovementsTableCreateCompanionBuilder =
       required String productId,
       required String movementType,
       required BigInt quantityValue,
+      Value<BigInt?> inventoryValueDelta,
       required int quantityScale,
       required int costPrice,
       Value<String?> referenceType,
@@ -28901,6 +29363,7 @@ typedef $$StockMovementsTableUpdateCompanionBuilder =
       Value<String> productId,
       Value<String> movementType,
       Value<BigInt> quantityValue,
+      Value<BigInt?> inventoryValueDelta,
       Value<int> quantityScale,
       Value<int> costPrice,
       Value<String?> referenceType,
@@ -28985,6 +29448,11 @@ class $$StockMovementsTableFilterComposer
 
   ColumnFilters<BigInt> get quantityValue => $composableBuilder(
     column: $table.quantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get inventoryValueDelta => $composableBuilder(
+    column: $table.inventoryValueDelta,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -29099,6 +29567,11 @@ class $$StockMovementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<BigInt> get inventoryValueDelta => $composableBuilder(
+    column: $table.inventoryValueDelta,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get quantityScale => $composableBuilder(
     column: $table.quantityScale,
     builder: (column) => ColumnOrderings(column),
@@ -29205,6 +29678,11 @@ class $$StockMovementsTableAnnotationComposer
 
   GeneratedColumn<BigInt> get quantityValue => $composableBuilder(
     column: $table.quantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get inventoryValueDelta => $composableBuilder(
+    column: $table.inventoryValueDelta,
     builder: (column) => column,
   );
 
@@ -29320,6 +29798,7 @@ class $$StockMovementsTableTableManager
                 Value<String> productId = const Value.absent(),
                 Value<String> movementType = const Value.absent(),
                 Value<BigInt> quantityValue = const Value.absent(),
+                Value<BigInt?> inventoryValueDelta = const Value.absent(),
                 Value<int> quantityScale = const Value.absent(),
                 Value<int> costPrice = const Value.absent(),
                 Value<String?> referenceType = const Value.absent(),
@@ -29335,6 +29814,7 @@ class $$StockMovementsTableTableManager
                 productId: productId,
                 movementType: movementType,
                 quantityValue: quantityValue,
+                inventoryValueDelta: inventoryValueDelta,
                 quantityScale: quantityScale,
                 costPrice: costPrice,
                 referenceType: referenceType,
@@ -29352,6 +29832,7 @@ class $$StockMovementsTableTableManager
                 required String productId,
                 required String movementType,
                 required BigInt quantityValue,
+                Value<BigInt?> inventoryValueDelta = const Value.absent(),
                 required int quantityScale,
                 required int costPrice,
                 Value<String?> referenceType = const Value.absent(),
@@ -29367,6 +29848,7 @@ class $$StockMovementsTableTableManager
                 productId: productId,
                 movementType: movementType,
                 quantityValue: quantityValue,
+                inventoryValueDelta: inventoryValueDelta,
                 quantityScale: quantityScale,
                 costPrice: costPrice,
                 referenceType: referenceType,
@@ -33071,6 +33553,7 @@ typedef $$SaleItemsTableCreateCompanionBuilder = SaleItemsCompanion Function({
   required String unitId,
   required String unitName,
   required int quantityValue,
+  Value<BigInt?> issuedInventoryValue,
   required int quantityScale,
   Value<int> baseUnitMultiplier,
   required int unitPrice,
@@ -33089,6 +33572,7 @@ typedef $$SaleItemsTableUpdateCompanionBuilder = SaleItemsCompanion Function({
   Value<String> unitId,
   Value<String> unitName,
   Value<int> quantityValue,
+  Value<BigInt?> issuedInventoryValue,
   Value<int> quantityScale,
   Value<int> baseUnitMultiplier,
   Value<int> unitPrice,
@@ -33186,6 +33670,11 @@ class $$SaleItemsTableFilterComposer
 
   ColumnFilters<int> get quantityValue => $composableBuilder(
     column: $table.quantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get issuedInventoryValue => $composableBuilder(
+    column: $table.issuedInventoryValue,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -33328,6 +33817,11 @@ class $$SaleItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<BigInt> get issuedInventoryValue => $composableBuilder(
+    column: $table.issuedInventoryValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get quantityScale => $composableBuilder(
     column: $table.quantityScale,
     builder: (column) => ColumnOrderings(column),
@@ -33460,6 +33954,11 @@ class $$SaleItemsTableAnnotationComposer
 
   GeneratedColumn<int> get quantityValue => $composableBuilder(
     column: $table.quantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get issuedInventoryValue => $composableBuilder(
+    column: $table.issuedInventoryValue,
     builder: (column) => column,
   );
 
@@ -33600,6 +34099,7 @@ class $$SaleItemsTableTableManager
                 Value<String> unitId = const Value.absent(),
                 Value<String> unitName = const Value.absent(),
                 Value<int> quantityValue = const Value.absent(),
+                Value<BigInt?> issuedInventoryValue = const Value.absent(),
                 Value<int> quantityScale = const Value.absent(),
                 Value<int> baseUnitMultiplier = const Value.absent(),
                 Value<int> unitPrice = const Value.absent(),
@@ -33617,6 +34117,7 @@ class $$SaleItemsTableTableManager
                 unitId: unitId,
                 unitName: unitName,
                 quantityValue: quantityValue,
+                issuedInventoryValue: issuedInventoryValue,
                 quantityScale: quantityScale,
                 baseUnitMultiplier: baseUnitMultiplier,
                 unitPrice: unitPrice,
@@ -33636,6 +34137,7 @@ class $$SaleItemsTableTableManager
                 required String unitId,
                 required String unitName,
                 required int quantityValue,
+                Value<BigInt?> issuedInventoryValue = const Value.absent(),
                 required int quantityScale,
                 Value<int> baseUnitMultiplier = const Value.absent(),
                 required int unitPrice,
@@ -33653,6 +34155,7 @@ class $$SaleItemsTableTableManager
                 unitId: unitId,
                 unitName: unitName,
                 quantityValue: quantityValue,
+                issuedInventoryValue: issuedInventoryValue,
                 quantityScale: quantityScale,
                 baseUnitMultiplier: baseUnitMultiplier,
                 unitPrice: unitPrice,
@@ -39798,6 +40301,9 @@ typedef $$ReturnItemsTableCreateCompanionBuilder =
       Value<String?> unitId,
       Value<String?> unitName,
       Value<int> baseUnitMultiplier,
+      Value<String?> sourceInvoiceItemId,
+      Value<int?> quantityScale,
+      Value<BigInt?> allocatedInventoryValue,
       required int quantity,
       required int unitCost,
       required int unitPrice,
@@ -39814,6 +40320,9 @@ typedef $$ReturnItemsTableUpdateCompanionBuilder =
       Value<String?> unitId,
       Value<String?> unitName,
       Value<int> baseUnitMultiplier,
+      Value<String?> sourceInvoiceItemId,
+      Value<int?> quantityScale,
+      Value<BigInt?> allocatedInventoryValue,
       Value<int> quantity,
       Value<int> unitCost,
       Value<int> unitPrice,
@@ -39892,6 +40401,21 @@ class $$ReturnItemsTableFilterComposer
 
   ColumnFilters<int> get baseUnitMultiplier => $composableBuilder(
     column: $table.baseUnitMultiplier,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceInvoiceItemId => $composableBuilder(
+    column: $table.sourceInvoiceItemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get allocatedInventoryValue => $composableBuilder(
+    column: $table.allocatedInventoryValue,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -40001,6 +40525,21 @@ class $$ReturnItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get sourceInvoiceItemId => $composableBuilder(
+    column: $table.sourceInvoiceItemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get allocatedInventoryValue => $composableBuilder(
+    column: $table.allocatedInventoryValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get quantity => $composableBuilder(
     column: $table.quantity,
     builder: (column) => ColumnOrderings(column),
@@ -40098,6 +40637,21 @@ class $$ReturnItemsTableAnnotationComposer
 
   GeneratedColumn<int> get baseUnitMultiplier => $composableBuilder(
     column: $table.baseUnitMultiplier,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceInvoiceItemId => $composableBuilder(
+    column: $table.sourceInvoiceItemId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get allocatedInventoryValue => $composableBuilder(
+    column: $table.allocatedInventoryValue,
     builder: (column) => column,
   );
 
@@ -40200,6 +40754,9 @@ class $$ReturnItemsTableTableManager
                 Value<String?> unitId = const Value.absent(),
                 Value<String?> unitName = const Value.absent(),
                 Value<int> baseUnitMultiplier = const Value.absent(),
+                Value<String?> sourceInvoiceItemId = const Value.absent(),
+                Value<int?> quantityScale = const Value.absent(),
+                Value<BigInt?> allocatedInventoryValue = const Value.absent(),
                 Value<int> quantity = const Value.absent(),
                 Value<int> unitCost = const Value.absent(),
                 Value<int> unitPrice = const Value.absent(),
@@ -40214,6 +40771,9 @@ class $$ReturnItemsTableTableManager
                 unitId: unitId,
                 unitName: unitName,
                 baseUnitMultiplier: baseUnitMultiplier,
+                sourceInvoiceItemId: sourceInvoiceItemId,
+                quantityScale: quantityScale,
+                allocatedInventoryValue: allocatedInventoryValue,
                 quantity: quantity,
                 unitCost: unitCost,
                 unitPrice: unitPrice,
@@ -40230,6 +40790,9 @@ class $$ReturnItemsTableTableManager
                 Value<String?> unitId = const Value.absent(),
                 Value<String?> unitName = const Value.absent(),
                 Value<int> baseUnitMultiplier = const Value.absent(),
+                Value<String?> sourceInvoiceItemId = const Value.absent(),
+                Value<int?> quantityScale = const Value.absent(),
+                Value<BigInt?> allocatedInventoryValue = const Value.absent(),
                 required int quantity,
                 required int unitCost,
                 required int unitPrice,
@@ -40244,6 +40807,9 @@ class $$ReturnItemsTableTableManager
                 unitId: unitId,
                 unitName: unitName,
                 baseUnitMultiplier: baseUnitMultiplier,
+                sourceInvoiceItemId: sourceInvoiceItemId,
+                quantityScale: quantityScale,
+                allocatedInventoryValue: allocatedInventoryValue,
                 quantity: quantity,
                 unitCost: unitCost,
                 unitPrice: unitPrice,

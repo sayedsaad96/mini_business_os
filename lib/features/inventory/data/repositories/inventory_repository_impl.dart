@@ -6,6 +6,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/stock_valuation.dart';
 import '../../domain/models/stock_level.dart';
 import '../../domain/models/stock_movement.dart';
 import '../../domain/repositories/inventory_repository.dart';
@@ -72,6 +73,9 @@ class InventoryRepositoryImpl implements InventoryRepository {
       currentQuantity: quantity,
       averageCost: Money(row.averageCost),
       lastCost: Money(row.lastCost),
+      inventoryValue: row.inventoryValue,
+      needsValuationReview: row.needsValuationReview ||
+          (row.inventoryValue == null && !quantity.isZero),
       updatedAt: row.updatedAt,
     );
   }
@@ -121,19 +125,22 @@ class InventoryRepositoryImpl implements InventoryRepository {
       final currentLevel = stock.level;
       final quantity = stock.normalize(movement.quantity);
       final signed = movement.movementType.isDecrement ? -quantity : quantity;
-      final newQty = stock.apply(signed);
+      final change = _valueMovement(stock, signed, movement);
+      final newQty = change.quantityRaw;
       final oldAvg = currentLevel?.averageCost ?? movement.costPrice.minorUnits;
-      var newAvg = oldAvg;
-      if (movement.movementType.isIncrement && newQty > BigInt.zero && !stock.onHand.isNegative) {
+      var newAvg = change.averageCost(quantity.scale);
+      if (newAvg == null && movement.movementType.isIncrement &&
+          newQty > BigInt.zero && !stock.onHand.isNegative) {
         final totalCost = BigInt.from(stock.onHand.rawValue) * BigInt.from(oldAvg) +
             BigInt.from(quantity.rawValue) * BigInt.from(movement.costPrice.minorUnits);
-        newAvg = (totalCost ~/ newQty).toInt();
+        newAvg = StockValuation.checkedInt64(totalCost ~/ newQty).toInt();
       }
       if (movement.movementType == StockMovementType.opening) {
-        final prior = await (_db.select(_db.stockMovements)..where((t) =>
-          t.branchId.equals(movement.branchId) & t.productId.equals(movement.productId)))
-            .get();
-        if (currentLevel != null || prior.isNotEmpty) throw StateError('Opening stock already exists');
+        final prior = await (_db.select(_db.stockMovements)
+              ..where((t) => t.branchId.equals(movement.branchId) &
+                  t.productId.equals(movement.productId))
+              ..limit(1)).getSingleOrNull();
+        if (currentLevel != null || prior != null) throw StateError('Opening stock already exists');
       }
       await _db.into(_db.stockLevels).insertOnConflictUpdate(
             StockLevelsCompanion.insert(
@@ -143,8 +150,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
               productId: movement.productId,
               currentQuantityValue: newQty,
               quantityScale: Value(quantity.scale),
-              averageCost: Value(newAvg),
+              averageCost: Value(newAvg ?? oldAvg),
               lastCost: Value(movement.costPrice.minorUnits),
+              inventoryValue: Value(change.inventoryValue),
+              needsValuationReview: Value(change.needsReview),
               updatedAt: Value(now),
             ),
           );
@@ -160,6 +169,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
               quantityValue: BigInt.from(signedRaw),
               quantityScale: quantity.scale,
               costPrice: movement.costPrice.minorUnits,
+              inventoryValueDelta: Value(change.valueDelta),
               referenceType: Value(movement.referenceType),
               referenceId: Value(movement.referenceId),
               notes: Value(movement.notes),
@@ -182,6 +192,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
                 'movementType': movement.movementType.toDbString(),
                 'quantity': quantity.rawValue,
                 'quantityScale': quantity.scale,
+                'inventoryValueDelta': change.valueDelta?.toString(),
                 'cost': movement.costPrice.minorUnits,
               }),
               createdAt: movement.createdAt,
@@ -190,6 +201,27 @@ class InventoryRepositoryImpl implements InventoryRepository {
     });
 
     return movement;
+  }
+
+  StockValueChange _valueMovement(
+    StockQuantity stock, Quantity signed, StockMovement movement,
+  ) {
+    if (signed.isNegative) return stock.issue(-signed);
+    if (signed.isZero) return stock.valueChange(signed, valueDelta: BigInt.zero);
+
+    if (movement.referenceType == 'stock_adjustment') {
+      final currentValue = stock.carryingValue;
+      final gain = currentValue == null || !stock.onHand.isPositive
+          ? null
+          : StockValuation.roundRatio(
+              currentValue * BigInt.from(signed.rawValue),
+              BigInt.from(stock.onHand.rawValue),
+            );
+      return stock.valueChange(signed, valueDelta: gain);
+    }
+    return stock.valueChange(
+      signed, valueDelta: StockValuation.valueAtUnitCost(signed, movement.costPrice.minorUnits),
+    );
   }
 
   @override
@@ -257,10 +289,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
   @override
   Future<Money> getTotalInventoryValuation(String branchId) async {
     final levels = await getStockLevels(branchId);
-    int totalMinor = 0;
-    for (final level in levels) {
-      totalMinor += level.totalValuation.minorUnits;
-    }
-    return Money(totalMinor);
+    final totalValue = levels.fold(BigInt.zero,
+        (sum, level) => sum + level.displayInventoryValue);
+    return Money(StockValuation.toMinorUnits(totalValue));
   }
 }

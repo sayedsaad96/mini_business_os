@@ -47,6 +47,7 @@ class PurchaseItem extends Equatable {
     required Quantity existingQuantity,
     required Money existingAverageCost,
     Quantity? incomingBaseQuantity,
+    Money? capitalizedCost,
   }) {
     final incomingBaseQty = incomingBaseQuantity ?? totalBaseQuantity;
     if (incomingBaseQty.rawValue <= 0) return existingAverageCost;
@@ -58,7 +59,7 @@ class PurchaseItem extends Equatable {
         : BigInt.zero;
     final incomingUnits = BigInt.from(incomingBaseQty.rawValue) * existingScale;
     final value = existingUnits * BigInt.from(existingAverageCost.minorUnits) +
-        BigInt.from(totalCost.minorUnits) * existingScale * incomingScale;
+        BigInt.from((capitalizedCost ?? totalCost).minorUnits) * existingScale * incomingScale;
     final averageCost = value ~/ (existingUnits + incomingUnits);
     final minorUnits = averageCost.toInt();
     if (BigInt.from(minorUnits) != averageCost) {

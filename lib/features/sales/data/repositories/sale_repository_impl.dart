@@ -58,8 +58,13 @@ class SaleRepositoryImpl implements SaleRepository {
         final stock = await StockQuantity.load(_db, merchantId: sale.merchantId,
             branchId: sale.branchId, productId: item.productId);
         final stockRow = stock.level;
+        final issue = stock.product.trackStock
+            ? stock.issue(stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier))
+            : null;
+        final valueDelta = issue?.valueDelta;
 
-        final effectiveCost = (stockRow != null && stockRow.averageCost > 0)
+        final effectiveCost = (stockRow != null &&
+                (stockRow.inventoryValue != null || stockRow.averageCost > 0))
             ? stockRow.averageCost
             : (item.costPriceSnapshot.minorUnits > 0
                 ? item.costPriceSnapshot.minorUnits
@@ -80,6 +85,7 @@ class SaleRepositoryImpl implements SaleRepository {
                 baseUnitMultiplier: Value(item.baseUnitMultiplier),
                 unitPrice: item.unitPrice.minorUnits,
                 costPriceSnapshot: Value(effectiveCost),
+                issuedInventoryValue: Value(valueDelta == null ? null : -valueDelta),
                 discountAmount: Value(item.discountAmount.minorUnits),
                 totalPrice: item.totalPrice.minorUnits,
                 createdAt: Value(sale.createdAt),
@@ -87,19 +93,16 @@ class SaleRepositoryImpl implements SaleRepository {
             );
 
         // Deduct inventory if product tracks stock
-        if (stock.product.trackStock) {
-          final baseQuantity = stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier);
-          if (!baseQuantity.isPositive) {
-            throw ArgumentError('كمية البيع يجب أن تكون أكبر من صفر');
-          }
-          if (stockRow == null) {
-            throw StateError('الكمية المتاحة غير كافية للصنف ${stock.product.name}');
-          }
-          final newQty = stock.apply(-baseQuantity);
-          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockRow.id))).write(
+        if (issue != null) {
+          final level = stockRow!;
+          final scale = stock.onHand.scale;
+          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(level.id))).write(
             StockLevelsCompanion(
-              currentQuantityValue: Value(newQty),
-              quantityScale: Value(baseQuantity.scale),
+              currentQuantityValue: Value(issue.quantityRaw),
+              quantityScale: Value(scale),
+              inventoryValue: Value(issue.inventoryValue),
+              needsValuationReview: Value(issue.needsReview),
+              averageCost: Value(issue.averageCost(scale) ?? level.averageCost),
               updatedAt: Value(sale.createdAt),
             ),
           );
@@ -112,9 +115,10 @@ class SaleRepositoryImpl implements SaleRepository {
                   branchId: sale.branchId,
                   productId: item.productId,
                   movementType: 'sale',
-                  quantityValue: -BigInt.from(baseQuantity.rawValue),
-                  quantityScale: baseQuantity.scale,
+                  quantityValue: issue.quantityRaw - BigInt.from(stock.onHand.rawValue),
+                  quantityScale: scale,
                   costPrice: effectiveCost,
+                  inventoryValueDelta: Value(valueDelta),
                   referenceType: const Value('sale_invoice'),
                   referenceId: Value(sale.id),
                   notes: Value('فاتورة مبيعات #$invoiceNum'),

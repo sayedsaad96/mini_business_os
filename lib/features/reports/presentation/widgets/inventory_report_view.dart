@@ -29,7 +29,9 @@ class InventoryReportView extends StatelessWidget {
               ReportKpiCard(
                 title: 'قيمة المخزون بسعر الشراء',
                 value: report.totalCostValue.formatted,
-                subtitle: 'رأس المال المقيّد (${report.totalUniqueProducts} صنف)',
+                subtitle: report.hasEstimatedValuation
+                    ? 'يتضمن أرصدة تحتاج مراجعة'
+                    : 'رأس المال المقيّد (${report.totalUniqueProducts} صنف)',
                 icon: Icons.inventory_2_rounded,
                 accentColor: AppTheme.slatePrimary,
               ),

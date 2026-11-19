@@ -80,10 +80,20 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   String? _backupPath;
   String? _databasePath;
+  static const _v5Columns = {
+    'stock_levels': {'inventory_value', 'needs_valuation_review'},
+    'stock_movements': {'inventory_value_delta'},
+    'sale_items': {'issued_inventory_value'},
+    'return_items': {
+      'source_invoice_item_id',
+      'quantity_scale',
+      'allocated_inventory_value',
+    },
+  };
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -104,15 +114,41 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 3 || to != 4) {
+          if (currentVersion != from || from < 1 || from > 4 || to != 5) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
-          await _restoreLegacyTables(m, from);
-          await m.createTable(documentCounters);
-          await m.createTable(issuedDocumentNumbers);
-          await m.createTable(postingReceipts);
-          await m.createTable(postingDeviceSequences);
+          if (from == 4) await _validateV4();
+          final existingTables = from < 4
+              ? await _restoreLegacyTables(m, from)
+              : _v5Columns.keys.toSet();
+          if (from < 4) {
+            await m.createTable(documentCounters);
+            await m.createTable(issuedDocumentNumbers);
+            await m.createTable(postingReceipts);
+            await m.createTable(postingDeviceSequences);
+          }
+          if (existingTables.contains('stock_levels')) {
+            await m.addColumn(stockLevels, stockLevels.inventoryValue);
+            await m.addColumn(stockLevels, stockLevels.needsValuationReview);
+            await customStatement(
+              'UPDATE stock_levels SET needs_valuation_review = 1 WHERE current_quantity_value != 0',
+            );
+          }
+          if (existingTables.contains('stock_movements')) {
+            await m.addColumn(
+              stockMovements,
+              stockMovements.inventoryValueDelta,
+            );
+          }
+          if (existingTables.contains('sale_items')) {
+            await m.addColumn(saleItems, saleItems.issuedInventoryValue);
+          }
+          if (existingTables.contains('return_items')) {
+            await m.addColumn(returnItems, returnItems.sourceInvoiceItemId);
+            await m.addColumn(returnItems, returnItems.quantityScale);
+            await m.addColumn(returnItems, returnItems.allocatedInventoryValue);
+          }
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -121,7 +157,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 4');
+          await customStatement('PRAGMA user_version = 5');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -135,7 +171,22 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 
-  Future<void> _restoreLegacyTables(Migrator m, int from) async {
+  Future<void> _validateV4() async {
+    final rows = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    ).get();
+    final names = rows.map((row) => row.read<String>('name')).toSet();
+    final tables = allTables.toList();
+    if (names.length != tables.length ||
+        !names.containsAll(tables.map((table) => table.actualTableName))) {
+      throw StateError('Unexpected version 4 database table set.');
+    }
+    for (final table in tables) {
+      await _validateHistoricalColumns(table);
+    }
+  }
+
+  Future<Set<String>> _restoreLegacyTables(Migrator m, int from) async {
     // Freeze the v3 order: future schema versions must add a new step,
     // rather than changing how historical table sets are recognized.
     final tables = <TableInfo<Table, Object?>>[
@@ -187,44 +238,7 @@ class AppDatabase extends _$AppDatabase {
     final count = matches.single;
     for (final table
         in tables.take(count).followedBy(hasOutbox ? [syncOutbox] : [])) {
-      final info = await customSelect(
-        'PRAGMA table_info("${table.actualTableName}")',
-      ).get();
-      final actual = {for (final row in info) row.read<String>('name'): row};
-      final columns = {
-        for (final column in table.$columns) column.$name: column,
-      };
-      if (count < 28 && table.actualTableName == 'users') {
-        columns.remove('branch_id');
-      }
-      if (count < 26 &&
-          (table.actualTableName == 'sales' ||
-              table.actualTableName == 'purchases')) {
-        columns.remove('cancellation_reason');
-        columns.remove('cancelled_at');
-      }
-      if (actual.length != columns.length ||
-          !actual.keys.toSet().containsAll(columns.keys)) {
-        throw StateError('Unexpected columns in ${table.actualTableName}.');
-      }
-      for (final entry in columns.entries) {
-        final column = entry.value;
-        final type = column.type;
-        final expectedType = type == DriftSqlType.string
-            ? 'TEXT'
-            : type == DriftSqlType.double
-            ? 'REAL'
-            : type == DriftSqlType.blob
-            ? 'BLOB'
-            : 'INTEGER';
-        final row = actual[entry.key]!;
-        if (row.read<String>('type').toUpperCase() != expectedType ||
-            (row.read<int>('pk') > 0) != table.$primaryKey.contains(column)) {
-          throw StateError(
-            'Unexpected definition of ${table.actualTableName}.${entry.key}.',
-          );
-        }
-      }
+      await _validateHistoricalColumns(table, legacyMilestone: count);
     }
     if (count < 28) await m.addColumn(users, users.branchId);
     if (count >= 18 && count < 26) {
@@ -239,6 +253,46 @@ class AppDatabase extends _$AppDatabase {
       await m.createTable(table);
     }
     if (!hasOutbox) await m.createTable(syncOutbox);
+    return names;
+  }
+
+  Future<void> _validateHistoricalColumns(
+    TableInfo<Table, Object?> table, {
+    int legacyMilestone = 28,
+  }) async {
+    final name = table.actualTableName;
+    final omitted = {
+      ...?_v5Columns[name],
+      if (legacyMilestone < 28 && name == 'users') 'branch_id',
+      if (legacyMilestone < 26 && (name == 'sales' || name == 'purchases')) ...{
+        'cancellation_reason',
+        'cancelled_at',
+      },
+    };
+    final columns = {
+      for (final column in table.$columns)
+        if (!omitted.contains(column.$name)) column.$name: column,
+    };
+    final info = await customSelect('PRAGMA table_info("$name")').get();
+    final actual = {for (final row in info) row.read<String>('name'): row};
+    if (actual.length != columns.length ||
+        !actual.keys.toSet().containsAll(columns.keys)) {
+      throw StateError('Unexpected columns in $name.');
+    }
+    for (final entry in columns.entries) {
+      final column = entry.value;
+      final expectedType = switch (column.type) {
+        DriftSqlType.string => 'TEXT',
+        DriftSqlType.double => 'REAL',
+        DriftSqlType.blob => 'BLOB',
+        _ => 'INTEGER',
+      };
+      final row = actual[entry.key]!;
+      if (row.read<String>('type').toUpperCase() != expectedType ||
+          (row.read<int>('pk') > 0) != table.$primaryKey.contains(column)) {
+        throw StateError('Unexpected definition of $name.${entry.key}.');
+      }
+    }
   }
 
   DatabaseMigrationException _recovery(String message) =>

@@ -112,6 +112,78 @@ void main() {
   });
 
   group('ReturnRepositoryImpl Integration Tests', () {
+    test('sale cancellation reverses the signed historical carrying value', () async {
+      await (db.update(db.stockLevels)..where((s) => s.id.equals('sl-milk')))
+          .write(StockLevelsCompanion(inventoryValue: Value(BigInt.from(100))));
+      await db.into(db.sales).insert(SalesCompanion.insert(
+        id: 'sale-reverse', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'INV-REVERSE', customerId: 'cust-1', subtotal: 0, totalAmount: 0,
+      ));
+      await db.into(db.stockMovements).insert(StockMovementsCompanion.insert(
+        id: 'sale-movement', merchantId: merchantId, branchId: branchId,
+        productId: 'prod-milk', movementType: 'sale',
+        quantityValue: BigInt.from(-1000), quantityScale: 1000, costPrice: 999,
+        inventoryValueDelta: Value(BigInt.from(-7)),
+        referenceType: const Value('sale_invoice'), referenceId: const Value('sale-reverse'),
+      ));
+      await returnRepo.cancelSaleInvoice(saleId: 'sale-reverse', merchantId: merchantId,
+          branchId: branchId, reason: 'cancel');
+      final stock = await db.select(db.stockLevels).getSingle();
+      expect(stock.inventoryValue, BigInt.from(107));
+      final movements = await db.select(db.stockMovements).get();
+      expect(movements.last.inventoryValueDelta, BigInt.from(7));
+    });
+    test('partial damaged return consumes its allocation and final return gets residual', () async {
+      await (db.update(db.stockLevels)..where((s) => s.id.equals('sl-milk')))
+          .write(StockLevelsCompanion(inventoryValue: Value(BigInt.from(100))));
+      await db.into(db.sales).insert(SalesCompanion.insert(
+        id: 'sale-alloc', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'INV-ALLOC', customerId: 'cust-1', subtotal: 3, totalAmount: 3,
+      ));
+      await db.into(db.saleItems).insert(SaleItemsCompanion.insert(
+        id: 'line-alloc', saleId: 'sale-alloc', productId: 'prod-milk',
+        productName: 'Milk', unitId: 'u-piece', unitName: 'Piece',
+        quantityValue: 3000, quantityScale: 1000, unitPrice: 1, totalPrice: 3,
+        issuedInventoryValue: Value(BigInt.from(10)),
+      ));
+      // Tracking can be disabled after the original sale; its return still
+      // reverses the previously tracked issue.
+      await (db.update(db.products)..where((p) => p.id.equals('prod-milk')))
+          .write(const ProductsCompanion(trackStock: Value(false)));
+      Future<void> addReturn(String id, int raw, ReturnCondition condition) async {
+        await returnRepo.processSaleReturn(
+          returnRecord: ReturnRecord(
+            id: id, merchantId: merchantId, branchId: branchId,
+            returnNumber: id, returnType: ReturnType.saleReturn,
+            sourceInvoiceId: 'sale-alloc', subtotal: const Money(0),
+            totalAmount: const Money(0), refundMethod: RefundMethod.cash,
+            createdAt: DateTime.now(),
+          ),
+          items: [ReturnItemRecord(
+            id: '$id-item', returnId: id, sourceInvoiceItemId: 'line-alloc',
+            productId: 'prod-milk', productName: 'Milk',
+            quantity: Quantity(raw, scale: 1000), unitCost: const Money(0),
+            unitPrice: const Money(0), totalAmount: const Money(0), condition: condition,
+          )],
+        );
+      }
+      await addReturn('return-damaged', 1000, ReturnCondition.damaged);
+      await addReturn('return-good', 2000, ReturnCondition.resaleable);
+      final items = await db.select(db.returnItems).get();
+      expect(items.map((i) => i.allocatedInventoryValue).toList(), [BigInt.from(3), BigInt.from(7)]);
+      final movements = await db.select(db.stockMovements).get();
+      expect(movements.map((m) => m.inventoryValueDelta).toList(), [BigInt.zero, BigInt.from(7)]);
+      await expectLater(addReturn('return-extra', 1000, ReturnCondition.resaleable), throwsStateError);
+      await expectLater(returnRepo.processSaleReturn(
+        returnRecord: ReturnRecord(id: 'missing-line', merchantId: merchantId,
+          branchId: branchId, returnNumber: 'missing-line', returnType: ReturnType.saleReturn,
+          sourceInvoiceId: 'sale-alloc', subtotal: const Money(0), totalAmount: const Money(0),
+          refundMethod: RefundMethod.cash, createdAt: DateTime.now()),
+        items: [ReturnItemRecord(id: 'missing-line-item', returnId: 'missing-line',
+          productId: 'prod-milk', productName: 'Milk', quantity: const Quantity(1000, scale: 1000),
+          unitCost: const Money(0), unitPrice: const Money(0), totalAmount: const Money(0))],
+      ), throwsStateError);
+    });
     test('cancellation leaves an invoice with a linked return intact', () async {
       const saleId = 'sale-partially-returned';
       await db.into(db.sales).insert(SalesCompanion.insert(

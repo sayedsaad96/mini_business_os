@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
@@ -6,6 +7,8 @@ import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/backup/data/repositories/backup_repository_impl.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
+import 'package:mini_business_os/features/backup/domain/models/backup_manifest.dart';
+import 'package:mini_business_os/features/backup/domain/models/backup_package.dart';
 
 void main() {
   late AppDatabase db;
@@ -169,6 +172,51 @@ void main() {
       final restoredCustomers = await db.select(db.customers).get();
       expect(restoredCustomers.length, equals(1));
       expect(restoredCustomers.first.name, equals('أحمد محمود'));
+    });
+
+    test('restores v4 stock without inventing historical carrying value', () async {
+      await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+        id: 'stock', merchantId: 'm-1', branchId: 'b-1', productId: 'prod-1',
+        currentQuantityValue: BigInt.from(3), averageCost: const Value(25),
+      ));
+      final backup = await repository.createBackupPackage(merchantId: 'm-1');
+      backup.data['stockLevels']!.single
+        ..remove('inventoryValue')
+        ..remove('needsValuationReview');
+      final legacy = BackupPackage(
+        manifest: BackupManifest.fromJson({
+          ...backup.manifest.toJson(),
+          'schemaVersion': 4,
+          'checksum': BackupPackage.computeChecksum(backup.data),
+        }),
+        data: backup.data,
+      );
+
+      await repository.restoreFromPackage(legacy);
+
+      final stock = await db.select(db.stockLevels).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(3));
+      expect(stock.averageCost, 25);
+      expect(stock.inventoryValue, isNull);
+      expect(stock.needsValuationReview, isTrue);
+    });
+
+    test('preserves accounting-precision values through the backup JSON', () async {
+      final carryingValue = BigInt.parse('9007199254740993');
+      await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+        id: 'stock', merchantId: 'm-1', branchId: 'b-1', productId: 'prod-1',
+        currentQuantityValue: BigInt.one, inventoryValue: Value(carryingValue),
+      ));
+      final backup = await repository.createBackupPackage(merchantId: 'm-1');
+      final decoded = BackupPackage.fromJson(
+        jsonDecode(backup.serialize()) as Map<String, dynamic>,
+      );
+
+      await repository.restoreFromPackage(decoded);
+
+      final stock = await db.select(db.stockLevels).getSingle();
+      expect(stock.inventoryValue, carryingValue);
+      expect(stock.needsValuationReview, isFalse);
     });
 
     test('corrupted checksum throws exception and rolls back without altering DB',

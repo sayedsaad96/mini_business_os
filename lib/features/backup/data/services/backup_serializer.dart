@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
+import 'backup_value_serializer.dart';
 
 class BackupSerializer {
   final AppDatabase _db;
@@ -37,7 +38,9 @@ class BackupSerializer {
       SimpleSelectStatement<T, D> query,
     ) async {
       final rows = await query.get();
-      data[tableName] = rows.map((r) => r.toJson()).toList();
+      data[tableName] = rows
+          .map((r) => r.toJson(serializer: const BackupValueSerializer()))
+          .toList();
       entityCounts[tableName] = rows.length;
     }
 

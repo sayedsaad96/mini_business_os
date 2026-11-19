@@ -48,6 +48,7 @@ class ReturnCubit extends Cubit<ReturnState> {
 
       final items = saleItems.map((si) {
         return ReturnItemRecord(
+          sourceInvoiceItemId: si.id,
           id: _uuid.v4(),
           returnId: '',
           productId: si.productId,

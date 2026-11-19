@@ -5,6 +5,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/stock_valuation.dart';
 import '../../../sales/domain/models/sale_invoice.dart';
 import '../../../sales/domain/models/sale_item.dart';
 import '../../../sales/domain/models/sale_payment.dart';
@@ -58,13 +59,18 @@ class ReturnRepositoryImpl implements ReturnRepository {
           );
 
       // 3. Process each returned item
+      final effectiveSaleId = sourceSaleId ?? returnRecord.sourceInvoiceId;
       for (final item in items) {
+        final allocatedValue = await _allocateSaleReturn(returnRecord, item, effectiveSaleId);
         await _db
             .into(_db.returnItems)
             .insert(
               ReturnItemsCompanion.insert(
                 id: item.id,
                 returnId: returnRecord.id,
+                sourceInvoiceItemId: Value(item.sourceInvoiceItemId),
+                quantityScale: Value(item.quantity.scale),
+                allocatedInventoryValue: Value(allocatedValue),
                 productId: item.productId,
                 productName: item.productName,
                 unitId: Value(item.unitId),
@@ -81,7 +87,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
         final product = await (_db.select(_db.products)..where((p) =>
           p.id.equals(item.productId) & p.merchantId.equals(returnRecord.merchantId))).getSingleOrNull();
         if (product == null) throw StateError('الصنف غير موجود في النشاط');
-        if (!product.trackStock) continue;
+        final trackedAtSale = item.sourceInvoiceItemId == null
+            ? product.trackStock
+            : await _wasTrackedAtSale(record: returnRecord, item: item, saleId: effectiveSaleId!);
+        if (!trackedAtSale) continue;
         final stock = await StockQuantity.load(
           _db,
           merchantId: returnRecord.merchantId,
@@ -98,14 +107,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
           multiplier: item.baseUnitMultiplier,
         );
         if (item.condition == ReturnCondition.resaleable) {
-          await _writeStock(
-            stock,
-            quantity,
-            returnRecord.merchantId,
-            returnRecord.branchId,
-            item.productId,
-            item.unitCost.minorUnits,
-          );
+          final change = stock.valueChange(quantity, valueDelta: allocatedValue);
+          await _writeStock(stock, change, returnRecord.merchantId,
+              returnRecord.branchId, item.productId);
         }
         await _db
             .into(_db.stockMovements)
@@ -121,6 +125,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 quantityValue: BigInt.from(quantity.rawValue),
                 quantityScale: quantity.scale,
                 costPrice: item.unitCost.minorUnits,
+                inventoryValueDelta: Value(item.condition == ReturnCondition.resaleable ? allocatedValue : BigInt.zero),
                 referenceType: const Value('return'),
                 referenceId: Value(returnRecord.id),
                 notes: Value(
@@ -181,9 +186,11 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
 
       // 5. Update source sale status
-      final effectiveSaleId = sourceSaleId ?? returnRecord.sourceInvoiceId;
       if (effectiveSaleId != null) {
-        await (_db.update(_db.sales)..where((s) => s.id.equals(effectiveSaleId))).write(
+        await (_db.update(_db.sales)..where((s) =>
+            s.id.equals(effectiveSaleId) &
+            s.merchantId.equals(returnRecord.merchantId) &
+            s.branchId.equals(returnRecord.branchId))).write(
           SalesCompanion(
             status: const Value('partially_returned'),
             updatedAt: Value(DateTime.now()),
@@ -252,6 +259,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ReturnItemsCompanion.insert(
                 id: item.id,
                 returnId: returnRecord.id,
+                quantityScale: Value(item.quantity.scale),
                 productId: item.productId,
                 productName: item.productName,
                 unitId: Value(item.unitId),
@@ -284,14 +292,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
           item.quantity,
           multiplier: item.baseUnitMultiplier,
         );
-        await _writeStock(
-          stock,
-          quantity,
-          returnRecord.merchantId,
-          returnRecord.branchId,
-          item.productId,
-          item.unitCost.minorUnits,
-        );
+        final change = stock.issue(-quantity);
+        await _writeStock(stock, change, returnRecord.merchantId,
+            returnRecord.branchId, item.productId);
         await _db
             .into(_db.stockMovements)
             .insert(
@@ -304,6 +307,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 quantityValue: BigInt.from(quantity.rawValue),
                 quantityScale: quantity.scale,
                 costPrice: item.unitCost.minorUnits,
+                inventoryValueDelta: Value(change.valueDelta),
                 referenceType: const Value('return'),
                 referenceId: Value(returnRecord.id),
                 notes: Value('مرتجع مشتريات للمورد $returnNum'),
@@ -696,20 +700,22 @@ class ReturnRepositoryImpl implements ReturnRepository {
 
   Future<void> _writeStock(
     StockQuantity stock,
-    Quantity delta,
+    StockValueChange change,
     String merchantId,
     String branchId,
     String productId,
-    int cost,
   ) async {
-    final next = stock.apply(delta);
+    final average = change.averageCost(stock.onHand.scale);
     if (stock.level != null) {
       await (_db.update(
         _db.stockLevels,
       )..where((s) => s.id.equals(stock.level!.id))).write(
         StockLevelsCompanion(
-          currentQuantityValue: Value(next),
+          currentQuantityValue: Value(change.quantityRaw),
           quantityScale: Value(stock.onHand.scale),
+          inventoryValue: Value(change.inventoryValue),
+          needsValuationReview: Value(change.needsReview),
+          averageCost: average == null ? const Value.absent() : Value(average),
           updatedAt: Value(DateTime.now()),
         ),
       );
@@ -722,14 +728,99 @@ class ReturnRepositoryImpl implements ReturnRepository {
               merchantId: merchantId,
               branchId: branchId,
               productId: productId,
-              currentQuantityValue: next,
+              currentQuantityValue: change.quantityRaw,
               quantityScale: Value(stock.onHand.scale),
-              averageCost: Value(cost),
-              lastCost: Value(cost),
+              inventoryValue: Value(change.inventoryValue),
+              needsValuationReview: Value(change.needsReview),
+              averageCost: Value(average ?? 0),
               updatedAt: Value(DateTime.now()),
             ),
           );
     }
+  }
+
+  Future<BigInt?> _allocateSaleReturn(
+    ReturnRecord record, ReturnItemRecord item, String? saleId,
+  ) async {
+    if (item.sourceInvoiceItemId == null) {
+      if (saleId != null) {
+        final exactLine = await (_db.select(_db.saleItems).join([
+          innerJoin(_db.sales, _db.sales.id.equalsExp(_db.saleItems.saleId)),
+        ])..where(_db.sales.id.equals(saleId) &
+            _db.sales.merchantId.equals(record.merchantId) &
+            _db.sales.branchId.equals(record.branchId) &
+            _db.saleItems.productId.equals(item.productId) &
+            _db.saleItems.issuedInventoryValue.isNotNull())..limit(1)).getSingleOrNull();
+        if (exactLine != null) throw StateError('Source sale line is required');
+      }
+      return null;
+    }
+    if (saleId == null) throw StateError('Source sale is required');
+    final sale = await (_db.select(_db.sales)..where((s) =>
+        s.id.equals(saleId) & s.merchantId.equals(record.merchantId) &
+        s.branchId.equals(record.branchId))).getSingleOrNull();
+    if (sale == null || sale.status == 'cancelled') {
+      throw StateError('Source sale is unavailable');
+    }
+    final line = await (_db.select(_db.saleItems)..where((s) =>
+        s.id.equals(item.sourceInvoiceItemId!) & s.saleId.equals(saleId) &
+        s.productId.equals(item.productId))).getSingleOrNull();
+    if (line == null) throw StateError('Source sale line is unavailable');
+    if (!item.quantity.isPositive || item.baseUnitMultiplier <= 0) {
+      throw ArgumentError('Return quantity and multiplier must be positive');
+    }
+    final sold = BigInt.from(line.quantityValue) * BigInt.from(line.baseUnitMultiplier);
+    final saleScale = BigInt.from(line.quantityScale);
+    var numerator = BigInt.from(item.quantity.rawValue) * BigInt.from(item.baseUnitMultiplier);
+    var denominator = BigInt.from(item.quantity.scale);
+    var priorValue = BigInt.zero;
+    var missingPriorValue = false;
+    final rows = await (_db.select(_db.returnItems).join([
+      innerJoin(_db.returns, _db.returns.id.equalsExp(_db.returnItems.returnId)),
+    ])..where(_db.returnItems.sourceInvoiceItemId.equals(line.id) &
+        _db.returns.sourceInvoiceId.equals(saleId) &
+        _db.returns.returnType.equals('sale_return') &
+        _db.returns.merchantId.equals(record.merchantId) &
+        _db.returns.branchId.equals(record.branchId))).get();
+    for (final row in rows) {
+      final prior = row.readTable(_db.returnItems);
+      if (prior.quantityScale == null || prior.quantityScale! <= 0) {
+        throw StateError('Source return quantity scale is unavailable');
+      }
+      final scale = BigInt.from(prior.quantityScale!);
+      numerator = numerator * scale + BigInt.from(prior.quantity) *
+          BigInt.from(prior.baseUnitMultiplier) * denominator;
+      denominator *= scale;
+      final divisor = numerator.gcd(denominator);
+      numerator ~/= divisor;
+      denominator ~/= divisor;
+      if (prior.allocatedInventoryValue == null) {
+        missingPriorValue = true;
+      } else {
+        priorValue += prior.allocatedInventoryValue!;
+      }
+    }
+    if (numerator * saleScale > sold * denominator) {
+      throw StateError('Return quantity exceeds the source sale line');
+    }
+    if (line.issuedInventoryValue == null || missingPriorValue) return null;
+    final allocation = StockValuation.roundRatio(
+      line.issuedInventoryValue! * numerator * saleScale, sold * denominator,
+    ) - priorValue;
+    if (allocation.isNegative) throw StateError('Invalid prior return allocation');
+    return allocation;
+  }
+
+  Future<bool> _wasTrackedAtSale({required ReturnRecord record,
+      required ReturnItemRecord item, required String saleId}) async {
+    final line = await (_db.select(_db.saleItems)..where((s) =>
+        s.id.equals(item.sourceInvoiceItemId!))).getSingle();
+    if (line.issuedInventoryValue != null) return true;
+    final movement = await (_db.select(_db.stockMovements)..where((m) =>
+        m.merchantId.equals(record.merchantId) & m.branchId.equals(record.branchId) &
+        m.referenceId.equals(saleId) & m.referenceType.isIn(['sale_invoice', 'sale']) &
+        m.productId.equals(item.productId))..limit(1)).getSingleOrNull();
+    return movement != null;
   }
 
   Future<void> _ensureNoLinkedReturn(
@@ -774,14 +865,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
       final delta = -stock.normalize(
         Quantity(movement.quantityValue.toInt(), scale: movement.quantityScale),
       );
-      await _writeStock(
-        stock,
-        delta,
-        merchantId,
-        branchId,
-        movement.productId,
-        movement.costPrice,
-      );
+      final change = stock.valueChange(delta, valueDelta:
+          movement.inventoryValueDelta == null ? null : -movement.inventoryValueDelta!);
+      await _writeStock(stock, change, merchantId, branchId, movement.productId);
       await _db
           .into(_db.stockMovements)
           .insert(
@@ -794,6 +880,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
               quantityValue: BigInt.from(delta.rawValue),
               quantityScale: delta.scale,
               costPrice: movement.costPrice,
+              inventoryValueDelta: Value(change.valueDelta),
               referenceType: Value(cancellationType),
               referenceId: Value(invoiceId),
               notes: Value(notes),
@@ -835,7 +922,8 @@ class ReturnRepositoryImpl implements ReturnRepository {
       unitId: entry.unitId,
       unitName: entry.unitName,
       baseUnitMultiplier: entry.baseUnitMultiplier,
-      quantity: Quantity(entry.quantity, scale: 1000),
+      sourceInvoiceItemId: entry.sourceInvoiceItemId,
+      quantity: Quantity(entry.quantity, scale: entry.quantityScale ?? 1000),
       unitCost: Money(entry.unitCost),
       unitPrice: Money(entry.unitPrice),
       totalAmount: Money(entry.totalAmount),

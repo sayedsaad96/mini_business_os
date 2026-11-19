@@ -9,6 +9,15 @@ import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 
 void main() {
   group('Returns Domain Models Unit Tests', () {
+    test('copy retains source sale line', () {
+      final item = ReturnItemRecord(
+        id: 'r', returnId: 'ret', productId: 'p', productName: 'P',
+        quantity: const Quantity(1), unitCost: const Money(0),
+        unitPrice: const Money(0), totalAmount: const Money(0),
+        sourceInvoiceItemId: 'line',
+      );
+      expect(item.copyWith(quantity: const Quantity(2)).sourceInvoiceItemId, 'line');
+    });
     test('ReturnItemRecord correctly calculates baseQuantity with multiplier', () {
       final item = ReturnItemRecord(
         id: 'ri-1',

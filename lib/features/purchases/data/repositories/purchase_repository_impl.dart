@@ -5,6 +5,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/stock_valuation.dart';
 import '../../../sales/domain/models/sale_payment.dart';
 import '../../domain/models/purchase_invoice.dart';
 import '../../domain/models/purchase_item.dart';
@@ -23,6 +24,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required List<PurchaseItem> items,
     required List<PurchasePayment> payments,
   }) async {
+    final lineCosts = _capitalizedLineCosts(items, purchase.discountAmount);
     return await _db.transaction(() async {
       // 1. Determine invoice number
       final invoiceNum = purchase.invoiceNumber.isNotEmpty
@@ -55,7 +57,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           );
 
       // 3. Process line items: MWA recalculation, stock inflow, snapshot insertion
-      for (final item in items) {
+      for (final (index, item) in items.indexed) {
         // Query existing stock level and product
         final stock = await StockQuantity.load(_db, merchantId: purchase.merchantId,
             branchId: purchase.branchId, productId: item.productId);
@@ -67,23 +69,30 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         final existingStock = stock.product.trackStock ? stock.onHand
             : Quantity.zero(scale: baseQuantity.scale);
 
-        final existingAverageCost = (stockRow != null && stockRow.averageCost > 0)
+        final existingAverageCost = (stockRow != null &&
+                (stockRow.inventoryValue != null || stockRow.averageCost > 0))
             ? Money(stockRow.averageCost)
             : Money(stock.product.purchaseCost);
 
-        // Recalculate MWA cost deterministically
-        final recalculatedMwa = item.calculateMovingWeightedAverage(
-          existingQuantity: existingStock,
-          existingAverageCost: existingAverageCost,
-          incomingBaseQuantity: baseQuantity,
+        final receiptValue = StockValuation.checkedInt64(
+          StockValuation.fromMinorUnits(lineCosts[index].minorUnits),
         );
-
-        // Calculate unit cost per base unit for lastCost
-        final unitLastCost = item.calculateMovingWeightedAverage(
-          existingQuantity: Quantity.zero(scale: baseQuantity.scale),
-          existingAverageCost: Money.zero(),
-          incomingBaseQuantity: baseQuantity,
-        ).minorUnits;
+        final change = stock.product.trackStock
+            ? stock.valueChange(baseQuantity, valueDelta: receiptValue)
+            : null;
+        final scale = baseQuantity.scale;
+        final unitLastCost = StockValuation.unitCostMinor(
+          receiptValue, BigInt.from(baseQuantity.rawValue), scale,
+        );
+        final exactAverage = change?.averageCost(scale);
+        final recalculatedMwa = exactAverage != null
+            ? Money(exactAverage)
+            : item.calculateMovingWeightedAverage(
+                existingQuantity: existingStock,
+                existingAverageCost: existingAverageCost,
+                incomingBaseQuantity: baseQuantity,
+                capitalizedCost: lineCosts[index],
+              );
 
         // Insert PurchaseItem entry
         await _db.into(_db.purchaseItems).insert(
@@ -107,18 +116,19 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             );
 
         // Inflow into inventory: update or create stock_levels
-        if (stock.product.trackStock) {
-          final newQty = stock.apply(baseQuantity);
+        if (change != null) {
           await _db.into(_db.stockLevels).insertOnConflictUpdate(
                 StockLevelsCompanion.insert(
                   id: stockRow?.id ?? _uuid.v4(),
                   merchantId: purchase.merchantId,
                   branchId: purchase.branchId,
                   productId: item.productId,
-                  currentQuantityValue: newQty,
-                  quantityScale: Value(baseQuantity.scale),
+                  currentQuantityValue: change.quantityRaw,
+                  quantityScale: Value(scale),
                   averageCost: Value(recalculatedMwa.minorUnits),
                   lastCost: Value(unitLastCost),
+                  inventoryValue: Value(change.inventoryValue),
+                  needsValuationReview: Value(change.needsReview),
                   updatedAt: Value(purchase.createdAt),
                 ),
               );
@@ -130,8 +140,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 productId: item.productId,
                 movementType: 'purchase',
                 quantityValue: BigInt.from(baseQuantity.rawValue),
-                quantityScale: baseQuantity.scale,
+                quantityScale: scale,
                 costPrice: recalculatedMwa.minorUnits,
+                inventoryValueDelta: Value(change.valueDelta),
                 referenceType: const Value('purchase_invoice'),
                 referenceId: Value(purchase.id),
                 notes: Value('فاتورة مشتريات #$invoiceNum'),
@@ -317,6 +328,32 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       final paymentEntry = row.readTable(_db.purchasePayments);
       final accountEntry = row.readTableOrNull(_db.moneyAccounts);
       return _mapPurchasePaymentEntryToDomain(paymentEntry, moneyAccountName: accountEntry?.name);
+    }).toList();
+  }
+
+  List<Money> _capitalizedLineCosts(List<PurchaseItem> items, Money discount) {
+    final totals = items.map((item) => item.totalCost).toList();
+    if (discount.isNegative || totals.any((total) => total.isNegative)) {
+      throw ArgumentError('Purchase costs and discount must be nonnegative');
+    }
+    if (discount.isZero) return totals;
+
+    final total = totals.fold(BigInt.zero,
+        (sum, line) => sum + BigInt.from(line.minorUnits));
+    final discountMinor = BigInt.from(discount.minorUnits);
+    if (discountMinor > total) {
+      throw ArgumentError('Purchase discount exceeds line costs');
+    }
+    var cumulativeCost = BigInt.zero;
+    var allocatedDiscount = BigInt.zero;
+    return totals.map((line) {
+      cumulativeCost += BigInt.from(line.minorUnits);
+      final cumulativeDiscount = StockValuation.roundRatio(
+        discountMinor * cumulativeCost, total,
+      );
+      final lineDiscount = (cumulativeDiscount - allocatedDiscount).toInt();
+      allocatedDiscount = cumulativeDiscount;
+      return Money(line.minorUnits - lineDiscount, currency: line.currency);
     }).toList();
   }
 
