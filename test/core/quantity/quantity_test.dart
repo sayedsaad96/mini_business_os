@@ -3,6 +3,28 @@ import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/core/quantity/unit_scale.dart';
 
 void main() {
+  group('exact rescaling', () {
+    test('converts one meter to 1000 raw units', () {
+      final rescaled = const Quantity(1).rescaleExact(1000);
+      expect(rescaled.rawValue, 1000);
+      expect(rescaled.scale, 1000);
+    });
+
+    test('rejects a fractional piece and invalid target scale', () {
+      expect(
+        () => const Quantity(1, scale: 2).rescaleExact(1),
+        throwsArgumentError,
+      );
+      expect(() => const Quantity(1).rescaleExact(0), throwsArgumentError);
+    });
+
+    test('rejects results outside the signed integer range', () {
+      expect(
+        () => const Quantity(9223372036854775807).rescaleExact(2),
+        throwsRangeError,
+      );
+    });
+  });
   group('Quantity Value Object', () {
     test('creates integer quantity (piece/unit)', () {
       const q = Quantity(50, scale: UnitScale.piece);
@@ -38,15 +60,18 @@ void main() {
       expect(q1 - q2, equals(Quantity.fromDouble(4.750, scale: 1000)));
     });
 
-    test('addition across different scales auto-normalizes to higher precision', () {
-      const q1 = Quantity(2, scale: 1); // 2
-      final q2 = Quantity.fromDouble(0.5, scale: 1000); // 0.500 (500/1000)
+    test(
+      'addition across different scales auto-normalizes to higher precision',
+      () {
+        const q1 = Quantity(2, scale: 1); // 2
+        final q2 = Quantity.fromDouble(0.5, scale: 1000); // 0.500 (500/1000)
 
-      final sum = q1 + q2;
-      expect(sum.scale, 1000);
-      expect(sum.rawValue, 2500);
-      expect(sum.toDouble(), 2.5);
-    });
+        final sum = q1 + q2;
+        expect(sum.scale, 1000);
+        expect(sum.rawValue, 2500);
+        expect(sum.toDouble(), 2.5);
+      },
+    );
 
     test('multiplication by integer factor', () {
       final rollLength = Quantity.fromDouble(48.5, scale: 1000);

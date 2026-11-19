@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:equatable/equatable.dart';
 
 /// Immutable representation of inventory and sales quantities using fixed-scale integers.
@@ -9,7 +10,8 @@ class Quantity extends Equatable implements Comparable<Quantity> {
   final int rawValue;
   final int scale;
 
-  const Quantity(this.rawValue, {this.scale = 1}) : assert(scale > 0, 'Scale must be positive');
+  const Quantity(this.rawValue, {this.scale = 1})
+    : assert(scale > 0, 'Scale must be positive');
 
   /// Creates a Quantity from a double value by scaling and rounding deterministically.
   factory Quantity.fromDouble(double value, {int scale = 1000}) {
@@ -35,6 +37,25 @@ class Quantity extends Equatable implements Comparable<Quantity> {
   /// E.g. Quantity(5, scale: 1).isEquivalentTo(Quantity(5000, scale: 1000)) == true.
   bool isEquivalentTo(Quantity other) {
     return rawValue * other.scale == other.rawValue * scale;
+  }
+
+  /// Converts this quantity to a target scale without rounding or truncation.
+  Quantity rescaleExact(int targetScale) {
+    if (targetScale <= 0 || scale <= 0) {
+      throw ArgumentError('Scales must be positive');
+    }
+    final numerator = BigInt.from(rawValue) * BigInt.from(targetScale);
+    final denominator = BigInt.from(scale);
+    if (numerator.remainder(denominator) != BigInt.zero) {
+      throw ArgumentError('Quantity is not representable at the target scale');
+    }
+    final result = numerator ~/ denominator;
+    final min = -(BigInt.one << 63);
+    final max = (BigInt.one << 63) - BigInt.one;
+    if (result < min || result > max) {
+      throw RangeError('Rescaled quantity exceeds the signed integer range');
+    }
+    return Quantity(result.toInt(), scale: targetScale);
   }
 
   /// Converts this quantity to a target scale.
