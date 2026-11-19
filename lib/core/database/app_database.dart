@@ -32,6 +32,8 @@ import 'tables/return_items_table.dart';
 import 'tables/policy_limits_table.dart';
 import 'tables/approval_requests_table.dart';
 import 'tables/sync_outbox_table.dart';
+import 'tables/document_counters_table.dart';
+import 'tables/posting_receipts_table.dart';
 
 part 'app_database.g.dart';
 
@@ -66,6 +68,10 @@ part 'app_database.g.dart';
     PolicyLimits,
     ApprovalRequests,
     SyncOutbox,
+    DocumentCounters,
+    IssuedDocumentNumbers,
+    PostingReceipts,
+    PostingDeviceSequences,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -74,7 +80,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   String? _backupPath;
   String? _databasePath;
@@ -95,128 +101,18 @@ class AppDatabase extends _$AppDatabase {
       try {
         await _snapshot();
         await transaction(() async {
-          // Freeze the v3 order: future schema versions must add a new step,
-          // rather than changing how historical table sets are recognized.
-          final tables = <TableInfo<Table, Object?>>[
-            merchants,
-            branches,
-            devices,
-            users,
-            auditLogs,
-            categories,
-            units,
-            products,
-            productUnits,
-            stockLevels,
-            stockMovements,
-            customers,
-            suppliers,
-            moneyAccounts,
-            partyTransactions,
-            sales,
-            saleItems,
-            payments,
-            purchases,
-            purchaseItems,
-            purchasePayments,
-            expenses,
-            moneyTransfers,
-            cashShifts,
-            returns,
-            returnItems,
-            policyLimits,
-            approvalRequests,
-            syncOutbox,
-          ];
-          final currentVersion =
-              (await customSelect(
-                    'PRAGMA user_version',
-                  ).getSingle()).data.values.single
-                  as int;
-          if (currentVersion == 3) return;
-          if (currentVersion != from) {
-            throw StateError('Database version changed during migration.');
+          final current = await customSelect('PRAGMA user_version').getSingle();
+          final currentVersion = current.read<int>('user_version');
+          if (currentVersion == to) return;
+          if (currentVersion != from || from < 1 || from > 3 || to != 4) {
+            throw StateError('Unsupported database migration $from to $to.');
           }
-          final rows = await customSelect(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-          ).get();
-          final names = rows.map((r) => r.read<String>('name')).toSet();
-          final hasOutbox = names.remove('sync_outbox');
-          final milestones = [5, 11, 15, 18, 21, 24, 26, 28];
-          final matches = milestones.where((count) {
-            final expected = tables
-                .take(count)
-                .map((t) => t.actualTableName)
-                .toSet();
-            return names.length == expected.length &&
-                names.containsAll(expected);
-          }).toList();
-          if (matches.length != 1 ||
-              (from == 1 && hasOutbox) ||
-              (from == 2 && !hasOutbox) ||
-              (from != 1 && from != 2)) {
-            throw StateError('Unknown database table set for version $from.');
-          }
-          final count = matches.single;
-          for (final table
-              in tables.take(count).followedBy(hasOutbox ? [syncOutbox] : [])) {
-            final info = await customSelect(
-              'PRAGMA table_info("${table.actualTableName}")',
-            ).get();
-            final actual = {
-              for (final row in info) row.read<String>('name'): row,
-            };
-            final columns = {
-              for (final column in table.$columns) column.$name: column,
-            };
-            if (count < 28 && table.actualTableName == 'users') {
-              columns.remove('branch_id');
-            }
-            if (count < 26 &&
-                (table.actualTableName == 'sales' ||
-                    table.actualTableName == 'purchases')) {
-              columns.remove('cancellation_reason');
-              columns.remove('cancelled_at');
-            }
-            if (actual.length != columns.length ||
-                !actual.keys.toSet().containsAll(columns.keys)) {
-              throw StateError(
-                'Unexpected columns in ${table.actualTableName}.',
-              );
-            }
-            for (final entry in columns.entries) {
-              final column = entry.value;
-              final type = column.type;
-              final expectedType = type == DriftSqlType.string
-                  ? 'TEXT'
-                  : type == DriftSqlType.double
-                  ? 'REAL'
-                  : type == DriftSqlType.blob
-                  ? 'BLOB'
-                  : 'INTEGER';
-              final row = actual[entry.key]!;
-              if (row.read<String>('type').toUpperCase() != expectedType ||
-                  (row.read<int>('pk') > 0) !=
-                      table.$primaryKey.contains(column)) {
-                throw StateError(
-                  'Unexpected definition of ${table.actualTableName}.${entry.key}.',
-                );
-              }
-            }
-          }
-          if (count < 28) await m.addColumn(users, users.branchId);
-          if (count >= 18 && count < 26) {
-            await m.addColumn(sales, sales.cancellationReason);
-            await m.addColumn(sales, sales.cancelledAt);
-          }
-          if (count >= 21 && count < 26) {
-            await m.addColumn(purchases, purchases.cancellationReason);
-            await m.addColumn(purchases, purchases.cancelledAt);
-          }
-          for (final table in tables.skip(count).take(28 - count)) {
-            await m.createTable(table);
-          }
-          if (!hasOutbox) await m.createTable(syncOutbox);
+
+          await _restoreLegacyTables(m, from);
+          await m.createTable(documentCounters);
+          await m.createTable(issuedDocumentNumbers);
+          await m.createTable(postingReceipts);
+          await m.createTable(postingDeviceSequences);
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -225,7 +121,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 3');
+          await customStatement('PRAGMA user_version = 4');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -238,6 +134,112 @@ class AppDatabase extends _$AppDatabase {
       }
     },
   );
+
+  Future<void> _restoreLegacyTables(Migrator m, int from) async {
+    // Freeze the v3 order: future schema versions must add a new step,
+    // rather than changing how historical table sets are recognized.
+    final tables = <TableInfo<Table, Object?>>[
+      merchants,
+      branches,
+      devices,
+      users,
+      auditLogs,
+      categories,
+      units,
+      products,
+      productUnits,
+      stockLevels,
+      stockMovements,
+      customers,
+      suppliers,
+      moneyAccounts,
+      partyTransactions,
+      sales,
+      saleItems,
+      payments,
+      purchases,
+      purchaseItems,
+      purchasePayments,
+      expenses,
+      moneyTransfers,
+      cashShifts,
+      returns,
+      returnItems,
+      policyLimits,
+      approvalRequests,
+      syncOutbox,
+    ];
+    final rows = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    ).get();
+    final names = rows.map((r) => r.read<String>('name')).toSet();
+    final hasOutbox = names.remove('sync_outbox');
+    final milestones = [5, 11, 15, 18, 21, 24, 26, 28];
+    final matches = milestones.where((count) {
+      final expected = tables.take(count).map((t) => t.actualTableName).toSet();
+      return names.length == expected.length && names.containsAll(expected);
+    }).toList();
+    if (matches.length != 1 ||
+        hasOutbox != (from >= 2) ||
+        (from == 3 && matches.single != tables.length - 1)) {
+      throw StateError('Unknown database table set for version $from.');
+    }
+    final count = matches.single;
+    for (final table
+        in tables.take(count).followedBy(hasOutbox ? [syncOutbox] : [])) {
+      final info = await customSelect(
+        'PRAGMA table_info("${table.actualTableName}")',
+      ).get();
+      final actual = {for (final row in info) row.read<String>('name'): row};
+      final columns = {
+        for (final column in table.$columns) column.$name: column,
+      };
+      if (count < 28 && table.actualTableName == 'users') {
+        columns.remove('branch_id');
+      }
+      if (count < 26 &&
+          (table.actualTableName == 'sales' ||
+              table.actualTableName == 'purchases')) {
+        columns.remove('cancellation_reason');
+        columns.remove('cancelled_at');
+      }
+      if (actual.length != columns.length ||
+          !actual.keys.toSet().containsAll(columns.keys)) {
+        throw StateError('Unexpected columns in ${table.actualTableName}.');
+      }
+      for (final entry in columns.entries) {
+        final column = entry.value;
+        final type = column.type;
+        final expectedType = type == DriftSqlType.string
+            ? 'TEXT'
+            : type == DriftSqlType.double
+            ? 'REAL'
+            : type == DriftSqlType.blob
+            ? 'BLOB'
+            : 'INTEGER';
+        final row = actual[entry.key]!;
+        if (row.read<String>('type').toUpperCase() != expectedType ||
+            (row.read<int>('pk') > 0) != table.$primaryKey.contains(column)) {
+          throw StateError(
+            'Unexpected definition of ${table.actualTableName}.${entry.key}.',
+          );
+        }
+      }
+    }
+    if (count < 28) await m.addColumn(users, users.branchId);
+    if (count >= 18 && count < 26) {
+      await m.addColumn(sales, sales.cancellationReason);
+      await m.addColumn(sales, sales.cancelledAt);
+    }
+    if (count >= 21 && count < 26) {
+      await m.addColumn(purchases, purchases.cancellationReason);
+      await m.addColumn(purchases, purchases.cancelledAt);
+    }
+    for (final table in tables.skip(count).take(28 - count)) {
+      await m.createTable(table);
+    }
+    if (!hasOutbox) await m.createTable(syncOutbox);
+  }
 
   DatabaseMigrationException _recovery(String message) =>
       DatabaseMigrationException(

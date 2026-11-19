@@ -54,6 +54,35 @@ void main() {
   });
 
   group('SyncRepositoryImpl Tests', () {
+    test('legacy sync keeps posting bundles pending even during forced sync', () async {
+      await repository.enqueueEvent(
+        merchantId: merchantId,
+        branchId: branchId,
+        entityType: 'posting_bundle',
+        entityId: 'transaction-1',
+        operation: 'insert',
+        payload: {'transaction_id': 'transaction-1'},
+        version: 2,
+      );
+      await repository.enqueueEvent(
+        merchantId: merchantId,
+        branchId: branchId,
+        entityType: 'sale',
+        entityId: 'legacy-sale',
+        operation: 'insert',
+        payload: {'id': 'legacy-sale'},
+      );
+
+      final result = await repository.syncAll(merchantId: merchantId, force: true);
+
+      expect(result.pushedCount, 1);
+      expect(cloudClient.receivedEvents.single.entityId, 'legacy-sale');
+      final events = await repository.watchOutboxEvents(merchantId).first;
+      expect(events.singleWhere((event) => event.entityType == 'posting_bundle').status,
+          SyncEventStatus.pending);
+      expect(await repository.getPendingEventsCount(merchantId), 1);
+    });
+
     test('enqueueEvent successfully inserts pending event into outbox', () async {
       await repository.enqueueEvent(
         merchantId: merchantId,

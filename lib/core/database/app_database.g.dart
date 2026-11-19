@@ -20530,6 +20530,1803 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
   }
 }
 
+class $DocumentCountersTable extends DocumentCounters
+    with TableInfo<$DocumentCountersTable, DocumentCounter> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DocumentCountersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _documentTypeMeta = const VerificationMeta(
+    'documentType',
+  );
+  @override
+  late final GeneratedColumn<String> documentType = GeneratedColumn<String>(
+    'document_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _writerEpochMeta = const VerificationMeta(
+    'writerEpoch',
+  );
+  @override
+  late final GeneratedColumn<int> writerEpoch = GeneratedColumn<int>(
+    'writer_epoch',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastNumberMeta = const VerificationMeta(
+    'lastNumber',
+  );
+  @override
+  late final GeneratedColumn<int> lastNumber = GeneratedColumn<int>(
+    'last_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantId,
+    branchId,
+    documentType,
+    writerEpoch,
+    lastNumber,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'document_counters';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DocumentCounter> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('document_type')) {
+      context.handle(
+        _documentTypeMeta,
+        documentType.isAcceptableOrUnknown(
+          data['document_type']!,
+          _documentTypeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_documentTypeMeta);
+    }
+    if (data.containsKey('writer_epoch')) {
+      context.handle(
+        _writerEpochMeta,
+        writerEpoch.isAcceptableOrUnknown(
+          data['writer_epoch']!,
+          _writerEpochMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_writerEpochMeta);
+    }
+    if (data.containsKey('last_number')) {
+      context.handle(
+        _lastNumberMeta,
+        lastNumber.isAcceptableOrUnknown(data['last_number']!, _lastNumberMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lastNumberMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {
+    merchantId,
+    branchId,
+    documentType,
+    writerEpoch,
+  };
+  @override
+  DocumentCounter map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DocumentCounter(
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      documentType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}document_type'],
+      )!,
+      writerEpoch: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}writer_epoch'],
+      )!,
+      lastNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_number'],
+      )!,
+    );
+  }
+
+  @override
+  $DocumentCountersTable createAlias(String alias) {
+    return $DocumentCountersTable(attachedDatabase, alias);
+  }
+}
+
+class DocumentCounter extends DataClass implements Insertable<DocumentCounter> {
+  final String merchantId;
+  final String branchId;
+  final String documentType;
+  final int writerEpoch;
+  final int lastNumber;
+  const DocumentCounter({
+    required this.merchantId,
+    required this.branchId,
+    required this.documentType,
+    required this.writerEpoch,
+    required this.lastNumber,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['document_type'] = Variable<String>(documentType);
+    map['writer_epoch'] = Variable<int>(writerEpoch);
+    map['last_number'] = Variable<int>(lastNumber);
+    return map;
+  }
+
+  DocumentCountersCompanion toCompanion(bool nullToAbsent) {
+    return DocumentCountersCompanion(
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      documentType: Value(documentType),
+      writerEpoch: Value(writerEpoch),
+      lastNumber: Value(lastNumber),
+    );
+  }
+
+  factory DocumentCounter.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DocumentCounter(
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      documentType: serializer.fromJson<String>(json['documentType']),
+      writerEpoch: serializer.fromJson<int>(json['writerEpoch']),
+      lastNumber: serializer.fromJson<int>(json['lastNumber']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'documentType': serializer.toJson<String>(documentType),
+      'writerEpoch': serializer.toJson<int>(writerEpoch),
+      'lastNumber': serializer.toJson<int>(lastNumber),
+    };
+  }
+
+  DocumentCounter copyWith({
+    String? merchantId,
+    String? branchId,
+    String? documentType,
+    int? writerEpoch,
+    int? lastNumber,
+  }) => DocumentCounter(
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    documentType: documentType ?? this.documentType,
+    writerEpoch: writerEpoch ?? this.writerEpoch,
+    lastNumber: lastNumber ?? this.lastNumber,
+  );
+  DocumentCounter copyWithCompanion(DocumentCountersCompanion data) {
+    return DocumentCounter(
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      documentType: data.documentType.present
+          ? data.documentType.value
+          : this.documentType,
+      writerEpoch: data.writerEpoch.present
+          ? data.writerEpoch.value
+          : this.writerEpoch,
+      lastNumber: data.lastNumber.present
+          ? data.lastNumber.value
+          : this.lastNumber,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DocumentCounter(')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('documentType: $documentType, ')
+          ..write('writerEpoch: $writerEpoch, ')
+          ..write('lastNumber: $lastNumber')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(merchantId, branchId, documentType, writerEpoch, lastNumber);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DocumentCounter &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.documentType == this.documentType &&
+          other.writerEpoch == this.writerEpoch &&
+          other.lastNumber == this.lastNumber);
+}
+
+class DocumentCountersCompanion extends UpdateCompanion<DocumentCounter> {
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> documentType;
+  final Value<int> writerEpoch;
+  final Value<int> lastNumber;
+  final Value<int> rowid;
+  const DocumentCountersCompanion({
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.documentType = const Value.absent(),
+    this.writerEpoch = const Value.absent(),
+    this.lastNumber = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DocumentCountersCompanion.insert({
+    required String merchantId,
+    required String branchId,
+    required String documentType,
+    required int writerEpoch,
+    required int lastNumber,
+    this.rowid = const Value.absent(),
+  }) : merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       documentType = Value(documentType),
+       writerEpoch = Value(writerEpoch),
+       lastNumber = Value(lastNumber);
+  static Insertable<DocumentCounter> custom({
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? documentType,
+    Expression<int>? writerEpoch,
+    Expression<int>? lastNumber,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (documentType != null) 'document_type': documentType,
+      if (writerEpoch != null) 'writer_epoch': writerEpoch,
+      if (lastNumber != null) 'last_number': lastNumber,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DocumentCountersCompanion copyWith({
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? documentType,
+    Value<int>? writerEpoch,
+    Value<int>? lastNumber,
+    Value<int>? rowid,
+  }) {
+    return DocumentCountersCompanion(
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      documentType: documentType ?? this.documentType,
+      writerEpoch: writerEpoch ?? this.writerEpoch,
+      lastNumber: lastNumber ?? this.lastNumber,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (documentType.present) {
+      map['document_type'] = Variable<String>(documentType.value);
+    }
+    if (writerEpoch.present) {
+      map['writer_epoch'] = Variable<int>(writerEpoch.value);
+    }
+    if (lastNumber.present) {
+      map['last_number'] = Variable<int>(lastNumber.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DocumentCountersCompanion(')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('documentType: $documentType, ')
+          ..write('writerEpoch: $writerEpoch, ')
+          ..write('lastNumber: $lastNumber, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $IssuedDocumentNumbersTable extends IssuedDocumentNumbers
+    with TableInfo<$IssuedDocumentNumbersTable, IssuedDocumentNumber> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $IssuedDocumentNumbersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _numberMeta = const VerificationMeta('number');
+  @override
+  late final GeneratedColumn<String> number = GeneratedColumn<String>(
+    'number',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _documentTypeMeta = const VerificationMeta(
+    'documentType',
+  );
+  @override
+  late final GeneratedColumn<String> documentType = GeneratedColumn<String>(
+    'document_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _documentIdMeta = const VerificationMeta(
+    'documentId',
+  );
+  @override
+  late final GeneratedColumn<String> documentId = GeneratedColumn<String>(
+    'document_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantId,
+    number,
+    documentType,
+    documentId,
+    transactionId,
+    position,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'issued_document_numbers';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<IssuedDocumentNumber> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('number')) {
+      context.handle(
+        _numberMeta,
+        number.isAcceptableOrUnknown(data['number']!, _numberMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_numberMeta);
+    }
+    if (data.containsKey('document_type')) {
+      context.handle(
+        _documentTypeMeta,
+        documentType.isAcceptableOrUnknown(
+          data['document_type']!,
+          _documentTypeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_documentTypeMeta);
+    }
+    if (data.containsKey('document_id')) {
+      context.handle(
+        _documentIdMeta,
+        documentId.isAcceptableOrUnknown(data['document_id']!, _documentIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_documentIdMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchantId, number};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {merchantId, documentType, documentId},
+    {merchantId, transactionId, position},
+  ];
+  @override
+  IssuedDocumentNumber map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return IssuedDocumentNumber(
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      number: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}number'],
+      )!,
+      documentType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}document_type'],
+      )!,
+      documentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}document_id'],
+      )!,
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+    );
+  }
+
+  @override
+  $IssuedDocumentNumbersTable createAlias(String alias) {
+    return $IssuedDocumentNumbersTable(attachedDatabase, alias);
+  }
+}
+
+class IssuedDocumentNumber extends DataClass
+    implements Insertable<IssuedDocumentNumber> {
+  final String merchantId;
+  final String number;
+  final String documentType;
+  final String documentId;
+  final String transactionId;
+  final int position;
+  const IssuedDocumentNumber({
+    required this.merchantId,
+    required this.number,
+    required this.documentType,
+    required this.documentId,
+    required this.transactionId,
+    required this.position,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['number'] = Variable<String>(number);
+    map['document_type'] = Variable<String>(documentType);
+    map['document_id'] = Variable<String>(documentId);
+    map['transaction_id'] = Variable<String>(transactionId);
+    map['position'] = Variable<int>(position);
+    return map;
+  }
+
+  IssuedDocumentNumbersCompanion toCompanion(bool nullToAbsent) {
+    return IssuedDocumentNumbersCompanion(
+      merchantId: Value(merchantId),
+      number: Value(number),
+      documentType: Value(documentType),
+      documentId: Value(documentId),
+      transactionId: Value(transactionId),
+      position: Value(position),
+    );
+  }
+
+  factory IssuedDocumentNumber.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return IssuedDocumentNumber(
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      number: serializer.fromJson<String>(json['number']),
+      documentType: serializer.fromJson<String>(json['documentType']),
+      documentId: serializer.fromJson<String>(json['documentId']),
+      transactionId: serializer.fromJson<String>(json['transactionId']),
+      position: serializer.fromJson<int>(json['position']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantId': serializer.toJson<String>(merchantId),
+      'number': serializer.toJson<String>(number),
+      'documentType': serializer.toJson<String>(documentType),
+      'documentId': serializer.toJson<String>(documentId),
+      'transactionId': serializer.toJson<String>(transactionId),
+      'position': serializer.toJson<int>(position),
+    };
+  }
+
+  IssuedDocumentNumber copyWith({
+    String? merchantId,
+    String? number,
+    String? documentType,
+    String? documentId,
+    String? transactionId,
+    int? position,
+  }) => IssuedDocumentNumber(
+    merchantId: merchantId ?? this.merchantId,
+    number: number ?? this.number,
+    documentType: documentType ?? this.documentType,
+    documentId: documentId ?? this.documentId,
+    transactionId: transactionId ?? this.transactionId,
+    position: position ?? this.position,
+  );
+  IssuedDocumentNumber copyWithCompanion(IssuedDocumentNumbersCompanion data) {
+    return IssuedDocumentNumber(
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      number: data.number.present ? data.number.value : this.number,
+      documentType: data.documentType.present
+          ? data.documentType.value
+          : this.documentType,
+      documentId: data.documentId.present
+          ? data.documentId.value
+          : this.documentId,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      position: data.position.present ? data.position.value : this.position,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('IssuedDocumentNumber(')
+          ..write('merchantId: $merchantId, ')
+          ..write('number: $number, ')
+          ..write('documentType: $documentType, ')
+          ..write('documentId: $documentId, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('position: $position')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    merchantId,
+    number,
+    documentType,
+    documentId,
+    transactionId,
+    position,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is IssuedDocumentNumber &&
+          other.merchantId == this.merchantId &&
+          other.number == this.number &&
+          other.documentType == this.documentType &&
+          other.documentId == this.documentId &&
+          other.transactionId == this.transactionId &&
+          other.position == this.position);
+}
+
+class IssuedDocumentNumbersCompanion
+    extends UpdateCompanion<IssuedDocumentNumber> {
+  final Value<String> merchantId;
+  final Value<String> number;
+  final Value<String> documentType;
+  final Value<String> documentId;
+  final Value<String> transactionId;
+  final Value<int> position;
+  final Value<int> rowid;
+  const IssuedDocumentNumbersCompanion({
+    this.merchantId = const Value.absent(),
+    this.number = const Value.absent(),
+    this.documentType = const Value.absent(),
+    this.documentId = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  IssuedDocumentNumbersCompanion.insert({
+    required String merchantId,
+    required String number,
+    required String documentType,
+    required String documentId,
+    required String transactionId,
+    required int position,
+    this.rowid = const Value.absent(),
+  }) : merchantId = Value(merchantId),
+       number = Value(number),
+       documentType = Value(documentType),
+       documentId = Value(documentId),
+       transactionId = Value(transactionId),
+       position = Value(position);
+  static Insertable<IssuedDocumentNumber> custom({
+    Expression<String>? merchantId,
+    Expression<String>? number,
+    Expression<String>? documentType,
+    Expression<String>? documentId,
+    Expression<String>? transactionId,
+    Expression<int>? position,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (number != null) 'number': number,
+      if (documentType != null) 'document_type': documentType,
+      if (documentId != null) 'document_id': documentId,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (position != null) 'position': position,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  IssuedDocumentNumbersCompanion copyWith({
+    Value<String>? merchantId,
+    Value<String>? number,
+    Value<String>? documentType,
+    Value<String>? documentId,
+    Value<String>? transactionId,
+    Value<int>? position,
+    Value<int>? rowid,
+  }) {
+    return IssuedDocumentNumbersCompanion(
+      merchantId: merchantId ?? this.merchantId,
+      number: number ?? this.number,
+      documentType: documentType ?? this.documentType,
+      documentId: documentId ?? this.documentId,
+      transactionId: transactionId ?? this.transactionId,
+      position: position ?? this.position,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (number.present) {
+      map['number'] = Variable<String>(number.value);
+    }
+    if (documentType.present) {
+      map['document_type'] = Variable<String>(documentType.value);
+    }
+    if (documentId.present) {
+      map['document_id'] = Variable<String>(documentId.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('IssuedDocumentNumbersCompanion(')
+          ..write('merchantId: $merchantId, ')
+          ..write('number: $number, ')
+          ..write('documentType: $documentType, ')
+          ..write('documentId: $documentId, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('position: $position, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PostingReceiptsTable extends PostingReceipts
+    with TableInfo<$PostingReceiptsTable, PostingReceiptEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PostingReceiptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _writerEpochMeta = const VerificationMeta(
+    'writerEpoch',
+  );
+  @override
+  late final GeneratedColumn<int> writerEpoch = GeneratedColumn<int>(
+    'writer_epoch',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actorIdMeta = const VerificationMeta(
+    'actorId',
+  );
+  @override
+  late final GeneratedColumn<String> actorId = GeneratedColumn<String>(
+    'actor_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadHashMeta = const VerificationMeta(
+    'payloadHash',
+  );
+  @override
+  late final GeneratedColumn<String> payloadHash = GeneratedColumn<String>(
+    'payload_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _approvalIdMeta = const VerificationMeta(
+    'approvalId',
+  );
+  @override
+  late final GeneratedColumn<String> approvalId = GeneratedColumn<String>(
+    'approval_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _eventIdMeta = const VerificationMeta(
+    'eventId',
+  );
+  @override
+  late final GeneratedColumn<String> eventId = GeneratedColumn<String>(
+    'event_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantId,
+    transactionId,
+    branchId,
+    deviceId,
+    writerEpoch,
+    actorId,
+    action,
+    payloadHash,
+    approvalId,
+    eventId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'posting_receipts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PostingReceiptEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('writer_epoch')) {
+      context.handle(
+        _writerEpochMeta,
+        writerEpoch.isAcceptableOrUnknown(
+          data['writer_epoch']!,
+          _writerEpochMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_writerEpochMeta);
+    }
+    if (data.containsKey('actor_id')) {
+      context.handle(
+        _actorIdMeta,
+        actorId.isAcceptableOrUnknown(data['actor_id']!, _actorIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actorIdMeta);
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('payload_hash')) {
+      context.handle(
+        _payloadHashMeta,
+        payloadHash.isAcceptableOrUnknown(
+          data['payload_hash']!,
+          _payloadHashMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadHashMeta);
+    }
+    if (data.containsKey('approval_id')) {
+      context.handle(
+        _approvalIdMeta,
+        approvalId.isAcceptableOrUnknown(data['approval_id']!, _approvalIdMeta),
+      );
+    }
+    if (data.containsKey('event_id')) {
+      context.handle(
+        _eventIdMeta,
+        eventId.isAcceptableOrUnknown(data['event_id']!, _eventIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_eventIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchantId, transactionId};
+  @override
+  PostingReceiptEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PostingReceiptEntry(
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      writerEpoch: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}writer_epoch'],
+      )!,
+      actorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor_id'],
+      )!,
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      payloadHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_hash'],
+      )!,
+      approvalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approval_id'],
+      ),
+      eventId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}event_id'],
+      )!,
+    );
+  }
+
+  @override
+  $PostingReceiptsTable createAlias(String alias) {
+    return $PostingReceiptsTable(attachedDatabase, alias);
+  }
+}
+
+class PostingReceiptEntry extends DataClass
+    implements Insertable<PostingReceiptEntry> {
+  final String merchantId;
+  final String transactionId;
+  final String branchId;
+  final String deviceId;
+  final int writerEpoch;
+  final String actorId;
+  final String action;
+  final String payloadHash;
+  final String? approvalId;
+  final String eventId;
+  const PostingReceiptEntry({
+    required this.merchantId,
+    required this.transactionId,
+    required this.branchId,
+    required this.deviceId,
+    required this.writerEpoch,
+    required this.actorId,
+    required this.action,
+    required this.payloadHash,
+    this.approvalId,
+    required this.eventId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['transaction_id'] = Variable<String>(transactionId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['device_id'] = Variable<String>(deviceId);
+    map['writer_epoch'] = Variable<int>(writerEpoch);
+    map['actor_id'] = Variable<String>(actorId);
+    map['action'] = Variable<String>(action);
+    map['payload_hash'] = Variable<String>(payloadHash);
+    if (!nullToAbsent || approvalId != null) {
+      map['approval_id'] = Variable<String>(approvalId);
+    }
+    map['event_id'] = Variable<String>(eventId);
+    return map;
+  }
+
+  PostingReceiptsCompanion toCompanion(bool nullToAbsent) {
+    return PostingReceiptsCompanion(
+      merchantId: Value(merchantId),
+      transactionId: Value(transactionId),
+      branchId: Value(branchId),
+      deviceId: Value(deviceId),
+      writerEpoch: Value(writerEpoch),
+      actorId: Value(actorId),
+      action: Value(action),
+      payloadHash: Value(payloadHash),
+      approvalId: approvalId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvalId),
+      eventId: Value(eventId),
+    );
+  }
+
+  factory PostingReceiptEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PostingReceiptEntry(
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      transactionId: serializer.fromJson<String>(json['transactionId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      writerEpoch: serializer.fromJson<int>(json['writerEpoch']),
+      actorId: serializer.fromJson<String>(json['actorId']),
+      action: serializer.fromJson<String>(json['action']),
+      payloadHash: serializer.fromJson<String>(json['payloadHash']),
+      approvalId: serializer.fromJson<String?>(json['approvalId']),
+      eventId: serializer.fromJson<String>(json['eventId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantId': serializer.toJson<String>(merchantId),
+      'transactionId': serializer.toJson<String>(transactionId),
+      'branchId': serializer.toJson<String>(branchId),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'writerEpoch': serializer.toJson<int>(writerEpoch),
+      'actorId': serializer.toJson<String>(actorId),
+      'action': serializer.toJson<String>(action),
+      'payloadHash': serializer.toJson<String>(payloadHash),
+      'approvalId': serializer.toJson<String?>(approvalId),
+      'eventId': serializer.toJson<String>(eventId),
+    };
+  }
+
+  PostingReceiptEntry copyWith({
+    String? merchantId,
+    String? transactionId,
+    String? branchId,
+    String? deviceId,
+    int? writerEpoch,
+    String? actorId,
+    String? action,
+    String? payloadHash,
+    Value<String?> approvalId = const Value.absent(),
+    String? eventId,
+  }) => PostingReceiptEntry(
+    merchantId: merchantId ?? this.merchantId,
+    transactionId: transactionId ?? this.transactionId,
+    branchId: branchId ?? this.branchId,
+    deviceId: deviceId ?? this.deviceId,
+    writerEpoch: writerEpoch ?? this.writerEpoch,
+    actorId: actorId ?? this.actorId,
+    action: action ?? this.action,
+    payloadHash: payloadHash ?? this.payloadHash,
+    approvalId: approvalId.present ? approvalId.value : this.approvalId,
+    eventId: eventId ?? this.eventId,
+  );
+  PostingReceiptEntry copyWithCompanion(PostingReceiptsCompanion data) {
+    return PostingReceiptEntry(
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      writerEpoch: data.writerEpoch.present
+          ? data.writerEpoch.value
+          : this.writerEpoch,
+      actorId: data.actorId.present ? data.actorId.value : this.actorId,
+      action: data.action.present ? data.action.value : this.action,
+      payloadHash: data.payloadHash.present
+          ? data.payloadHash.value
+          : this.payloadHash,
+      approvalId: data.approvalId.present
+          ? data.approvalId.value
+          : this.approvalId,
+      eventId: data.eventId.present ? data.eventId.value : this.eventId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PostingReceiptEntry(')
+          ..write('merchantId: $merchantId, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('branchId: $branchId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('writerEpoch: $writerEpoch, ')
+          ..write('actorId: $actorId, ')
+          ..write('action: $action, ')
+          ..write('payloadHash: $payloadHash, ')
+          ..write('approvalId: $approvalId, ')
+          ..write('eventId: $eventId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    merchantId,
+    transactionId,
+    branchId,
+    deviceId,
+    writerEpoch,
+    actorId,
+    action,
+    payloadHash,
+    approvalId,
+    eventId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PostingReceiptEntry &&
+          other.merchantId == this.merchantId &&
+          other.transactionId == this.transactionId &&
+          other.branchId == this.branchId &&
+          other.deviceId == this.deviceId &&
+          other.writerEpoch == this.writerEpoch &&
+          other.actorId == this.actorId &&
+          other.action == this.action &&
+          other.payloadHash == this.payloadHash &&
+          other.approvalId == this.approvalId &&
+          other.eventId == this.eventId);
+}
+
+class PostingReceiptsCompanion extends UpdateCompanion<PostingReceiptEntry> {
+  final Value<String> merchantId;
+  final Value<String> transactionId;
+  final Value<String> branchId;
+  final Value<String> deviceId;
+  final Value<int> writerEpoch;
+  final Value<String> actorId;
+  final Value<String> action;
+  final Value<String> payloadHash;
+  final Value<String?> approvalId;
+  final Value<String> eventId;
+  final Value<int> rowid;
+  const PostingReceiptsCompanion({
+    this.merchantId = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.writerEpoch = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.action = const Value.absent(),
+    this.payloadHash = const Value.absent(),
+    this.approvalId = const Value.absent(),
+    this.eventId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PostingReceiptsCompanion.insert({
+    required String merchantId,
+    required String transactionId,
+    required String branchId,
+    required String deviceId,
+    required int writerEpoch,
+    required String actorId,
+    required String action,
+    required String payloadHash,
+    this.approvalId = const Value.absent(),
+    required String eventId,
+    this.rowid = const Value.absent(),
+  }) : merchantId = Value(merchantId),
+       transactionId = Value(transactionId),
+       branchId = Value(branchId),
+       deviceId = Value(deviceId),
+       writerEpoch = Value(writerEpoch),
+       actorId = Value(actorId),
+       action = Value(action),
+       payloadHash = Value(payloadHash),
+       eventId = Value(eventId);
+  static Insertable<PostingReceiptEntry> custom({
+    Expression<String>? merchantId,
+    Expression<String>? transactionId,
+    Expression<String>? branchId,
+    Expression<String>? deviceId,
+    Expression<int>? writerEpoch,
+    Expression<String>? actorId,
+    Expression<String>? action,
+    Expression<String>? payloadHash,
+    Expression<String>? approvalId,
+    Expression<String>? eventId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (branchId != null) 'branch_id': branchId,
+      if (deviceId != null) 'device_id': deviceId,
+      if (writerEpoch != null) 'writer_epoch': writerEpoch,
+      if (actorId != null) 'actor_id': actorId,
+      if (action != null) 'action': action,
+      if (payloadHash != null) 'payload_hash': payloadHash,
+      if (approvalId != null) 'approval_id': approvalId,
+      if (eventId != null) 'event_id': eventId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PostingReceiptsCompanion copyWith({
+    Value<String>? merchantId,
+    Value<String>? transactionId,
+    Value<String>? branchId,
+    Value<String>? deviceId,
+    Value<int>? writerEpoch,
+    Value<String>? actorId,
+    Value<String>? action,
+    Value<String>? payloadHash,
+    Value<String?>? approvalId,
+    Value<String>? eventId,
+    Value<int>? rowid,
+  }) {
+    return PostingReceiptsCompanion(
+      merchantId: merchantId ?? this.merchantId,
+      transactionId: transactionId ?? this.transactionId,
+      branchId: branchId ?? this.branchId,
+      deviceId: deviceId ?? this.deviceId,
+      writerEpoch: writerEpoch ?? this.writerEpoch,
+      actorId: actorId ?? this.actorId,
+      action: action ?? this.action,
+      payloadHash: payloadHash ?? this.payloadHash,
+      approvalId: approvalId ?? this.approvalId,
+      eventId: eventId ?? this.eventId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (writerEpoch.present) {
+      map['writer_epoch'] = Variable<int>(writerEpoch.value);
+    }
+    if (actorId.present) {
+      map['actor_id'] = Variable<String>(actorId.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (payloadHash.present) {
+      map['payload_hash'] = Variable<String>(payloadHash.value);
+    }
+    if (approvalId.present) {
+      map['approval_id'] = Variable<String>(approvalId.value);
+    }
+    if (eventId.present) {
+      map['event_id'] = Variable<String>(eventId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PostingReceiptsCompanion(')
+          ..write('merchantId: $merchantId, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('branchId: $branchId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('writerEpoch: $writerEpoch, ')
+          ..write('actorId: $actorId, ')
+          ..write('action: $action, ')
+          ..write('payloadHash: $payloadHash, ')
+          ..write('approvalId: $approvalId, ')
+          ..write('eventId: $eventId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PostingDeviceSequencesTable extends PostingDeviceSequences
+    with TableInfo<$PostingDeviceSequencesTable, PostingDeviceSequence> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PostingDeviceSequencesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _writerEpochMeta = const VerificationMeta(
+    'writerEpoch',
+  );
+  @override
+  late final GeneratedColumn<int> writerEpoch = GeneratedColumn<int>(
+    'writer_epoch',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastSequenceMeta = const VerificationMeta(
+    'lastSequence',
+  );
+  @override
+  late final GeneratedColumn<int> lastSequence = GeneratedColumn<int>(
+    'last_sequence',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantId,
+    deviceId,
+    writerEpoch,
+    lastSequence,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'posting_device_sequences';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PostingDeviceSequence> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('writer_epoch')) {
+      context.handle(
+        _writerEpochMeta,
+        writerEpoch.isAcceptableOrUnknown(
+          data['writer_epoch']!,
+          _writerEpochMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_writerEpochMeta);
+    }
+    if (data.containsKey('last_sequence')) {
+      context.handle(
+        _lastSequenceMeta,
+        lastSequence.isAcceptableOrUnknown(
+          data['last_sequence']!,
+          _lastSequenceMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastSequenceMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchantId, deviceId, writerEpoch};
+  @override
+  PostingDeviceSequence map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PostingDeviceSequence(
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      writerEpoch: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}writer_epoch'],
+      )!,
+      lastSequence: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_sequence'],
+      )!,
+    );
+  }
+
+  @override
+  $PostingDeviceSequencesTable createAlias(String alias) {
+    return $PostingDeviceSequencesTable(attachedDatabase, alias);
+  }
+}
+
+class PostingDeviceSequence extends DataClass
+    implements Insertable<PostingDeviceSequence> {
+  final String merchantId;
+  final String deviceId;
+  final int writerEpoch;
+  final int lastSequence;
+  const PostingDeviceSequence({
+    required this.merchantId,
+    required this.deviceId,
+    required this.writerEpoch,
+    required this.lastSequence,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['device_id'] = Variable<String>(deviceId);
+    map['writer_epoch'] = Variable<int>(writerEpoch);
+    map['last_sequence'] = Variable<int>(lastSequence);
+    return map;
+  }
+
+  PostingDeviceSequencesCompanion toCompanion(bool nullToAbsent) {
+    return PostingDeviceSequencesCompanion(
+      merchantId: Value(merchantId),
+      deviceId: Value(deviceId),
+      writerEpoch: Value(writerEpoch),
+      lastSequence: Value(lastSequence),
+    );
+  }
+
+  factory PostingDeviceSequence.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PostingDeviceSequence(
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      writerEpoch: serializer.fromJson<int>(json['writerEpoch']),
+      lastSequence: serializer.fromJson<int>(json['lastSequence']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantId': serializer.toJson<String>(merchantId),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'writerEpoch': serializer.toJson<int>(writerEpoch),
+      'lastSequence': serializer.toJson<int>(lastSequence),
+    };
+  }
+
+  PostingDeviceSequence copyWith({
+    String? merchantId,
+    String? deviceId,
+    int? writerEpoch,
+    int? lastSequence,
+  }) => PostingDeviceSequence(
+    merchantId: merchantId ?? this.merchantId,
+    deviceId: deviceId ?? this.deviceId,
+    writerEpoch: writerEpoch ?? this.writerEpoch,
+    lastSequence: lastSequence ?? this.lastSequence,
+  );
+  PostingDeviceSequence copyWithCompanion(
+    PostingDeviceSequencesCompanion data,
+  ) {
+    return PostingDeviceSequence(
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      writerEpoch: data.writerEpoch.present
+          ? data.writerEpoch.value
+          : this.writerEpoch,
+      lastSequence: data.lastSequence.present
+          ? data.lastSequence.value
+          : this.lastSequence,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PostingDeviceSequence(')
+          ..write('merchantId: $merchantId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('writerEpoch: $writerEpoch, ')
+          ..write('lastSequence: $lastSequence')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(merchantId, deviceId, writerEpoch, lastSequence);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PostingDeviceSequence &&
+          other.merchantId == this.merchantId &&
+          other.deviceId == this.deviceId &&
+          other.writerEpoch == this.writerEpoch &&
+          other.lastSequence == this.lastSequence);
+}
+
+class PostingDeviceSequencesCompanion
+    extends UpdateCompanion<PostingDeviceSequence> {
+  final Value<String> merchantId;
+  final Value<String> deviceId;
+  final Value<int> writerEpoch;
+  final Value<int> lastSequence;
+  final Value<int> rowid;
+  const PostingDeviceSequencesCompanion({
+    this.merchantId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.writerEpoch = const Value.absent(),
+    this.lastSequence = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PostingDeviceSequencesCompanion.insert({
+    required String merchantId,
+    required String deviceId,
+    required int writerEpoch,
+    required int lastSequence,
+    this.rowid = const Value.absent(),
+  }) : merchantId = Value(merchantId),
+       deviceId = Value(deviceId),
+       writerEpoch = Value(writerEpoch),
+       lastSequence = Value(lastSequence);
+  static Insertable<PostingDeviceSequence> custom({
+    Expression<String>? merchantId,
+    Expression<String>? deviceId,
+    Expression<int>? writerEpoch,
+    Expression<int>? lastSequence,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (deviceId != null) 'device_id': deviceId,
+      if (writerEpoch != null) 'writer_epoch': writerEpoch,
+      if (lastSequence != null) 'last_sequence': lastSequence,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PostingDeviceSequencesCompanion copyWith({
+    Value<String>? merchantId,
+    Value<String>? deviceId,
+    Value<int>? writerEpoch,
+    Value<int>? lastSequence,
+    Value<int>? rowid,
+  }) {
+    return PostingDeviceSequencesCompanion(
+      merchantId: merchantId ?? this.merchantId,
+      deviceId: deviceId ?? this.deviceId,
+      writerEpoch: writerEpoch ?? this.writerEpoch,
+      lastSequence: lastSequence ?? this.lastSequence,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (writerEpoch.present) {
+      map['writer_epoch'] = Variable<int>(writerEpoch.value);
+    }
+    if (lastSequence.present) {
+      map['last_sequence'] = Variable<int>(lastSequence.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PostingDeviceSequencesCompanion(')
+          ..write('merchantId: $merchantId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('writerEpoch: $writerEpoch, ')
+          ..write('lastSequence: $lastSequence, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -20567,6 +22364,16 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $SyncOutboxTable syncOutbox = $SyncOutboxTable(this);
+  late final $DocumentCountersTable documentCounters = $DocumentCountersTable(
+    this,
+  );
+  late final $IssuedDocumentNumbersTable issuedDocumentNumbers =
+      $IssuedDocumentNumbersTable(this);
+  late final $PostingReceiptsTable postingReceipts = $PostingReceiptsTable(
+    this,
+  );
+  late final $PostingDeviceSequencesTable postingDeviceSequences =
+      $PostingDeviceSequencesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -20601,6 +22408,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     policyLimits,
     approvalRequests,
     syncOutbox,
+    documentCounters,
+    issuedDocumentNumbers,
+    postingReceipts,
+    postingDeviceSequences,
   ];
 }
 
@@ -39624,6 +41435,1031 @@ typedef $$SyncOutboxTableProcessedTableManager =
       SyncOutboxEntry,
       PrefetchHooks Function()
     >;
+typedef $$DocumentCountersTableCreateCompanionBuilder =
+    DocumentCountersCompanion Function({
+      required String merchantId,
+      required String branchId,
+      required String documentType,
+      required int writerEpoch,
+      required int lastNumber,
+      Value<int> rowid,
+    });
+typedef $$DocumentCountersTableUpdateCompanionBuilder =
+    DocumentCountersCompanion Function({
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> documentType,
+      Value<int> writerEpoch,
+      Value<int> lastNumber,
+      Value<int> rowid,
+    });
+
+class $$DocumentCountersTableFilterComposer
+    extends Composer<_$AppDatabase, $DocumentCountersTable> {
+  $$DocumentCountersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastNumber => $composableBuilder(
+    column: $table.lastNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DocumentCountersTableOrderingComposer
+    extends Composer<_$AppDatabase, $DocumentCountersTable> {
+  $$DocumentCountersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastNumber => $composableBuilder(
+    column: $table.lastNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DocumentCountersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DocumentCountersTable> {
+  $$DocumentCountersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+
+  GeneratedColumn<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastNumber => $composableBuilder(
+    column: $table.lastNumber,
+    builder: (column) => column,
+  );
+}
+
+class $$DocumentCountersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DocumentCountersTable,
+          DocumentCounter,
+          $$DocumentCountersTableFilterComposer,
+          $$DocumentCountersTableOrderingComposer,
+          $$DocumentCountersTableAnnotationComposer,
+          $$DocumentCountersTableCreateCompanionBuilder,
+          $$DocumentCountersTableUpdateCompanionBuilder,
+          (
+            DocumentCounter,
+            BaseReferences<
+              _$AppDatabase,
+              $DocumentCountersTable,
+              DocumentCounter
+            >,
+          ),
+          DocumentCounter,
+          PrefetchHooks Function()
+        > {
+  $$DocumentCountersTableTableManager(
+    _$AppDatabase db,
+    $DocumentCountersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DocumentCountersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DocumentCountersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DocumentCountersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> documentType = const Value.absent(),
+                Value<int> writerEpoch = const Value.absent(),
+                Value<int> lastNumber = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DocumentCountersCompanion(
+                merchantId: merchantId,
+                branchId: branchId,
+                documentType: documentType,
+                writerEpoch: writerEpoch,
+                lastNumber: lastNumber,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantId,
+                required String branchId,
+                required String documentType,
+                required int writerEpoch,
+                required int lastNumber,
+                Value<int> rowid = const Value.absent(),
+              }) => DocumentCountersCompanion.insert(
+                merchantId: merchantId,
+                branchId: branchId,
+                documentType: documentType,
+                writerEpoch: writerEpoch,
+                lastNumber: lastNumber,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DocumentCountersTable, DocumentCounter>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $DocumentCountersTable,
+                    DocumentCounter
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DocumentCountersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DocumentCountersTable,
+      DocumentCounter,
+      $$DocumentCountersTableFilterComposer,
+      $$DocumentCountersTableOrderingComposer,
+      $$DocumentCountersTableAnnotationComposer,
+      $$DocumentCountersTableCreateCompanionBuilder,
+      $$DocumentCountersTableUpdateCompanionBuilder,
+      (
+        DocumentCounter,
+        BaseReferences<_$AppDatabase, $DocumentCountersTable, DocumentCounter>,
+      ),
+      DocumentCounter,
+      PrefetchHooks Function()
+    >;
+typedef $$IssuedDocumentNumbersTableCreateCompanionBuilder =
+    IssuedDocumentNumbersCompanion Function({
+      required String merchantId,
+      required String number,
+      required String documentType,
+      required String documentId,
+      required String transactionId,
+      required int position,
+      Value<int> rowid,
+    });
+typedef $$IssuedDocumentNumbersTableUpdateCompanionBuilder =
+    IssuedDocumentNumbersCompanion Function({
+      Value<String> merchantId,
+      Value<String> number,
+      Value<String> documentType,
+      Value<String> documentId,
+      Value<String> transactionId,
+      Value<int> position,
+      Value<int> rowid,
+    });
+
+class $$IssuedDocumentNumbersTableFilterComposer
+    extends Composer<_$AppDatabase, $IssuedDocumentNumbersTable> {
+  $$IssuedDocumentNumbersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get number => $composableBuilder(
+    column: $table.number,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get documentId => $composableBuilder(
+    column: $table.documentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$IssuedDocumentNumbersTableOrderingComposer
+    extends Composer<_$AppDatabase, $IssuedDocumentNumbersTable> {
+  $$IssuedDocumentNumbersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get number => $composableBuilder(
+    column: $table.number,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get documentId => $composableBuilder(
+    column: $table.documentId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$IssuedDocumentNumbersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $IssuedDocumentNumbersTable> {
+  $$IssuedDocumentNumbersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get number =>
+      $composableBuilder(column: $table.number, builder: (column) => column);
+
+  GeneratedColumn<String> get documentType => $composableBuilder(
+    column: $table.documentType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get documentId => $composableBuilder(
+    column: $table.documentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+}
+
+class $$IssuedDocumentNumbersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $IssuedDocumentNumbersTable,
+          IssuedDocumentNumber,
+          $$IssuedDocumentNumbersTableFilterComposer,
+          $$IssuedDocumentNumbersTableOrderingComposer,
+          $$IssuedDocumentNumbersTableAnnotationComposer,
+          $$IssuedDocumentNumbersTableCreateCompanionBuilder,
+          $$IssuedDocumentNumbersTableUpdateCompanionBuilder,
+          (
+            IssuedDocumentNumber,
+            BaseReferences<
+              _$AppDatabase,
+              $IssuedDocumentNumbersTable,
+              IssuedDocumentNumber
+            >,
+          ),
+          IssuedDocumentNumber,
+          PrefetchHooks Function()
+        > {
+  $$IssuedDocumentNumbersTableTableManager(
+    _$AppDatabase db,
+    $IssuedDocumentNumbersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$IssuedDocumentNumbersTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$IssuedDocumentNumbersTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$IssuedDocumentNumbersTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantId = const Value.absent(),
+                Value<String> number = const Value.absent(),
+                Value<String> documentType = const Value.absent(),
+                Value<String> documentId = const Value.absent(),
+                Value<String> transactionId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => IssuedDocumentNumbersCompanion(
+                merchantId: merchantId,
+                number: number,
+                documentType: documentType,
+                documentId: documentId,
+                transactionId: transactionId,
+                position: position,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantId,
+                required String number,
+                required String documentType,
+                required String documentId,
+                required String transactionId,
+                required int position,
+                Value<int> rowid = const Value.absent(),
+              }) => IssuedDocumentNumbersCompanion.insert(
+                merchantId: merchantId,
+                number: number,
+                documentType: documentType,
+                documentId: documentId,
+                transactionId: transactionId,
+                position: position,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $IssuedDocumentNumbersTable,
+                    IssuedDocumentNumber
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $IssuedDocumentNumbersTable,
+                    IssuedDocumentNumber
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$IssuedDocumentNumbersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $IssuedDocumentNumbersTable,
+      IssuedDocumentNumber,
+      $$IssuedDocumentNumbersTableFilterComposer,
+      $$IssuedDocumentNumbersTableOrderingComposer,
+      $$IssuedDocumentNumbersTableAnnotationComposer,
+      $$IssuedDocumentNumbersTableCreateCompanionBuilder,
+      $$IssuedDocumentNumbersTableUpdateCompanionBuilder,
+      (
+        IssuedDocumentNumber,
+        BaseReferences<
+          _$AppDatabase,
+          $IssuedDocumentNumbersTable,
+          IssuedDocumentNumber
+        >,
+      ),
+      IssuedDocumentNumber,
+      PrefetchHooks Function()
+    >;
+typedef $$PostingReceiptsTableCreateCompanionBuilder =
+    PostingReceiptsCompanion Function({
+      required String merchantId,
+      required String transactionId,
+      required String branchId,
+      required String deviceId,
+      required int writerEpoch,
+      required String actorId,
+      required String action,
+      required String payloadHash,
+      Value<String?> approvalId,
+      required String eventId,
+      Value<int> rowid,
+    });
+typedef $$PostingReceiptsTableUpdateCompanionBuilder =
+    PostingReceiptsCompanion Function({
+      Value<String> merchantId,
+      Value<String> transactionId,
+      Value<String> branchId,
+      Value<String> deviceId,
+      Value<int> writerEpoch,
+      Value<String> actorId,
+      Value<String> action,
+      Value<String> payloadHash,
+      Value<String?> approvalId,
+      Value<String> eventId,
+      Value<int> rowid,
+    });
+
+class $$PostingReceiptsTableFilterComposer
+    extends Composer<_$AppDatabase, $PostingReceiptsTable> {
+  $$PostingReceiptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approvalId => $composableBuilder(
+    column: $table.approvalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get eventId => $composableBuilder(
+    column: $table.eventId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PostingReceiptsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PostingReceiptsTable> {
+  $$PostingReceiptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approvalId => $composableBuilder(
+    column: $table.approvalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get eventId => $composableBuilder(
+    column: $table.eventId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PostingReceiptsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PostingReceiptsTable> {
+  $$PostingReceiptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get actorId =>
+      $composableBuilder(column: $table.actorId, builder: (column) => column);
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get approvalId => $composableBuilder(
+    column: $table.approvalId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get eventId =>
+      $composableBuilder(column: $table.eventId, builder: (column) => column);
+}
+
+class $$PostingReceiptsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PostingReceiptsTable,
+          PostingReceiptEntry,
+          $$PostingReceiptsTableFilterComposer,
+          $$PostingReceiptsTableOrderingComposer,
+          $$PostingReceiptsTableAnnotationComposer,
+          $$PostingReceiptsTableCreateCompanionBuilder,
+          $$PostingReceiptsTableUpdateCompanionBuilder,
+          (
+            PostingReceiptEntry,
+            BaseReferences<
+              _$AppDatabase,
+              $PostingReceiptsTable,
+              PostingReceiptEntry
+            >,
+          ),
+          PostingReceiptEntry,
+          PrefetchHooks Function()
+        > {
+  $$PostingReceiptsTableTableManager(
+    _$AppDatabase db,
+    $PostingReceiptsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PostingReceiptsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PostingReceiptsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PostingReceiptsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantId = const Value.absent(),
+                Value<String> transactionId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> writerEpoch = const Value.absent(),
+                Value<String> actorId = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<String> payloadHash = const Value.absent(),
+                Value<String?> approvalId = const Value.absent(),
+                Value<String> eventId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PostingReceiptsCompanion(
+                merchantId: merchantId,
+                transactionId: transactionId,
+                branchId: branchId,
+                deviceId: deviceId,
+                writerEpoch: writerEpoch,
+                actorId: actorId,
+                action: action,
+                payloadHash: payloadHash,
+                approvalId: approvalId,
+                eventId: eventId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantId,
+                required String transactionId,
+                required String branchId,
+                required String deviceId,
+                required int writerEpoch,
+                required String actorId,
+                required String action,
+                required String payloadHash,
+                Value<String?> approvalId = const Value.absent(),
+                required String eventId,
+                Value<int> rowid = const Value.absent(),
+              }) => PostingReceiptsCompanion.insert(
+                merchantId: merchantId,
+                transactionId: transactionId,
+                branchId: branchId,
+                deviceId: deviceId,
+                writerEpoch: writerEpoch,
+                actorId: actorId,
+                action: action,
+                payloadHash: payloadHash,
+                approvalId: approvalId,
+                eventId: eventId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PostingReceiptsTable, PostingReceiptEntry>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PostingReceiptsTable,
+                    PostingReceiptEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PostingReceiptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PostingReceiptsTable,
+      PostingReceiptEntry,
+      $$PostingReceiptsTableFilterComposer,
+      $$PostingReceiptsTableOrderingComposer,
+      $$PostingReceiptsTableAnnotationComposer,
+      $$PostingReceiptsTableCreateCompanionBuilder,
+      $$PostingReceiptsTableUpdateCompanionBuilder,
+      (
+        PostingReceiptEntry,
+        BaseReferences<
+          _$AppDatabase,
+          $PostingReceiptsTable,
+          PostingReceiptEntry
+        >,
+      ),
+      PostingReceiptEntry,
+      PrefetchHooks Function()
+    >;
+typedef $$PostingDeviceSequencesTableCreateCompanionBuilder =
+    PostingDeviceSequencesCompanion Function({
+      required String merchantId,
+      required String deviceId,
+      required int writerEpoch,
+      required int lastSequence,
+      Value<int> rowid,
+    });
+typedef $$PostingDeviceSequencesTableUpdateCompanionBuilder =
+    PostingDeviceSequencesCompanion Function({
+      Value<String> merchantId,
+      Value<String> deviceId,
+      Value<int> writerEpoch,
+      Value<int> lastSequence,
+      Value<int> rowid,
+    });
+
+class $$PostingDeviceSequencesTableFilterComposer
+    extends Composer<_$AppDatabase, $PostingDeviceSequencesTable> {
+  $$PostingDeviceSequencesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastSequence => $composableBuilder(
+    column: $table.lastSequence,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PostingDeviceSequencesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PostingDeviceSequencesTable> {
+  $$PostingDeviceSequencesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastSequence => $composableBuilder(
+    column: $table.lastSequence,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PostingDeviceSequencesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PostingDeviceSequencesTable> {
+  $$PostingDeviceSequencesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<int> get writerEpoch => $composableBuilder(
+    column: $table.writerEpoch,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastSequence => $composableBuilder(
+    column: $table.lastSequence,
+    builder: (column) => column,
+  );
+}
+
+class $$PostingDeviceSequencesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PostingDeviceSequencesTable,
+          PostingDeviceSequence,
+          $$PostingDeviceSequencesTableFilterComposer,
+          $$PostingDeviceSequencesTableOrderingComposer,
+          $$PostingDeviceSequencesTableAnnotationComposer,
+          $$PostingDeviceSequencesTableCreateCompanionBuilder,
+          $$PostingDeviceSequencesTableUpdateCompanionBuilder,
+          (
+            PostingDeviceSequence,
+            BaseReferences<
+              _$AppDatabase,
+              $PostingDeviceSequencesTable,
+              PostingDeviceSequence
+            >,
+          ),
+          PostingDeviceSequence,
+          PrefetchHooks Function()
+        > {
+  $$PostingDeviceSequencesTableTableManager(
+    _$AppDatabase db,
+    $PostingDeviceSequencesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PostingDeviceSequencesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$PostingDeviceSequencesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PostingDeviceSequencesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantId = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> writerEpoch = const Value.absent(),
+                Value<int> lastSequence = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PostingDeviceSequencesCompanion(
+                merchantId: merchantId,
+                deviceId: deviceId,
+                writerEpoch: writerEpoch,
+                lastSequence: lastSequence,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantId,
+                required String deviceId,
+                required int writerEpoch,
+                required int lastSequence,
+                Value<int> rowid = const Value.absent(),
+              }) => PostingDeviceSequencesCompanion.insert(
+                merchantId: merchantId,
+                deviceId: deviceId,
+                writerEpoch: writerEpoch,
+                lastSequence: lastSequence,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PostingDeviceSequencesTable,
+                    PostingDeviceSequence
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PostingDeviceSequencesTable,
+                    PostingDeviceSequence
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PostingDeviceSequencesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PostingDeviceSequencesTable,
+      PostingDeviceSequence,
+      $$PostingDeviceSequencesTableFilterComposer,
+      $$PostingDeviceSequencesTableOrderingComposer,
+      $$PostingDeviceSequencesTableAnnotationComposer,
+      $$PostingDeviceSequencesTableCreateCompanionBuilder,
+      $$PostingDeviceSequencesTableUpdateCompanionBuilder,
+      (
+        PostingDeviceSequence,
+        BaseReferences<
+          _$AppDatabase,
+          $PostingDeviceSequencesTable,
+          PostingDeviceSequence
+        >,
+      ),
+      PostingDeviceSequence,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -39686,4 +42522,15 @@ class $AppDatabaseManager {
       $$ApprovalRequestsTableTableManager(_db, _db.approvalRequests);
   $$SyncOutboxTableTableManager get syncOutbox =>
       $$SyncOutboxTableTableManager(_db, _db.syncOutbox);
+  $$DocumentCountersTableTableManager get documentCounters =>
+      $$DocumentCountersTableTableManager(_db, _db.documentCounters);
+  $$IssuedDocumentNumbersTableTableManager get issuedDocumentNumbers =>
+      $$IssuedDocumentNumbersTableTableManager(_db, _db.issuedDocumentNumbers);
+  $$PostingReceiptsTableTableManager get postingReceipts =>
+      $$PostingReceiptsTableTableManager(_db, _db.postingReceipts);
+  $$PostingDeviceSequencesTableTableManager get postingDeviceSequences =>
+      $$PostingDeviceSequencesTableTableManager(
+        _db,
+        _db.postingDeviceSequences,
+      );
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/sync_event.dart';
 import '../../domain/models/sync_remote_update.dart';
 import '../../domain/models/sync_result.dart';
@@ -106,6 +107,8 @@ class SyncRepositoryImpl implements SyncRepository {
     final pendingQuery = _db.select(_db.syncOutbox)
       ..where((tbl) => tbl.merchantId.equals(merchantId))
       ..where((tbl) => tbl.status.isIn(statuses))
+      // Posting bundles remain queued until the production transport supports them.
+      ..where((tbl) => tbl.entityType.equals(postingBundleEntityType).not())
       ..orderBy([(tbl) => OrderingTerm.asc(tbl.createdAt)])
       ..limit(50);
 

@@ -23,6 +23,77 @@ void main() {
 
   tearDown(() async => dir.delete(recursive: true));
 
+  const postingTables = [
+    'posting_receipts',
+    'document_counters',
+    'issued_document_numbers',
+    'posting_device_sequences',
+  ];
+
+  void restoreV3Shape(sqlite.Database raw) {
+    for (final table in postingTables) {
+      raw.execute('DROP TABLE IF EXISTS $table');
+    }
+    raw.execute('PRAGMA user_version = 3');
+  }
+
+  test(
+    'upgrades v3 atomically without changing queued legacy events',
+    () async {
+      final raw = sqlite.sqlite3.open(file.path);
+      restoreV3Shape(raw);
+      raw.execute(
+        "INSERT INTO sync_outbox (id, merchant_id, entity_type, entity_id, operation, payload, status, retry_count, created_at) VALUES ('old-event', 'm1', 'sale', 's1', 'insert', '{}', 'failed', 3, 42)",
+      );
+      raw.close();
+
+      final db = AppDatabase.forTesting(
+        NativeDatabase.createBackgroundConnection(file),
+      );
+      addTearDown(db.close);
+      final tables = await db
+          .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .get();
+      expect(
+        tables.map((row) => row.read<String>('name')),
+        containsAll(postingTables),
+      );
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.read<int>('user_version'), 4);
+      final event = await db.select(db.syncOutbox).getSingle();
+      expect(event.id, 'old-event');
+      expect(event.status, 'failed');
+      expect(event.retryCount, 3);
+    },
+  );
+
+  test('refuses to stamp an incomplete v3 database as migrated', () async {
+    final raw = sqlite.sqlite3.open(file.path);
+    restoreV3Shape(raw);
+    raw.execute('DROP TABLE approval_requests');
+    raw.close();
+
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    await expectLater(
+      db.select(db.merchants).get(),
+      throwsA(isA<DatabaseMigrationException>()),
+    );
+    await db.close();
+
+    final original = sqlite.sqlite3.open(
+      file.path,
+      mode: sqlite.OpenMode.readOnly,
+    );
+    addTearDown(original.close);
+    expect(original.select('PRAGMA user_version').single['user_version'], 3);
+    expect(
+      original.select(
+        "SELECT name FROM sqlite_master WHERE name = 'posting_receipts'",
+      ),
+      isEmpty,
+    );
+  });
+
   test(
     'repairs v2 stamped with early v1 shape and keeps a WAL snapshot',
     () async {
@@ -183,7 +254,7 @@ void main() {
             .data
             .values
             .single,
-        3,
+        4,
       );
       await db.close();
     },
@@ -280,7 +351,7 @@ void main() {
     },
   );
 
-  for (final version in [0, 4]) {
+  for (final version in [0, 5]) {
     test('rejects existing version $version without altering data', () async {
       final raw = sqlite.sqlite3.open(file.path);
       raw.execute('PRAGMA user_version = $version');

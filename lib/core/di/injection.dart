@@ -1,5 +1,7 @@
 import 'package:get_it/get_it.dart';
 import '../database/app_database.dart';
+import '../posting/posting_context.dart';
+import '../posting/posting_gateway.dart';
 import '../../features/activation/data/repositories/activation_repository_impl.dart';
 import '../../features/activation/domain/repositories/activation_repository.dart';
 import '../../features/activation/presentation/cubit/activation_cubit.dart';
@@ -219,12 +221,18 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   if (getIt.isRegistered<ActivationRepository>()) {
     await getIt.unregister<ActivationRepository>();
   }
+  if (getIt.isRegistered<PostingGateway>()) {
+    await getIt.unregister<PostingGateway>();
+  }
   if (getIt.isRegistered<AppDatabase>()) {
     await getIt.unregister<AppDatabase>();
   }
 
   // Register local SQLite database
   getIt.registerLazySingleton<AppDatabase>(() => testDb ?? AppDatabase());
+  getIt.registerFactoryParam<PostingGateway, PostingAuthority, Object?>(
+    (authority, _) => PostingGateway(getIt<AppDatabase>(), authority),
+  );
 
   // Feature: Activation
   getIt.registerLazySingleton<ActivationRepository>(
