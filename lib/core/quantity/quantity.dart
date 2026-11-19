@@ -40,11 +40,11 @@ class Quantity extends Equatable implements Comparable<Quantity> {
   }
 
   /// Converts this quantity to a target scale without rounding or truncation.
-  Quantity rescaleExact(int targetScale) {
-    if (targetScale <= 0 || scale <= 0) {
-      throw ArgumentError('Scales must be positive');
+  Quantity rescaleExact(int targetScale, {int multiplier = 1}) {
+    if (targetScale <= 0 || scale <= 0 || multiplier <= 0) {
+      throw ArgumentError('Scales and multiplier must be positive');
     }
-    final numerator = BigInt.from(rawValue) * BigInt.from(targetScale);
+    final numerator = BigInt.from(rawValue) * BigInt.from(multiplier) * BigInt.from(targetScale);
     final denominator = BigInt.from(scale);
     if (numerator.remainder(denominator) != BigInt.zero) {
       throw ArgumentError('Quantity is not representable at the target scale');

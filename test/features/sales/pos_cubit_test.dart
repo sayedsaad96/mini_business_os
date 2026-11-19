@@ -91,6 +91,17 @@ void main() {
           ),
         );
 
+    for (final productId in ['p-1', 'p-2']) {
+      await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+        id: 'stock-$productId',
+        merchantId: merchantId,
+        branchId: branchId,
+        productId: productId,
+        currentQuantityValue: BigInt.from(20),
+        quantityScale: const Value(1),
+      ));
+    }
+
     // Setup customer
     await db.into(db.customers).insert(
           CustomersCompanion.insert(

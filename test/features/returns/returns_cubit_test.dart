@@ -53,6 +53,29 @@ void main() {
           ),
         );
 
+    await db.into(db.units).insert(UnitsCompanion.insert(
+      id: 'u-piece',
+      merchantId: merchantId,
+      name: 'قطعة',
+      symbol: 'قطعة',
+    ));
+    await db.into(db.products).insert(ProductsCompanion.insert(
+      id: 'p-1',
+      merchantId: merchantId,
+      name: 'منتج أ',
+      baseUnitId: 'u-piece',
+      defaultSellingPrice: 2000,
+      purchaseCost: 1000,
+    ));
+    await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+      id: 'stock-p-1',
+      merchantId: merchantId,
+      branchId: branchId,
+      productId: 'p-1',
+      currentQuantityValue: BigInt.from(10),
+      quantityScale: const Value(1),
+    ));
+
     await db.into(db.customers).insert(
           CustomersCompanion.insert(
             id: 'cust-cubit-1',

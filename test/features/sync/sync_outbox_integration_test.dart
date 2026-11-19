@@ -104,6 +104,14 @@ void main() {
     test('checkoutSale enqueues a sale event into sync_outbox', () async {
       final customerId = uuid.v4();
       final saleId = uuid.v4();
+      await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+        id: uuid.v4(),
+        merchantId: merchantId,
+        branchId: branchId,
+        productId: productId,
+        currentQuantityValue: BigInt.from(10),
+        quantityScale: const Value(1),
+      ));
 
       // Seed customer
       await db.into(db.customers).insert(

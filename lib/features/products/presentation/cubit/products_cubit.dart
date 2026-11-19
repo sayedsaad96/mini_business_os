@@ -76,6 +76,7 @@ class ProductsCubit extends Cubit<ProductsState> {
       await loadProducts(categoryId: catId, query: q);
     } catch (e) {
       emit(ProductsError(e.toString()));
+      rethrow;
     }
   }
 }

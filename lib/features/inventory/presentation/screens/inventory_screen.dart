@@ -5,6 +5,7 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/quantity_input.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/stock_level.dart';
 import '../cubit/inventory_cubit.dart';
@@ -133,7 +134,9 @@ class _InventoryView extends StatelessWidget {
   }
 
   Widget _buildKpiCards(BuildContext context, InventoryLoaded state) {
-    final lowStockCount = state.stockLevels.where((s) => s.currentQuantity.rawValue <= 5).length;
+    final lowStockCount = state.stockLevels
+        .where((s) => s.currentQuantity <= const Quantity(5))
+        .length;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -366,6 +369,17 @@ class _InventoryView extends StatelessWidget {
     );
   }
 
+  Quantity? _parseQuantity(BuildContext context, String text, int scale) {
+    try {
+      return parseQuantityInput(text, scale: scale);
+    } on ArgumentError {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أدخل كمية صحيحة بدقة تناسب الوحدة')),
+      );
+      return null;
+    }
+  }
+
   void _showAdjustDialog(BuildContext context, StockLevel level) {
     final qtyController = TextEditingController();
     final reasonController = TextEditingController(text: 'تسوية جردية دورية');
@@ -380,13 +394,13 @@ class _InventoryView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'الرصيد الدفتري الحالي: ${level.currentQuantity.rawValue}',
+                'الرصيد الدفتري الحالي: ${level.currentQuantity.toDisplayString()}',
                 style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.slateSecondary),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: qtyController,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
                   labelText: 'الكمية الفعلية بعد الجرد *',
                   hintText: 'أدخل العدد الفعلي الموجود بالمحل',
@@ -407,13 +421,13 @@ class _InventoryView extends StatelessWidget {
           TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('إلغاء')),
           ElevatedButton(
             onPressed: () {
-              final actual = int.tryParse(qtyController.text.trim());
-              if (actual == null) return;
+              final actual = _parseQuantity(context, qtyController.text, level.currentQuantity.scale);
+              if (actual == null || actual.isNegative) return;
 
               context.read<InventoryCubit>().adjustStock(
                     branchId: branchId,
                     productId: level.productId,
-                    actualQuantity: Quantity(actual, scale: level.currentQuantity.scale),
+                    actualQuantity: actual,
                     reason: reasonController.text.trim(),
                     userId: userId,
                   );
@@ -441,7 +455,7 @@ class _InventoryView extends StatelessWidget {
             children: [
               TextField(
                 controller: qtyController,
-                keyboardType: TextInputType.number,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
                   labelText: 'الكمية التالفة *',
                   hintText: 'أدخل عدد الوحدات التالفة',
@@ -462,13 +476,13 @@ class _InventoryView extends StatelessWidget {
           TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('إلغاء')),
           ElevatedButton(
             onPressed: () {
-              final damaged = int.tryParse(qtyController.text.trim());
-              if (damaged == null || damaged <= 0) return;
+              final damaged = _parseQuantity(context, qtyController.text, level.currentQuantity.scale);
+              if (damaged == null || !damaged.isPositive) return;
 
               context.read<InventoryCubit>().recordDamage(
                     branchId: branchId,
                     productId: level.productId,
-                    damagedQuantity: Quantity(damaged, scale: level.currentQuantity.scale),
+                    damagedQuantity: damaged,
                     reason: reasonController.text.trim(),
                     userId: userId,
                   );

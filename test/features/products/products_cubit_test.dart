@@ -81,5 +81,24 @@ void main() {
       expect(loaded.products.length, equals(1));
       expect(loaded.products.first.name, equals('قماش روزالين كحلي'));
     });
+
+    test('surfaces a rejected opening stock save to the form', () async {
+      final meter = (await productRepo.getUnits(merchantId: merchantId))
+          .firstWhere((unit) => unit.name == 'متر');
+      final product = Product(
+        id: 'opening-stock', merchantId: merchantId, name: 'قماش',
+        baseUnit: meter, defaultSellingPrice: const Money(200),
+        purchaseCost: const Money(100),
+      );
+
+      await cubit.saveProduct(product, branchId: branchId,
+          initialStock: const Quantity(1));
+      await expectLater(cubit.saveProduct(product, branchId: branchId,
+          initialStock: const Quantity(2)), throwsStateError);
+
+      expect(cubit.state, isA<ProductsError>());
+      final stock = await db.select(db.stockLevels).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(1000));
+    });
   });
 }

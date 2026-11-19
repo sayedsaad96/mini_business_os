@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../activation/domain/models/business_preset.dart';
@@ -148,6 +149,15 @@ class ProductRepositoryImpl implements ProductRepository {
     final now = DateTime.now();
 
     await _db.transaction(() async {
+      final existing = await (_db.select(_db.products)..where((p) => p.id.equals(pId))).getSingleOrNull();
+      if (existing != null && existing.baseUnitId != product.baseUnit.id) {
+        final movement = await (_db.select(_db.stockMovements)..where((m) => m.productId.equals(pId))..limit(1)).getSingleOrNull();
+        if (movement != null) throw StateError('Cannot change the base unit after stock movement');
+      }
+      if (initialStock != null && initialStock.isNegative) throw ArgumentError('Opening stock cannot be negative');
+      if (initialStock != null && !initialStock.isZero && (!product.trackStock || branchId == null)) {
+        throw StateError('Opening stock requires a tracked product and branch');
+      }
       await _db.into(_db.products).insertOnConflictUpdate(
             ProductsCompanion.insert(
               id: pId,
@@ -186,6 +196,13 @@ class ProductRepositoryImpl implements ProductRepository {
       // If initial opening stock is supplied and branchId is given
       if (initialStock != null && !initialStock.isZero && branchId != null) {
         final cost = initialCost ?? product.purchaseCost;
+        final stock = await StockQuantity.load(_db, merchantId: product.merchantId,
+            branchId: branchId, productId: pId);
+        final prior = await (_db.select(_db.stockMovements)..where((m) =>
+            m.branchId.equals(branchId) & m.productId.equals(pId))..limit(1)).getSingleOrNull();
+        if (stock.level != null || prior != null) throw StateError('Opening stock already exists');
+        final quantity = stock.normalize(initialStock);
+        final newQuantity = stock.apply(quantity);
 
         await _db.into(_db.stockLevels).insertOnConflictUpdate(
               StockLevelsCompanion.insert(
@@ -193,8 +210,8 @@ class ProductRepositoryImpl implements ProductRepository {
                 merchantId: product.merchantId,
                 branchId: branchId,
                 productId: pId,
-                currentQuantityValue: BigInt.from(initialStock.rawValue),
-                quantityScale: Value(initialStock.scale),
+                currentQuantityValue: newQuantity,
+                quantityScale: Value(quantity.scale),
                 averageCost: Value(cost.minorUnits),
                 lastCost: Value(cost.minorUnits),
                 updatedAt: Value(now),
@@ -208,8 +225,8 @@ class ProductRepositoryImpl implements ProductRepository {
                 branchId: branchId,
                 productId: pId,
                 movementType: 'opening',
-                quantityValue: BigInt.from(initialStock.rawValue),
-                quantityScale: initialStock.scale,
+                quantityValue: BigInt.from(quantity.rawValue),
+                quantityScale: quantity.scale,
                 costPrice: cost.minorUnits,
                 referenceType: const Value('initial_stock'),
                 notes: const Value('رصيد افتتاحي عند تعريف الصنف'),

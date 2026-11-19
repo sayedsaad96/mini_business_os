@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../domain/models/stock_level.dart';
@@ -17,7 +20,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
   Future<List<StockLevel>> getStockLevels(String branchId, {String? query, String? categoryId}) async {
     final q = _db.select(_db.stockLevels).join([
       innerJoin(_db.products, _db.products.id.equalsExp(_db.stockLevels.productId)),
-      innerJoin(_db.units, _db.units.id.equalsExp(_db.products.baseUnitId)),
+      leftOuterJoin(_db.units, _db.units.id.equalsExp(_db.products.baseUnitId) &
+          _db.units.merchantId.equalsExp(_db.stockLevels.merchantId)),
     ])..where(_db.stockLevels.branchId.equals(branchId));
 
     if (categoryId != null && categoryId.isNotEmpty) {
@@ -32,33 +36,40 @@ class InventoryRepositoryImpl implements InventoryRepository {
     final rows = await q.get();
     return rows.map((row) {
       final sl = row.readTable(_db.stockLevels);
-      return StockLevel(
-        id: sl.id,
-        merchantId: sl.merchantId,
-        branchId: sl.branchId,
-        productId: sl.productId,
-        currentQuantity: Quantity(sl.currentQuantityValue.toInt(), scale: sl.quantityScale),
-        averageCost: Money(sl.averageCost),
-        lastCost: Money(sl.lastCost),
-        updatedAt: sl.updatedAt,
-      );
+      return _mapStockLevel(sl, row.readTableOrNull(_db.units)?.scale);
     }).toList();
   }
 
   @override
   Future<StockLevel?> getStockLevel(String branchId, String productId) async {
-    final row = await (_db.select(_db.stockLevels)
-          ..where((t) => t.branchId.equals(branchId) & t.productId.equals(productId)))
-        .getSingleOrNull();
+    final result = await (_db.select(_db.stockLevels).join([
+      leftOuterJoin(_db.products, _db.products.id.equalsExp(_db.stockLevels.productId)),
+      leftOuterJoin(_db.units, _db.units.id.equalsExp(_db.products.baseUnitId) &
+          _db.units.merchantId.equalsExp(_db.stockLevels.merchantId)),
+    ])..where(_db.stockLevels.branchId.equals(branchId) &
+        _db.stockLevels.productId.equals(productId))).getSingleOrNull();
+    if (result == null) return null;
+    return _mapStockLevel(
+      result.readTable(_db.stockLevels),
+      result.readTableOrNull(_db.units)?.scale,
+    );
+  }
 
-    if (row == null) return null;
-
+  StockLevel _mapStockLevel(StockLevelEntry row, int? baseScale) {
+    var quantity = Quantity(row.currentQuantityValue.toInt(), scale: row.quantityScale);
+    if (baseScale != null && baseScale != quantity.scale) {
+      try {
+        quantity = quantity.rescaleExact(baseScale);
+      } on ArgumentError {
+        // Preserve the recorded amount when legacy data cannot be rescaled exactly.
+      }
+    }
     return StockLevel(
       id: row.id,
       merchantId: row.merchantId,
       branchId: row.branchId,
       productId: row.productId,
-      currentQuantity: Quantity(row.currentQuantityValue.toInt(), scale: row.quantityScale),
+      currentQuantity: quantity,
       averageCost: Money(row.averageCost),
       lastCost: Money(row.lastCost),
       updatedAt: row.updatedAt,
@@ -96,54 +107,58 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   @override
   Future<StockMovement> recordMovement(StockMovement movement) async {
+    final movementId = movement.id.isEmpty ? _uuid.v4() : movement.id;
     final now = DateTime.now();
 
     await _db.transaction(() async {
-      final currentLevel = await (_db.select(_db.stockLevels)
-            ..where((t) => t.branchId.equals(movement.branchId) & t.productId.equals(movement.productId)))
-          .getSingleOrNull();
-
-      final int currentQty = currentLevel?.currentQuantityValue.toInt() ?? 0;
-      final int oldAvg = currentLevel?.averageCost ?? movement.costPrice.minorUnits;
-      final int scale = movement.quantity.scale;
-
-      int newQty = currentQty;
-      int newAvg = oldAvg;
-
-      if (movement.movementType.isIncrement) {
-        newQty = currentQty + movement.quantity.rawValue;
-        if (newQty > 0) {
-          final totalCost = (currentQty * oldAvg) + (movement.quantity.rawValue * movement.costPrice.minorUnits);
-          newAvg = totalCost ~/ newQty;
-        }
-      } else {
-        newQty = currentQty - movement.quantity.rawValue;
+      if (movement.quantity.isNegative ||
+          (!movement.movementType.isIncrement && !movement.movementType.isDecrement)) {
+        throw ArgumentError('Invalid stock movement');
       }
-
+      final stock = await StockQuantity.load(_db, merchantId: movement.merchantId,
+          branchId: movement.branchId, productId: movement.productId);
+      if (!stock.product.trackStock) throw StateError('Product does not track stock');
+      final currentLevel = stock.level;
+      final quantity = stock.normalize(movement.quantity);
+      final signed = movement.movementType.isDecrement ? -quantity : quantity;
+      final newQty = stock.apply(signed);
+      final oldAvg = currentLevel?.averageCost ?? movement.costPrice.minorUnits;
+      var newAvg = oldAvg;
+      if (movement.movementType.isIncrement && newQty > BigInt.zero && !stock.onHand.isNegative) {
+        final totalCost = BigInt.from(stock.onHand.rawValue) * BigInt.from(oldAvg) +
+            BigInt.from(quantity.rawValue) * BigInt.from(movement.costPrice.minorUnits);
+        newAvg = (totalCost ~/ newQty).toInt();
+      }
+      if (movement.movementType == StockMovementType.opening) {
+        final prior = await (_db.select(_db.stockMovements)..where((t) =>
+          t.branchId.equals(movement.branchId) & t.productId.equals(movement.productId)))
+            .get();
+        if (currentLevel != null || prior.isNotEmpty) throw StateError('Opening stock already exists');
+      }
       await _db.into(_db.stockLevels).insertOnConflictUpdate(
             StockLevelsCompanion.insert(
               id: currentLevel?.id ?? _uuid.v4(),
               merchantId: movement.merchantId,
               branchId: movement.branchId,
               productId: movement.productId,
-              currentQuantityValue: BigInt.from(newQty),
-              quantityScale: Value(scale),
+              currentQuantityValue: newQty,
+              quantityScale: Value(quantity.scale),
               averageCost: Value(newAvg),
               lastCost: Value(movement.costPrice.minorUnits),
               updatedAt: Value(now),
             ),
           );
 
-      final signedRaw = movement.movementType.isDecrement ? -movement.quantity.rawValue : movement.quantity.rawValue;
+      final signedRaw = signed.rawValue;
       await _db.into(_db.stockMovements).insert(
             StockMovementsCompanion.insert(
-              id: movement.id.isEmpty ? _uuid.v4() : movement.id,
+              id: movementId,
               merchantId: movement.merchantId,
               branchId: movement.branchId,
               productId: movement.productId,
               movementType: movement.movementType.toDbString(),
               quantityValue: BigInt.from(signedRaw),
-              quantityScale: movement.quantity.scale,
+              quantityScale: quantity.scale,
               costPrice: movement.costPrice.minorUnits,
               referenceType: Value(movement.referenceType),
               referenceId: Value(movement.referenceId),
@@ -160,9 +175,15 @@ class InventoryRepositoryImpl implements InventoryRepository {
               merchantId: movement.merchantId,
               branchId: Value(movement.branchId),
               entityType: 'stock_movement',
-              entityId: movement.id.isEmpty ? _uuid.v4() : movement.id,
+              entityId: movementId,
               operation: 'insert',
-              payload: '{"productId":"${movement.productId}","movementType":"${movement.movementType.toDbString()}","quantity":${movement.quantity.rawValue},"cost":${movement.costPrice.minorUnits}}',
+              payload: jsonEncode({
+                'productId': movement.productId,
+                'movementType': movement.movementType.toDbString(),
+                'quantity': quantity.rawValue,
+                'quantityScale': quantity.scale,
+                'cost': movement.costPrice.minorUnits,
+              }),
               createdAt: movement.createdAt,
             ),
           );
@@ -179,52 +200,31 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required String reason,
     required String userId,
   }) async {
-    final current = await getStockLevel(branchId, productId);
-    final currentRaw = current?.currentQuantity.rawValue ?? 0;
-    final scale = actualQuantity.scale;
-    final delta = actualQuantity.rawValue - currentRaw;
-
-    final merchantId = current?.merchantId ?? (await _db.select(_db.merchants).getSingle()).id;
-    final cost = current?.averageCost ?? const Money(0);
-    final now = DateTime.now();
-
-    final movementType = delta >= 0 ? StockMovementType.adjustmentIn : StockMovementType.adjustmentOut;
-    final absDelta = delta.abs();
-
-    final movement = StockMovement(
-      id: _uuid.v4(),
-      merchantId: merchantId,
-      branchId: branchId,
-      productId: productId,
-      movementType: movementType,
-      quantity: Quantity(absDelta, scale: scale),
-      costPrice: cost,
-      referenceType: 'stock_adjustment',
-      notes: reason,
-      createdAt: now,
-      createdByUserId: userId,
-    );
-
-    await _db.transaction(() async {
+    final merchantId = (await (_db.select(_db.branches)..where((b) => b.id.equals(branchId))).getSingle()).merchantId;
+    return _db.transaction(() async {
+      final stock = await StockQuantity.load(_db, merchantId: merchantId,
+          branchId: branchId, productId: productId);
+      final actual = stock.normalize(actualQuantity);
+      if (actual.isNegative) throw ArgumentError('Actual quantity cannot be negative');
+      final delta = BigInt.from(actual.rawValue) - BigInt.from(stock.onHand.rawValue);
+      final magnitude = delta.abs();
+      if (magnitude > (BigInt.one << 63) - BigInt.one) throw RangeError('Adjustment too large');
+      final movement = StockMovement(
+        id: _uuid.v4(), merchantId: merchantId, branchId: branchId, productId: productId,
+        movementType: delta >= BigInt.zero ? StockMovementType.adjustmentIn : StockMovementType.adjustmentOut,
+        quantity: Quantity(magnitude.toInt(), scale: actual.scale),
+        costPrice: Money(stock.level?.averageCost ?? 0), referenceType: 'stock_adjustment',
+        notes: reason, createdAt: DateTime.now(), createdByUserId: userId,
+      );
       await recordMovement(movement);
-
-      await _db.into(_db.auditLogs).insert(
-            AuditLogsCompanion.insert(
-              id: _uuid.v4(),
-              merchantId: merchantId,
-              branchId: Value(branchId),
-              userId: Value(userId),
-              action: 'STOCK_ADJUSTMENT',
-              entityType: 'product',
-              entityId: productId,
-              detailsJson: Value('تسوية مخزون الصنف $productId من $currentRaw إلى ${actualQuantity.rawValue}. السبب: $reason'),
-            ),
-          );
+      await _db.into(_db.auditLogs).insert(AuditLogsCompanion.insert(
+        id: _uuid.v4(), merchantId: merchantId, branchId: Value(branchId), userId: Value(userId),
+        action: 'STOCK_ADJUSTMENT', entityType: 'product', entityId: productId,
+        detailsJson: Value('تسوية مخزون الصنف $productId من ${stock.onHand.rawValue} إلى ${actual.rawValue}. السبب: $reason'),
+      ));
+      return movement;
     });
-
-    return movement;
   }
-
   @override
   Future<StockMovement> recordDamage({
     required String branchId,
@@ -233,45 +233,27 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required String reason,
     required String userId,
   }) async {
-    final current = await getStockLevel(branchId, productId);
-    final merchantId = current?.merchantId ?? (await _db.select(_db.merchants).getSingle()).id;
-    final cost = current?.averageCost ?? const Money(0);
-    final now = DateTime.now();
-
-    final movement = StockMovement(
-      id: _uuid.v4(),
-      merchantId: merchantId,
-      branchId: branchId,
-      productId: productId,
-      movementType: StockMovementType.damage,
-      quantity: damagedQuantity,
-      costPrice: cost,
-      referenceType: 'damage_report',
-      notes: reason,
-      createdAt: now,
-      createdByUserId: userId,
-    );
-
-    await _db.transaction(() async {
+    if (!damagedQuantity.isPositive) throw ArgumentError('Damage must be positive');
+    final merchantId = (await (_db.select(_db.branches)..where((b) => b.id.equals(branchId))).getSingle()).merchantId;
+    return _db.transaction(() async {
+      final stock = await StockQuantity.load(_db, merchantId: merchantId,
+          branchId: branchId, productId: productId);
+      final quantity = stock.normalize(damagedQuantity);
+      final movement = StockMovement(
+        id: _uuid.v4(), merchantId: merchantId, branchId: branchId, productId: productId,
+        movementType: StockMovementType.damage, quantity: quantity,
+        costPrice: Money(stock.level?.averageCost ?? 0), referenceType: 'damage_report',
+        notes: reason, createdAt: DateTime.now(), createdByUserId: userId,
+      );
       await recordMovement(movement);
-
-      await _db.into(_db.auditLogs).insert(
-            AuditLogsCompanion.insert(
-              id: _uuid.v4(),
-              merchantId: merchantId,
-              branchId: Value(branchId),
-              userId: Value(userId),
-              action: 'STOCK_DAMAGE',
-              entityType: 'product',
-              entityId: productId,
-              detailsJson: Value('تسجيل تالف للصنف $productId بكمية ${damagedQuantity.rawValue}. السبب: $reason'),
-            ),
-          );
+      await _db.into(_db.auditLogs).insert(AuditLogsCompanion.insert(
+        id: _uuid.v4(), merchantId: merchantId, branchId: Value(branchId), userId: Value(userId),
+        action: 'STOCK_DAMAGE', entityType: 'product', entityId: productId,
+        detailsJson: Value('تسجيل تالف للصنف $productId بكمية ${quantity.rawValue}. السبب: $reason'),
+      ));
+      return movement;
     });
-
-    return movement;
   }
-
   @override
   Future<Money> getTotalInventoryValuation(String branchId) async {
     final levels = await getStockLevels(branchId);

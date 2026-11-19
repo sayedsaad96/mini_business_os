@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../domain/models/sale_invoice.dart';
@@ -54,16 +55,15 @@ class SaleRepositoryImpl implements SaleRepository {
       // 3. Process each line item: snapshot cost, insert item, update stock
       for (final item in items) {
         // Query product and existing stock level to snapshot MWA cost
-        final prodRow = await (_db.select(_db.products)..where((p) => p.id.equals(item.productId))).getSingleOrNull();
-        final stockRow = await (_db.select(_db.stockLevels)
-              ..where((s) => s.merchantId.equals(sale.merchantId) & s.branchId.equals(sale.branchId) & s.productId.equals(item.productId)))
-            .getSingleOrNull();
+        final stock = await StockQuantity.load(_db, merchantId: sale.merchantId,
+            branchId: sale.branchId, productId: item.productId);
+        final stockRow = stock.level;
 
         final effectiveCost = (stockRow != null && stockRow.averageCost > 0)
             ? stockRow.averageCost
             : (item.costPriceSnapshot.minorUnits > 0
                 ? item.costPriceSnapshot.minorUnits
-                : (prodRow?.purchaseCost ?? 0));
+                : stock.product.purchaseCost);
 
         // Insert SaleItem record
         await _db.into(_db.saleItems).insert(
@@ -87,33 +87,22 @@ class SaleRepositoryImpl implements SaleRepository {
             );
 
         // Deduct inventory if product tracks stock
-        final tracksStock = prodRow?.trackStock ?? true;
-        if (tracksStock) {
-          final totalBaseQty = item.totalBaseQuantity.rawValue;
-
-          if (stockRow != null) {
-            final newQty = stockRow.currentQuantityValue - BigInt.from(totalBaseQty);
-            await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockRow.id))).write(
-              StockLevelsCompanion(
-                currentQuantityValue: Value(newQty),
-                updatedAt: Value(sale.createdAt),
-              ),
-            );
-          } else {
-            await _db.into(_db.stockLevels).insert(
-                  StockLevelsCompanion.insert(
-                    id: _uuid.v4(),
-                    merchantId: sale.merchantId,
-                    branchId: sale.branchId,
-                    productId: item.productId,
-                    currentQuantityValue: -BigInt.from(totalBaseQty),
-                    quantityScale: Value(item.quantity.scale),
-                    averageCost: Value(effectiveCost),
-                    lastCost: Value(effectiveCost),
-                    updatedAt: Value(sale.createdAt),
-                  ),
-                );
+        if (stock.product.trackStock) {
+          final baseQuantity = stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier);
+          if (!baseQuantity.isPositive) {
+            throw ArgumentError('كمية البيع يجب أن تكون أكبر من صفر');
           }
+          if (stockRow == null) {
+            throw StateError('الكمية المتاحة غير كافية للصنف ${stock.product.name}');
+          }
+          final newQty = stock.apply(-baseQuantity);
+          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockRow.id))).write(
+            StockLevelsCompanion(
+              currentQuantityValue: Value(newQty),
+              quantityScale: Value(baseQuantity.scale),
+              updatedAt: Value(sale.createdAt),
+            ),
+          );
 
           // Record immutable stock movement
           await _db.into(_db.stockMovements).insert(
@@ -123,8 +112,8 @@ class SaleRepositoryImpl implements SaleRepository {
                   branchId: sale.branchId,
                   productId: item.productId,
                   movementType: 'sale',
-                  quantityValue: -BigInt.from(totalBaseQty),
-                  quantityScale: item.quantity.scale,
+                  quantityValue: -BigInt.from(baseQuantity.rawValue),
+                  quantityScale: baseQuantity.scale,
                   costPrice: effectiveCost,
                   referenceType: const Value('sale_invoice'),
                   referenceId: Value(sale.id),

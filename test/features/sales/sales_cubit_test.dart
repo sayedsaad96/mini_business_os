@@ -77,6 +77,15 @@ void main() {
           ),
         );
 
+    await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+      id: 'stock-p-1',
+      merchantId: merchantId,
+      branchId: branchId,
+      productId: 'p-1',
+      currentQuantityValue: BigInt.from(20),
+      quantityScale: const Value(1),
+    ));
+
     // Setup money account
     await db.into(db.moneyAccounts).insert(
           MoneyAccountsCompanion.insert(

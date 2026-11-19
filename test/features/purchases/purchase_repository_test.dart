@@ -145,7 +145,7 @@ void main() {
         productName: 'زيت عباد الشمس 1 لتر',
         unitId: 'unit-piece',
         unitName: 'قطعة',
-        quantity: Quantity.integer(10),
+        quantity: const Quantity(10000, scale: 1000),
         baseUnitMultiplier: 1,
         unitCost: const Money(20000),
         totalCost: const Money(200000),
@@ -176,6 +176,7 @@ void main() {
             ..where((s) => s.productId.equals('prod-oil')))
           .getSingle();
       expect(stockLevel.currentQuantityValue, equals(BigInt.from(20))); // 10 + 10
+      expect(stockLevel.quantityScale, 1);
       expect(stockLevel.averageCost, equals(15000)); // 150.00 EGP MWA
       expect(stockLevel.lastCost, equals(20000)); // 200.00 EGP
 
@@ -191,6 +192,7 @@ void main() {
           .getSingle();
       expect(movement.movementType, equals('purchase'));
       expect(movement.quantityValue, equals(BigInt.from(10)));
+      expect(movement.quantityScale, 1);
       expect(movement.costPrice, equals(15000));
 
       // Verify Money Account deducted

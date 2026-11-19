@@ -1,0 +1,60 @@
+import 'package:drift/drift.dart';
+
+import '../quantity/quantity.dart';
+import 'app_database.dart';
+
+/// Quantity at a branch/product position, expressed in its base unit scale.
+class StockQuantity {
+  const StockQuantity._(this.product, this.level, this.onHand);
+
+  final ProductEntry product;
+  final StockLevelEntry? level;
+  final Quantity onHand;
+
+  /// Load this position inside the transaction that will change it.
+  static Future<StockQuantity> load(
+    AppDatabase db, {
+    required String merchantId,
+    required String branchId,
+    required String productId,
+  }) async {
+    final product = await (db.select(db.products)..where(
+      (p) => p.id.equals(productId) & p.merchantId.equals(merchantId),
+    )).getSingleOrNull();
+    if (product == null) throw StateError('الصنف غير موجود في النشاط');
+
+    final level = await (db.select(db.stockLevels)..where(
+      (s) => s.merchantId.equals(merchantId) &
+          s.branchId.equals(branchId) & s.productId.equals(productId),
+    )).getSingleOrNull();
+    final unit = await (db.select(db.units)..where(
+      (u) => u.id.equals(product.baseUnitId) & u.merchantId.equals(merchantId),
+    )).getSingleOrNull();
+
+    // Older records may only have a known scale in the existing stock level.
+    final scale = unit?.scale ?? level?.quantityScale;
+    if (scale == null || scale <= 0 || (level != null && level.quantityScale <= 0)) {
+      throw StateError('مقياس وحدة المخزون غير متاح للصنف ${product.name}');
+    }
+    final onHand = level == null ? Quantity.zero(scale: scale) :
+        Quantity(level.currentQuantityValue.toInt(), scale: level.quantityScale).rescaleExact(scale);
+    return StockQuantity._(product, level, onHand);
+  }
+
+  Quantity normalize(Quantity quantity, {int multiplier = 1}) =>
+      quantity.rescaleExact(onHand.scale, multiplier: multiplier);
+
+  BigInt apply(Quantity delta) {
+    if (delta.scale != onHand.scale) {
+      throw ArgumentError('Stock delta must use the base scale');
+    }
+    final next = BigInt.from(onHand.rawValue) + BigInt.from(delta.rawValue);
+    if (delta.isNegative && next.isNegative) {
+      throw StateError('الكمية المتاحة غير كافية للصنف ${product.name}');
+    }
+    if (next > (BigInt.one << 63) - BigInt.one) {
+      throw RangeError('Stock quantity exceeds the signed integer range');
+    }
+    return next;
+  }
+}

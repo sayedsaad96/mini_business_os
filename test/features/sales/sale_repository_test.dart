@@ -156,20 +156,20 @@ void main() {
       expect(inv2, 'INV-0002');
     });
 
-    test('checkoutSale atomic execution: Full Cash Payment updates stock, drawer and audit', () async {
+    test('checkoutSale deducts one whole meter from fractional stock, cash and audit', () async {
       final now = DateTime.now();
-      // Customer buys 5 meters at 150.00 EGP = 750.00 EGP
+      // POS submits one whole meter at sale-unit scale 1.
       final sale = SaleInvoice(
         id: 'sale-cash-1',
         merchantId: merchantId,
         branchId: branchId,
         invoiceNumber: 'INV-0001',
         customerId: 'cust-1',
-        subtotal: const Money(75000), // 750.00 EGP
+        subtotal: const Money(15000),
         discountAmount: Money.zero(),
         taxAmount: Money.zero(),
-        totalAmount: const Money(75000),
-        paidAmount: const Money(75000),
+        totalAmount: const Money(15000),
+        paidAmount: const Money(15000),
         remainingAmount: Money.zero(),
         paymentStatus: PaymentStatus.paid,
         status: SaleStatus.completed,
@@ -184,11 +184,11 @@ void main() {
         productName: 'قماش حرير إيطالي',
         unitId: 'unit-meter',
         unitName: 'متر',
-        quantity: const Quantity(5000, scale: 1000), // 5.000 meters
+        quantity: const Quantity(1),
         baseUnitMultiplier: 1,
         unitPrice: const Money(15000),
         costPriceSnapshot: const Money(10000),
-        totalPrice: const Money(75000),
+        totalPrice: const Money(15000),
         createdAt: now,
       );
 
@@ -198,7 +198,7 @@ void main() {
         branchId: branchId,
         saleId: 'sale-cash-1',
         moneyAccountId: 'acc-cash',
-        amount: const Money(75000),
+        amount: const Money(15000),
         paymentMethod: PaymentMethod.cash,
         createdAt: now,
       );
@@ -214,34 +214,80 @@ void main() {
       // 1. Verify Sale header
       final savedSale = await repository.getSaleById('sale-cash-1');
       expect(savedSale, isNotNull);
-      expect(savedSale!.totalAmount, const Money(75000));
+      expect(savedSale!.totalAmount, const Money(15000));
       expect(savedSale.customerName, 'أتيليه ريم');
       expect(savedSale.isFullyPaid, true);
 
       // 2. Verify Line Items
       final items = await repository.getSaleItems('sale-cash-1');
       expect(items.length, 1);
-      expect(items.first.quantity.toDouble(), 5.0);
+      expect(items.first.quantity, const Quantity(1));
       expect(items.first.costPriceSnapshot, const Money(10000)); // Snapshot from average cost
 
-      // 3. Verify Stock level decreased (100 - 5 = 95 meters = 95000 rawValue)
+      // 3. Verify stock decreased from 100 to 99 meters at scale 1000.
       final stock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-1'))).getSingle();
-      expect(stock.currentQuantityValue, BigInt.from(95000));
+      expect(stock.currentQuantityValue, BigInt.from(99000));
+      expect(stock.quantityScale, 1000);
 
       // 4. Verify Stock Movement recorded
       final movements = await (db.select(db.stockMovements)..where((m) => m.referenceId.equals('sale-cash-1'))).get();
       expect(movements.length, 1);
       expect(movements.first.movementType, 'sale');
-      expect(movements.first.quantityValue, -BigInt.from(5000));
+      expect(movements.first.quantityValue, -BigInt.from(1000));
+      expect(movements.first.quantityScale, 1000);
 
-      // 5. Verify Cash Drawer balance increased (500 + 750 = 1,250.00 EGP = 125000 minor units)
+      // 5. Verify cash increased from 500 to 650 EGP.
       final drawer = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-cash'))).getSingle();
-      expect(drawer.currentBalance, 125000);
+      expect(drawer.currentBalance, 65000);
 
       // 6. Verify Audit Log recorded
       final audit = await (db.select(db.auditLogs)..where((a) => a.entityId.equals('sale-cash-1'))).get();
       expect(audit.length, 1);
       expect(audit.first.action, 'sale_completed');
+    });
+
+    test('overselling tracked stock leaves the invoice and stock untouched', () async {
+      final now = DateTime.now();
+      final sale = SaleInvoice(
+        id: 'oversold',
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'INV-0099',
+        customerId: 'cust-1',
+        subtotal: const Money(1515000),
+        discountAmount: const Money(0),
+        taxAmount: const Money(0),
+        totalAmount: const Money(1515000),
+        paidAmount: const Money(0),
+        remainingAmount: const Money(1515000),
+        paymentStatus: PaymentStatus.unpaid,
+        status: SaleStatus.completed,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final item = SaleItem(
+        id: 'oversold-item',
+        saleId: sale.id,
+        productId: 'prod-1',
+        productName: 'قماش',
+        unitId: 'unit-meter',
+        unitName: 'متر',
+        quantity: const Quantity(101),
+        unitPrice: const Money(15000),
+        totalPrice: sale.totalAmount,
+        createdAt: now,
+      );
+
+      await expectLater(
+        repository.checkoutSale(sale: sale, items: [item], payments: const []),
+        throwsStateError,
+      );
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(await db.select(db.saleItems).get(), isEmpty);
+      expect(await db.select(db.stockMovements).get(), isEmpty);
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+      expect((await db.select(db.stockLevels).getSingle()).currentQuantityValue,
+          BigInt.from(100000));
     });
 
     test('checkoutSale atomic execution: Partial Payment & Credit (آجل) updates customer debt', () async {

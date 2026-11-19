@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:equatable/equatable.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -47,25 +46,26 @@ class PurchaseItem extends Equatable {
   Money calculateMovingWeightedAverage({
     required Quantity existingQuantity,
     required Money existingAverageCost,
+    Quantity? incomingBaseQuantity,
   }) {
-    final incomingBaseQty = totalBaseQuantity;
+    final incomingBaseQty = incomingBaseQuantity ?? totalBaseQuantity;
     if (incomingBaseQty.rawValue <= 0) return existingAverageCost;
 
-    if (existingQuantity.rawValue <= 0) {
-      final costPerBaseUnit = (totalCost.minorUnits * incomingBaseQty.scale) ~/ incomingBaseQty.rawValue;
-      return Money(costPerBaseUnit, currency: totalCost.currency);
+    final incomingScale = BigInt.from(incomingBaseQty.scale);
+    final existingScale = BigInt.from(existingQuantity.scale);
+    final existingUnits = existingQuantity.isPositive
+        ? BigInt.from(existingQuantity.rawValue) * incomingScale
+        : BigInt.zero;
+    final incomingUnits = BigInt.from(incomingBaseQty.rawValue) * existingScale;
+    final value = existingUnits * BigInt.from(existingAverageCost.minorUnits) +
+        BigInt.from(totalCost.minorUnits) * existingScale * incomingScale;
+    final averageCost = value ~/ (existingUnits + incomingUnits);
+    final minorUnits = averageCost.toInt();
+    if (BigInt.from(minorUnits) != averageCost) {
+      throw RangeError('Inventory cost exceeds the signed integer range');
     }
 
-    final commonScale = max(existingQuantity.scale, incomingBaseQty.scale);
-    final existingConverted = existingQuantity.convertToScale(commonScale);
-    final incomingConverted = incomingBaseQty.convertToScale(commonScale);
-
-    final existingValue = (existingConverted.rawValue * existingAverageCost.minorUnits) ~/ commonScale;
-    final totalValue = existingValue + totalCost.minorUnits;
-    final totalQty = existingConverted.rawValue + incomingConverted.rawValue;
-
-    final recalculatedCost = (totalValue * commonScale) ~/ totalQty;
-    return Money(recalculatedCost, currency: totalCost.currency);
+    return Money(minorUnits, currency: totalCost.currency);
   }
 
   @override

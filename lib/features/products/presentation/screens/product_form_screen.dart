@@ -6,6 +6,7 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/quantity_input.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/product.dart';
@@ -187,12 +188,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
       Quantity? initialStock;
       if (_initialStockController.text.trim().isNotEmpty) {
-        final stockVal = double.tryParse(_initialStockController.text.trim()) ?? 0.0;
-        if (stockVal > 0) {
-          final scale = _selectedBaseUnit!.scale;
-          final rawVal = (stockVal * scale).round();
-          initialStock = Quantity(rawVal, scale: scale);
-        }
+        initialStock = parseQuantityInput(_initialStockController.text, scale: _selectedBaseUnit!.scale);
+        if (initialStock.isNegative) throw ArgumentError('الكمية لا يمكن أن تكون سالبة');
       }
 
       await _productsCubit.saveProduct(

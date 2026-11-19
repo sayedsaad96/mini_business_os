@@ -50,6 +50,48 @@ void main() {
   });
 
   group('InventoryRepositoryImpl Integration Tests', () {
+    test('normalizes legacy levels and count to canonical unit scale', () async {
+      await (db.update(db.units)..where((u) => u.id.equals('u-piece'))).write(const UnitsCompanion(scale: Value(1000)));
+      await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+        id: 'legacy', merchantId: merchantId, branchId: branchId,
+        productId: 'prod-zipper', currentQuantityValue: BigInt.from(2),
+        quantityScale: const Value(1),
+      ));
+      final beforeCount = await inventoryRepo.getStockLevel(branchId, 'prod-zipper');
+      expect(beforeCount!.currentQuantity, const Quantity(2000, scale: 1000));
+      final movement = await inventoryRepo.adjustStock(
+        branchId: branchId, productId: 'prod-zipper',
+        actualQuantity: const Quantity(1500, scale: 1000), reason: 'count', userId: userId,
+      );
+      expect(movement.quantity, const Quantity(500, scale: 1000));
+      final level = await inventoryRepo.getStockLevel(branchId, 'prod-zipper');
+      expect(level!.currentQuantity, const Quantity(1500, scale: 1000));
+    });
+
+    test('displays a legacy fractional piece without rounding it', () async {
+      const recordedQuantity = Quantity(1500, scale: 1000);
+      await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+        id: 'legacy',
+        merchantId: merchantId,
+        branchId: branchId,
+        productId: 'prod-zipper',
+        currentQuantityValue: BigInt.from(recordedQuantity.rawValue),
+        quantityScale: const Value(1000),
+      ));
+
+      final level = await inventoryRepo.getStockLevel(branchId, 'prod-zipper');
+      final levels = await inventoryRepo.getStockLevels(branchId);
+      expect(level!.currentQuantity, recordedQuantity);
+      expect(levels.single.currentQuantity, recordedQuantity);
+    });
+
+    test('damage cannot reduce stock below zero', () async {
+      await expectLater(inventoryRepo.recordDamage(
+        branchId: branchId, productId: 'prod-zipper',
+        damagedQuantity: Quantity.integer(1), reason: 'damage', userId: userId,
+      ), throwsA(anything));
+      expect(await db.select(db.stockMovements).get(), isEmpty);
+    });
     test('records opening stock and computes initial stock levels correctly', () async {
       final movement = StockMovement(
         id: 'sm-open',

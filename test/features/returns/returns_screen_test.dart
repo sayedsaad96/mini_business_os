@@ -73,6 +73,12 @@ void main() {
       ),
     );
 
+    await db.into(db.units).insert(UnitsCompanion.insert(
+      id: 'u-bottle',
+      merchantId: merchantId,
+      name: 'زجاجة',
+      symbol: 'زجاجة',
+    ));
     final productRepo = getIt<ProductRepository>();
     await productRepo.saveProduct(
       Product(

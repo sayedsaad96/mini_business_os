@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../sales/domain/models/sale_payment.dart';
@@ -56,36 +57,33 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       // 3. Process line items: MWA recalculation, stock inflow, snapshot insertion
       for (final item in items) {
         // Query existing stock level and product
-        final stockRow = await (_db.select(_db.stockLevels)
-              ..where((s) =>
-                  s.merchantId.equals(purchase.merchantId) &
-                  s.branchId.equals(purchase.branchId) &
-                  s.productId.equals(item.productId)))
-            .getSingleOrNull();
-
-        final prodRow = await (_db.select(_db.products)
-              ..where((p) => p.id.equals(item.productId)))
-            .getSingleOrNull();
-
-        final existingStock = stockRow != null
-            ? Quantity(stockRow.currentQuantityValue.toInt(), scale: stockRow.quantityScale)
-            : Quantity.zero(scale: item.quantity.scale);
+        final stock = await StockQuantity.load(_db, merchantId: purchase.merchantId,
+            branchId: purchase.branchId, productId: item.productId);
+        final stockRow = stock.level;
+        final baseQuantity = stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier);
+        if (!baseQuantity.isPositive) {
+          throw ArgumentError('كمية الشراء يجب أن تكون أكبر من صفر');
+        }
+        final existingStock = stock.product.trackStock ? stock.onHand
+            : Quantity.zero(scale: baseQuantity.scale);
 
         final existingAverageCost = (stockRow != null && stockRow.averageCost > 0)
             ? Money(stockRow.averageCost)
-            : Money(prodRow?.purchaseCost ?? 0);
+            : Money(stock.product.purchaseCost);
 
         // Recalculate MWA cost deterministically
         final recalculatedMwa = item.calculateMovingWeightedAverage(
           existingQuantity: existingStock,
           existingAverageCost: existingAverageCost,
+          incomingBaseQuantity: baseQuantity,
         );
 
         // Calculate unit cost per base unit for lastCost
-        final incomingBaseUnits = item.totalBaseQuantity.rawValue;
-        final unitLastCost = incomingBaseUnits > 0
-            ? (item.totalCost.minorUnits * item.quantity.scale) ~/ incomingBaseUnits
-            : item.unitCost.minorUnits;
+        final unitLastCost = item.calculateMovingWeightedAverage(
+          existingQuantity: Quantity.zero(scale: baseQuantity.scale),
+          existingAverageCost: Money.zero(),
+          incomingBaseQuantity: baseQuantity,
+        ).minorUnits;
 
         // Insert PurchaseItem entry
         await _db.into(_db.purchaseItems).insert(
@@ -109,43 +107,30 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             );
 
         // Inflow into inventory: update or create stock_levels
-        final totalBaseQty = item.totalBaseQuantity.rawValue;
-        if (stockRow != null) {
-          final newQty = stockRow.currentQuantityValue + BigInt.from(totalBaseQty);
-          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockRow.id))).write(
-            StockLevelsCompanion(
-              currentQuantityValue: Value(newQty),
-              averageCost: Value(recalculatedMwa.minorUnits),
-              lastCost: Value(unitLastCost),
-              updatedAt: Value(purchase.createdAt),
-            ),
-          );
-        } else {
-          await _db.into(_db.stockLevels).insert(
+        if (stock.product.trackStock) {
+          final newQty = stock.apply(baseQuantity);
+          await _db.into(_db.stockLevels).insertOnConflictUpdate(
                 StockLevelsCompanion.insert(
-                  id: _uuid.v4(),
+                  id: stockRow?.id ?? _uuid.v4(),
                   merchantId: purchase.merchantId,
                   branchId: purchase.branchId,
                   productId: item.productId,
-                  currentQuantityValue: BigInt.from(totalBaseQty),
-                  quantityScale: Value(item.quantity.scale),
+                  currentQuantityValue: newQty,
+                  quantityScale: Value(baseQuantity.scale),
                   averageCost: Value(recalculatedMwa.minorUnits),
                   lastCost: Value(unitLastCost),
                   updatedAt: Value(purchase.createdAt),
                 ),
               );
-        }
-
-        // Record immutable stock movement (inflow: positive quantityValue)
-        await _db.into(_db.stockMovements).insert(
+          await _db.into(_db.stockMovements).insert(
               StockMovementsCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: purchase.merchantId,
                 branchId: purchase.branchId,
                 productId: item.productId,
                 movementType: 'purchase',
-                quantityValue: BigInt.from(totalBaseQty),
-                quantityScale: item.quantity.scale,
+                quantityValue: BigInt.from(baseQuantity.rawValue),
+                quantityScale: baseQuantity.scale,
                 costPrice: recalculatedMwa.minorUnits,
                 referenceType: const Value('purchase_invoice'),
                 referenceId: Value(purchase.id),
@@ -153,6 +138,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 createdAt: Value(purchase.createdAt),
               ),
             );
+        }
 
         // Update product master purchase cost to latest MWA
         await (_db.update(_db.products)..where((p) => p.id.equals(item.productId))).write(

@@ -74,6 +74,16 @@ void main() {
           ),
         );
 
+    await db.into(db.units).insert(
+          UnitsCompanion.insert(
+            id: 'u-piece',
+            merchantId: merchantId,
+            name: 'Piece',
+            symbol: 'pc',
+            scale: const Value(1000),
+          ),
+        );
+
     await db.into(db.products).insert(
           ProductsCompanion.insert(
             id: 'prod-milk',
@@ -92,6 +102,7 @@ void main() {
             branchId: branchId,
             productId: 'prod-milk',
             currentQuantityValue: BigInt.from(10000), // 10 units
+            quantityScale: const Value(1000),
           ),
         );
   });
@@ -101,6 +112,245 @@ void main() {
   });
 
   group('ReturnRepositoryImpl Integration Tests', () {
+    test('cancellation leaves an invoice with a linked return intact', () async {
+      const saleId = 'sale-partially-returned';
+      await db.into(db.sales).insert(SalesCompanion.insert(
+        id: saleId,
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceNumber: 'INV-RETURNED',
+        customerId: 'cust-1',
+        subtotal: 8000,
+        totalAmount: 8000,
+      ));
+      await db.into(db.returns).insert(ReturnsCompanion.insert(
+        id: 'linked-return',
+        merchantId: merchantId,
+        branchId: branchId,
+        returnNumber: 'RET-LINKED',
+        returnType: 'sale_return',
+        sourceInvoiceId: const Value(saleId),
+        subtotal: 4000,
+        totalAmount: 4000,
+        refundMethod: 'cash',
+      ));
+
+      await expectLater(returnRepo.cancelSaleInvoice(
+        saleId: saleId,
+        merchantId: merchantId,
+        branchId: branchId,
+        reason: 'cancel after return',
+      ), throwsA(isA<StateError>()));
+
+      expect((await db.select(db.sales).getSingle()).status, 'completed');
+      expect(await db.select(db.stockMovements).get(), isEmpty);
+    });
+
+    test('untracked returns do not create stock or movements', () async {
+      await (db.update(db.products)..where((p) => p.id.equals('prod-milk')))
+          .write(const ProductsCompanion(trackStock: Value(false)));
+      await returnRepo.processSaleReturn(
+        returnRecord: ReturnRecord(id: 'untracked-return', merchantId: merchantId,
+          branchId: branchId, returnNumber: 'UNTRACKED-RETURN',
+          returnType: ReturnType.saleReturn, subtotal: const Money(0),
+          totalAmount: const Money(0), refundMethod: RefundMethod.exchange,
+          createdAt: DateTime.now()),
+        items: [ReturnItemRecord(id: 'untracked-return-item', returnId: 'untracked-return',
+          productId: 'prod-milk', productName: 'Milk', quantity: const Quantity(2),
+          unitCost: const Money(0), unitPrice: const Money(0), totalAmount: const Money(0),
+          condition: ReturnCondition.damaged)],
+      );
+      final stock = await (db.select(db.stockLevels)..where((s) => s.id.equals('sl-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(10000));
+      expect(await (db.select(db.stockMovements)..where((m) => m.referenceId.equals('untracked-return'))).get(), isEmpty);
+    });
+
+    test('mixed scale sale return restores physical base quantity', () async {
+      await returnRepo.processSaleReturn(
+        returnRecord: ReturnRecord(
+          id: 'mixed',
+          merchantId: merchantId,
+          branchId: branchId,
+          returnNumber: 'MIXED',
+          returnType: ReturnType.saleReturn,
+          subtotal: const Money(0),
+          totalAmount: const Money(0),
+          refundMethod: RefundMethod.exchange,
+          createdAt: DateTime.now(),
+        ),
+        items: [
+          ReturnItemRecord(
+            id: 'mixed-item',
+            returnId: 'mixed',
+            productId: 'prod-milk',
+            productName: 'Milk',
+            quantity: const Quantity(2),
+            baseUnitMultiplier: 3,
+            unitCost: const Money(0),
+            unitPrice: const Money(0),
+            totalAmount: const Money(0),
+            condition: ReturnCondition.resaleable,
+          ),
+        ],
+      );
+      final stock = await (db.select(
+        db.stockLevels,
+      )..where((s) => s.id.equals('sl-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(16000));
+      expect(stock.quantityScale, 1000);
+      final movement = await (db.select(
+        db.stockMovements,
+      )..where((m) => m.referenceId.equals('mixed'))).getSingle();
+      expect(movement.quantityValue, BigInt.from(6000));
+      expect(movement.quantityScale, 1000);
+    });
+
+    test('purchase return exceeding stock rolls back', () async {
+      await expectLater(
+        returnRepo.processPurchaseReturn(
+          returnRecord: ReturnRecord(
+            id: 'excess',
+            merchantId: merchantId,
+            branchId: branchId,
+            returnNumber: 'EXCESS',
+            returnType: ReturnType.purchaseReturn,
+            subtotal: const Money(0),
+            totalAmount: const Money(0),
+            refundMethod: RefundMethod.exchange,
+            createdAt: DateTime.now(),
+          ),
+          items: [
+            ReturnItemRecord(
+              id: 'excess-item',
+              returnId: 'excess',
+              productId: 'prod-milk',
+              productName: 'Milk',
+              quantity: const Quantity(11),
+              unitCost: const Money(0),
+              unitPrice: const Money(0),
+              totalAmount: const Money(0),
+              condition: ReturnCondition.resaleable,
+            ),
+          ],
+        ),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        await (db.select(
+          db.returns,
+        )..where((r) => r.id.equals('excess'))).get(),
+        isEmpty,
+      );
+      final stock = await (db.select(
+        db.stockLevels,
+      )..where((s) => s.id.equals('sl-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(10000));
+    });
+
+    test('cancelling an untracked sale does not change stock', () async {
+      await (db.update(db.products)..where((p) => p.id.equals('prod-milk')))
+          .write(const ProductsCompanion(trackStock: Value(false)));
+      await saleRepo.checkoutSale(
+        sale: SaleInvoice(
+          id: 'untracked',
+          merchantId: merchantId,
+          branchId: branchId,
+          invoiceNumber: 'UNTRACKED',
+          customerId: 'cust-1',
+          subtotal: const Money(0),
+          discountAmount: const Money(0),
+          taxAmount: const Money(0),
+          totalAmount: const Money(0),
+          paidAmount: const Money(0),
+          remainingAmount: const Money(0),
+          paymentStatus: PaymentStatus.paid,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+        items: [
+          SaleItem(
+            id: 'untracked-item',
+            saleId: 'untracked',
+            productId: 'prod-milk',
+            productName: 'Milk',
+            unitId: 'u-piece',
+            unitName: 'Piece',
+            quantity: const Quantity(2),
+            unitPrice: const Money(0),
+            totalPrice: const Money(0),
+            createdAt: DateTime.now(),
+          ),
+        ],
+        payments: [],
+      );
+      await returnRepo.cancelSaleInvoice(
+        saleId: 'untracked',
+        merchantId: merchantId,
+        branchId: branchId,
+        reason: 'cancel',
+      );
+      final stock = await (db.select(
+        db.stockLevels,
+      )..where((s) => s.id.equals('sl-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(10000));
+      expect(
+        await (db.select(
+          db.stockMovements,
+        )..where((m) => m.referenceId.equals('untracked'))).get(),
+        isEmpty,
+      );
+    });
+
+    test('purchase cancellation reverses historic untracked movement using its scale', () async {
+      await (db.update(db.products)..where((p) => p.id.equals('prod-milk')))
+          .write(const ProductsCompanion(trackStock: Value(false)));
+      await db
+          .into(db.purchases)
+          .insert(
+            PurchasesCompanion.insert(
+              id: 'historic-purchase',
+              merchantId: merchantId,
+              branchId: branchId,
+              invoiceNumber: 'HISTORIC',
+              supplierId: 'supp-1',
+              subtotal: 0,
+              totalAmount: 0,
+            ),
+          );
+      await db
+          .into(db.stockMovements)
+          .insert(
+            StockMovementsCompanion.insert(
+              id: 'historic-movement',
+              merchantId: merchantId,
+              branchId: branchId,
+              productId: 'prod-milk',
+              movementType: 'purchase',
+              quantityValue: BigInt.from(2),
+              quantityScale: 1,
+              costPrice: 0,
+              referenceType: const Value('purchase'),
+              referenceId: const Value('historic-purchase'),
+            ),
+          );
+      await returnRepo.cancelPurchaseInvoice(
+        purchaseId: 'historic-purchase',
+        merchantId: merchantId,
+        branchId: branchId,
+        reason: 'cancel',
+      );
+      final stock = await (db.select(
+        db.stockLevels,
+      )..where((s) => s.id.equals('sl-milk'))).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(8000));
+      final movement =
+          await (db.select(db.stockMovements)
+                ..where((m) => m.referenceType.equals('purchase_cancellation')))
+              .getSingle();
+      expect(movement.quantityValue, BigInt.from(-2000));
+      expect(movement.quantityScale, 1000);
+    });
+
     test('processSaleReturn with resaleable item restores stock and refunds cash', () async {
       final returnId = await returnRepo.processSaleReturn(
         returnRecord: ReturnRecord(
@@ -124,7 +374,7 @@ void main() {
             returnId: 'ret-001',
             productId: 'prod-milk',
             productName: 'لبن جهينة 1 لتر',
-            quantity: const Quantity(2000), // 2 units
+            quantity: const Quantity(2000, scale: 1000), // 2 units
             unitCost: const Money(3200),
             unitPrice: const Money(4000),
             totalAmount: const Money(8000),
@@ -171,7 +421,7 @@ void main() {
             returnId: 'ret-damaged',
             productId: 'prod-milk',
             productName: 'لبن جهينة 1 لتر',
-            quantity: const Quantity(1000),
+            quantity: const Quantity(1000, scale: 1000),
             unitCost: const Money(3200),
             unitPrice: const Money(4000),
             totalAmount: const Money(4000),
@@ -211,7 +461,7 @@ void main() {
             returnId: 'ret-pur-1',
             productId: 'prod-milk',
             productName: 'لبن جهينة 1 لتر',
-            quantity: const Quantity(2000),
+            quantity: const Quantity(2000, scale: 1000),
             unitCost: const Money(3200),
             unitPrice: const Money(3200),
             totalAmount: const Money(6400),
@@ -256,7 +506,7 @@ void main() {
             productName: 'لبن جهينة 1 لتر',
             unitId: 'u-piece',
             unitName: 'قطعة',
-            quantity: const Quantity(2000), // sold 2 units
+            quantity: const Quantity(2000, scale: 1000), // sold 2 units
             unitPrice: const Money(4000),
             totalPrice: const Money(8000),
             createdAt: DateTime.now(),
@@ -326,7 +576,7 @@ void main() {
               productId: 'prod-juice',
               branchId: branchId,
               currentQuantityValue: BigInt.from(10000),
-            ),
+              quantityScale: const Value(1000),            ),
           );
 
       // Customer returns 1 Milk (40 EGP) and takes 1 Juice (50 EGP). Net difference to pay: +10 EGP (1000)
@@ -348,7 +598,7 @@ void main() {
             returnId: 'ret-ex',
             productId: 'prod-milk',
             productName: 'لبن جهينة 1 لتر',
-            quantity: const Quantity(1000),
+            quantity: const Quantity(1000, scale: 1000),
             unitCost: const Money(3200),
             unitPrice: const Money(4000),
             totalAmount: const Money(4000),
@@ -379,7 +629,7 @@ void main() {
             productName: 'عصير راني خوخ',
             unitId: 'u-piece',
             unitName: 'قطعة',
-            quantity: const Quantity(1000),
+            quantity: const Quantity(1000, scale: 1000),
             unitPrice: const Money(5000),
             totalPrice: const Money(5000),
             createdAt: DateTime.now(),

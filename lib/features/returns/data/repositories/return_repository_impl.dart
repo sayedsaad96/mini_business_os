@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../sales/domain/models/sale_invoice.dart';
@@ -58,7 +59,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
 
       // 3. Process each returned item
       for (final item in items) {
-        await _db.into(_db.returnItems).insert(
+        await _db
+            .into(_db.returnItems)
+            .insert(
               ReturnItemsCompanion.insert(
                 id: item.id,
                 returnId: returnRecord.id,
@@ -75,69 +78,58 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ),
             );
 
+        final product = await (_db.select(_db.products)..where((p) =>
+          p.id.equals(item.productId) & p.merchantId.equals(returnRecord.merchantId))).getSingleOrNull();
+        if (product == null) throw StateError('الصنف غير موجود في النشاط');
+        if (!product.trackStock) continue;
+        final stock = await StockQuantity.load(
+          _db,
+          merchantId: returnRecord.merchantId,
+          branchId: returnRecord.branchId,
+          productId: item.productId,
+        );
+        if (!item.quantity.isPositive || item.baseUnitMultiplier <= 0) {
+          throw ArgumentError(
+            'Return quantity and multiplier must be positive',
+          );
+        }
+        final quantity = stock.normalize(
+          item.quantity,
+          multiplier: item.baseUnitMultiplier,
+        );
         if (item.condition == ReturnCondition.resaleable) {
-          // Increase stock level for resaleable items
-          final stockLevel = await (_db.select(_db.stockLevels)
-                ..where((s) => s.productId.equals(item.productId) & s.branchId.equals(returnRecord.branchId)))
-              .getSingleOrNull();
-
-          if (stockLevel != null) {
-            await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockLevel.id))).write(
-              StockLevelsCompanion(
-                currentQuantityValue: Value(stockLevel.currentQuantityValue + BigInt.from(item.baseQuantity.rawValue)),
-                updatedAt: Value(DateTime.now()),
+          await _writeStock(
+            stock,
+            quantity,
+            returnRecord.merchantId,
+            returnRecord.branchId,
+            item.productId,
+            item.unitCost.minorUnits,
+          );
+        }
+        await _db
+            .into(_db.stockMovements)
+            .insert(
+              StockMovementsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: returnRecord.merchantId,
+                branchId: returnRecord.branchId,
+                productId: item.productId,
+                movementType: item.condition == ReturnCondition.resaleable
+                    ? 'return'
+                    : 'damaged',
+                quantityValue: BigInt.from(quantity.rawValue),
+                quantityScale: quantity.scale,
+                costPrice: item.unitCost.minorUnits,
+                referenceType: const Value('return'),
+                referenceId: Value(returnRecord.id),
+                notes: Value(
+                  item.condition == ReturnCondition.resaleable
+                      ? 'مرتجع مبيعات $returnNum - صنف سليم'
+                      : 'مرتجع مبيعات $returnNum - صنف تالف / هالك',
+                ),
               ),
             );
-          } else {
-            await _db.into(_db.stockLevels).insert(
-                  StockLevelsCompanion.insert(
-                    id: _uuid.v4(),
-                    merchantId: returnRecord.merchantId,
-                    branchId: returnRecord.branchId,
-                    productId: item.productId,
-                    currentQuantityValue: BigInt.from(item.baseQuantity.rawValue),
-                    quantityScale: Value(item.quantity.scale),
-                    averageCost: Value(item.unitCost.minorUnits),
-                    lastCost: Value(item.unitCost.minorUnits),
-                    updatedAt: Value(DateTime.now()),
-                  ),
-                );
-          }
-
-          // Stock movement (return)
-          await _db.into(_db.stockMovements).insert(
-                StockMovementsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: returnRecord.merchantId,
-                  branchId: returnRecord.branchId,
-                  productId: item.productId,
-                  movementType: 'return',
-                  quantityValue: BigInt.from(item.baseQuantity.rawValue),
-                  quantityScale: item.quantity.scale,
-                  costPrice: item.unitCost.minorUnits,
-                  referenceType: const Value('return'),
-                  referenceId: Value(returnRecord.id),
-                  notes: Value('مرتجع مبيعات $returnNum - صنف سليم'),
-                ),
-              );
-        } else {
-          // Damaged item: record movement without increasing salable stock
-          await _db.into(_db.stockMovements).insert(
-                StockMovementsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: returnRecord.merchantId,
-                  branchId: returnRecord.branchId,
-                  productId: item.productId,
-                  movementType: 'damaged',
-                  quantityValue: BigInt.from(item.baseQuantity.rawValue),
-                  quantityScale: item.quantity.scale,
-                  costPrice: item.unitCost.minorUnits,
-                  referenceType: const Value('return'),
-                  referenceId: Value(returnRecord.id),
-                  notes: Value('مرتجع مبيعات $returnNum - صنف تالف / هالك'),
-                ),
-              );
-        }
       }
 
       // 4. Settle refund
@@ -254,7 +246,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
 
       // 3. Process each returned item - deduct inventory
       for (final item in items) {
-        await _db.into(_db.returnItems).insert(
+        await _db
+            .into(_db.returnItems)
+            .insert(
               ReturnItemsCompanion.insert(
                 id: item.id,
                 returnId: returnRecord.id,
@@ -271,30 +265,44 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ),
             );
 
-        // Deduct stock from warehouse/store
-        final stockLevel = await (_db.select(_db.stockLevels)
-              ..where((s) => s.productId.equals(item.productId) & s.branchId.equals(returnRecord.branchId)))
-            .getSingleOrNull();
-
-        if (stockLevel != null) {
-          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockLevel.id))).write(
-            StockLevelsCompanion(
-              currentQuantityValue: Value(stockLevel.currentQuantityValue - BigInt.from(item.baseQuantity.rawValue)),
-              updatedAt: Value(DateTime.now()),
-            ),
+        final product = await (_db.select(_db.products)..where((p) =>
+          p.id.equals(item.productId) & p.merchantId.equals(returnRecord.merchantId))).getSingleOrNull();
+        if (product == null) throw StateError('الصنف غير موجود في النشاط');
+        if (!product.trackStock) continue;
+        final stock = await StockQuantity.load(
+          _db,
+          merchantId: returnRecord.merchantId,
+          branchId: returnRecord.branchId,
+          productId: item.productId,
+        );
+        if (!item.quantity.isPositive || item.baseUnitMultiplier <= 0) {
+          throw ArgumentError(
+            'Return quantity and multiplier must be positive',
           );
         }
-
-        // Record stock movement (negative outflow)
-        await _db.into(_db.stockMovements).insert(
+        final quantity = -stock.normalize(
+          item.quantity,
+          multiplier: item.baseUnitMultiplier,
+        );
+        await _writeStock(
+          stock,
+          quantity,
+          returnRecord.merchantId,
+          returnRecord.branchId,
+          item.productId,
+          item.unitCost.minorUnits,
+        );
+        await _db
+            .into(_db.stockMovements)
+            .insert(
               StockMovementsCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: returnRecord.merchantId,
                 branchId: returnRecord.branchId,
                 productId: item.productId,
                 movementType: 'purchase_return',
-                quantityValue: -BigInt.from(item.baseQuantity.rawValue),
-                quantityScale: item.quantity.scale,
+                quantityValue: BigInt.from(quantity.rawValue),
+                quantityScale: quantity.scale,
                 costPrice: item.unitCost.minorUnits,
                 referenceType: const Value('return'),
                 referenceId: Value(returnRecord.id),
@@ -426,13 +434,18 @@ class ReturnRepositoryImpl implements ReturnRepository {
   }) async {
     await _db.transaction(() async {
       // 1. Fetch sale
-      final sale = await (_db.select(_db.sales)..where((s) => s.id.equals(saleId))).getSingleOrNull();
+      final sale = await (_db.select(
+        _db.sales,
+      )..where((s) => s.id.equals(saleId) &
+          s.merchantId.equals(merchantId) &
+          s.branchId.equals(branchId))).getSingleOrNull();
       if (sale == null) {
         throw StateError('فاتورة المبيعات غير موجودة: $saleId');
       }
       if (sale.status == 'cancelled') {
         throw StateError('الفاتورة ملغاة بالفعل: ${sale.invoiceNumber}');
       }
+      await _ensureNoLinkedReturn(merchantId, branchId, saleId, ReturnType.saleReturn);
 
       final now = DateTime.now();
 
@@ -446,41 +459,14 @@ class ReturnRepositoryImpl implements ReturnRepository {
         ),
       );
 
-      // 3. Reverse sold inventory back to stock
-      final items = await (_db.select(_db.saleItems)..where((si) => si.saleId.equals(saleId))).get();
-      for (final item in items) {
-        final totalBaseQty = item.quantityValue * item.baseUnitMultiplier;
-
-        final stockLevel = await (_db.select(_db.stockLevels)
-              ..where((s) => s.productId.equals(item.productId) & s.branchId.equals(branchId)))
-            .getSingleOrNull();
-
-        if (stockLevel != null) {
-          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockLevel.id))).write(
-            StockLevelsCompanion(
-              currentQuantityValue: Value(stockLevel.currentQuantityValue + BigInt.from(totalBaseQty)),
-              updatedAt: Value(now),
-            ),
-          );
-        }
-
-        // Adjustment movement
-        await _db.into(_db.stockMovements).insert(
-              StockMovementsCompanion.insert(
-                id: _uuid.v4(),
-                merchantId: merchantId,
-                branchId: branchId,
-                productId: item.productId,
-                movementType: 'adjustment',
-                quantityValue: BigInt.from(totalBaseQty),
-                quantityScale: item.quantityScale,
-                costPrice: item.costPriceSnapshot,
-                referenceType: const Value('sale_cancellation'),
-                referenceId: Value(saleId),
-                notes: Value('إلغاء فاتورة مبيعات ${sale.invoiceNumber}: $reason'),
-              ),
-            );
-      }
+      await _reverseStockMovements(
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceId: saleId,
+        referenceTypes: const ['sale_invoice', 'sale'],
+        cancellationType: 'sale_cancellation',
+        notes: 'إلغاء فاتورة مبيعات ${sale.invoiceNumber}: $reason',
+      );
 
       // 4. Reverse cash/bank payments
       final payments = await (_db.select(_db.payments)..where((p) => p.saleId.equals(saleId))).get();
@@ -550,18 +536,27 @@ class ReturnRepositoryImpl implements ReturnRepository {
   }) async {
     await _db.transaction(() async {
       // 1. Fetch purchase
-      final purchase = await (_db.select(_db.purchases)..where((p) => p.id.equals(purchaseId))).getSingleOrNull();
+      final purchase = await (_db.select(
+        _db.purchases,
+      )..where((p) => p.id.equals(purchaseId) &
+          p.merchantId.equals(merchantId) &
+          p.branchId.equals(branchId))).getSingleOrNull();
       if (purchase == null) {
         throw StateError('فاتورة المشتريات غير موجودة: $purchaseId');
       }
       if (purchase.status == 'cancelled') {
-        throw StateError('فاتورة المشتريات ملغاة بالفعل: ${purchase.invoiceNumber}');
+        throw StateError(
+          'فاتورة المشتريات ملغاة بالفعل: ${purchase.invoiceNumber}',
+        );
       }
+      await _ensureNoLinkedReturn(merchantId, branchId, purchaseId, ReturnType.purchaseReturn);
 
       final now = DateTime.now();
 
       // 2. Mark purchase cancelled
-      await (_db.update(_db.purchases)..where((p) => p.id.equals(purchaseId))).write(
+      await (_db.update(
+        _db.purchases,
+      )..where((p) => p.id.equals(purchaseId))).write(
         PurchasesCompanion(
           status: const Value('cancelled'),
           cancellationReason: Value(reason),
@@ -570,41 +565,14 @@ class ReturnRepositoryImpl implements ReturnRepository {
         ),
       );
 
-      // 3. Deduct purchased inventory from stock
-      final items = await (_db.select(_db.purchaseItems)..where((pi) => pi.purchaseId.equals(purchaseId))).get();
-      for (final item in items) {
-        final totalBaseQty = item.quantityValue * item.baseUnitMultiplier;
-
-        final stockLevel = await (_db.select(_db.stockLevels)
-              ..where((s) => s.productId.equals(item.productId) & s.branchId.equals(branchId)))
-            .getSingleOrNull();
-
-        if (stockLevel != null) {
-          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(stockLevel.id))).write(
-            StockLevelsCompanion(
-              currentQuantityValue: Value(stockLevel.currentQuantityValue - BigInt.from(totalBaseQty)),
-              updatedAt: Value(now),
-            ),
-          );
-        }
-
-        // Adjustment movement (negative)
-        await _db.into(_db.stockMovements).insert(
-              StockMovementsCompanion.insert(
-                id: _uuid.v4(),
-                merchantId: merchantId,
-                branchId: branchId,
-                productId: item.productId,
-                movementType: 'adjustment',
-                quantityValue: -BigInt.from(totalBaseQty),
-                quantityScale: item.quantityScale,
-                costPrice: item.unitCost,
-                referenceType: const Value('purchase_cancellation'),
-                referenceId: Value(purchaseId),
-                notes: Value('إلغاء فاتورة مشتريات ${purchase.invoiceNumber}: $reason'),
-              ),
-            );
-      }
+      await _reverseStockMovements(
+        merchantId: merchantId,
+        branchId: branchId,
+        invoiceId: purchaseId,
+        referenceTypes: const ['purchase_invoice', 'purchase'],
+        cancellationType: 'purchase_cancellation',
+        notes: 'إلغاء فاتورة مشتريات ${purchase.invoiceNumber}: $reason',
+      );
 
       // 4. Reverse payments
       final payments = await (_db.select(_db.purchasePayments)..where((p) => p.purchaseId.equals(purchaseId))).get();
@@ -724,6 +692,114 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
     }
     return 'RET-${nextSeq.toString().padLeft(4, '0')}';
+  }
+
+  Future<void> _writeStock(
+    StockQuantity stock,
+    Quantity delta,
+    String merchantId,
+    String branchId,
+    String productId,
+    int cost,
+  ) async {
+    final next = stock.apply(delta);
+    if (stock.level != null) {
+      await (_db.update(
+        _db.stockLevels,
+      )..where((s) => s.id.equals(stock.level!.id))).write(
+        StockLevelsCompanion(
+          currentQuantityValue: Value(next),
+          quantityScale: Value(stock.onHand.scale),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+    } else {
+      await _db
+          .into(_db.stockLevels)
+          .insert(
+            StockLevelsCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: merchantId,
+              branchId: branchId,
+              productId: productId,
+              currentQuantityValue: next,
+              quantityScale: Value(stock.onHand.scale),
+              averageCost: Value(cost),
+              lastCost: Value(cost),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+    }
+  }
+
+  Future<void> _ensureNoLinkedReturn(
+    String merchantId, String branchId, String invoiceId, ReturnType returnType,
+  ) async {
+    final linkedReturn = await (_db.select(_db.returns)
+          ..where((r) => r.merchantId.equals(merchantId) &
+              r.branchId.equals(branchId) &
+              r.sourceInvoiceId.equals(invoiceId) &
+              r.returnType.equals(returnType.toDbString()))
+          ..limit(1))
+        .getSingleOrNull();
+    if (linkedReturn != null) {
+      throw StateError('لا يمكن إلغاء فاتورة لها مرتجع مسجل');
+    }
+  }
+
+  Future<void> _reverseStockMovements({
+    required String merchantId,
+    required String branchId,
+    required String invoiceId,
+    required List<String> referenceTypes,
+    required String cancellationType,
+    required String notes,
+  }) async {
+    final movements =
+        await (_db.select(_db.stockMovements)..where(
+              (m) =>
+                  m.merchantId.equals(merchantId) &
+                  m.branchId.equals(branchId) &
+                  m.referenceId.equals(invoiceId) &
+                  m.referenceType.isIn(referenceTypes),
+            ))
+            .get();
+    for (final movement in movements) {
+      final stock = await StockQuantity.load(
+        _db,
+        merchantId: merchantId,
+        branchId: branchId,
+        productId: movement.productId,
+      );
+      final delta = -stock.normalize(
+        Quantity(movement.quantityValue.toInt(), scale: movement.quantityScale),
+      );
+      await _writeStock(
+        stock,
+        delta,
+        merchantId,
+        branchId,
+        movement.productId,
+        movement.costPrice,
+      );
+      await _db
+          .into(_db.stockMovements)
+          .insert(
+            StockMovementsCompanion.insert(
+              id: _uuid.v4(),
+              merchantId: merchantId,
+              branchId: branchId,
+              productId: movement.productId,
+              movementType: 'adjustment',
+              quantityValue: BigInt.from(delta.rawValue),
+              quantityScale: delta.scale,
+              costPrice: movement.costPrice,
+              referenceType: Value(cancellationType),
+              referenceId: Value(invoiceId),
+              notes: Value(notes),
+            ),
+          );
+    }
   }
 
   ReturnRecord _mapReturnEntryToDomain(ReturnEntry entry, {List<ReturnItemRecord>? items}) {

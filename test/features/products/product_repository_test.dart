@@ -42,6 +42,28 @@ void main() {
   });
 
   group('ProductRepositoryImpl Integration Tests', () {
+    test('opening stock uses canonical scale and cannot be applied twice', () async {
+      await productRepo.seedDefaultsIfEmpty(BusinessPreset.garmentSupplies, merchantId: merchantId);
+      final meter = (await productRepo.getUnits(merchantId: merchantId)).firstWhere((u) => u.scale == 1000);
+      final product = Product(id: 'meter-product', merchantId: merchantId, name: 'Fabric',
+        baseUnit: meter, defaultSellingPrice: const Money(100), purchaseCost: const Money(50));
+      await productRepo.saveProduct(product, branchId: branchId, initialStock: Quantity.integer(2));
+      final level = await db.select(db.stockLevels).getSingle();
+      expect(level.currentQuantityValue, BigInt.from(2000));
+      expect(level.quantityScale, 1000);
+      await expectLater(productRepo.saveProduct(product, branchId: branchId,
+        initialStock: Quantity.integer(1)), throwsA(anything));
+      expect((await db.select(db.stockMovements).get()).length, 1);
+    });
+
+    test('base unit cannot change after a posted movement', () async {
+      await productRepo.seedDefaultsIfEmpty(BusinessPreset.garmentSupplies, merchantId: merchantId);
+      final units = await productRepo.getUnits(merchantId: merchantId);
+      final product = Product(id: 'unit-product', merchantId: merchantId, name: 'Fabric',
+        baseUnit: units.first, defaultSellingPrice: const Money(100), purchaseCost: const Money(50));
+      await productRepo.saveProduct(product, branchId: branchId, initialStock: Quantity.integer(1));
+      await expectLater(productRepo.saveProduct(product.copyWith(baseUnit: units[1])), throwsA(anything));
+    });
     test('seedDefaultsIfEmpty seeds units and categories for garment supplies', () async {
       await productRepo.seedDefaultsIfEmpty(BusinessPreset.garmentSupplies, merchantId: merchantId);
 

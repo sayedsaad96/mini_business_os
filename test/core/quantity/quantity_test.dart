@@ -10,6 +10,12 @@ void main() {
       expect(rescaled.scale, 1000);
     });
 
+    test('applies packaging before testing base-unit precision', () {
+      final quantity = const Quantity(500, scale: 1000);
+      expect(quantity.rescaleExact(1, multiplier: 2), const Quantity(1));
+      expect(() => quantity.rescaleExact(1, multiplier: 0), throwsArgumentError);
+    });
+
     test('rejects a fractional piece and invalid target scale', () {
       expect(
         () => const Quantity(1, scale: 2).rescaleExact(1),
