@@ -1,11 +1,16 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
+import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/expenses/presentation/screens/expense_form_screen.dart';
 import 'package:mini_business_os/features/parties/domain/models/customer.dart';
 import 'package:mini_business_os/features/parties/domain/models/money_account.dart';
@@ -124,6 +129,51 @@ void main() {
       expect(find.text('بند ونوع المصروف *'), findsOneWidget);
       expect(find.text('إيجار المحل'), findsOneWidget);
       expect(find.text('تسجيل المصروف'), findsOneWidget);
+    });
+
+    testWidgets('cashier confirms an above-limit expense using the manager PIN', (tester) async {
+      final activation = getIt<ActivationRepository>();
+      final merchant = (await activation.getActiveMerchant())!;
+      final branch = (await activation.getActiveBranch())!;
+      final staff = StaffRepositoryImpl(db, credentials: testStaffPinCredentials(db));
+      final cashier = await staff.createStaffMember(
+        merchantId: merchant.id, branchId: branch.id, name: 'Cashier', role: UserRole.cashier, pin: '3814',
+      );
+      await staff.createStaffMember(
+        merchantId: merchant.id, branchId: branch.id, name: 'Manager', role: UserRole.manager, pin: '9062',
+      );
+      expect(await getIt<StaffAuthService>().switchActiveUser(userId: cashier.id, pin: '3814'), isTrue);
+      await db.update(db.moneyAccounts).write(const MoneyAccountsCompanion(type: Value('bank')));
+
+      final router = GoRouter(routes: [
+        GoRoute(path: '/', builder: (context, _) => Scaffold(body: TextButton(
+          onPressed: () => context.push('/expense'), child: const Text('فتح المصروف'),
+        ))),
+        GoRoute(path: '/expense', builder: (_, _) => const ExpenseFormScreen()),
+      ]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.tap(find.text('فتح المصروف'));
+      await tester.pumpAndSettle();
+      final amount = find.widgetWithText(TextFormField, 'مبلغ المصروف (ج.م) *');
+      await tester.enterText(amount, '350');
+      final submit = find.text('تسجيل المصروف');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      final reviewTitle = find.text('موافقة واعتماد المدير');
+      for (var i = 0; i < 20 && reviewTitle.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(reviewTitle, findsOneWidget);
+      for (final digit in '9062'.split('')) {
+        await tester.tap(find.text(digit).last);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('فتح المصروف'), findsOneWidget);
+      expect((await db.select(db.expenses).getSingle()).amount, 35000);
+      expect((await db.select(db.postingApprovals).getSingle()).consumedAtMillis, isNotNull);
+      expect(getIt<StaffAuthService>().activeSession?.userId, cashier.id);
     });
   });
 }

@@ -1,18 +1,11 @@
-import '../../../../core/posting/posting_context.dart';
-import 'user_role.dart';
+import 'posting_approval_required.dart';
 
-class CheckoutApprovalRequired extends StateError {
+class CheckoutApprovalRequired extends PostingApprovalRequired {
   CheckoutApprovalRequired({
-    required this.request,
-    required this.context,
-    required this.requiredRole,
-    required this.policyRevision,
-    required this.emergency,
+    required super.request,
+    required super.context,
+    required super.requiredRole,
+    required super.policyRevision,
+    required super.emergency,
   }) : super('يتطلب هذا البيع موافقة ${requiredRole.arabicName}');
-
-  final PostingRequest request;
-  final PostingContext context;
-  final UserRole requiredRole;
-  final String policyRevision;
-  final bool emergency;
 }

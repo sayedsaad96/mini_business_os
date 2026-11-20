@@ -12,7 +12,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    shiftRepo = ShiftRepositoryImpl(db);
+    shiftRepo = ShiftRepositoryImpl.forTesting(db);
 
     await db.into(db.merchants).insert(
           MerchantsCompanion.insert(

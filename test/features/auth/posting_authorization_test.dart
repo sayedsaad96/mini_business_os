@@ -12,15 +12,19 @@ import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/services/local_posting_approvals.dart';
 import 'package:mini_business_os/features/auth/domain/models/checkout_approval_required.dart';
+import 'package:mini_business_os/features/auth/domain/models/posting_approval_required.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/auth/domain/repositories/staff_repository.dart';
 import 'package:mini_business_os/features/auth/domain/repositories/policy_repository.dart';
 import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
+import 'package:mini_business_os/features/expenses/domain/models/expense.dart';
+import 'package:mini_business_os/features/expenses/domain/repositories/expense_repository.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/repositories/sale_repository.dart';
+import 'package:mini_business_os/features/shifts/domain/repositories/shift_repository.dart';
 
 import '../../support/staff_pin_fixture.dart';
 
@@ -197,11 +201,49 @@ void main() {
   }
 
   Future<String> approve(
-    CheckoutApprovalRequired review, {
+    PostingApprovalRequired review, {
     String pin = '9062',
     String? reason,
   }) =>
       getIt<LocalPostingApprovals>().approve(review, pin: pin, reason: reason);
+
+  Future<void> seedExpenseAccount(String id, {String type = 'bank'}) => db
+      .into(db.moneyAccounts)
+      .insert(
+        MoneyAccountsCompanion.insert(
+          id: id,
+          merchantId: 'merchant',
+          branchId: const Value('branch'),
+          name: id,
+          type: type,
+          currentBalance: const Value(100000),
+        ),
+      );
+
+  Expense expenseDraft({int amount = 30001, String accountId = 'bank'}) {
+    final date = DateTime(2026, 11, 21);
+    return Expense(
+      id: 'expense',
+      merchantId: 'merchant',
+      branchId: 'branch',
+      moneyAccountId: accountId,
+      categoryId: 'rent',
+      categoryName: 'Rent',
+      amount: Money(amount),
+      paymentMethod: 'bank_transfer',
+      expenseDate: date,
+      createdAt: date,
+    );
+  }
+
+  Future<PostingApprovalRequired> expenseReview(Expense expense) async {
+    try {
+      await getIt<ExpenseRepository>().recordExpense(expense);
+      throw TestFailure('Expected an expense approval');
+    } on PostingApprovalRequired catch (review) {
+      return review;
+    }
+  }
 
   test(
     'checkout requires an authenticated staff session inside the repository',
@@ -212,6 +254,216 @@ void main() {
       expect(await db.select(db.syncOutbox).get(), isEmpty);
     },
   );
+
+  test(
+    'expense above cashier limit leaves the expense and ledger untouched',
+    () async {
+      await seedExpenseAccount('bank');
+      await enter(await createStaff(UserRole.cashier));
+      expect(
+        (await expenseReview(expenseDraft())).requiredRole,
+        UserRole.manager,
+      );
+      expect(await db.select(db.expenses).get(), isEmpty);
+      expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    },
+  );
+
+  test(
+    'expense approval is exact and rolls back with a failed account movement',
+    () async {
+      await seedExpenseAccount('bank');
+      await seedExpenseAccount('other-bank');
+      await createStaff(UserRole.manager, pin: '9062');
+      final cashier = await createStaff(UserRole.cashier);
+      await enter(cashier);
+      final expense = expenseDraft();
+      final record = getIt<ExpenseRepository>().recordExpense;
+      final approval = await approve(await expenseReview(expense));
+
+      for (final edit in [
+        expense.copyWith(notes: 'edited'),
+        expense.copyWith(moneyAccountId: 'other-bank'),
+      ]) {
+        await expectLater(record(edit, approvalId: approval), throwsStateError);
+      }
+      final bank = db.update(db.moneyAccounts)
+        ..where((row) => row.id.equals('bank'));
+      await bank.write(
+        const MoneyAccountsCompanion(
+          currentBalance: Value(-9223372036854775807),
+        ),
+      );
+      await expectLater(
+        record(expense, approvalId: approval),
+        throwsA(isA<RangeError>()),
+      );
+      expect(
+        (await db.select(db.postingApprovals).getSingle()).consumedAtMillis,
+        isNull,
+      );
+      expect(await db.select(db.expenses).get(), isEmpty);
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+
+      await bank.write(
+        const MoneyAccountsCompanion(currentBalance: Value(100000)),
+      );
+      await Future.wait([
+        record(expense, approvalId: approval),
+        record(expense, approvalId: approval),
+      ]);
+      expect(await db.select(db.expenses).get(), hasLength(1));
+      final debit = (await db.select(db.moneyAccountMovements).get())
+          .singleWhere((move) => move.kind == 'expense');
+      expect(debit.actorId, cashier);
+      expect(debit.deviceId, 'device');
+      expect(debit.shiftId, isNull);
+      expect(debit.signedAmount, -30001);
+      expect(
+        (await db.select(db.postingApprovals).getSingle())
+            .consumedTransactionId,
+        expense.id,
+      );
+      expect(
+        (await db.select(db.syncOutbox).getSingle()).entityType,
+        'expense',
+      );
+      await expectLater(
+        getIt<ExpenseRepository>().deleteExpense(expense.id),
+        throwsStateError,
+      );
+      expect(await db.select(db.expenses).get(), hasLength(1));
+    },
+  );
+
+  test('expense roles enforce an inclusive limit and require owner above the manager cap', () async {
+    await seedExpenseAccount('bank');
+    final record = getIt<ExpenseRepository>().recordExpense;
+    await expectLater(record(expenseDraft()), throwsStateError);
+    await enter(await createStaff(UserRole.viewer));
+    await expectLater(record(expenseDraft(amount: 1)), throwsStateError);
+
+    await enter(await createStaff(UserRole.cashier, pin: '3817'), pin: '3817');
+    expect(
+      (await expenseReview(expenseDraft(amount: 200001))).requiredRole,
+      UserRole.owner,
+    );
+    await record(expenseDraft(amount: 30000));
+    await enter(
+      await createStaff(UserRole.accountant, pin: '8516'),
+      pin: '8516',
+    );
+    await record(
+      expenseDraft(amount: 500000).copyWith(id: 'accountant-expense'),
+    );
+    expect(await db.select(db.expenses).get(), hasLength(2));
+  });
+
+  test('revising the expense policy invalidates an unspent approval', () async {
+    await seedExpenseAccount('bank');
+    await createStaff(UserRole.manager, pin: '9062');
+    await enter(await createStaff(UserRole.cashier));
+    final expense = expenseDraft();
+    final approval = await approve(await expenseReview(expense));
+    final policies = getIt<PolicyRepository>();
+    await policies.savePolicy(
+      await policies.getPolicyForRole(
+        merchantId: 'merchant',
+        role: UserRole.manager,
+      ),
+    );
+
+    await expectLater(
+      getIt<ExpenseRepository>().recordExpense(expense, approvalId: approval),
+      throwsStateError,
+    );
+    expect(
+      (await db.select(db.postingApprovals).getSingle()).consumedAtMillis,
+      isNull,
+    );
+    expect(await db.select(db.expenses).get(), isEmpty);
+  });
+
+  test('opening a shift binds it to the current operator and allows a cash expense', () async {
+    await seedExpenseAccount('drawer', type: 'cash');
+    final shifts = getIt<ShiftRepository>();
+    final open = shifts.openShift;
+    await expectLater(
+      open(
+        merchantId: 'merchant',
+        branchId: 'branch',
+        openingCash: const Money(0),
+      ),
+      throwsStateError,
+    );
+    final cashier = await createStaff(UserRole.cashier);
+    await enter(cashier);
+    await expectLater(
+      open(
+        merchantId: 'merchant',
+        branchId: 'branch',
+        userId: 'different-user',
+        openingCash: const Money(0),
+      ),
+      throwsStateError,
+    );
+    final shift = await open(
+      merchantId: 'merchant',
+      branchId: 'branch',
+      openingCash: const Money(0),
+    );
+    expect(shift.userId, cashier);
+    expect(shift.deviceId, 'device');
+
+    final expense = expenseDraft(
+      amount: 100,
+      accountId: 'drawer',
+    ).copyWith(paymentMethod: 'cash');
+    await getIt<ExpenseRepository>().recordExpense(expense);
+    final debit = (await db.select(db.moneyAccountMovements).get()).singleWhere(
+      (move) => move.kind == 'expense',
+    );
+    expect(debit.shiftId, shift.id);
+  });
+
+  test('cash expense requires the active employee shift even when the drawer has a balance', () async {
+    await seedExpenseAccount('drawer', type: 'cash');
+    final cashier = await createStaff(UserRole.cashier);
+    await enter(cashier);
+    final record = getIt<ExpenseRepository>().recordExpense;
+    final expense = expenseDraft(
+      amount: 100,
+      accountId: 'drawer',
+    ).copyWith(paymentMethod: 'cash');
+    await expectLater(record(expense), throwsStateError);
+    await db
+        .into(db.cashShifts)
+        .insert(
+          CashShiftsCompanion.insert(
+            id: 'shift',
+            merchantId: 'merchant',
+            branchId: 'branch',
+            userId: Value(cashier),
+            deviceId: const Value('device'),
+            shiftNumber: 1,
+            openedAt: DateTime.now(),
+            openingCash: 0,
+            status: const Value('close_pending_approval'),
+          ),
+        );
+    await expectLater(record(expense), throwsStateError);
+    await expectLater(
+      getIt<ShiftRepository>().openShift(
+        merchantId: 'merchant',
+        branchId: 'branch',
+        openingCash: const Money(0),
+      ),
+      throwsStateError,
+    );
+    expect(await db.select(db.expenses).get(), isEmpty);
+    expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+  });
 
   test(
     'cashier cannot post a discount above policy without approval',

@@ -3,16 +3,17 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/money.dart';
-import 'package:mini_business_os/features/expenses/data/repositories/expense_repository_impl.dart';
 import 'package:mini_business_os/features/expenses/domain/models/expense.dart';
+import 'package:mini_business_os/features/expenses/domain/repositories/expense_repository.dart';
+
+import '../../support/fixture_expense_staff.dart';
 
 void main() {
   late AppDatabase db;
-  late ExpenseRepositoryImpl repo;
+  late ExpenseRepository repo;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    repo = ExpenseRepositoryImpl(db);
 
     // Setup base merchant, branch, money account
     await db.into(db.merchants).insert(
@@ -43,6 +44,7 @@ void main() {
             currentBalance: const Value(200000), // 2,000.00 EGP
           ),
         );
+    repo = await expenseRepositoryForFixture(db, 'm-exp-1', 'b-exp-1');
   });
 
   tearDown(() async {
@@ -82,11 +84,15 @@ void main() {
           .singleWhere((m) => m.kind == 'expense');
       expect(movement.transactionId, 'exp-101');
       expect(movement.signedAmount, -50000);
+      expect(movement.shiftId, 'expense-fixture-shift');
+      expect(movement.deviceId, 'expense-fixture-device');
+      expect(movement.sessionId, isNotNull);
 
       // Verify audit log
       final logs = await (db.select(db.auditLogs)..where((l) => l.action.equals('expense_recorded'))).get();
       expect(logs.length, equals(1));
       expect(logs.first.entityId, equals('exp-101'));
+      expect(logs.first.userId, movement.actorId);
     });
 
     test('rejects an account from another branch and rolls back the expense', () async {
@@ -160,6 +166,7 @@ void main() {
       expect(account.currentBalance, equals(185000)); // 200,000 - 15,000
 
       await repo.deleteExpense('exp-del');
+      await repo.deleteExpense('exp-del');
 
       // Account should be restored
       account = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-drawer-1'))).getSingle();
@@ -168,6 +175,8 @@ void main() {
           .singleWhere((m) => m.kind == 'expense_reversal');
       expect(reversal.transactionId, 'exp-del');
       expect(reversal.signedAmount, 15000);
+      expect(reversal.shiftId, 'expense-fixture-shift');
+      expect((await db.select(db.syncOutbox).get()).map((event) => event.operation), containsAll(['insert', 'delete']));
 
       final expenses = await repo.getExpenses(merchantId: 'm-exp-1');
       expect(expenses.isEmpty, isTrue);

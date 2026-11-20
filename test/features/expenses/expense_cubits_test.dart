@@ -3,8 +3,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/money.dart';
-import 'package:mini_business_os/features/expenses/data/repositories/expense_repository_impl.dart';
 import 'package:mini_business_os/features/expenses/domain/models/expense_category.dart';
+import 'package:mini_business_os/features/expenses/domain/repositories/expense_repository.dart';
 import 'package:mini_business_os/features/expenses/presentation/cubit/expense_form_cubit.dart';
 import 'package:mini_business_os/features/expenses/presentation/cubit/expenses_list_cubit.dart';
 import 'package:mini_business_os/features/parties/data/repositories/party_repository_impl.dart';
@@ -13,14 +13,15 @@ import 'package:mini_business_os/features/parties/domain/models/supplier.dart';
 import 'package:mini_business_os/features/parties/presentation/cubit/disbursement_voucher_cubit.dart';
 import 'package:mini_business_os/features/parties/presentation/cubit/receipt_voucher_cubit.dart';
 
+import '../../support/fixture_expense_staff.dart';
+
 void main() {
   late AppDatabase db;
-  late ExpenseRepositoryImpl expenseRepo;
+  late ExpenseRepository expenseRepo;
   late PartyRepositoryImpl partyRepo;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    expenseRepo = ExpenseRepositoryImpl(db);
     partyRepo = PartyRepositoryImpl(db);
 
     // Setup base merchant, branch, accounts, customer, supplier
@@ -79,6 +80,7 @@ void main() {
         updatedAt: DateTime.now(),
       ),
     );
+    expenseRepo = await expenseRepositoryForFixture(db, 'm-1', 'b-1');
   });
 
   tearDown(() async {

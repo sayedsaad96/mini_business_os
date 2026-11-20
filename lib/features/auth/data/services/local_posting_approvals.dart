@@ -8,6 +8,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/checkout_approval_required.dart';
 import '../../domain/models/policy_limit.dart';
+import '../../domain/models/posting_approval_required.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/repositories/policy_repository.dart';
 import '../../domain/services/staff_auth_service.dart';
@@ -31,7 +32,7 @@ class LocalPostingApprovals {
     final grant = approvalId == null ? null : await _findGrant(approvalId);
     if (approvalId != null &&
         (grant == null || !_matches(grant, request, context, terms))) {
-      throw StateError('الموافقة لا تطابق عملية البيع الحالية');
+      throw StateError('الموافقة لا تطابق العملية الحالية');
     }
 
     if (grant != null && grant.consumedAtMillis != null) {
@@ -55,7 +56,7 @@ class LocalPostingApprovals {
         grant.policyRevision != requirement.policyRevision ||
         now < grant.createdAtMillis ||
         now >= grant.expiresAtMillis) {
-      throw StateError('انتهت صلاحية الموافقة أو تغيّرت سياسة البيع');
+      throw StateError('انتهت صلاحية الموافقة أو تغيّرت شروط العملية');
     }
     final reviewer = await _roleOf(grant.approverId, context);
     _requireReviewer(reviewer, grant.approverId, requirement);
@@ -73,7 +74,9 @@ class LocalPostingApprovals {
                 consumedTransactionId: Value(request.transactionId),
               ),
             );
-    if (claimed != 1) throw StateError('تعذّر استخدام الموافقة على هذا البيع');
+    if (claimed != 1) {
+      throw StateError('تعذّر استخدام الموافقة على هذه العملية');
+    }
     if (grant.emergencyReason != null) {
       await _recordEmergency(grant, DateTime.fromMillisecondsSinceEpoch(now));
     }
@@ -82,7 +85,7 @@ class LocalPostingApprovals {
   }
 
   Future<String> approve(
-    CheckoutApprovalRequired review, {
+    PostingApprovalRequired review, {
     required String pin,
     String? reason,
   }) async {
@@ -109,8 +112,8 @@ class LocalPostingApprovals {
           current.policyRevision != review.policyRevision ||
           current.requiredRole != review.requiredRole ||
           current.emergency != review.emergency ||
-          await _saleExists(request.transactionId, context)) {
-        throw StateError('تغيّرت العملية أو سياسة البيع. اطلب موافقة جديدة.');
+          await _documentExists(request, context)) {
+        throw StateError('تغيّرت العملية أو شروطها. اطلب موافقة جديدة.');
       }
       final reviewer = await _roleOf(approver.id, context);
       _requireReviewer(reviewer, approver.id, current);
@@ -149,11 +152,17 @@ class LocalPostingApprovals {
               branchId: context.branchId,
               requestedByUserId: context.actorId,
               approvedByUserId: Value(approver.id),
-              actionType: terms.discountMinor > 0
-                  ? 'discount'
-                  : 'priceOverride',
+              actionType: switch (terms) {
+                ExpenseApprovalTerms() => 'expense',
+                CheckoutApprovalTerms(:final discountMinor)
+                    when discountMinor > 0 =>
+                  'discount',
+                _ => 'priceOverride',
+              },
               targetEntityId: request.transactionId,
-              targetEntityDescription: 'فاتورة نقطة بيع',
+              targetEntityDescription: terms is ExpenseApprovalTerms
+                  ? terms.categoryName
+                  : 'فاتورة نقطة بيع',
               requestedValue: terms.amountMinor.toString(),
               policyLimit: current.requiredRole.arabicName,
               status: emergency ? 'emergencyOverride' : 'approvedLocally',
@@ -167,40 +176,114 @@ class LocalPostingApprovals {
     });
   }
 
-  CheckoutApprovalTerms _validate(
+  PostingApprovalTerms _validate(
     PostingRequest request,
     PostingContext context,
   ) {
     _requireSession(context);
-    final terms = request.checkoutTerms;
-    if (request.action != saleCheckoutAction ||
-        request.transactionId.isEmpty ||
+    final terms = switch (request.action) {
+      saleCheckoutAction => request.checkoutTerms,
+      expenseRecordAction => request.expenseTerms,
+      _ => null,
+    };
+    if (request.transactionId.isEmpty ||
         request.payloadHash.isEmpty ||
         terms == null ||
-        !terms.amountsValid ||
         terms.amountMinor < 0 ||
-        terms.discountMinor < 0 ||
-        terms.catalogGrossMinor < 0 ||
+        (terms is CheckoutApprovalTerms &&
+            (!terms.amountsValid ||
+                terms.discountMinor < 0 ||
+                terms.catalogGrossMinor < 0)) ||
+        (terms is ExpenseApprovalTerms && terms.amountMinor == 0) ||
         terms.currency.isEmpty ||
         terms.documentRevision.isEmpty ||
         (request.merchantId != null &&
             request.merchantId != context.merchantId) ||
         (request.branchId != null && request.branchId != context.branchId) ||
         (request.sessionId != null && request.sessionId != context.sessionId)) {
-      throw StateError('بيانات عملية البيع غير صالحة للتحقق من الموافقة');
+      throw StateError('بيانات العملية غير صالحة للتحقق من الموافقة');
     }
     return terms;
   }
 
-  Future<CheckoutApprovalRequired?> _requirement(
+  Future<PostingApprovalRequired?> _requirement(
+    PostingRequest request,
+    PostingContext context,
+    PostingApprovalTerms terms,
+  ) async {
+    final role = await _roleOf(context.actorId, context);
+    if (terms is ExpenseApprovalTerms) {
+      return _expenseRequirement(request, context, terms, role);
+    }
+    return _checkoutRequirement(
+      request,
+      context,
+      terms as CheckoutApprovalTerms,
+      role,
+    );
+  }
+
+  Future<PostingApprovalRequired?> _expenseRequirement(
+    PostingRequest request,
+    PostingContext context,
+    ExpenseApprovalTerms terms,
+    UserRole? role,
+  ) async {
+    if (role == UserRole.owner) return null;
+    if (role == null || role == UserRole.viewer) {
+      throw StateError('لا يملك الموظف صلاحية تسجيل مصروف');
+    }
+    final actorPolicy = await _policies.getPolicyForRole(
+      merchantId: context.merchantId,
+      role: role,
+    );
+    if (terms.currency != actorPolicy.maxExpenseAmount.currency.code) {
+      throw StateError('عملة المصروف لا تطابق سياسة الصرف');
+    }
+    if (terms.amountMinor <= actorPolicy.maxExpenseAmount.minorUnits) {
+      return null;
+    }
+    final managerPolicy = role == UserRole.cashier
+        ? await _policies.getPolicyForRole(
+            merchantId: context.merchantId,
+            role: UserRole.manager,
+          )
+        : null;
+    final requiredRole =
+        managerPolicy != null &&
+            terms.amountMinor <= managerPolicy.maxExpenseAmount.minorUnits
+        ? UserRole.manager
+        : UserRole.owner;
+    return PostingApprovalRequired(
+      'يتطلب هذا المصروف موافقة ${requiredRole.arabicName}',
+      request: request,
+      context: context,
+      requiredRole: requiredRole,
+      policyRevision: _hash([
+        'expense-policy-v1',
+        _expensePolicySnapshot(actorPolicy),
+        if (managerPolicy != null) _expensePolicySnapshot(managerPolicy),
+        terms.shiftId,
+      ]),
+    );
+  }
+
+  List<Object?> _expensePolicySnapshot(PolicyLimit policy) => [
+    policy.id,
+    policy.role.name,
+    policy.revision,
+    policy.maxExpenseAmount.minorUnits,
+  ];
+
+  Future<CheckoutApprovalRequired?> _checkoutRequirement(
     PostingRequest request,
     PostingContext context,
     CheckoutApprovalTerms terms,
+    UserRole? role,
   ) async {
     if (!terms.catalogPricesKnown) {
       throw StateError('تعذّر التحقق من سعر الصنف في دليل الفرع');
     }
-    final role = await _roleOf(context.actorId, context);
     if (role == UserRole.owner) return null;
     if (role != UserRole.cashier && role != UserRole.manager) {
       throw StateError('لا يملك الموظف صلاحية البيع');
@@ -281,7 +364,7 @@ class LocalPostingApprovals {
   void _requireReviewer(
     UserRole? reviewer,
     String id,
-    CheckoutApprovalRequired requirement,
+    PostingApprovalRequired requirement,
   ) {
     if (id == requirement.context.actorId ||
         reviewer == null ||
@@ -298,13 +381,30 @@ class LocalPostingApprovals {
         session.deviceId != context.deviceId ||
         session.merchantId != context.merchantId ||
         session.branchId != context.branchId) {
-      throw StateError('تغيّرت جلسة الموظف أثناء اعتماد عملية البيع');
+      throw StateError('تغيّرت جلسة الموظف أثناء اعتماد العملية');
     }
   }
 
   Future<PostingApprovalRow?> _findGrant(String id) => (_db.select(
     _db.postingApprovals,
   )..where((row) => row.id.equals(id))).getSingleOrNull();
+
+  Future<bool> _documentExists(
+    PostingRequest request,
+    PostingContext context,
+  ) async {
+    if (request.action == saleCheckoutAction) {
+      return _saleExists(request.transactionId, context);
+    }
+    return await (_db.select(_db.expenses)..where(
+              (row) =>
+                  row.id.equals(request.transactionId) &
+                  row.merchantId.equals(context.merchantId) &
+                  row.branchId.equals(context.branchId),
+            ))
+            .getSingleOrNull() !=
+        null;
+  }
 
   Future<bool> _saleExists(String id, PostingContext context) async =>
       await (_db.select(_db.sales)..where(
@@ -322,7 +422,7 @@ class LocalPostingApprovals {
     PostingApprovalRow grant,
     PostingRequest request,
     PostingContext context,
-    CheckoutApprovalTerms terms,
+    PostingApprovalTerms terms,
   ) =>
       grant.merchantId == context.merchantId &&
       grant.branchId == context.branchId &&

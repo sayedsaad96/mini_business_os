@@ -6,6 +6,7 @@ import '../../data/services/local_posting_approvals.dart';
 import '../../domain/models/approval_action.dart';
 import '../../domain/models/checkout_approval_required.dart';
 import '../../domain/models/pin_temporarily_blocked.dart';
+import '../../domain/models/posting_approval_required.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/repositories/approval_repository.dart';
 import '../../domain/services/staff_auth_service.dart';
@@ -19,7 +20,7 @@ class ManagerOverrideDialog extends StatefulWidget {
   final String policyLimitDescription;
   final UserRole requiredRole;
   final bool isEmergencyCapApplicable;
-  final CheckoutApprovalRequired? checkoutApproval;
+  final PostingApprovalRequired? postingApproval;
 
   const ManagerOverrideDialog({
     super.key,
@@ -30,7 +31,7 @@ class ManagerOverrideDialog extends StatefulWidget {
     required this.policyLimitDescription,
     required this.requiredRole,
     this.isEmergencyCapApplicable = false,
-    this.checkoutApproval,
+    this.postingApproval,
   });
 
   factory ManagerOverrideDialog.forCheckout(CheckoutApprovalRequired review) {
@@ -45,7 +46,25 @@ class ManagerOverrideDialog extends StatefulWidget {
       ),
       policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
       requiredRole: review.requiredRole, isEmergencyCapApplicable: review.emergency,
-      checkoutApproval: review,
+      postingApproval: review,
+    );
+  }
+
+  factory ManagerOverrideDialog.forExpense(PostingApprovalRequired review) {
+    final terms = review.request.expenseTerms!;
+    return ManagerOverrideDialog(
+      merchantId: review.context.merchantId,
+      branchId: review.context.branchId,
+      requestedByUserId: review.context.actorId,
+      action: ApprovalAction(
+        type: ApprovalActionType.expense,
+        targetEntityId: review.request.transactionId,
+        targetEntityDescription: terms.categoryName,
+        requestedAmount: Money(terms.amountMinor),
+      ),
+      policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
+      requiredRole: review.requiredRole,
+      postingApproval: review,
     );
   }
 
@@ -94,10 +113,10 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
     }
 
     try {
-      final checkout = widget.checkoutApproval;
-      if (checkout != null) {
+      final review = widget.postingApproval;
+      if (review != null) {
         final approvalId = await getIt<LocalPostingApprovals>().approve(
-          checkout, pin: _enteredPin, reason: _reasonController.text,
+          review, pin: _enteredPin, reason: _reasonController.text,
         );
         if (!mounted) return;
         if (!identical(auth.activeSession, session)) {
@@ -284,7 +303,7 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                   controller: _reasonController,
                   enabled: !_isVerifying,
                   decoration: InputDecoration(
-                    labelText: widget.checkoutApproval != null && widget.isEmergencyCapApplicable
+                    labelText: widget.postingApproval != null && widget.isEmergencyCapApplicable
                         ? 'سبب الموافقة الطارئة (مطلوب)' : 'ملاحظة الموافقة (اختياري)',
                     labelStyle: const TextStyle(fontSize: 12),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -336,7 +355,7 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
 
                 const SizedBox(height: 12),
                 TextButton(
-                  onPressed: () => Navigator.pop(context, widget.checkoutApproval == null ? false : null),
+                  onPressed: () => Navigator.pop(context, widget.postingApproval == null ? false : null),
                   child: const Text('إلغاء التجاوز', style: TextStyle(color: AppTheme.slateSecondary)),
                 ),
               ],

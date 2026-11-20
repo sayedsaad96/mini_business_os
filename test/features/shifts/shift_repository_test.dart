@@ -13,7 +13,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    shiftRepo = ShiftRepositoryImpl(db);
+    shiftRepo = ShiftRepositoryImpl.forTesting(db);
     partyRepo = PartyRepositoryImpl(db);
 
     // 1. Setup Merchant and Branch

@@ -1,16 +1,29 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/database/app_database.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/cash_shift.dart';
 import '../../domain/models/shift_summary.dart';
 import '../../domain/repositories/shift_repository.dart';
 
 class ShiftRepositoryImpl implements ShiftRepository {
   final AppDatabase _db;
+  final PostingAuthority? _openingAuthority;
   final Uuid _uuid;
 
-  ShiftRepositoryImpl(this._db, [Uuid? uuid]) : _uuid = uuid ?? const Uuid();
+  ShiftRepositoryImpl(
+    AppDatabase db,
+    PostingAuthority openingAuthority, [
+    Uuid? uuid,
+  ]) : this._(db, openingAuthority, uuid);
+
+  ShiftRepositoryImpl.forTesting(AppDatabase db, [Uuid? uuid])
+    : this._(db, null, uuid);
+
+  ShiftRepositoryImpl._(this._db, this._openingAuthority, Uuid? uuid)
+    : _uuid = uuid ?? const Uuid();
 
   @override
   Future<CashShift?> getActiveShift(String branchId) async {
@@ -31,31 +44,70 @@ class ShiftRepositoryImpl implements ShiftRepository {
     String? deviceId,
     required Money openingCash,
   }) async {
+    final authority = _openingAuthority;
+    final sessionId = authority?.captureSession();
+    final shiftId = _uuid.v4();
+    if (openingCash.isNegative) {
+      throw ArgumentError('نقدية بداية الوردية يجب ألا تكون سالبة');
+    }
     return await _db.transaction(() async {
-      // 1. Verify no existing open shift for this branch
-      final active = await getActiveShift(branchId);
+      final posting = authority == null
+          ? null
+          : await authority.resolve(
+              PostingRequest(
+                transactionId: shiftId,
+                action: shiftOpenAction,
+                payloadHash:
+                    '${openingCash.currency.code}:${openingCash.minorUnits}',
+                merchantId: merchantId,
+                branchId: branchId,
+                sessionId: sessionId,
+              ),
+              sessionId!,
+            );
+      if (posting != null &&
+          ((userId != null && userId != posting.actorId) ||
+              (deviceId != null && deviceId != posting.deviceId))) {
+        throw StateError('الوردية يجب أن تخص الموظف والجهاز الحاليين');
+      }
+      final openedBy = posting?.actorId ?? userId;
+      final registeredDevice = posting?.deviceId ?? deviceId;
+      final active =
+          await (_db.select(_db.cashShifts)
+                ..where(
+                  (row) =>
+                      row.merchantId.equals(merchantId) &
+                      row.branchId.equals(branchId) &
+                      row.status.isIn(['open', 'close_pending_approval']),
+                )
+                ..limit(1))
+              .getSingleOrNull();
       if (active != null) {
-        throw StateError('توجد وردية مفتوحة بالفعل لهذا الفرع برقم #${active.shiftNumber}');
+        throw StateError(
+          'أقفل الوردية رقم ${active.shiftNumber} قبل فتح وردية جديدة',
+        );
       }
 
       // 2. Determine next shift number
-      final lastShift = await (_db.select(_db.cashShifts)
-            ..where((s) => s.branchId.equals(branchId))
-            ..orderBy([(s) => OrderingTerm.desc(s.shiftNumber)])
-            ..limit(1))
-          .getSingleOrNull();
+      final lastShift =
+          await (_db.select(_db.cashShifts)
+                ..where((s) => s.branchId.equals(branchId))
+                ..orderBy([(s) => OrderingTerm.desc(s.shiftNumber)])
+                ..limit(1))
+              .getSingleOrNull();
 
       final nextNumber = (lastShift?.shiftNumber ?? 0) + 1;
-      final shiftId = _uuid.v4();
       final now = DateTime.now();
 
-      await _db.into(_db.cashShifts).insert(
+      await _db
+          .into(_db.cashShifts)
+          .insert(
             CashShiftsCompanion.insert(
               id: shiftId,
               merchantId: merchantId,
               branchId: branchId,
-              userId: Value(userId),
-              deviceId: Value(deviceId),
+              userId: Value(openedBy),
+              deviceId: Value(registeredDevice),
               shiftNumber: nextNumber,
               openedAt: now,
               openingCash: openingCash.minorUnits,
@@ -64,25 +116,30 @@ class ShiftRepositoryImpl implements ShiftRepository {
             ),
           );
 
-      await _db.into(_db.auditLogs).insert(
+      await _db
+          .into(_db.auditLogs)
+          .insert(
             AuditLogsCompanion.insert(
               id: _uuid.v4(),
               merchantId: merchantId,
               branchId: Value(branchId),
-              userId: Value(userId ?? 'system'),
+              userId: Value(openedBy ?? 'system'),
               action: 'shift_opened',
               entityType: 'shift',
               entityId: shiftId,
-              detailsJson: Value('{"shiftNumber":$nextNumber,"openingCash":${openingCash.minorUnits}}'),
+              detailsJson: Value(
+                '{"shiftNumber":$nextNumber,"openingCash":${openingCash.minorUnits}}',
+              ),
             ),
           );
 
+      if (posting != null) authority!.verifyCurrentSession(posting);
       return CashShift(
         id: shiftId,
         merchantId: merchantId,
         branchId: branchId,
-        userId: userId,
-        deviceId: deviceId,
+        userId: openedBy,
+        deviceId: registeredDevice,
         shiftNumber: nextNumber,
         openedAt: now,
         openingCash: openingCash,

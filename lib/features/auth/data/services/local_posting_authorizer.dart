@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/posting/posting_context.dart';
+import '../../domain/models/user_role.dart';
 import '../../domain/services/staff_auth_service.dart';
 import 'local_posting_approvals.dart';
 
@@ -36,17 +37,18 @@ class LocalPostingAuthorizer
 
   @override
   Future<PostingContext> resolve(PostingRequest request, String sessionId) {
-    _requireCheckoutAction(request);
+    _requireSupportedAction(request);
     return _resolve(
       merchantId: request.merchantId,
       branchId: request.branchId,
       sessionId: sessionId,
+      action: request.action,
     );
   }
 
   @override
   Future<void> authorize(PostingRequest request, PostingContext context) async {
-    _requireCheckoutAction(request);
+    _requireSupportedAction(request);
     verifyCurrentSession(context);
     await _resolve(
       merchantId: request.merchantId ?? context.merchantId,
@@ -54,8 +56,12 @@ class LocalPostingAuthorizer
       sessionId: request.sessionId ?? context.sessionId,
       cashierId: context.actorId,
       deviceId: context.deviceId,
+      action: request.action,
     );
-    await _approvals.authorize(request, context);
+    if (request.action == saleCheckoutAction ||
+        request.action == expenseRecordAction) {
+      await _approvals.authorize(request, context);
+    }
   }
 
   @override
@@ -64,8 +70,14 @@ class LocalPostingAuthorizer
     PostingContext context,
   ) => _approvals.authorize(request, context, allowSaleReplay: true);
 
-  void _requireCheckoutAction(PostingRequest request) {
-    if (request.action != saleCheckoutAction || request.checkoutTerms == null) {
+  void _requireSupportedAction(PostingRequest request) {
+    final supported = switch (request.action) {
+      saleCheckoutAction => request.checkoutTerms != null,
+      expenseRecordAction => request.expenseTerms != null,
+      expenseReverseAction || shiftOpenAction => request.approvalId == null,
+      _ => false,
+    };
+    if (!supported) {
       throw StateError('هذا الإجراء يحتاج سياسة ترحيل معتمدة');
     }
   }
@@ -74,6 +86,7 @@ class LocalPostingAuthorizer
     String? merchantId,
     String? branchId,
     required String sessionId,
+    String action = saleCheckoutAction,
     String? cashierId,
     String? deviceId,
   }) async {
@@ -89,11 +102,10 @@ class LocalPostingAuthorizer
     final membership = await _db
         .customSelect(
           '''
-      SELECT u.id FROM users u
+      SELECT u.role FROM users u
       JOIN branches b ON b.id = u.branch_id AND b.merchant_id = u.merchant_id AND b.status = 'active'
       JOIN devices d ON d.branch_id = b.id AND d.merchant_id = b.merchant_id AND d.is_active = 1
       WHERE u.id = ? AND u.merchant_id = ? AND b.id = ? AND d.id = ? AND u.is_active = 1
-        AND u.role IN ('owner', 'manager', 'cashier')
         AND (SELECT COUNT(*) FROM devices WHERE is_active = 1) = 1
       ''',
           variables: [
@@ -105,8 +117,23 @@ class LocalPostingAuthorizer
           readsFrom: {_db.users, _db.branches, _db.devices},
         )
         .getSingleOrNull();
-    if (membership == null) {
-      throw StateError('الموظف أو الجهاز غير مصرح له بالبيع في هذا الفرع');
+    final allowedRoles = switch (action) {
+      expenseReverseAction => const {UserRole.owner},
+      expenseRecordAction || shiftOpenAction => const {
+        UserRole.owner,
+        UserRole.manager,
+        UserRole.cashier,
+        UserRole.accountant,
+      },
+      _ => const {UserRole.owner, UserRole.manager, UserRole.cashier},
+    };
+    if (membership == null ||
+        !allowedRoles.any(
+          (role) => role.name == membership.read<String>('role'),
+        )) {
+      throw StateError(
+        'الموظف أو الجهاز غير مصرح له بهذه العملية في هذا الفرع',
+      );
     }
     final context = PostingContext(
       merchantId: session.merchantId,

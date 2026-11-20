@@ -1,5 +1,8 @@
 const postingBundleEntityType = 'posting_bundle';
 const saleCheckoutAction = 'sale.checkout';
+const expenseRecordAction = 'expense.record';
+const expenseReverseAction = 'expense.reverse';
+const shiftOpenAction = 'shift.open';
 
 typedef DocumentAllocator = Future<String> Function(
   String documentType,
@@ -56,18 +59,45 @@ class PostingRequest {
     this.branchId,
     this.sessionId,
     this.checkoutTerms,
+    this.expenseTerms,
   });
   final String transactionId, action, payloadHash;
   final String? approvalId;
   final String? merchantId, branchId, sessionId;
   final CheckoutApprovalTerms? checkoutTerms;
+  final ExpenseApprovalTerms? expenseTerms;
 }
 
-class CheckoutApprovalTerms {
-  const CheckoutApprovalTerms({
+class PostingApprovalTerms {
+  const PostingApprovalTerms({
     required this.documentRevision,
     required this.amountMinor,
     required this.currency,
+  });
+
+  final String documentRevision;
+  final int amountMinor;
+  final String currency;
+}
+
+class ExpenseApprovalTerms extends PostingApprovalTerms {
+  const ExpenseApprovalTerms({
+    required super.documentRevision,
+    required super.amountMinor,
+    required super.currency,
+    required this.categoryName,
+    this.shiftId,
+  });
+
+  final String categoryName;
+  final String? shiftId;
+}
+
+class CheckoutApprovalTerms extends PostingApprovalTerms {
+  const CheckoutApprovalTerms({
+    required super.documentRevision,
+    required super.amountMinor,
+    required super.currency,
     required this.catalogGrossMinor,
     required this.discountMinor,
     this.catalogPricesKnown = true,
@@ -75,9 +105,6 @@ class CheckoutApprovalTerms {
     this.amountsValid = true,
   });
 
-  final String documentRevision;
-  final int amountMinor;
-  final String currency;
   final int catalogGrossMinor;
   final int discountMinor;
   final bool catalogPricesKnown;

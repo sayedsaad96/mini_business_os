@@ -4,7 +4,7 @@ import '../models/expense.dart';
 /// Contract for recording, querying, and aggregating operational expenses ("صرفت").
 abstract class ExpenseRepository {
   /// Atomically records an expense, deducts amount from target money account, and records audit log.
-  Future<void> recordExpense(Expense expense);
+  Future<void> recordExpense(Expense expense, {String? approvalId});
 
   /// Retrieves list of expenses filtered by date range and optional category.
   Future<List<Expense>> getExpenses({

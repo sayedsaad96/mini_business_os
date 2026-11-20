@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/money/money.dart';
+import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import '../../domain/models/expense.dart';
@@ -36,52 +37,64 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
           ? accounts.firstWhere((a) => a.isDefault, orElse: () => accounts.first)
           : null;
 
+      if (isClosed) return;
       emit(state.copyWith(
         isLoading: false,
         moneyAccounts: accounts,
         selectedAccount: defaultAccount,
       ));
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(isLoading: false, errorMessage: 'تعذر تحميل الخزائن: $e'));
     }
   }
 
   void selectCategory(ExpenseCategory category) {
+    if (state.isSubmitting) return;
     emit(state.copyWith(selectedCategory: category));
   }
 
   void selectAccount(MoneyAccount? account) {
+    if (state.isSubmitting) return;
     emit(state.copyWith(selectedAccount: account));
   }
 
   void setPaymentMethod(String method) {
+    if (state.isSubmitting) return;
     emit(state.copyWith(paymentMethod: method));
   }
 
   void setAmount(Money amount) {
+    if (state.isSubmitting) return;
     emit(state.copyWith(amount: amount));
   }
 
   void setRecipient(String recipient) {
+    if (state.isSubmitting) return;
     emit(state.copyWith(recipientName: recipient));
   }
 
   void setReceiptNumber(String receiptNumber) {
+    if (state.isSubmitting) return;
     emit(state.copyWith(receiptNumber: receiptNumber));
   }
 
   void setNotes(String notes) {
+    if (state.isSubmitting) return;
     emit(state.copyWith(notes: notes));
   }
 
   void setExpenseDate(DateTime date) {
+    if (state.isSubmitting) return;
     emit(state.copyWith(expenseDate: date));
   }
 
   Future<bool> submitExpense({
     required String merchantId,
     required String branchId,
+    Future<String?> Function(PostingApprovalRequired)? requestApproval,
   }) async {
+    if (state.isSubmitting || isClosed) return false;
     if (state.selectedAccount == null) {
       emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة أو طريقة الدفع'));
       return false;
@@ -111,10 +124,23 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
         createdAt: DateTime.now(),
       );
 
-      await _expenseRepo.recordExpense(expense);
+      try {
+        await _expenseRepo.recordExpense(expense);
+      } on PostingApprovalRequired catch (review) {
+        if (requestApproval == null) rethrow;
+        final approvalId = await requestApproval(review);
+        if (isClosed) return false;
+        if (approvalId == null) {
+          emit(state.copyWith(isSubmitting: false));
+          return false;
+        }
+        await _expenseRepo.recordExpense(expense, approvalId: approvalId);
+      }
+      if (isClosed) return false;
       emit(state.copyWith(isSubmitting: false, isSuccess: true));
       return true;
     } catch (e) {
+      if (isClosed) return false;
       emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل حفظ المصروف: $e'));
       return false;
     }

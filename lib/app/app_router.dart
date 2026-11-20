@@ -147,15 +147,32 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
       ),
       GoRoute(
         path: '/expenses',
-        builder: (context, state) => const ExpensesListScreen(),
+        builder: (context, state) => BlocBuilder<StaffAuthCubit, StaffAuthState>(
+          bloc: getIt<StaffAuthCubit>(),
+          builder: (context, authState) {
+            final auth = getIt<StaffAuthService>();
+            return ExpensesListScreen(
+              reversalSessionId: !authState.isLocked && auth.activeUser?.isOwner == true
+                  ? auth.activeSession?.id : null,
+            );
+          },
+        ),
       ),
       GoRoute(
         path: '/expenses/new',
-        builder: (context, state) => const ExpenseFormScreen(),
+        builder: (context, state) => _StaffAccessScreen(
+          roles: const {UserRole.owner, UserRole.manager, UserRole.cashier, UserRole.accountant},
+          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل المصروفات',
+          builder: (_) => const ExpenseFormScreen(),
+        ),
       ),
       GoRoute(
         path: '/shifts',
-        builder: (context, state) => const CashShiftScreen(),
+        builder: (context, state) => _StaffAccessScreen(
+          roles: const {UserRole.owner, UserRole.manager, UserRole.cashier, UserRole.accountant},
+          prompt: 'سجّل الدخول لإدارة الوردية',
+          builder: (_) => const CashShiftScreen(),
+        ),
       ),
       GoRoute(
         path: '/returns',

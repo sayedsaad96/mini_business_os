@@ -4,25 +4,30 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../domain/models/expense_category.dart';
 import '../cubit/expenses_list_cubit.dart';
 import '../cubit/expenses_list_state.dart';
 
 /// Screen displaying the history of operational expenses ("سجل المصروفات").
 class ExpensesListScreen extends StatelessWidget {
-  const ExpensesListScreen({super.key});
+  const ExpensesListScreen({super.key, this.reversalSessionId});
+
+  final String? reversalSessionId;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (context) => getIt<ExpensesListCubit>(),
-      child: const _ExpensesListContent(),
+      child: _ExpensesListContent(reversalSessionId: reversalSessionId),
     );
   }
 }
 
 class _ExpensesListContent extends StatefulWidget {
-  const _ExpensesListContent();
+  const _ExpensesListContent({required this.reversalSessionId});
+
+  final String? reversalSessionId;
 
   @override
   State<_ExpensesListContent> createState() => _ExpensesListContentState();
@@ -252,7 +257,7 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
                                         ),
                                       ],
                                     ),
-                                    IconButton(
+                                    if (widget.reversalSessionId case final sessionId?) IconButton(
                                       icon: const Icon(Icons.delete_outline, size: 20, color: AppTheme.slateSecondary),
                                       tooltip: 'حذف واسترداد',
                                       onPressed: () async {
@@ -272,7 +277,8 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
                                           ),
                                         );
 
-                                        if (confirm == true && context.mounted) {
+                                        if (confirm == true && context.mounted &&
+                                            getIt<StaffAuthService>().activeSession?.id == sessionId) {
                                           await context.read<ExpensesListCubit>().deleteExpense(exp.id);
                                         }
                                       },

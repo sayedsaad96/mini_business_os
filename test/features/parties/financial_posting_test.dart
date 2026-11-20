@@ -275,7 +275,7 @@ void main() {
         )).single.status,
         PaymentChequeStatus.cleared,
       );
-      final shift = await ShiftRepositoryImpl(db)
+      final shift = await ShiftRepositoryImpl.forTesting(db)
           .calculateShiftSummary('drawer-shift');
       expect(shift.cashCollections, const Money(0));
       expect(shift.expectedCash, const Money(700));

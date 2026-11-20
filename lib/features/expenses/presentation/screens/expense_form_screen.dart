@@ -5,6 +5,11 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/models/posting_approval_required.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
+import '../../../auth/presentation/cubit/staff_auth_state.dart';
+import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../cubit/expense_form_cubit.dart';
 import '../cubit/expense_form_state.dart';
@@ -38,6 +43,7 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
 
   String? _merchantId;
   String? _branchId;
+  ModalRoute<dynamic>? _approvalRoute;
 
   @override
   void initState() {
@@ -65,6 +71,12 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
 
   @override
   void dispose() {
+    final route = _approvalRoute;
+    if (route != null && route.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
     _amountController.dispose();
     _recipientController.dispose();
     _receiptController.dispose();
@@ -112,7 +124,9 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
 
             return SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: Form(
+              child: IgnorePointer(
+                ignoring: state.isSubmitting,
+                child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -302,9 +316,11 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                           ? null
                           : () {
                               if (_formKey.currentState!.validate() && _merchantId != null && _branchId != null) {
+                                FocusScope.of(context).unfocus();
                                 context.read<ExpenseFormCubit>().submitExpense(
                                       merchantId: _merchantId!,
                                       branchId: _branchId!,
+                                      requestApproval: _requestApproval,
                                     );
                               }
                             },
@@ -320,12 +336,48 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                     ),
                   ],
                 ),
+                ),
               ),
             );
           },
         ),
       ),
     );
+  }
+
+  Future<String?> _requestApproval(PostingApprovalRequired review) async {
+    if (!mounted) return null;
+    final auth = getIt<StaffAuthService>();
+    final sessionId = review.context.sessionId;
+    if (auth.activeSession?.id != sessionId) return null;
+    try {
+      return await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final route = ModalRoute.of(dialogContext);
+        _approvalRoute = route;
+        void dismissIfSessionChanged() {
+          if (auth.activeSession?.id != sessionId &&
+              route != null && route.isActive) {
+            route.navigator?.removeRoute(route);
+          }
+        }
+
+        if (auth.activeSession?.id != sessionId) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => dismissIfSessionChanged());
+          return const SizedBox.shrink();
+        }
+        return BlocListener<StaffAuthCubit, StaffAuthState>(
+          bloc: getIt<StaffAuthCubit>(),
+          listener: (_, _) => dismissIfSessionChanged(),
+          child: ManagerOverrideDialog.forExpense(review),
+        );
+      },
+      );
+    } finally {
+      _approvalRoute = null;
+    }
   }
 
   Widget _buildMethodChip(

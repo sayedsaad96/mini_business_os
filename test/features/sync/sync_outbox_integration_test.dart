@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
-import 'package:mini_business_os/features/expenses/data/repositories/expense_repository_impl.dart';
 import 'package:mini_business_os/features/expenses/domain/models/expense.dart';
 import 'package:mini_business_os/features/inventory/data/repositories/inventory_repository_impl.dart';
 import 'package:mini_business_os/features/inventory/domain/models/stock_movement.dart';
@@ -13,6 +12,7 @@ import 'package:mini_business_os/features/parties/domain/models/customer.dart';
 import 'package:mini_business_os/features/parties/domain/models/supplier.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
 import '../../support/fixture_checkout_authorization.dart';
+import '../../support/fixture_expense_staff.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
@@ -23,7 +23,6 @@ void main() {
   late SaleRepositoryImpl saleRepo;
   late PartyRepositoryImpl partyRepo;
   late InventoryRepositoryImpl inventoryRepo;
-  late ExpenseRepositoryImpl expenseRepo;
   const uuid = Uuid();
 
   final merchantId = uuid.v4();
@@ -37,7 +36,6 @@ void main() {
     saleRepo = SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db));
     partyRepo = PartyRepositoryImpl(db);
     inventoryRepo = InventoryRepositoryImpl(db);
-    expenseRepo = ExpenseRepositoryImpl(db);
 
     // Seed test master records
     await db.into(db.merchants).insert(
@@ -263,6 +261,7 @@ void main() {
     });
 
     test('recordExpense enqueues expense event into sync_outbox', () async {
+      final expenseRepo = await expenseRepositoryForFixture(db, merchantId, branchId);
       final expense = Expense(
         id: uuid.v4(),
         merchantId: merchantId,

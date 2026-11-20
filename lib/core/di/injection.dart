@@ -334,7 +334,7 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Expenses ("صرفت")
   getIt.registerLazySingleton<ExpenseRepository>(
-    () => ExpenseRepositoryImpl(getIt<AppDatabase>()),
+    () => ExpenseRepositoryImpl(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
   );
   getIt.registerFactory<ExpenseFormCubit>(
     () => ExpenseFormCubit(getIt<ExpenseRepository>(), getIt<PartyRepository>()),
@@ -345,7 +345,7 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Shifts & Reconciliation
   getIt.registerLazySingleton<ShiftRepository>(
-    () => ShiftRepositoryImpl(getIt<AppDatabase>()),
+    () => ShiftRepositoryImpl(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
   );
   getIt.registerFactory<ShiftCubit>(
     () => ShiftCubit(getIt<ShiftRepository>()),
