@@ -19460,6 +19460,17 @@ class $PolicyLimitsTable extends PolicyLimits
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<String> revision = GeneratedColumn<String>(
+    'revision',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -19484,6 +19495,7 @@ class $PolicyLimitsTable extends PolicyLimits
     emergencyManagerCapPercent,
     canEditPrice,
     canCancelInvoice,
+    revision,
     updatedAt,
   ];
   @override
@@ -19582,6 +19594,12 @@ class $PolicyLimitsTable extends PolicyLimits
         ),
       );
     }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -19637,6 +19655,10 @@ class $PolicyLimitsTable extends PolicyLimits
         DriftSqlType.bool,
         data['${effectivePrefix}can_cancel_invoice'],
       )!,
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}revision'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -19661,6 +19683,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
   final int emergencyManagerCapPercent;
   final bool canEditPrice;
   final bool canCancelInvoice;
+  final String? revision;
   final DateTime updatedAt;
   const PolicyLimitRow({
     required this.id,
@@ -19673,6 +19696,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
     required this.emergencyManagerCapPercent,
     required this.canEditPrice,
     required this.canCancelInvoice,
+    this.revision,
     required this.updatedAt,
   });
   @override
@@ -19690,6 +19714,9 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
     );
     map['can_edit_price'] = Variable<bool>(canEditPrice);
     map['can_cancel_invoice'] = Variable<bool>(canCancelInvoice);
+    if (!nullToAbsent || revision != null) {
+      map['revision'] = Variable<String>(revision);
+    }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -19706,6 +19733,9 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
       emergencyManagerCapPercent: Value(emergencyManagerCapPercent),
       canEditPrice: Value(canEditPrice),
       canCancelInvoice: Value(canCancelInvoice),
+      revision: revision == null && nullToAbsent
+          ? const Value.absent()
+          : Value(revision),
       updatedAt: Value(updatedAt),
     );
   }
@@ -19734,6 +19764,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
       ),
       canEditPrice: serializer.fromJson<bool>(json['canEditPrice']),
       canCancelInvoice: serializer.fromJson<bool>(json['canCancelInvoice']),
+      revision: serializer.fromJson<String?>(json['revision']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -19753,6 +19784,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
       ),
       'canEditPrice': serializer.toJson<bool>(canEditPrice),
       'canCancelInvoice': serializer.toJson<bool>(canCancelInvoice),
+      'revision': serializer.toJson<String?>(revision),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -19768,6 +19800,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
     int? emergencyManagerCapPercent,
     bool? canEditPrice,
     bool? canCancelInvoice,
+    Value<String?> revision = const Value.absent(),
     DateTime? updatedAt,
   }) => PolicyLimitRow(
     id: id ?? this.id,
@@ -19781,6 +19814,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
         emergencyManagerCapPercent ?? this.emergencyManagerCapPercent,
     canEditPrice: canEditPrice ?? this.canEditPrice,
     canCancelInvoice: canCancelInvoice ?? this.canCancelInvoice,
+    revision: revision.present ? revision.value : this.revision,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   PolicyLimitRow copyWithCompanion(PolicyLimitsCompanion data) {
@@ -19811,6 +19845,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
       canCancelInvoice: data.canCancelInvoice.present
           ? data.canCancelInvoice.value
           : this.canCancelInvoice,
+      revision: data.revision.present ? data.revision.value : this.revision,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -19828,6 +19863,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
           ..write('emergencyManagerCapPercent: $emergencyManagerCapPercent, ')
           ..write('canEditPrice: $canEditPrice, ')
           ..write('canCancelInvoice: $canCancelInvoice, ')
+          ..write('revision: $revision, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -19845,6 +19881,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
     emergencyManagerCapPercent,
     canEditPrice,
     canCancelInvoice,
+    revision,
     updatedAt,
   );
   @override
@@ -19861,6 +19898,7 @@ class PolicyLimitRow extends DataClass implements Insertable<PolicyLimitRow> {
           other.emergencyManagerCapPercent == this.emergencyManagerCapPercent &&
           other.canEditPrice == this.canEditPrice &&
           other.canCancelInvoice == this.canCancelInvoice &&
+          other.revision == this.revision &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -19875,6 +19913,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
   final Value<int> emergencyManagerCapPercent;
   final Value<bool> canEditPrice;
   final Value<bool> canCancelInvoice;
+  final Value<String?> revision;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const PolicyLimitsCompanion({
@@ -19888,6 +19927,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
     this.emergencyManagerCapPercent = const Value.absent(),
     this.canEditPrice = const Value.absent(),
     this.canCancelInvoice = const Value.absent(),
+    this.revision = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -19902,6 +19942,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
     this.emergencyManagerCapPercent = const Value.absent(),
     this.canEditPrice = const Value.absent(),
     this.canCancelInvoice = const Value.absent(),
+    this.revision = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -19918,6 +19959,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
     Expression<int>? emergencyManagerCapPercent,
     Expression<bool>? canEditPrice,
     Expression<bool>? canCancelInvoice,
+    Expression<String>? revision,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -19937,6 +19979,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
         'emergency_manager_cap_percent': emergencyManagerCapPercent,
       if (canEditPrice != null) 'can_edit_price': canEditPrice,
       if (canCancelInvoice != null) 'can_cancel_invoice': canCancelInvoice,
+      if (revision != null) 'revision': revision,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -19953,6 +19996,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
     Value<int>? emergencyManagerCapPercent,
     Value<bool>? canEditPrice,
     Value<bool>? canCancelInvoice,
+    Value<String?>? revision,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -19970,6 +20014,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
           emergencyManagerCapPercent ?? this.emergencyManagerCapPercent,
       canEditPrice: canEditPrice ?? this.canEditPrice,
       canCancelInvoice: canCancelInvoice ?? this.canCancelInvoice,
+      revision: revision ?? this.revision,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -20016,6 +20061,9 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
     if (canCancelInvoice.present) {
       map['can_cancel_invoice'] = Variable<bool>(canCancelInvoice.value);
     }
+    if (revision.present) {
+      map['revision'] = Variable<String>(revision.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -20038,6 +20086,7 @@ class PolicyLimitsCompanion extends UpdateCompanion<PolicyLimitRow> {
           ..write('emergencyManagerCapPercent: $emergencyManagerCapPercent, ')
           ..write('canEditPrice: $canEditPrice, ')
           ..write('canCancelInvoice: $canCancelInvoice, ')
+          ..write('revision: $revision, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -23099,6 +23148,1113 @@ class PostingReceiptsCompanion extends UpdateCompanion<PostingReceiptEntry> {
           ..write('payloadHash: $payloadHash, ')
           ..write('approvalId: $approvalId, ')
           ..write('eventId: $eventId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PostingApprovalsTable extends PostingApprovals
+    with TableInfo<$PostingApprovalsTable, PostingApprovalRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PostingApprovalsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actorIdMeta = const VerificationMeta(
+    'actorId',
+  );
+  @override
+  late final GeneratedColumn<String> actorId = GeneratedColumn<String>(
+    'actor_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _approverIdMeta = const VerificationMeta(
+    'approverId',
+  );
+  @override
+  late final GeneratedColumn<String> approverId = GeneratedColumn<String>(
+    'approver_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _documentIdMeta = const VerificationMeta(
+    'documentId',
+  );
+  @override
+  late final GeneratedColumn<String> documentId = GeneratedColumn<String>(
+    'document_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _documentRevisionMeta = const VerificationMeta(
+    'documentRevision',
+  );
+  @override
+  late final GeneratedColumn<String> documentRevision = GeneratedColumn<String>(
+    'document_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadHashMeta = const VerificationMeta(
+    'payloadHash',
+  );
+  @override
+  late final GeneratedColumn<String> payloadHash = GeneratedColumn<String>(
+    'payload_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMinorMeta = const VerificationMeta(
+    'amountMinor',
+  );
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+    'amount_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _policyRevisionMeta = const VerificationMeta(
+    'policyRevision',
+  );
+  @override
+  late final GeneratedColumn<String> policyRevision = GeneratedColumn<String>(
+    'policy_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMillisMeta = const VerificationMeta(
+    'expiresAtMillis',
+  );
+  @override
+  late final GeneratedColumn<int> expiresAtMillis = GeneratedColumn<int>(
+    'expires_at_millis',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMillisMeta = const VerificationMeta(
+    'createdAtMillis',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMillis = GeneratedColumn<int>(
+    'created_at_millis',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _consumedAtMillisMeta = const VerificationMeta(
+    'consumedAtMillis',
+  );
+  @override
+  late final GeneratedColumn<int> consumedAtMillis = GeneratedColumn<int>(
+    'consumed_at_millis',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _consumedTransactionIdMeta =
+      const VerificationMeta('consumedTransactionId');
+  @override
+  late final GeneratedColumn<String> consumedTransactionId =
+      GeneratedColumn<String>(
+        'consumed_transaction_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _emergencyReasonMeta = const VerificationMeta(
+    'emergencyReason',
+  );
+  @override
+  late final GeneratedColumn<String> emergencyReason = GeneratedColumn<String>(
+    'emergency_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    deviceId,
+    actorId,
+    sessionId,
+    approverId,
+    action,
+    documentId,
+    documentRevision,
+    payloadHash,
+    amountMinor,
+    currency,
+    policyRevision,
+    expiresAtMillis,
+    createdAtMillis,
+    consumedAtMillis,
+    consumedTransactionId,
+    emergencyReason,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'posting_approvals';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PostingApprovalRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('actor_id')) {
+      context.handle(
+        _actorIdMeta,
+        actorId.isAcceptableOrUnknown(data['actor_id']!, _actorIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actorIdMeta);
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sessionIdMeta);
+    }
+    if (data.containsKey('approver_id')) {
+      context.handle(
+        _approverIdMeta,
+        approverId.isAcceptableOrUnknown(data['approver_id']!, _approverIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_approverIdMeta);
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('document_id')) {
+      context.handle(
+        _documentIdMeta,
+        documentId.isAcceptableOrUnknown(data['document_id']!, _documentIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_documentIdMeta);
+    }
+    if (data.containsKey('document_revision')) {
+      context.handle(
+        _documentRevisionMeta,
+        documentRevision.isAcceptableOrUnknown(
+          data['document_revision']!,
+          _documentRevisionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_documentRevisionMeta);
+    }
+    if (data.containsKey('payload_hash')) {
+      context.handle(
+        _payloadHashMeta,
+        payloadHash.isAcceptableOrUnknown(
+          data['payload_hash']!,
+          _payloadHashMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadHashMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+        _amountMinorMeta,
+        amountMinor.isAcceptableOrUnknown(
+          data['amount_minor']!,
+          _amountMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('policy_revision')) {
+      context.handle(
+        _policyRevisionMeta,
+        policyRevision.isAcceptableOrUnknown(
+          data['policy_revision']!,
+          _policyRevisionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_policyRevisionMeta);
+    }
+    if (data.containsKey('expires_at_millis')) {
+      context.handle(
+        _expiresAtMillisMeta,
+        expiresAtMillis.isAcceptableOrUnknown(
+          data['expires_at_millis']!,
+          _expiresAtMillisMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_expiresAtMillisMeta);
+    }
+    if (data.containsKey('created_at_millis')) {
+      context.handle(
+        _createdAtMillisMeta,
+        createdAtMillis.isAcceptableOrUnknown(
+          data['created_at_millis']!,
+          _createdAtMillisMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMillisMeta);
+    }
+    if (data.containsKey('consumed_at_millis')) {
+      context.handle(
+        _consumedAtMillisMeta,
+        consumedAtMillis.isAcceptableOrUnknown(
+          data['consumed_at_millis']!,
+          _consumedAtMillisMeta,
+        ),
+      );
+    }
+    if (data.containsKey('consumed_transaction_id')) {
+      context.handle(
+        _consumedTransactionIdMeta,
+        consumedTransactionId.isAcceptableOrUnknown(
+          data['consumed_transaction_id']!,
+          _consumedTransactionIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('emergency_reason')) {
+      context.handle(
+        _emergencyReasonMeta,
+        emergencyReason.isAcceptableOrUnknown(
+          data['emergency_reason']!,
+          _emergencyReasonMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PostingApprovalRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PostingApprovalRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      actorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor_id'],
+      )!,
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      )!,
+      approverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approver_id'],
+      )!,
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      documentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}document_id'],
+      )!,
+      documentRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}document_revision'],
+      )!,
+      payloadHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_hash'],
+      )!,
+      amountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_minor'],
+      )!,
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      policyRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}policy_revision'],
+      )!,
+      expiresAtMillis: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expires_at_millis'],
+      )!,
+      createdAtMillis: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_millis'],
+      )!,
+      consumedAtMillis: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}consumed_at_millis'],
+      ),
+      consumedTransactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}consumed_transaction_id'],
+      ),
+      emergencyReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}emergency_reason'],
+      ),
+    );
+  }
+
+  @override
+  $PostingApprovalsTable createAlias(String alias) {
+    return $PostingApprovalsTable(attachedDatabase, alias);
+  }
+}
+
+class PostingApprovalRow extends DataClass
+    implements Insertable<PostingApprovalRow> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String deviceId;
+  final String actorId;
+  final String sessionId;
+  final String approverId;
+  final String action;
+  final String documentId;
+  final String documentRevision;
+  final String payloadHash;
+  final int amountMinor;
+  final String currency;
+  final String policyRevision;
+  final int expiresAtMillis;
+  final int createdAtMillis;
+  final int? consumedAtMillis;
+  final String? consumedTransactionId;
+  final String? emergencyReason;
+  const PostingApprovalRow({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.deviceId,
+    required this.actorId,
+    required this.sessionId,
+    required this.approverId,
+    required this.action,
+    required this.documentId,
+    required this.documentRevision,
+    required this.payloadHash,
+    required this.amountMinor,
+    required this.currency,
+    required this.policyRevision,
+    required this.expiresAtMillis,
+    required this.createdAtMillis,
+    this.consumedAtMillis,
+    this.consumedTransactionId,
+    this.emergencyReason,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['device_id'] = Variable<String>(deviceId);
+    map['actor_id'] = Variable<String>(actorId);
+    map['session_id'] = Variable<String>(sessionId);
+    map['approver_id'] = Variable<String>(approverId);
+    map['action'] = Variable<String>(action);
+    map['document_id'] = Variable<String>(documentId);
+    map['document_revision'] = Variable<String>(documentRevision);
+    map['payload_hash'] = Variable<String>(payloadHash);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    map['currency'] = Variable<String>(currency);
+    map['policy_revision'] = Variable<String>(policyRevision);
+    map['expires_at_millis'] = Variable<int>(expiresAtMillis);
+    map['created_at_millis'] = Variable<int>(createdAtMillis);
+    if (!nullToAbsent || consumedAtMillis != null) {
+      map['consumed_at_millis'] = Variable<int>(consumedAtMillis);
+    }
+    if (!nullToAbsent || consumedTransactionId != null) {
+      map['consumed_transaction_id'] = Variable<String>(consumedTransactionId);
+    }
+    if (!nullToAbsent || emergencyReason != null) {
+      map['emergency_reason'] = Variable<String>(emergencyReason);
+    }
+    return map;
+  }
+
+  PostingApprovalsCompanion toCompanion(bool nullToAbsent) {
+    return PostingApprovalsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      deviceId: Value(deviceId),
+      actorId: Value(actorId),
+      sessionId: Value(sessionId),
+      approverId: Value(approverId),
+      action: Value(action),
+      documentId: Value(documentId),
+      documentRevision: Value(documentRevision),
+      payloadHash: Value(payloadHash),
+      amountMinor: Value(amountMinor),
+      currency: Value(currency),
+      policyRevision: Value(policyRevision),
+      expiresAtMillis: Value(expiresAtMillis),
+      createdAtMillis: Value(createdAtMillis),
+      consumedAtMillis: consumedAtMillis == null && nullToAbsent
+          ? const Value.absent()
+          : Value(consumedAtMillis),
+      consumedTransactionId: consumedTransactionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(consumedTransactionId),
+      emergencyReason: emergencyReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(emergencyReason),
+    );
+  }
+
+  factory PostingApprovalRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PostingApprovalRow(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      actorId: serializer.fromJson<String>(json['actorId']),
+      sessionId: serializer.fromJson<String>(json['sessionId']),
+      approverId: serializer.fromJson<String>(json['approverId']),
+      action: serializer.fromJson<String>(json['action']),
+      documentId: serializer.fromJson<String>(json['documentId']),
+      documentRevision: serializer.fromJson<String>(json['documentRevision']),
+      payloadHash: serializer.fromJson<String>(json['payloadHash']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      currency: serializer.fromJson<String>(json['currency']),
+      policyRevision: serializer.fromJson<String>(json['policyRevision']),
+      expiresAtMillis: serializer.fromJson<int>(json['expiresAtMillis']),
+      createdAtMillis: serializer.fromJson<int>(json['createdAtMillis']),
+      consumedAtMillis: serializer.fromJson<int?>(json['consumedAtMillis']),
+      consumedTransactionId: serializer.fromJson<String?>(
+        json['consumedTransactionId'],
+      ),
+      emergencyReason: serializer.fromJson<String?>(json['emergencyReason']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'actorId': serializer.toJson<String>(actorId),
+      'sessionId': serializer.toJson<String>(sessionId),
+      'approverId': serializer.toJson<String>(approverId),
+      'action': serializer.toJson<String>(action),
+      'documentId': serializer.toJson<String>(documentId),
+      'documentRevision': serializer.toJson<String>(documentRevision),
+      'payloadHash': serializer.toJson<String>(payloadHash),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'currency': serializer.toJson<String>(currency),
+      'policyRevision': serializer.toJson<String>(policyRevision),
+      'expiresAtMillis': serializer.toJson<int>(expiresAtMillis),
+      'createdAtMillis': serializer.toJson<int>(createdAtMillis),
+      'consumedAtMillis': serializer.toJson<int?>(consumedAtMillis),
+      'consumedTransactionId': serializer.toJson<String?>(
+        consumedTransactionId,
+      ),
+      'emergencyReason': serializer.toJson<String?>(emergencyReason),
+    };
+  }
+
+  PostingApprovalRow copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? deviceId,
+    String? actorId,
+    String? sessionId,
+    String? approverId,
+    String? action,
+    String? documentId,
+    String? documentRevision,
+    String? payloadHash,
+    int? amountMinor,
+    String? currency,
+    String? policyRevision,
+    int? expiresAtMillis,
+    int? createdAtMillis,
+    Value<int?> consumedAtMillis = const Value.absent(),
+    Value<String?> consumedTransactionId = const Value.absent(),
+    Value<String?> emergencyReason = const Value.absent(),
+  }) => PostingApprovalRow(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    deviceId: deviceId ?? this.deviceId,
+    actorId: actorId ?? this.actorId,
+    sessionId: sessionId ?? this.sessionId,
+    approverId: approverId ?? this.approverId,
+    action: action ?? this.action,
+    documentId: documentId ?? this.documentId,
+    documentRevision: documentRevision ?? this.documentRevision,
+    payloadHash: payloadHash ?? this.payloadHash,
+    amountMinor: amountMinor ?? this.amountMinor,
+    currency: currency ?? this.currency,
+    policyRevision: policyRevision ?? this.policyRevision,
+    expiresAtMillis: expiresAtMillis ?? this.expiresAtMillis,
+    createdAtMillis: createdAtMillis ?? this.createdAtMillis,
+    consumedAtMillis: consumedAtMillis.present
+        ? consumedAtMillis.value
+        : this.consumedAtMillis,
+    consumedTransactionId: consumedTransactionId.present
+        ? consumedTransactionId.value
+        : this.consumedTransactionId,
+    emergencyReason: emergencyReason.present
+        ? emergencyReason.value
+        : this.emergencyReason,
+  );
+  PostingApprovalRow copyWithCompanion(PostingApprovalsCompanion data) {
+    return PostingApprovalRow(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      actorId: data.actorId.present ? data.actorId.value : this.actorId,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      approverId: data.approverId.present
+          ? data.approverId.value
+          : this.approverId,
+      action: data.action.present ? data.action.value : this.action,
+      documentId: data.documentId.present
+          ? data.documentId.value
+          : this.documentId,
+      documentRevision: data.documentRevision.present
+          ? data.documentRevision.value
+          : this.documentRevision,
+      payloadHash: data.payloadHash.present
+          ? data.payloadHash.value
+          : this.payloadHash,
+      amountMinor: data.amountMinor.present
+          ? data.amountMinor.value
+          : this.amountMinor,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      policyRevision: data.policyRevision.present
+          ? data.policyRevision.value
+          : this.policyRevision,
+      expiresAtMillis: data.expiresAtMillis.present
+          ? data.expiresAtMillis.value
+          : this.expiresAtMillis,
+      createdAtMillis: data.createdAtMillis.present
+          ? data.createdAtMillis.value
+          : this.createdAtMillis,
+      consumedAtMillis: data.consumedAtMillis.present
+          ? data.consumedAtMillis.value
+          : this.consumedAtMillis,
+      consumedTransactionId: data.consumedTransactionId.present
+          ? data.consumedTransactionId.value
+          : this.consumedTransactionId,
+      emergencyReason: data.emergencyReason.present
+          ? data.emergencyReason.value
+          : this.emergencyReason,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PostingApprovalRow(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('actorId: $actorId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('approverId: $approverId, ')
+          ..write('action: $action, ')
+          ..write('documentId: $documentId, ')
+          ..write('documentRevision: $documentRevision, ')
+          ..write('payloadHash: $payloadHash, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('currency: $currency, ')
+          ..write('policyRevision: $policyRevision, ')
+          ..write('expiresAtMillis: $expiresAtMillis, ')
+          ..write('createdAtMillis: $createdAtMillis, ')
+          ..write('consumedAtMillis: $consumedAtMillis, ')
+          ..write('consumedTransactionId: $consumedTransactionId, ')
+          ..write('emergencyReason: $emergencyReason')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    deviceId,
+    actorId,
+    sessionId,
+    approverId,
+    action,
+    documentId,
+    documentRevision,
+    payloadHash,
+    amountMinor,
+    currency,
+    policyRevision,
+    expiresAtMillis,
+    createdAtMillis,
+    consumedAtMillis,
+    consumedTransactionId,
+    emergencyReason,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PostingApprovalRow &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.deviceId == this.deviceId &&
+          other.actorId == this.actorId &&
+          other.sessionId == this.sessionId &&
+          other.approverId == this.approverId &&
+          other.action == this.action &&
+          other.documentId == this.documentId &&
+          other.documentRevision == this.documentRevision &&
+          other.payloadHash == this.payloadHash &&
+          other.amountMinor == this.amountMinor &&
+          other.currency == this.currency &&
+          other.policyRevision == this.policyRevision &&
+          other.expiresAtMillis == this.expiresAtMillis &&
+          other.createdAtMillis == this.createdAtMillis &&
+          other.consumedAtMillis == this.consumedAtMillis &&
+          other.consumedTransactionId == this.consumedTransactionId &&
+          other.emergencyReason == this.emergencyReason);
+}
+
+class PostingApprovalsCompanion extends UpdateCompanion<PostingApprovalRow> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> deviceId;
+  final Value<String> actorId;
+  final Value<String> sessionId;
+  final Value<String> approverId;
+  final Value<String> action;
+  final Value<String> documentId;
+  final Value<String> documentRevision;
+  final Value<String> payloadHash;
+  final Value<int> amountMinor;
+  final Value<String> currency;
+  final Value<String> policyRevision;
+  final Value<int> expiresAtMillis;
+  final Value<int> createdAtMillis;
+  final Value<int?> consumedAtMillis;
+  final Value<String?> consumedTransactionId;
+  final Value<String?> emergencyReason;
+  final Value<int> rowid;
+  const PostingApprovalsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.approverId = const Value.absent(),
+    this.action = const Value.absent(),
+    this.documentId = const Value.absent(),
+    this.documentRevision = const Value.absent(),
+    this.payloadHash = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.policyRevision = const Value.absent(),
+    this.expiresAtMillis = const Value.absent(),
+    this.createdAtMillis = const Value.absent(),
+    this.consumedAtMillis = const Value.absent(),
+    this.consumedTransactionId = const Value.absent(),
+    this.emergencyReason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PostingApprovalsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String deviceId,
+    required String actorId,
+    required String sessionId,
+    required String approverId,
+    required String action,
+    required String documentId,
+    required String documentRevision,
+    required String payloadHash,
+    required int amountMinor,
+    required String currency,
+    required String policyRevision,
+    required int expiresAtMillis,
+    required int createdAtMillis,
+    this.consumedAtMillis = const Value.absent(),
+    this.consumedTransactionId = const Value.absent(),
+    this.emergencyReason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       deviceId = Value(deviceId),
+       actorId = Value(actorId),
+       sessionId = Value(sessionId),
+       approverId = Value(approverId),
+       action = Value(action),
+       documentId = Value(documentId),
+       documentRevision = Value(documentRevision),
+       payloadHash = Value(payloadHash),
+       amountMinor = Value(amountMinor),
+       currency = Value(currency),
+       policyRevision = Value(policyRevision),
+       expiresAtMillis = Value(expiresAtMillis),
+       createdAtMillis = Value(createdAtMillis);
+  static Insertable<PostingApprovalRow> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? deviceId,
+    Expression<String>? actorId,
+    Expression<String>? sessionId,
+    Expression<String>? approverId,
+    Expression<String>? action,
+    Expression<String>? documentId,
+    Expression<String>? documentRevision,
+    Expression<String>? payloadHash,
+    Expression<int>? amountMinor,
+    Expression<String>? currency,
+    Expression<String>? policyRevision,
+    Expression<int>? expiresAtMillis,
+    Expression<int>? createdAtMillis,
+    Expression<int>? consumedAtMillis,
+    Expression<String>? consumedTransactionId,
+    Expression<String>? emergencyReason,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (deviceId != null) 'device_id': deviceId,
+      if (actorId != null) 'actor_id': actorId,
+      if (sessionId != null) 'session_id': sessionId,
+      if (approverId != null) 'approver_id': approverId,
+      if (action != null) 'action': action,
+      if (documentId != null) 'document_id': documentId,
+      if (documentRevision != null) 'document_revision': documentRevision,
+      if (payloadHash != null) 'payload_hash': payloadHash,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (currency != null) 'currency': currency,
+      if (policyRevision != null) 'policy_revision': policyRevision,
+      if (expiresAtMillis != null) 'expires_at_millis': expiresAtMillis,
+      if (createdAtMillis != null) 'created_at_millis': createdAtMillis,
+      if (consumedAtMillis != null) 'consumed_at_millis': consumedAtMillis,
+      if (consumedTransactionId != null)
+        'consumed_transaction_id': consumedTransactionId,
+      if (emergencyReason != null) 'emergency_reason': emergencyReason,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PostingApprovalsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? deviceId,
+    Value<String>? actorId,
+    Value<String>? sessionId,
+    Value<String>? approverId,
+    Value<String>? action,
+    Value<String>? documentId,
+    Value<String>? documentRevision,
+    Value<String>? payloadHash,
+    Value<int>? amountMinor,
+    Value<String>? currency,
+    Value<String>? policyRevision,
+    Value<int>? expiresAtMillis,
+    Value<int>? createdAtMillis,
+    Value<int?>? consumedAtMillis,
+    Value<String?>? consumedTransactionId,
+    Value<String?>? emergencyReason,
+    Value<int>? rowid,
+  }) {
+    return PostingApprovalsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      deviceId: deviceId ?? this.deviceId,
+      actorId: actorId ?? this.actorId,
+      sessionId: sessionId ?? this.sessionId,
+      approverId: approverId ?? this.approverId,
+      action: action ?? this.action,
+      documentId: documentId ?? this.documentId,
+      documentRevision: documentRevision ?? this.documentRevision,
+      payloadHash: payloadHash ?? this.payloadHash,
+      amountMinor: amountMinor ?? this.amountMinor,
+      currency: currency ?? this.currency,
+      policyRevision: policyRevision ?? this.policyRevision,
+      expiresAtMillis: expiresAtMillis ?? this.expiresAtMillis,
+      createdAtMillis: createdAtMillis ?? this.createdAtMillis,
+      consumedAtMillis: consumedAtMillis ?? this.consumedAtMillis,
+      consumedTransactionId:
+          consumedTransactionId ?? this.consumedTransactionId,
+      emergencyReason: emergencyReason ?? this.emergencyReason,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (actorId.present) {
+      map['actor_id'] = Variable<String>(actorId.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (approverId.present) {
+      map['approver_id'] = Variable<String>(approverId.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (documentId.present) {
+      map['document_id'] = Variable<String>(documentId.value);
+    }
+    if (documentRevision.present) {
+      map['document_revision'] = Variable<String>(documentRevision.value);
+    }
+    if (payloadHash.present) {
+      map['payload_hash'] = Variable<String>(payloadHash.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (policyRevision.present) {
+      map['policy_revision'] = Variable<String>(policyRevision.value);
+    }
+    if (expiresAtMillis.present) {
+      map['expires_at_millis'] = Variable<int>(expiresAtMillis.value);
+    }
+    if (createdAtMillis.present) {
+      map['created_at_millis'] = Variable<int>(createdAtMillis.value);
+    }
+    if (consumedAtMillis.present) {
+      map['consumed_at_millis'] = Variable<int>(consumedAtMillis.value);
+    }
+    if (consumedTransactionId.present) {
+      map['consumed_transaction_id'] = Variable<String>(
+        consumedTransactionId.value,
+      );
+    }
+    if (emergencyReason.present) {
+      map['emergency_reason'] = Variable<String>(emergencyReason.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PostingApprovalsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('actorId: $actorId, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('approverId: $approverId, ')
+          ..write('action: $action, ')
+          ..write('documentId: $documentId, ')
+          ..write('documentRevision: $documentRevision, ')
+          ..write('payloadHash: $payloadHash, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('currency: $currency, ')
+          ..write('policyRevision: $policyRevision, ')
+          ..write('expiresAtMillis: $expiresAtMillis, ')
+          ..write('createdAtMillis: $createdAtMillis, ')
+          ..write('consumedAtMillis: $consumedAtMillis, ')
+          ..write('consumedTransactionId: $consumedTransactionId, ')
+          ..write('emergencyReason: $emergencyReason, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -28435,6 +29591,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PostingReceiptsTable postingReceipts = $PostingReceiptsTable(
     this,
   );
+  late final $PostingApprovalsTable postingApprovals = $PostingApprovalsTable(
+    this,
+  );
   late final $PostingDeviceSequencesTable postingDeviceSequences =
       $PostingDeviceSequencesTable(this);
   late final $StockCountsTable stockCounts = $StockCountsTable(this);
@@ -28492,6 +29651,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     documentCounters,
     issuedDocumentNumbers,
     postingReceipts,
+    postingApprovals,
     postingDeviceSequences,
     stockCounts,
     stockCountItems,
@@ -48585,6 +49745,7 @@ typedef $$PolicyLimitsTableCreateCompanionBuilder =
       Value<int> emergencyManagerCapPercent,
       Value<bool> canEditPrice,
       Value<bool> canCancelInvoice,
+      Value<String?> revision,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -48600,6 +49761,7 @@ typedef $$PolicyLimitsTableUpdateCompanionBuilder =
       Value<int> emergencyManagerCapPercent,
       Value<bool> canEditPrice,
       Value<bool> canCancelInvoice,
+      Value<String?> revision,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -48660,6 +49822,11 @@ class $$PolicyLimitsTableFilterComposer
 
   ColumnFilters<bool> get canCancelInvoice => $composableBuilder(
     column: $table.canCancelInvoice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get revision => $composableBuilder(
+    column: $table.revision,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -48728,6 +49895,11 @@ class $$PolicyLimitsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -48789,6 +49961,9 @@ class $$PolicyLimitsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 }
@@ -48834,6 +50009,7 @@ class $$PolicyLimitsTableTableManager
                 Value<int> emergencyManagerCapPercent = const Value.absent(),
                 Value<bool> canEditPrice = const Value.absent(),
                 Value<bool> canCancelInvoice = const Value.absent(),
+                Value<String?> revision = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PolicyLimitsCompanion(
@@ -48847,6 +50023,7 @@ class $$PolicyLimitsTableTableManager
                 emergencyManagerCapPercent: emergencyManagerCapPercent,
                 canEditPrice: canEditPrice,
                 canCancelInvoice: canCancelInvoice,
+                revision: revision,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -48862,6 +50039,7 @@ class $$PolicyLimitsTableTableManager
                 Value<int> emergencyManagerCapPercent = const Value.absent(),
                 Value<bool> canEditPrice = const Value.absent(),
                 Value<bool> canCancelInvoice = const Value.absent(),
+                Value<String?> revision = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PolicyLimitsCompanion.insert(
@@ -48875,6 +50053,7 @@ class $$PolicyLimitsTableTableManager
                 emergencyManagerCapPercent: emergencyManagerCapPercent,
                 canEditPrice: canEditPrice,
                 canCancelInvoice: canCancelInvoice,
+                revision: revision,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -50486,6 +51665,517 @@ typedef $$PostingReceiptsTableProcessedTableManager =
         >,
       ),
       PostingReceiptEntry,
+      PrefetchHooks Function()
+    >;
+typedef $$PostingApprovalsTableCreateCompanionBuilder =
+    PostingApprovalsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String deviceId,
+      required String actorId,
+      required String sessionId,
+      required String approverId,
+      required String action,
+      required String documentId,
+      required String documentRevision,
+      required String payloadHash,
+      required int amountMinor,
+      required String currency,
+      required String policyRevision,
+      required int expiresAtMillis,
+      required int createdAtMillis,
+      Value<int?> consumedAtMillis,
+      Value<String?> consumedTransactionId,
+      Value<String?> emergencyReason,
+      Value<int> rowid,
+    });
+typedef $$PostingApprovalsTableUpdateCompanionBuilder =
+    PostingApprovalsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> deviceId,
+      Value<String> actorId,
+      Value<String> sessionId,
+      Value<String> approverId,
+      Value<String> action,
+      Value<String> documentId,
+      Value<String> documentRevision,
+      Value<String> payloadHash,
+      Value<int> amountMinor,
+      Value<String> currency,
+      Value<String> policyRevision,
+      Value<int> expiresAtMillis,
+      Value<int> createdAtMillis,
+      Value<int?> consumedAtMillis,
+      Value<String?> consumedTransactionId,
+      Value<String?> emergencyReason,
+      Value<int> rowid,
+    });
+
+class $$PostingApprovalsTableFilterComposer
+    extends Composer<_$AppDatabase, $PostingApprovalsTable> {
+  $$PostingApprovalsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sessionId => $composableBuilder(
+    column: $table.sessionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approverId => $composableBuilder(
+    column: $table.approverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get documentId => $composableBuilder(
+    column: $table.documentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get documentRevision => $composableBuilder(
+    column: $table.documentRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get policyRevision => $composableBuilder(
+    column: $table.policyRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get expiresAtMillis => $composableBuilder(
+    column: $table.expiresAtMillis,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMillis => $composableBuilder(
+    column: $table.createdAtMillis,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get consumedAtMillis => $composableBuilder(
+    column: $table.consumedAtMillis,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get consumedTransactionId => $composableBuilder(
+    column: $table.consumedTransactionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get emergencyReason => $composableBuilder(
+    column: $table.emergencyReason,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PostingApprovalsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PostingApprovalsTable> {
+  $$PostingApprovalsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sessionId => $composableBuilder(
+    column: $table.sessionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approverId => $composableBuilder(
+    column: $table.approverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get documentId => $composableBuilder(
+    column: $table.documentId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get documentRevision => $composableBuilder(
+    column: $table.documentRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get policyRevision => $composableBuilder(
+    column: $table.policyRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get expiresAtMillis => $composableBuilder(
+    column: $table.expiresAtMillis,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMillis => $composableBuilder(
+    column: $table.createdAtMillis,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get consumedAtMillis => $composableBuilder(
+    column: $table.consumedAtMillis,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get consumedTransactionId => $composableBuilder(
+    column: $table.consumedTransactionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get emergencyReason => $composableBuilder(
+    column: $table.emergencyReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PostingApprovalsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PostingApprovalsTable> {
+  $$PostingApprovalsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<String> get actorId =>
+      $composableBuilder(column: $table.actorId, builder: (column) => column);
+
+  GeneratedColumn<String> get sessionId =>
+      $composableBuilder(column: $table.sessionId, builder: (column) => column);
+
+  GeneratedColumn<String> get approverId => $composableBuilder(
+    column: $table.approverId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<String> get documentId => $composableBuilder(
+    column: $table.documentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get documentRevision => $composableBuilder(
+    column: $table.documentRevision,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<String> get policyRevision => $composableBuilder(
+    column: $table.policyRevision,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get expiresAtMillis => $composableBuilder(
+    column: $table.expiresAtMillis,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAtMillis => $composableBuilder(
+    column: $table.createdAtMillis,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get consumedAtMillis => $composableBuilder(
+    column: $table.consumedAtMillis,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get consumedTransactionId => $composableBuilder(
+    column: $table.consumedTransactionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get emergencyReason => $composableBuilder(
+    column: $table.emergencyReason,
+    builder: (column) => column,
+  );
+}
+
+class $$PostingApprovalsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PostingApprovalsTable,
+          PostingApprovalRow,
+          $$PostingApprovalsTableFilterComposer,
+          $$PostingApprovalsTableOrderingComposer,
+          $$PostingApprovalsTableAnnotationComposer,
+          $$PostingApprovalsTableCreateCompanionBuilder,
+          $$PostingApprovalsTableUpdateCompanionBuilder,
+          (
+            PostingApprovalRow,
+            BaseReferences<
+              _$AppDatabase,
+              $PostingApprovalsTable,
+              PostingApprovalRow
+            >,
+          ),
+          PostingApprovalRow,
+          PrefetchHooks Function()
+        > {
+  $$PostingApprovalsTableTableManager(
+    _$AppDatabase db,
+    $PostingApprovalsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PostingApprovalsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PostingApprovalsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PostingApprovalsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<String> actorId = const Value.absent(),
+                Value<String> sessionId = const Value.absent(),
+                Value<String> approverId = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<String> documentId = const Value.absent(),
+                Value<String> documentRevision = const Value.absent(),
+                Value<String> payloadHash = const Value.absent(),
+                Value<int> amountMinor = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<String> policyRevision = const Value.absent(),
+                Value<int> expiresAtMillis = const Value.absent(),
+                Value<int> createdAtMillis = const Value.absent(),
+                Value<int?> consumedAtMillis = const Value.absent(),
+                Value<String?> consumedTransactionId = const Value.absent(),
+                Value<String?> emergencyReason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PostingApprovalsCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                deviceId: deviceId,
+                actorId: actorId,
+                sessionId: sessionId,
+                approverId: approverId,
+                action: action,
+                documentId: documentId,
+                documentRevision: documentRevision,
+                payloadHash: payloadHash,
+                amountMinor: amountMinor,
+                currency: currency,
+                policyRevision: policyRevision,
+                expiresAtMillis: expiresAtMillis,
+                createdAtMillis: createdAtMillis,
+                consumedAtMillis: consumedAtMillis,
+                consumedTransactionId: consumedTransactionId,
+                emergencyReason: emergencyReason,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String deviceId,
+                required String actorId,
+                required String sessionId,
+                required String approverId,
+                required String action,
+                required String documentId,
+                required String documentRevision,
+                required String payloadHash,
+                required int amountMinor,
+                required String currency,
+                required String policyRevision,
+                required int expiresAtMillis,
+                required int createdAtMillis,
+                Value<int?> consumedAtMillis = const Value.absent(),
+                Value<String?> consumedTransactionId = const Value.absent(),
+                Value<String?> emergencyReason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PostingApprovalsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                deviceId: deviceId,
+                actorId: actorId,
+                sessionId: sessionId,
+                approverId: approverId,
+                action: action,
+                documentId: documentId,
+                documentRevision: documentRevision,
+                payloadHash: payloadHash,
+                amountMinor: amountMinor,
+                currency: currency,
+                policyRevision: policyRevision,
+                expiresAtMillis: expiresAtMillis,
+                createdAtMillis: createdAtMillis,
+                consumedAtMillis: consumedAtMillis,
+                consumedTransactionId: consumedTransactionId,
+                emergencyReason: emergencyReason,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PostingApprovalsTable, PostingApprovalRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PostingApprovalsTable,
+                    PostingApprovalRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PostingApprovalsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PostingApprovalsTable,
+      PostingApprovalRow,
+      $$PostingApprovalsTableFilterComposer,
+      $$PostingApprovalsTableOrderingComposer,
+      $$PostingApprovalsTableAnnotationComposer,
+      $$PostingApprovalsTableCreateCompanionBuilder,
+      $$PostingApprovalsTableUpdateCompanionBuilder,
+      (
+        PostingApprovalRow,
+        BaseReferences<
+          _$AppDatabase,
+          $PostingApprovalsTable,
+          PostingApprovalRow
+        >,
+      ),
+      PostingApprovalRow,
       PrefetchHooks Function()
     >;
 typedef $$PostingDeviceSequencesTableCreateCompanionBuilder =
@@ -55650,6 +57340,8 @@ class $AppDatabaseManager {
       $$IssuedDocumentNumbersTableTableManager(_db, _db.issuedDocumentNumbers);
   $$PostingReceiptsTableTableManager get postingReceipts =>
       $$PostingReceiptsTableTableManager(_db, _db.postingReceipts);
+  $$PostingApprovalsTableTableManager get postingApprovals =>
+      $$PostingApprovalsTableTableManager(_db, _db.postingApprovals);
   $$PostingDeviceSequencesTableTableManager get postingDeviceSequences =>
       $$PostingDeviceSequencesTableTableManager(
         _db,

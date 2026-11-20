@@ -9,6 +9,8 @@ import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
+import 'package:mini_business_os/features/auth/domain/repositories/staff_repository.dart';
 import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
 import 'package:mini_business_os/features/products/domain/models/product.dart';
@@ -125,6 +127,53 @@ void main() {
 
       // Cart is reset to empty
       expect(find.text('السلة فارغة - اضغط على صنف للإضافة'), findsOneWidget);
+    });
+
+    testWidgets('a cashier discount prompts for a manager PIN before posting', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      final auth = getIt<StaffAuthService>();
+      final owner = auth.activeSession!;
+      final cashier = await tester.runAsync(() async {
+        final staff = getIt<StaffRepository>();
+        await staff.createStaffMember(merchantId: owner.merchantId, branchId: owner.branchId,
+          name: 'Manager', role: UserRole.manager, pin: '9062');
+        final cashier = await staff.createStaffMember(merchantId: owner.merchantId, branchId: owner.branchId,
+          name: 'Cashier', role: UserRole.cashier, pin: '2481');
+        expect(await auth.switchActiveUser(userId: cashier.id, pin: '2481'), isTrue);
+        return cashier.id;
+      });
+
+      resetAppRouter(initialLocation: '/pos');
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('خيط تطريز حرير'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('دفع وإنهاء الفاتورة'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'خصم الفاتورة'), '٣٫٠٠');
+      await tester.pumpAndSettle();
+      final confirm = find.text('إتمام الدفع وتسجيل الفاتورة');
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      // Advance the dialog while checkout stays in its loading state.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('موافقة واعتماد المدير'), findsOneWidget);
+      expect(await db.select(db.sales).get(), isEmpty);
+      for (final digit in ['9', '0', '6', '2']) {
+        await tester.tap(find.widgetWithText(OutlinedButton, digit));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('تم إتمام البيع بنجاح!'), findsOneWidget);
+      final sale = await db.select(db.sales).getSingle();
+      expect(sale.discountAmount, 300);
+      expect(sale.totalAmount, 3200);
+      expect(sale.cashierId, cashier);
+      expect((await db.select(db.postingApprovals).getSingle()).consumedTransactionId, sale.id);
     });
 
     testWidgets('locking closes checkout and requires a new cart after sign-in', (tester) async {

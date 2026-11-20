@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/models/checkout_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../parties/domain/models/customer.dart';
 import '../../../parties/domain/models/money_account.dart';
@@ -18,6 +19,8 @@ import '../../domain/models/sale_item.dart';
 import '../../domain/models/sale_payment.dart';
 import '../../domain/repositories/sale_repository.dart';
 import 'pos_state.dart';
+
+typedef CheckoutApprovalPrompt = Future<String?> Function(CheckoutApprovalRequired review);
 
 class PosCubit extends Cubit<PosState> {
   final SaleRepository _saleRepo;
@@ -219,6 +222,7 @@ class PosCubit extends Cubit<PosState> {
     String? merchantId,
     String? branchId,
     String? cashierId,
+    CheckoutApprovalPrompt? requestApproval,
   }) async {
     if (state.cart.isEmpty) {
       emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
@@ -281,7 +285,7 @@ class PosCubit extends Cubit<PosState> {
       createdAt: now,
     );
 
-    await _executeCheckout(sale, items, [payment], changeGiven: change);
+    await _executeCheckout(sale, items, [payment], changeGiven: change, requestApproval: requestApproval);
   }
 
   /// Full Credit Checkout (آجل / شكك)
@@ -290,6 +294,7 @@ class PosCubit extends Cubit<PosState> {
     String? branchId,
     String? cashierId,
     String? notes,
+    CheckoutApprovalPrompt? requestApproval,
   }) async {
     if (state.cart.isEmpty) {
       emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
@@ -336,7 +341,7 @@ class PosCubit extends Cubit<PosState> {
 
     final items = _buildSaleItems(saleId, now);
 
-    await _executeCheckout(sale, items, []);
+    await _executeCheckout(sale, items, [], requestApproval: requestApproval);
   }
 
   /// Multi-Payment & Split Checkout (e.g. Cash + InstaPay + Credit remainder)
@@ -346,6 +351,7 @@ class PosCubit extends Cubit<PosState> {
     String? branchId,
     String? cashierId,
     String? notes,
+    CheckoutApprovalPrompt? requestApproval,
   }) async {
     if (state.cart.isEmpty) {
       emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
@@ -420,7 +426,7 @@ class PosCubit extends Cubit<PosState> {
             ))
         .toList();
 
-    await _executeCheckout(sale, items, mappedPayments);
+    await _executeCheckout(sale, items, mappedPayments, requestApproval: requestApproval);
   }
 
   void resetCheckoutSuccess() {
@@ -457,15 +463,31 @@ class PosCubit extends Cubit<PosState> {
     List<SaleItem> items,
     List<SalePayment> payments, {
     Money? changeGiven,
+    CheckoutApprovalPrompt? requestApproval,
   }) async {
-    if (isClosed) return;
+    if (isClosed || state.status == PosStatus.checkingOut) return;
+    final reviewedCart = state.cart;
     emit(state.copyWith(status: PosStatus.checkingOut));
+    Future<String> post([String? approvalId]) => _saleRepo.checkoutSale(
+      sale: sale, items: items, payments: payments, approvalId: approvalId,
+    );
     try {
-      final saleId = await _saleRepo.checkoutSale(
-        sale: sale,
-        items: items,
-        payments: payments,
-      );
+      String saleId;
+      try {
+        saleId = await post();
+      } on CheckoutApprovalRequired catch (review) {
+        if (requestApproval == null || isClosed) rethrow;
+        final approvalId = await requestApproval(review);
+        if (isClosed) return;
+        if (approvalId == null) {
+          emit(state.copyWith(status: PosStatus.ready));
+          return;
+        }
+        if (!identical(reviewedCart, state.cart)) {
+          throw StateError('تغيّرت السلة. اطلب موافقة جديدة.');
+        }
+        saleId = await post(approvalId);
+      }
 
       // Refresh customers and money accounts in background to reflect updated balances
       final updatedCustomers = await _partyRepo.getCustomers(

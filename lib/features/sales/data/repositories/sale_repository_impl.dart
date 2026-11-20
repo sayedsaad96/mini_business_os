@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -16,6 +18,7 @@ import '../../domain/models/sale_invoice.dart';
 import '../../domain/models/sale_item.dart';
 import '../../domain/models/sale_payment.dart';
 import '../../domain/repositories/sale_repository.dart';
+import '../services/sale_posting_request.dart';
 
 class SaleRepositoryImpl implements SaleRepository {
   final AppDatabase _db;
@@ -30,8 +33,11 @@ class SaleRepositoryImpl implements SaleRepository {
     required SaleInvoice sale,
     required List<SaleItem> items,
     required List<SalePayment> payments,
+    String? approvalId,
   }) async {
     final sessionId = _authorization.captureSession();
+    final checkoutItems = List<SaleItem>.unmodifiable(items);
+    final checkoutPayments = List<SalePayment>.unmodifiable(payments);
     return await _db.transaction(() async {
       final posting = await _authorization.authorizeCheckout(
         merchantId: sale.merchantId,
@@ -40,11 +46,18 @@ class SaleRepositoryImpl implements SaleRepository {
         cashierId: sale.cashierId,
         deviceId: sale.deviceId,
       );
+      final postingRequest = await SalePostingRequest(_db).build(
+        sale, checkoutItems, checkoutPayments, sessionId: sessionId, approvalId: approvalId,
+      );
+      if (await _authorization.authorizeCheckoutRequest(postingRequest, posting)) {
+        _authorization.verifyCurrentSession(posting);
+        return sale.id;
+      }
       final customer = await BranchParties(_db).customer(
         sale.merchantId, sale.branchId, sale.customerId,
       );
       if (customer.isWalkIn) {
-        final postedPayments = payments.fold(BigInt.zero,
+        final postedPayments = checkoutPayments.fold(BigInt.zero,
             (total, payment) => total + BigInt.from(payment.amount.minorUnits));
         final linkedReturn = await (_db.select(_db.returns)
               ..where((row) => row.merchantId.equals(sale.merchantId) &
@@ -90,7 +103,7 @@ class SaleRepositoryImpl implements SaleRepository {
           );
 
       // 3. Process each line item: snapshot cost, insert item, update stock
-      for (final item in items) {
+      for (final item in checkoutItems) {
         // Query product and existing stock level to snapshot MWA cost
         final stock = await StockQuantity.load(_db, merchantId: sale.merchantId,
             branchId: sale.branchId, productId: item.productId);
@@ -161,14 +174,14 @@ class SaleRepositoryImpl implements SaleRepository {
                   referenceId: Value(sale.id),
                   notes: Value('فاتورة مبيعات #$invoiceNum'),
                   createdAt: Value(sale.createdAt),
-                  createdByUserId: Value(sale.cashierId),
+                  createdByUserId: Value(posting.actorId),
                 ),
               );
         }
       }
 
       // 4. Process payments & update drawer (money accounts)
-      for (final payment in payments) {
+      for (final payment in checkoutPayments) {
         if (payment.amount > Money.zero()) {
           await _db.into(_db.payments).insert(
                 PaymentsCompanion.insert(
@@ -228,7 +241,11 @@ class SaleRepositoryImpl implements SaleRepository {
               entityType: 'sale',
               entityId: sale.id,
               detailsJson: Value(
-                '{"invoiceNumber":"$invoiceNum","total":${sale.totalAmount.minorUnits},"paid":${sale.paidAmount.minorUnits},"remaining":${sale.remainingAmount.minorUnits},"items":${items.length}}',
+                jsonEncode({
+                  'invoiceNumber': invoiceNum, 'total': sale.totalAmount.minorUnits,
+                  'paid': sale.paidAmount.minorUnits, 'remaining': sale.remainingAmount.minorUnits,
+                  'items': checkoutItems.length, 'approvalId': ?approvalId,
+                }),
               ),
               createdAt: Value(sale.createdAt),
             ),

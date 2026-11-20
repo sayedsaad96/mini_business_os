@@ -12,6 +12,7 @@ class PolicyLimits extends Table {
   IntColumn get emergencyManagerCapPercent => integer().withDefault(const Constant(0))();
   BoolColumn get canEditPrice => boolean().withDefault(const Constant(false))();
   BoolColumn get canCancelInvoice => boolean().withDefault(const Constant(false))();
+  TextColumn get revision => text().nullable()();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override

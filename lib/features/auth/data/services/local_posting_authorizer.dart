@@ -3,14 +3,16 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/services/staff_auth_service.dart';
+import 'local_posting_approvals.dart';
 
 /// Resolves the actor from the current device session and its stored membership.
 class LocalPostingAuthorizer
     implements PostingAuthority, CheckoutAuthorization {
-  LocalPostingAuthorizer(this._db, this._auth);
+  LocalPostingAuthorizer(this._db, this._auth, this._approvals);
 
   final AppDatabase _db;
   final StaffAuthService _auth;
+  final LocalPostingApprovals _approvals;
 
   @override
   String captureSession() =>
@@ -53,10 +55,17 @@ class LocalPostingAuthorizer
       cashierId: context.actorId,
       deviceId: context.deviceId,
     );
+    await _approvals.authorize(request, context);
   }
 
+  @override
+  Future<bool> authorizeCheckoutRequest(
+    PostingRequest request,
+    PostingContext context,
+  ) => _approvals.authorize(request, context, allowSaleReplay: true);
+
   void _requireCheckoutAction(PostingRequest request) {
-    if (request.action != saleCheckoutAction || request.approvalId != null) {
+    if (request.action != saleCheckoutAction || request.checkoutTerms == null) {
       throw StateError('هذا الإجراء يحتاج سياسة ترحيل معتمدة');
     }
   }

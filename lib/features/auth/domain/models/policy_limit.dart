@@ -13,6 +13,7 @@ class PolicyLimit {
   final bool canEditPrice;
   final bool canCancelInvoice;
   final DateTime? updatedAt;
+  final String? revision;
 
   const PolicyLimit({
     required this.id,
@@ -26,6 +27,7 @@ class PolicyLimit {
     this.canEditPrice = false,
     this.canCancelInvoice = false,
     this.updatedAt,
+    this.revision,
   });
 
   factory PolicyLimit.defaultsFor({
@@ -101,6 +103,7 @@ class PolicyLimit {
     bool? canEditPrice,
     bool? canCancelInvoice,
     DateTime? updatedAt,
+    String? revision,
   }) {
     return PolicyLimit(
       id: id ?? this.id,
@@ -114,6 +117,7 @@ class PolicyLimit {
       canEditPrice: canEditPrice ?? this.canEditPrice,
       canCancelInvoice: canCancelInvoice ?? this.canCancelInvoice,
       updatedAt: updatedAt ?? this.updatedAt,
+      revision: revision ?? this.revision,
     );
   }
 }

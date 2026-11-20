@@ -1,0 +1,369 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/database/app_database.dart';
+import '../../../../core/posting/posting_context.dart';
+import '../../domain/models/checkout_approval_required.dart';
+import '../../domain/models/policy_limit.dart';
+import '../../domain/models/user_role.dart';
+import '../../domain/repositories/policy_repository.dart';
+import '../../domain/services/staff_auth_service.dart';
+
+class LocalPostingApprovals {
+  LocalPostingApprovals(this._db, this._auth, this._policies);
+
+  final AppDatabase _db;
+  final StaffAuthService _auth;
+  final PolicyRepository _policies;
+  static const _lifetime = Duration(minutes: 5);
+
+  /// Consumes a grant inside the caller's posting transaction.
+  Future<bool> authorize(
+    PostingRequest request,
+    PostingContext context, {
+    bool allowSaleReplay = false,
+  }) async {
+    final terms = _validate(request, context);
+    final approvalId = request.approvalId;
+    final grant = approvalId == null ? null : await _findGrant(approvalId);
+    if (approvalId != null &&
+        (grant == null || !_matches(grant, request, context, terms))) {
+      throw StateError('الموافقة لا تطابق عملية البيع الحالية');
+    }
+
+    if (grant != null && grant.consumedAtMillis != null) {
+      if (!allowSaleReplay ||
+          grant.consumedTransactionId != request.transactionId ||
+          !await _saleExists(request.transactionId, context)) {
+        throw StateError('تم استخدام هذه الموافقة بالفعل');
+      }
+      _requireSession(context);
+      return true;
+    }
+
+    final requirement = await _requirement(request, context, terms);
+    _requireSession(context);
+    if (grant == null) {
+      if (requirement != null) throw requirement;
+      return false;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (requirement == null ||
+        grant.policyRevision != requirement.policyRevision ||
+        now < grant.createdAtMillis ||
+        now >= grant.expiresAtMillis) {
+      throw StateError('انتهت صلاحية الموافقة أو تغيّرت سياسة البيع');
+    }
+    final reviewer = await _roleOf(grant.approverId, context);
+    _requireReviewer(reviewer, grant.approverId, requirement);
+    final claimed =
+        await (_db.update(_db.postingApprovals)..where(
+              (row) =>
+                  row.id.equals(grant.id) &
+                  row.consumedAtMillis.isNull() &
+                  row.consumedTransactionId.isNull() &
+                  row.expiresAtMillis.isBiggerThanValue(now),
+            ))
+            .write(
+              PostingApprovalsCompanion(
+                consumedAtMillis: Value(now),
+                consumedTransactionId: Value(request.transactionId),
+              ),
+            );
+    if (claimed != 1) throw StateError('تعذّر استخدام الموافقة على هذا البيع');
+    if (grant.emergencyReason != null) {
+      await _recordEmergency(grant, DateTime.fromMillisecondsSinceEpoch(now));
+    }
+    _requireSession(context);
+    return false;
+  }
+
+  Future<String> approve(
+    CheckoutApprovalRequired review, {
+    required String pin,
+    String? reason,
+  }) async {
+    final request = review.request;
+    final context = review.context;
+    final terms = _validate(request, context);
+    final note = reason?.trim();
+    if (request.approvalId != null ||
+        (review.emergency && (note == null || note.isEmpty))) {
+      throw StateError('اذكر سبب الموافقة الطارئة');
+    }
+    // Keep failed PIN attempts committed independently of the approval transaction.
+    final approver = await _auth.verifyOverridePin(
+      merchantId: context.merchantId,
+      pin: pin,
+      minimumRole: review.requiredRole,
+    );
+    if (approver == null) throw StateError('تعذّر التحقق من رمز المسؤول');
+
+    return _db.transaction(() async {
+      _requireSession(context);
+      final current = await _requirement(request, context, terms);
+      if (current == null ||
+          current.policyRevision != review.policyRevision ||
+          current.requiredRole != review.requiredRole ||
+          current.emergency != review.emergency ||
+          await _saleExists(request.transactionId, context)) {
+        throw StateError('تغيّرت العملية أو سياسة البيع. اطلب موافقة جديدة.');
+      }
+      final reviewer = await _roleOf(approver.id, context);
+      _requireReviewer(reviewer, approver.id, current);
+      final id = const Uuid().v4();
+      final now = DateTime.now();
+      final emergency = current.emergency && reviewer == UserRole.manager;
+      await _db
+          .into(_db.postingApprovals)
+          .insert(
+            PostingApprovalsCompanion.insert(
+              id: id,
+              merchantId: context.merchantId,
+              branchId: context.branchId,
+              deviceId: context.deviceId,
+              actorId: context.actorId,
+              sessionId: context.sessionId,
+              approverId: approver.id,
+              action: request.action,
+              documentId: request.transactionId,
+              documentRevision: terms.documentRevision,
+              payloadHash: request.payloadHash,
+              amountMinor: terms.amountMinor,
+              currency: terms.currency,
+              policyRevision: current.policyRevision,
+              createdAtMillis: now.millisecondsSinceEpoch,
+              expiresAtMillis: now.add(_lifetime).millisecondsSinceEpoch,
+              emergencyReason: Value(emergency ? note : null),
+            ),
+          );
+      await _db
+          .into(_db.approvalRequests)
+          .insert(
+            ApprovalRequestsCompanion.insert(
+              id: id,
+              merchantId: context.merchantId,
+              branchId: context.branchId,
+              requestedByUserId: context.actorId,
+              approvedByUserId: Value(approver.id),
+              actionType: terms.discountMinor > 0
+                  ? 'discount'
+                  : 'priceOverride',
+              targetEntityId: request.transactionId,
+              targetEntityDescription: 'فاتورة نقطة بيع',
+              requestedValue: terms.amountMinor.toString(),
+              policyLimit: current.requiredRole.arabicName,
+              status: emergency ? 'emergencyOverride' : 'approvedLocally',
+              reason: Value(note),
+              createdAt: Value(now),
+              resolvedAt: Value(now),
+            ),
+          );
+      _requireSession(context);
+      return id;
+    });
+  }
+
+  CheckoutApprovalTerms _validate(
+    PostingRequest request,
+    PostingContext context,
+  ) {
+    _requireSession(context);
+    final terms = request.checkoutTerms;
+    if (request.action != saleCheckoutAction ||
+        request.transactionId.isEmpty ||
+        request.payloadHash.isEmpty ||
+        terms == null ||
+        !terms.amountsValid ||
+        terms.amountMinor < 0 ||
+        terms.discountMinor < 0 ||
+        terms.catalogGrossMinor < 0 ||
+        terms.currency.isEmpty ||
+        terms.documentRevision.isEmpty ||
+        (request.merchantId != null &&
+            request.merchantId != context.merchantId) ||
+        (request.branchId != null && request.branchId != context.branchId) ||
+        (request.sessionId != null && request.sessionId != context.sessionId)) {
+      throw StateError('بيانات عملية البيع غير صالحة للتحقق من الموافقة');
+    }
+    return terms;
+  }
+
+  Future<CheckoutApprovalRequired?> _requirement(
+    PostingRequest request,
+    PostingContext context,
+    CheckoutApprovalTerms terms,
+  ) async {
+    if (!terms.catalogPricesKnown) {
+      throw StateError('تعذّر التحقق من سعر الصنف في دليل الفرع');
+    }
+    final role = await _roleOf(context.actorId, context);
+    if (role == UserRole.owner) return null;
+    if (role != UserRole.cashier && role != UserRole.manager) {
+      throw StateError('لا يملك الموظف صلاحية البيع');
+    }
+    // A normal catalog sale does not need to read commercial limits.
+    if (!terms.priceChanged && terms.discountMinor == 0) return null;
+    final actorPolicy = await _policies.getPolicyForRole(
+      merchantId: context.merchantId,
+      role: role!,
+    );
+    if (_within(terms, actorPolicy) &&
+        (!terms.priceChanged || actorPolicy.canEditPrice)) {
+      return null;
+    }
+
+    final manager = role == UserRole.cashier
+        ? await _policies.getPolicyForRole(
+            merchantId: context.merchantId,
+            role: UserRole.manager,
+          )
+        : actorPolicy;
+    final managerCanEdit = !terms.priceChanged || manager.canEditPrice;
+    final managerCanApprove =
+        role == UserRole.cashier && managerCanEdit && _within(terms, manager);
+    final emergency =
+        role == UserRole.cashier &&
+        managerCanEdit &&
+        !managerCanApprove &&
+        manager.updatedAt != null &&
+        manager.emergencyManagerCapPercent > 0 &&
+        _within(terms, manager, cap: manager.emergencyManagerCapPercent);
+    return CheckoutApprovalRequired(
+      request: request,
+      context: context,
+      requiredRole: managerCanApprove || emergency
+          ? UserRole.manager
+          : UserRole.owner,
+      policyRevision: _hash([
+        'checkout-policy-v1',
+        _policySnapshot(actorPolicy),
+        _policySnapshot(manager),
+        terms.catalogGrossMinor,
+        terms.discountMinor,
+        terms.priceChanged,
+      ]),
+      emergency: emergency,
+    );
+  }
+
+  bool _within(CheckoutApprovalTerms terms, PolicyLimit policy, {int? cap}) =>
+      BigInt.from(terms.discountMinor) * BigInt.from(100) <=
+      BigInt.from(terms.catalogGrossMinor) *
+          BigInt.from((cap ?? policy.maxDiscountPercent).clamp(0, 100));
+
+  List<Object?> _policySnapshot(PolicyLimit policy) => [
+    policy.id,
+    policy.role.name,
+    policy.revision,
+    policy.maxDiscountPercent,
+    policy.canEditPrice,
+    policy.emergencyManagerCapPercent,
+    policy.updatedAt?.millisecondsSinceEpoch,
+  ];
+
+  Future<UserRole?> _roleOf(String id, PostingContext context) async {
+    final user =
+        await (_db.select(_db.users)..where(
+              (row) =>
+                  row.id.equals(id) &
+                  row.merchantId.equals(context.merchantId) &
+                  row.branchId.equals(context.branchId) &
+                  row.isActive.equals(true),
+            ))
+            .getSingleOrNull();
+    return UserRole.values.where((role) => role.name == user?.role).firstOrNull;
+  }
+
+  void _requireReviewer(
+    UserRole? reviewer,
+    String id,
+    CheckoutApprovalRequired requirement,
+  ) {
+    if (id == requirement.context.actorId ||
+        reviewer == null ||
+        !reviewer.hasEqualOrGreaterAuthorityThan(requirement.requiredRole)) {
+      throw StateError('المسؤول غير مصرح له بمراجعة هذه العملية');
+    }
+  }
+
+  void _requireSession(PostingContext context) {
+    final session = _auth.activeSession;
+    if (session == null ||
+        session.id != context.sessionId ||
+        session.userId != context.actorId ||
+        session.deviceId != context.deviceId ||
+        session.merchantId != context.merchantId ||
+        session.branchId != context.branchId) {
+      throw StateError('تغيّرت جلسة الموظف أثناء اعتماد عملية البيع');
+    }
+  }
+
+  Future<PostingApprovalRow?> _findGrant(String id) => (_db.select(
+    _db.postingApprovals,
+  )..where((row) => row.id.equals(id))).getSingleOrNull();
+
+  Future<bool> _saleExists(String id, PostingContext context) async =>
+      await (_db.select(_db.sales)..where(
+            (row) =>
+                row.id.equals(id) &
+                row.merchantId.equals(context.merchantId) &
+                row.branchId.equals(context.branchId) &
+                row.cashierId.equals(context.actorId) &
+                row.deviceId.equals(context.deviceId),
+          ))
+          .getSingleOrNull() !=
+      null;
+
+  bool _matches(
+    PostingApprovalRow grant,
+    PostingRequest request,
+    PostingContext context,
+    CheckoutApprovalTerms terms,
+  ) =>
+      grant.merchantId == context.merchantId &&
+      grant.branchId == context.branchId &&
+      grant.deviceId == context.deviceId &&
+      grant.actorId == context.actorId &&
+      grant.sessionId == context.sessionId &&
+      grant.action == request.action &&
+      grant.documentId == request.transactionId &&
+      grant.documentRevision == terms.documentRevision &&
+      grant.amountMinor == terms.amountMinor &&
+      grant.currency == terms.currency &&
+      grant.payloadHash == request.payloadHash;
+
+  String _hash(Object value) =>
+      sha256.convert(utf8.encode(jsonEncode(value))).toString();
+
+  Future<void> _recordEmergency(
+    PostingApprovalRow grant,
+    DateTime consumedAt,
+  ) async {
+    await _db
+        .into(_db.syncOutbox)
+        .insert(
+          SyncOutboxCompanion.insert(
+            id: const Uuid().v4(),
+            merchantId: grant.merchantId,
+            branchId: Value(grant.branchId),
+            entityType: 'approval_request',
+            entityId: grant.id,
+            operation: 'insert',
+            payload: jsonEncode({
+              'id': grant.id,
+              'status': 'emergencyOverride',
+              'saleId': grant.documentId,
+              'requestedByUserId': grant.actorId,
+              'approvedByUserId': grant.approverId,
+              'reason': grant.emergencyReason,
+              'consumedAt': consumedAt.toUtc().toIso8601String(),
+            }),
+            createdAt: consumedAt,
+          ),
+        );
+  }
+}

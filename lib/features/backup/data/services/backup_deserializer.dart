@@ -55,6 +55,8 @@ class BackupDeserializer {
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
       final access = await _localAccess.prepare(package);
+      // Grants are tied to the exact local draft and are invalid after a restore.
+      await _db.delete(_db.postingApprovals).go();
       // Step A: Clear all tables in child-to-parent order
       await _db.delete(_db.paymentCheques).go();
       await _db.delete(_db.paymentAllocations).go();

@@ -1,6 +1,7 @@
 import 'package:get_it/get_it.dart';
 import '../database/app_database.dart';
 import '../../features/auth/data/services/local_posting_authorizer.dart';
+import '../../features/auth/data/services/local_posting_approvals.dart';
 import '../posting/posting_gateway.dart';
 import '../../features/activation/data/repositories/activation_repository_impl.dart';
 import '../../features/activation/domain/repositories/activation_repository.dart';
@@ -234,14 +235,20 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   if (getIt.isRegistered<LocalPostingAuthorizer>()) {
     await getIt.unregister<LocalPostingAuthorizer>();
   }
+  if (getIt.isRegistered<LocalPostingApprovals>()) {
+    await getIt.unregister<LocalPostingApprovals>();
+  }
   if (getIt.isRegistered<AppDatabase>()) {
     await getIt.unregister<AppDatabase>();
   }
 
   // Register local SQLite database
   getIt.registerLazySingleton<AppDatabase>(() => testDb ?? AppDatabase());
+  getIt.registerLazySingleton<LocalPostingApprovals>(() => LocalPostingApprovals(
+    getIt<AppDatabase>(), getIt<StaffAuthService>(), getIt<PolicyRepository>(),
+  ));
   getIt.registerLazySingleton<LocalPostingAuthorizer>(
-    () => LocalPostingAuthorizer(getIt<AppDatabase>(), getIt<StaffAuthService>()),
+    () => LocalPostingAuthorizer(getIt<AppDatabase>(), getIt<StaffAuthService>(), getIt<LocalPostingApprovals>()),
   );
   getIt.registerLazySingleton<PostingGateway>(
     () => PostingGateway(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),

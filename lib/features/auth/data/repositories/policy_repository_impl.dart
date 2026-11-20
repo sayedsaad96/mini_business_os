@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/policy_limit.dart';
@@ -41,6 +42,7 @@ class PolicyRepositoryImpl implements PolicyRepository {
             canEditPrice: Value(policy.canEditPrice),
             canCancelInvoice: Value(policy.canCancelInvoice),
             updatedAt: Value(now),
+            revision: Value(const Uuid().v4()),
           ),
         );
   }
@@ -74,6 +76,7 @@ class PolicyRepositoryImpl implements PolicyRepository {
       canEditPrice: row.canEditPrice,
       canCancelInvoice: row.canCancelInvoice,
       updatedAt: row.updatedAt,
+      revision: row.revision,
     );
   }
 }

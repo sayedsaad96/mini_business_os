@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/money/money.dart';
+import '../../data/services/local_posting_approvals.dart';
 import '../../domain/models/approval_action.dart';
+import '../../domain/models/checkout_approval_required.dart';
 import '../../domain/models/pin_temporarily_blocked.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/repositories/approval_repository.dart';
@@ -16,6 +19,7 @@ class ManagerOverrideDialog extends StatefulWidget {
   final String policyLimitDescription;
   final UserRole requiredRole;
   final bool isEmergencyCapApplicable;
+  final CheckoutApprovalRequired? checkoutApproval;
 
   const ManagerOverrideDialog({
     super.key,
@@ -26,7 +30,24 @@ class ManagerOverrideDialog extends StatefulWidget {
     required this.policyLimitDescription,
     required this.requiredRole,
     this.isEmergencyCapApplicable = false,
+    this.checkoutApproval,
   });
+
+  factory ManagerOverrideDialog.forCheckout(CheckoutApprovalRequired review) {
+    final terms = review.request.checkoutTerms!;
+    return ManagerOverrideDialog(
+      merchantId: review.context.merchantId, branchId: review.context.branchId,
+      requestedByUserId: review.context.actorId,
+      action: ApprovalAction(
+        type: terms.discountMinor > 0 ? ApprovalActionType.discount : ApprovalActionType.priceOverride,
+        targetEntityId: review.request.transactionId, targetEntityDescription: 'فاتورة نقطة البيع',
+        requestedAmount: Money(terms.discountMinor),
+      ),
+      policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
+      requiredRole: review.requiredRole, isEmergencyCapApplicable: review.emergency,
+      checkoutApproval: review,
+    );
+  }
 
   @override
   State<ManagerOverrideDialog> createState() => _ManagerOverrideDialogState();
@@ -73,6 +94,19 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
     }
 
     try {
+      final checkout = widget.checkoutApproval;
+      if (checkout != null) {
+        final approvalId = await getIt<LocalPostingApprovals>().approve(
+          checkout, pin: _enteredPin, reason: _reasonController.text,
+        );
+        if (!mounted) return;
+        if (!identical(auth.activeSession, session)) {
+          _showPinError('تغيّرت جلسة الموظف أثناء الموافقة');
+          return;
+        }
+        Navigator.pop(context, approvalId);
+        return;
+      }
       final manager = await auth.verifyOverridePin(
         merchantId: widget.merchantId,
         pin: _enteredPin,
@@ -117,6 +151,8 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
       );
     } on PinTemporarilyBlocked catch (error) {
       _showPinError(pinCooldownMessage(error.retryAfter));
+    } on StateError catch (error) {
+      _showPinError(error.message.toString());
     } catch (_) {
       _showPinError('تعذر إتمام الموافقة، يرجى المحاولة مرة أخرى');
     }
@@ -162,12 +198,13 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                       child: const Icon(Icons.verified_user_outlined, color: Color(0xFFD97706), size: 24),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('موافقة واعتماد المدير', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                          Text('العملية تتجاوز صلاحية الكاشير وتتطلب تفويضاً', style: TextStyle(fontSize: 11, color: AppTheme.slateSecondary)),
+                          Text(widget.requiredRole == UserRole.owner ? 'موافقة المالك' : 'موافقة واعتماد المدير',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          const Text('تتجاوز العملية حد الصلاحية الحالية', style: TextStyle(fontSize: 11, color: AppTheme.slateSecondary)),
                         ],
                       ),
                     ),
@@ -245,8 +282,10 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _reasonController,
+                  enabled: !_isVerifying,
                   decoration: InputDecoration(
-                    labelText: 'سبب الموافقة / ملاحظة الاستثناء (اختياري)',
+                    labelText: widget.checkoutApproval != null && widget.isEmergencyCapApplicable
+                        ? 'سبب الموافقة الطارئة (مطلوب)' : 'ملاحظة الموافقة (اختياري)',
                     labelStyle: const TextStyle(fontSize: 12),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -297,7 +336,7 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
 
                 const SizedBox(height: 12),
                 TextButton(
-                  onPressed: () => Navigator.pop(context, false),
+                  onPressed: () => Navigator.pop(context, widget.checkoutApproval == null ? false : null),
                   child: const Text('إلغاء التجاوز', style: TextStyle(color: AppTheme.slateSecondary)),
                 ),
               ],

@@ -10,6 +10,7 @@ abstract class SaleRepository {
     required SaleInvoice sale,
     required List<SaleItem> items,
     required List<SalePayment> payments,
+    String? approvalId,
   });
 
   /// Retrieves list of sales invoices with optional filters

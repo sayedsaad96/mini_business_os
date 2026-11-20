@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
@@ -8,11 +8,18 @@ import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/posting/posting_context.dart';
 import 'package:mini_business_os/core/posting/posting_gateway.dart';
+import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
+import 'package:mini_business_os/features/auth/data/services/local_posting_approvals.dart';
+import 'package:mini_business_os/features/auth/domain/models/checkout_approval_required.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/auth/domain/repositories/staff_repository.dart';
+import 'package:mini_business_os/features/auth/domain/repositories/policy_repository.dart';
 import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/repositories/sale_repository.dart';
 
 import '../../support/staff_pin_fixture.dart';
@@ -20,6 +27,17 @@ import '../../support/staff_pin_fixture.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late AppDatabase db;
+
+  Future<void> seedCustomer() => db
+      .into(db.customers)
+      .insert(
+        CustomersCompanion.insert(
+          id: 'customer',
+          merchantId: 'merchant',
+          branchId: const Value('branch'),
+          name: 'Customer',
+        ),
+      );
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -55,14 +73,30 @@ void main() {
             platform: 'windows',
           ),
         );
+    await seedCustomer();
     await db
-        .into(db.customers)
+        .into(db.units)
         .insert(
-          CustomersCompanion.insert(
-            id: 'customer',
+          UnitsCompanion.insert(
+            id: 'unit',
             merchantId: 'merchant',
             branchId: const Value('branch'),
-            name: 'Customer',
+            name: 'Unit',
+            symbol: 'u',
+          ),
+        );
+    await db
+        .into(db.products)
+        .insert(
+          ProductsCompanion.insert(
+            id: 'product',
+            merchantId: 'merchant',
+            branchId: const Value('branch'),
+            name: 'Product',
+            baseUnitId: 'unit',
+            defaultSellingPrice: 2000,
+            purchaseCost: 1000,
+            trackStock: const Value(false),
           ),
         );
   });
@@ -76,29 +110,51 @@ void main() {
     String? actorId,
     String? deviceId,
     String branchId = 'branch',
+    int discount = 0,
+    int priceCut = 0,
+    String? approvalId,
+    String? notes,
+    String id = 'sale',
   }) {
     final now = DateTime(2026, 11, 20);
+    final subtotal = Money(2000 - priceCut);
+    final total = Money(2000 - priceCut - discount);
     return getIt<SaleRepository>().checkoutSale(
       sale: SaleInvoice(
-        id: 'sale',
+        id: id,
         merchantId: 'merchant',
         branchId: branchId,
         invoiceNumber: 'INV-1',
         customerId: 'customer',
         cashierId: actorId,
         deviceId: deviceId,
-        subtotal: const Money(2000),
-        discountAmount: const Money(0),
+        subtotal: subtotal,
+        discountAmount: Money(discount),
         taxAmount: const Money(0),
-        totalAmount: const Money(2000),
+        totalAmount: total,
         paidAmount: const Money(0),
-        remainingAmount: const Money(2000),
+        remainingAmount: total,
         paymentStatus: PaymentStatus.unpaid,
         createdAt: now,
         updatedAt: now,
+        notes: notes,
       ),
-      items: [],
+      items: [
+        SaleItem(
+          id: 'line-$id',
+          saleId: id,
+          productId: 'product',
+          productName: 'Product',
+          unitId: 'unit',
+          unitName: 'Unit',
+          quantity: const Quantity(1),
+          unitPrice: subtotal,
+          totalPrice: subtotal,
+          createdAt: now,
+        ),
+      ],
       payments: [],
+      approvalId: approvalId,
     );
   }
 
@@ -107,13 +163,17 @@ void main() {
     String branchId = 'branch',
     String pin = '2481',
   }) async {
-    final user = await StaffRepositoryImpl(db, credentials: testStaffPinCredentials(db)).createStaffMember(
-      merchantId: 'merchant',
-      branchId: branchId,
-      name: role.name,
-      role: role,
-      pin: pin,
-    );
+    final user =
+        await StaffRepositoryImpl(
+          db,
+          credentials: testStaffPinCredentials(db),
+        ).createStaffMember(
+          merchantId: 'merchant',
+          branchId: branchId,
+          name: role.name,
+          role: role,
+          pin: pin,
+        );
     return user.id;
   }
 
@@ -124,6 +184,25 @@ void main() {
     );
   }
 
+  Future<CheckoutApprovalRequired> reviewFor({
+    int discount = 180,
+    int priceCut = 0,
+  }) async {
+    try {
+      await post(discount: discount, priceCut: priceCut);
+      throw TestFailure('Expected an approval prompt');
+    } on CheckoutApprovalRequired catch (review) {
+      return review;
+    }
+  }
+
+  Future<String> approve(
+    CheckoutApprovalRequired review, {
+    String pin = '9062',
+    String? reason,
+  }) =>
+      getIt<LocalPostingApprovals>().approve(review, pin: pin, reason: reason);
+
   test(
     'checkout requires an authenticated staff session inside the repository',
     () async {
@@ -133,6 +212,183 @@ void main() {
       expect(await db.select(db.syncOutbox).get(), isEmpty);
     },
   );
+
+  test(
+    'cashier cannot post a discount above policy without approval',
+    () async {
+      await enter(await createStaff(UserRole.cashier));
+      await expectLater(post(discount: 180), throwsStateError);
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(await db.select(db.partyTransactions).get(), isEmpty);
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    },
+  );
+
+  test(
+    'approval binds the exact sale, actor, payload and a single posting',
+    () async {
+      final cashier = await createStaff(UserRole.cashier);
+      final manager = await createStaff(UserRole.manager, pin: '9062');
+      await enter(cashier);
+      final review = await reviewFor();
+      expect(review.requiredRole, UserRole.manager);
+      final id = await approve(review);
+      expect(getIt<StaffAuthService>().activeSession?.userId, cashier);
+
+      await expectLater(
+        post(discount: 180, notes: 'changed', approvalId: id),
+        throwsStateError,
+      );
+      await expectLater(post(discount: 181, approvalId: id), throwsStateError);
+      await expectLater(
+        post(discount: 180, id: 'different-sale', approvalId: id),
+        throwsStateError,
+      );
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(
+        (await db.select(db.postingApprovals).getSingle()).consumedAtMillis,
+        isNull,
+      );
+
+      expect(await post(discount: 180, approvalId: id), 'sale');
+      expect(await post(discount: 180, approvalId: id), 'sale');
+      expect(await db.select(db.sales).get(), hasLength(1));
+      expect(await db.select(db.syncOutbox).get(), hasLength(1));
+      final grant = await db.select(db.postingApprovals).getSingle();
+      expect(grant.consumedTransactionId, 'sale');
+      expect(grant.approverId, manager);
+      expect((await db.select(db.approvalRequests).getSingle()).id, id);
+    },
+  );
+
+  test('lowering a catalog price cannot bypass the discount cap', () async {
+    await enter(await createStaff(UserRole.cashier));
+    expect(
+      (await reviewFor(discount: 0, priceCut: 220)).requiredRole,
+      UserRole.owner,
+    );
+    expect(await db.select(db.sales).get(), isEmpty);
+  });
+
+  test(
+    'switching back to the same cashier invalidates an unused approval',
+    () async {
+      await createStaff(UserRole.manager, pin: '9062');
+      final cashier = await createStaff(UserRole.cashier);
+      await enter(cashier);
+      final id = await approve(await reviewFor());
+      final session = getIt<StaffAuthService>().activeSession!.id;
+
+      getIt<StaffAuthService>().lockSession();
+      await enter(cashier);
+      expect(getIt<StaffAuthService>().activeSession!.id, isNot(session));
+      await expectLater(post(discount: 180, approvalId: id), throwsStateError);
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(
+        (await db.select(db.postingApprovals).getSingle()).consumedAtMillis,
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'backup retains the audit but cannot restore an unused approval',
+    () async {
+      await createStaff(UserRole.owner, pin: '1506');
+      await createStaff(UserRole.manager, pin: '9062');
+      await enter(await createStaff(UserRole.cashier));
+      final id = await approve(await reviewFor());
+
+      final backup = await BackupSerializer(db)
+          .serialize(merchantId: 'merchant');
+      expect(backup.data, isNot(contains('postingApprovals')));
+      await getIt<BackupDeserializer>().restore(backup);
+
+      expect(await db.select(db.postingApprovals).get(), isEmpty);
+      expect((await db.select(db.approvalRequests).getSingle()).id, id);
+      await expectLater(post(discount: 180, approvalId: id), throwsStateError);
+      expect(await db.select(db.sales).get(), isEmpty);
+    },
+  );
+
+  test('expired and revised policy approvals leave no postings', () async {
+    await createStaff(UserRole.manager, pin: '9062');
+    await enter(await createStaff(UserRole.cashier));
+    final id = await approve(await reviewFor());
+    await (db.update(
+      db.postingApprovals,
+    )..where((grant) => grant.id.equals(id))).write(
+      PostingApprovalsCompanion(
+        expiresAtMillis: Value(DateTime.now().millisecondsSinceEpoch - 1),
+      ),
+    );
+    await expectLater(post(discount: 180, approvalId: id), throwsStateError);
+
+    final policies = getIt<PolicyRepository>();
+    final policy = await policies.getPolicyForRole(
+      merchantId: 'merchant',
+      role: UserRole.cashier,
+    );
+    await policies.savePolicy(policy);
+    final unexpired = await approve(await reviewFor());
+    // Saving identical values still advances the policy revision.
+    await policies.savePolicy(policy);
+    await expectLater(
+      post(discount: 180, approvalId: unexpired),
+      throwsStateError,
+    );
+    expect(await db.select(db.sales).get(), isEmpty);
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+  });
+
+  test(
+    'a failed sale rolls back approval consumption, allowing a retry',
+    () async {
+      await createStaff(UserRole.manager, pin: '9062');
+      await enter(await createStaff(UserRole.cashier));
+      final id = await approve(await reviewFor());
+      await db.delete(db.customers).go();
+      await expectLater(post(discount: 180, approvalId: id), throwsStateError);
+      expect(
+        (await db.select(db.postingApprovals).getSingle()).consumedAtMillis,
+        isNull,
+      );
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+      await seedCustomer();
+      expect(await post(discount: 180, approvalId: id), 'sale');
+    },
+  );
+
+  test('manager limit and emergency reason are enforced inside the approval service', () async {
+    await createStaff(UserRole.manager, pin: '9062');
+    await enter(await createStaff(UserRole.cashier));
+    final ownerReview = await reviewFor(discount: 220);
+    expect(ownerReview.requiredRole, UserRole.owner);
+    await expectLater(approve(ownerReview), throwsStateError);
+
+    final policies = getIt<PolicyRepository>();
+    final managerPolicy = await policies.getPolicyForRole(
+      merchantId: 'merchant',
+      role: UserRole.manager,
+    );
+    await policies.savePolicy(
+      managerPolicy.copyWith(emergencyManagerCapPercent: 12),
+    );
+    final emergency = await reviewFor(discount: 220);
+    expect(emergency.emergency, isTrue);
+    await expectLater(approve(emergency), throwsStateError);
+    final id = await approve(emergency, reason: 'Customer service');
+    expect(await post(discount: 220, approvalId: id), 'sale');
+    expect(
+      (await db.select(db.approvalRequests).getSingle()).status,
+      'emergencyOverride',
+    );
+    final sync = await db.select(db.syncOutbox).get();
+    expect(
+      sync.map((event) => event.entityType),
+      containsAll(['approval_request', 'sale']),
+    );
+  });
 
   test(
     'a Viewer and a cashier without the correct branch cannot post a sale',
@@ -183,6 +439,13 @@ void main() {
           transactionId: 'txn',
           action: saleCheckoutAction,
           payloadHash: 'synthetic',
+          checkoutTerms: CheckoutApprovalTerms(
+            documentRevision: '1',
+            amountMinor: 0,
+            currency: 'EGP',
+            catalogGrossMinor: 0,
+            discountMinor: 0,
+          ),
         ),
         (context) async {
           await context.allocateDocumentNumber(

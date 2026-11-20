@@ -46,5 +46,11 @@ class FixtureCheckoutAuthorization implements CheckoutAuthorization {
   }
 
   @override
+  Future<bool> authorizeCheckoutRequest(
+    PostingRequest request,
+    PostingContext context,
+  ) async => false;
+
+  @override
   void verifyCurrentSession(PostingContext context) {}
 }

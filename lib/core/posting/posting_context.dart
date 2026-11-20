@@ -55,10 +55,34 @@ class PostingRequest {
     this.merchantId,
     this.branchId,
     this.sessionId,
+    this.checkoutTerms,
   });
   final String transactionId, action, payloadHash;
   final String? approvalId;
   final String? merchantId, branchId, sessionId;
+  final CheckoutApprovalTerms? checkoutTerms;
+}
+
+class CheckoutApprovalTerms {
+  const CheckoutApprovalTerms({
+    required this.documentRevision,
+    required this.amountMinor,
+    required this.currency,
+    required this.catalogGrossMinor,
+    required this.discountMinor,
+    this.catalogPricesKnown = true,
+    this.priceChanged = false,
+    this.amountsValid = true,
+  });
+
+  final String documentRevision;
+  final int amountMinor;
+  final String currency;
+  final int catalogGrossMinor;
+  final int discountMinor;
+  final bool catalogPricesKnown;
+  final bool priceChanged;
+  final bool amountsValid;
 }
 
 abstract interface class PostingAuthority {
@@ -83,6 +107,12 @@ abstract interface class CheckoutAuthorization {
     String? cashierId,
     String? deviceId,
   });
+
+  /// Returns true only for an exact retry of a committed approved sale.
+  Future<bool> authorizeCheckoutRequest(
+    PostingRequest request,
+    PostingContext context,
+  );
 
   void verifyCurrentSession(PostingContext context);
 }

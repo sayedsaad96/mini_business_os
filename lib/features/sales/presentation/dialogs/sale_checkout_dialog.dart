@@ -10,7 +10,9 @@ import '../cubit/pos_cubit.dart';
 import '../cubit/pos_state.dart';
 
 class SaleCheckoutDialog extends StatefulWidget {
-  const SaleCheckoutDialog({super.key});
+  const SaleCheckoutDialog({super.key, this.requestApproval});
+
+  final CheckoutApprovalPrompt? requestApproval;
 
   @override
   State<SaleCheckoutDialog> createState() => _SaleCheckoutDialogState();
@@ -20,6 +22,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late TextEditingController _cashTenderedController;
+  late TextEditingController _discountController;
   final TextEditingController _notesController = TextEditingController();
 
   // Multi-payment method controllers
@@ -27,6 +30,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
 
   Money _tenderedCash = Money.zero();
   Customer? _selectedCreditCustomer;
+  String? _discountError;
 
   @override
   void initState() {
@@ -37,6 +41,8 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
     final total = posCubit.state.cart.total;
     _tenderedCash = total;
     _cashTenderedController = TextEditingController(text: total.majorUnits.toStringAsFixed(2));
+    final discount = posCubit.state.cart.invoiceDiscount;
+    _discountController = TextEditingController(text: discount.isZero ? '' : discount.majorUnits.toStringAsFixed(2));
 
     _selectedCreditCustomer = posCubit.state.selectedCustomer;
 
@@ -50,6 +56,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
   void dispose() {
     _tabController.dispose();
     _cashTenderedController.dispose();
+    _discountController.dispose();
     _notesController.dispose();
     for (final c in _splitControllers.values) {
       c.dispose();
@@ -132,7 +139,18 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _discountController,
+                      enabled: state.status != PosStatus.checkingOut,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'خصم الفاتورة', suffixText: total.currency.symbolArabic,
+                        errorText: _discountError, isDense: true,
+                      ),
+                      onChanged: _changeInvoiceDiscount,
+                    ),
+                    const SizedBox(height: 12),
 
                     // Payment Method Tabs
                     TabBar(
@@ -168,6 +186,37 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
         );
       },
     );
+  }
+
+  void _changeInvoiceDiscount(String input) {
+    const digits = '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹';
+    final text = input.trim().replaceAll('٫', '.').replaceAllMapped(
+      RegExp('[٠-٩۰-۹]'), (match) => (digits.indexOf(match[0]!) % 10).toString(),
+    );
+    final cubit = context.read<PosCubit>();
+    final cart = cubit.state.cart;
+    final precision = cart.subtotal.currency.decimalDigits;
+    if (!RegExp('^\\d{0,12}(?:[.]\\d{0,$precision})?\$').hasMatch(text)) {
+      setState(() => _discountError = 'أدخل قيمة خصم صحيحة');
+      return;
+    }
+    final parts = text.split('.');
+    final whole = int.tryParse(parts.first) ?? 0;
+    final fraction = parts.length == 1 ? 0 : int.tryParse(parts.last.padRight(precision, '0')) ?? 0;
+    final discount = Money(whole * cart.subtotal.currency.scaleFactor + fraction, currency: cart.subtotal.currency);
+    if (discount > cart.subtotal) {
+      setState(() => _discountError = 'الخصم أكبر من إجمالي الأصناف');
+      return;
+    }
+    final useExactTender = _tenderedCash == cart.total;
+    cubit.applyInvoiceDiscount(discount);
+    setState(() {
+      _discountError = null;
+      if (useExactTender) {
+        _tenderedCash = cubit.state.cart.total;
+        _cashTenderedController.text = _tenderedCash.majorUnits.toStringAsFixed(precision);
+      }
+    });
   }
 
   // ==========================================
@@ -278,9 +327,9 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                 : const Icon(Icons.check_circle_outline),
             label: const Text('إتمام الدفع وتسجيل الفاتورة'),
-            onPressed: (isSufficient && state.status != PosStatus.checkingOut)
+            onPressed: (isSufficient && _discountError == null && state.status != PosStatus.checkingOut)
                 ? () {
-                    context.read<PosCubit>().checkoutCash(tenderedAmount: _tenderedCash);
+                    context.read<PosCubit>().checkoutCash(tenderedAmount: _tenderedCash, requestApproval: widget.requestApproval);
                   }
                 : null,
           ),
@@ -417,9 +466,9 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                 : const Icon(Icons.receipt_long),
             label: const Text('تسجيل الفاتورة على حساب العميل (آجل)'),
-            onPressed: (!isGeneralCash && state.status != PosStatus.checkingOut)
+            onPressed: (!isGeneralCash && _discountError == null && state.status != PosStatus.checkingOut)
                 ? () {
-                    context.read<PosCubit>().checkoutCredit(notes: _notesController.text.trim());
+                    context.read<PosCubit>().checkoutCredit(notes: _notesController.text.trim(), requestApproval: widget.requestApproval);
                   }
                 : null,
           ),
@@ -521,7 +570,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                 : const Icon(Icons.check_circle_outline),
             label: const Text('تأكيد الدفع المتعدد'),
-            onPressed: (totalAllocated <= total && state.status != PosStatus.checkingOut)
+            onPressed: (totalAllocated <= total && _discountError == null && state.status != PosStatus.checkingOut)
                 ? () {
                     final payments = <SalePayment>[];
                     for (final entry in _splitControllers.entries) {
@@ -544,7 +593,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                         ));
                       }
                     }
-                    context.read<PosCubit>().checkoutSplit(payments: payments);
+                    context.read<PosCubit>().checkoutSplit(payments: payments, requestApproval: widget.requestApproval);
                   }
                 : null,
           ),

@@ -6,6 +6,7 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
 import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
 import '../../../auth/presentation/cubit/staff_auth_state.dart';
 import '../../../products/domain/models/product.dart';
@@ -719,7 +720,10 @@ class _PosScreenViewState extends State<_PosScreenView> {
       builder: (ctx) {
         return BlocProvider.value(
           value: cubit,
-          child: const SaleCheckoutDialog(),
+          child: SaleCheckoutDialog(requestApproval: (review) => _showSessionDialog<String>(
+            context: ctx, barrierDismissible: false,
+            builder: (_) => ManagerOverrideDialog.forCheckout(review),
+          )),
         );
       },
     );

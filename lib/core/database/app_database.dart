@@ -41,6 +41,7 @@ import 'tables/approval_requests_table.dart';
 import 'tables/sync_outbox_table.dart';
 import 'tables/document_counters_table.dart';
 import 'tables/posting_receipts_table.dart';
+import 'tables/posting_approvals_table.dart';
 
 part 'app_database.g.dart';
 
@@ -79,6 +80,7 @@ part 'app_database.g.dart';
     DocumentCounters,
     IssuedDocumentNumbers,
     PostingReceipts,
+    PostingApprovals,
     PostingDeviceSequences,
     StockCounts,
     StockCountItems,
@@ -96,7 +98,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   String? _backupPath;
   String? _databasePath;
@@ -135,7 +137,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 11 || to != 12) {
+          if (currentVersion != from || from < 1 || from > 12 || to != 13) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -232,7 +234,11 @@ class AppDatabase extends _$AppDatabase {
             await _createV10Indexes();
           }
           if (from < 11) await m.createTable(paymentCheques);
-          await m.createTable(staffPinAttempts);
+          if (from < 12) await m.createTable(staffPinAttempts);
+          await m.createTable(postingApprovals);
+          if (legacyTables == null || legacyTables.contains('policy_limits')) {
+            await m.addColumn(policyLimits, policyLimits.revision);
+          }
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -241,7 +247,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 12');
+          await customStatement('PRAGMA user_version = 13');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -473,7 +479,8 @@ class AppDatabase extends _$AppDatabase {
     final tables = allTables
         .where(
           (t) => !{
-            'staff_pin_attempts',
+            'posting_approvals',
+            if (version < 12) 'staff_pin_attempts',
             if (version < 11) 'payment_cheques',
             if (version < 10) ...{
               'payment_allocations',
@@ -584,6 +591,7 @@ class AppDatabase extends _$AppDatabase {
   }) async {
     final name = table.actualTableName;
     final omitted = {
+      if (name == 'policy_limits') 'revision',
       if (!includeV8 && name == 'customers') ...{'branch_id', 'is_walk_in'},
       if (!includeV8 && name == 'suppliers') 'branch_id',
       if (!includeV9 && {'products', 'categories', 'units'}.contains(name))
