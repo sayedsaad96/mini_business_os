@@ -38,12 +38,16 @@ class BackupDeserializer {
         }.every(data.containsKey)) {
       throw StateError('Payment allocation data is incomplete.');
     }
+    if (package.manifest.schemaVersion >= 11 && !data.containsKey('paymentCheques')) {
+      throw StateError('Payment cheque data is incomplete.');
+    }
     const stockSerializer = BackupValueSerializer();
     final legacyCatalog = package.manifest.schemaVersion < 9;
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
       // Step A: Clear all tables in child-to-parent order
+      await _db.delete(_db.paymentCheques).go();
       await _db.delete(_db.paymentAllocations).go();
       await _db.delete(_db.paymentScheduleItems).go();
       await _db.delete(_db.paymentSchedules).go();
@@ -254,6 +258,9 @@ class BackupDeserializer {
           );
           batch.insertAll(_db.partyTransactions, rows);
         }
+        if (package.manifest.schemaVersion >= 11) {
+          batch.insertAll(_db.paymentCheques, data['paymentCheques']!.map((r) => PaymentChequeEntry.fromJson(r)));
+        }
         if (package.manifest.schemaVersion >= 10 &&
             data.containsKey('paymentSchedules')) {
           batch.insertAll(
@@ -322,6 +329,7 @@ class BackupDeserializer {
       if (legacyCatalog) {
         await _db.inferLegacyCatalogBranches();
       }
+      if (package.manifest.schemaVersion >= 11) await _validatePaymentCheques();
       if (package.manifest.schemaVersion >= 10) {
         await _validatePaymentAllocations();
       }
@@ -348,6 +356,46 @@ class BackupDeserializer {
     });
   }
 
+  Future<void> _validatePaymentCheques() async {
+    final invalid = await _db.customSelect('''
+      SELECT 1 FROM payment_cheques c
+      LEFT JOIN merchants m ON m.id = c.merchant_id AND m.currency = c.currency
+      LEFT JOIN branches b ON b.id = c.branch_id AND b.merchant_id = c.merchant_id
+      LEFT JOIN money_accounts a ON a.id = c.account_id AND a.merchant_id = c.merchant_id AND a.branch_id = c.branch_id
+      LEFT JOIN customers customer ON c.party_type = 'customer' AND customer.id = c.party_id AND customer.merchant_id = c.merchant_id AND customer.branch_id = c.branch_id
+      LEFT JOIN suppliers supplier ON c.party_type = 'supplier' AND supplier.id = c.party_id AND supplier.merchant_id = c.merchant_id AND supplier.branch_id = c.branch_id
+      LEFT JOIN party_transactions clear ON clear.id = c.clearing_payment_id AND clear.id = c.id
+        AND clear.merchant_id = c.merchant_id AND clear.branch_id = c.branch_id AND clear.party_type = c.party_type AND clear.party_id = c.party_id
+        AND clear.money_account_id = c.account_id AND clear.amount = c.amount AND clear.reference_id = c.cheque_number
+        AND ((c.party_type = 'customer' AND clear.transaction_type = 'payment_collection' AND clear.direction = 'credit')
+          OR (c.party_type = 'supplier' AND clear.transaction_type = 'payment_settlement' AND clear.direction = 'debit'))
+      LEFT JOIN party_transactions reversal ON reversal.id = c.reversal_payment_id
+        AND reversal.merchant_id = c.merchant_id AND reversal.branch_id = c.branch_id AND reversal.party_type = c.party_type AND reversal.party_id = c.party_id
+        AND reversal.money_account_id = c.account_id AND reversal.amount = c.amount AND reversal.reference_id = c.id AND reversal.transaction_type = 'cheque_reversal'
+        AND ((c.party_type = 'customer' AND reversal.direction = 'debit') OR (c.party_type = 'supplier' AND reversal.direction = 'credit'))
+      WHERE m.id IS NULL OR b.id IS NULL OR a.id IS NULL OR (customer.id IS NULL AND supplier.id IS NULL)
+        OR c.amount <= 0 OR c.cheque_number = '' OR c.request_hash = ''
+        OR NOT ((c.status IN ('pending', 'cancelled') AND (c.status = 'pending' AND c.cancelled_at IS NULL OR c.status = 'cancelled' AND c.cancelled_at IS NOT NULL) AND c.cleared_at IS NULL AND c.reversed_at IS NULL AND c.clearing_payment_id IS NULL AND c.reversal_payment_id IS NULL AND NOT EXISTS (SELECT 1 FROM party_transactions t WHERE t.id = c.id))
+          OR (c.status = 'cleared' AND c.cancelled_at IS NULL AND c.cleared_at IS NOT NULL AND c.reversed_at IS NULL AND clear.id IS NOT NULL AND c.reversal_payment_id IS NULL)
+          OR (c.status = 'reversed' AND c.cancelled_at IS NULL AND c.cleared_at IS NOT NULL AND c.reversed_at IS NOT NULL AND clear.id IS NOT NULL AND reversal.id IS NOT NULL))
+        OR (c.clearing_payment_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM money_account_movements bank
+          WHERE bank.merchant_id = c.merchant_id AND bank.branch_id = c.branch_id AND bank.account_id = c.account_id
+            AND bank.transaction_id = c.clearing_payment_id AND bank.kind = 'cheque_clearance'
+          GROUP BY bank.transaction_id HAVING COUNT(*) = 1 AND MIN(bank.currency) = c.currency
+            AND MIN(bank.signed_amount) = CASE WHEN c.party_type = 'customer' THEN c.amount ELSE -c.amount END
+        ))
+        OR (c.reversal_payment_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM money_account_movements bank
+          WHERE bank.merchant_id = c.merchant_id AND bank.branch_id = c.branch_id AND bank.account_id = c.account_id
+            AND bank.transaction_id = c.reversal_payment_id AND bank.kind = 'cheque_reversal'
+          GROUP BY bank.transaction_id HAVING COUNT(*) = 1 AND MIN(bank.currency) = c.currency
+            AND MIN(bank.signed_amount) = CASE WHEN c.party_type = 'customer' THEN -c.amount ELSE c.amount END
+        ))
+      LIMIT 1
+    ''').getSingleOrNull();
+    if (invalid != null) throw StateError('Invalid payment cheque data.');
+  }
   Future<void> _validatePaymentAllocations() async {
     final invalid = await _db.customSelect('''
       WITH invoices AS (

@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+import '../../../parties/data/services/invoice_party_ledger.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../../parties/domain/models/party_transaction.dart';
 
@@ -199,7 +200,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         }
       }
 
-      // 5. Update supplier debt / payable if remainingAmount > 0
+      // 5. Record the invoice and settlement, then carry its outstanding payable forward.
+      await InvoicePartyLedger(_db).record(merchantId: purchase.merchantId, branchId: purchase.branchId,
+        partyType: PartyType.supplier, partyId: supplier.id, invoiceId: purchase.id, invoiceNumber: invoiceNum,
+        total: purchase.totalAmount, outstanding: purchase.remainingAmount, issuedAt: purchase.createdAt);
       if (purchase.remainingAmount > Money.zero()) {
         final balance = MoneyAccountLedger.checkedMinorUnits(
           BigInt.from(supplier.currentBalance) + BigInt.from(purchase.remainingAmount.minorUnits),
@@ -208,21 +212,6 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           SuppliersCompanion(currentBalance: Value(balance), updatedAt: Value(purchase.createdAt)),
         );
 
-        await _db.into(_db.partyTransactions).insert(
-              PartyTransactionsCompanion.insert(
-                id: _uuid.v4(),
-                merchantId: purchase.merchantId,
-                branchId: purchase.branchId,
-                partyType: 'supplier',
-                partyId: supplier.id,
-                transactionType: 'invoice',
-                amount: purchase.remainingAmount.minorUnits,
-                direction: 'credit',
-                referenceId: Value(purchase.id),
-                notes: Value('متبقي فاتورة مشتريات #$invoiceNum'),
-                createdAt: Value(purchase.createdAt),
-              ),
-            );
       }
 
       // 6. Audit log entry

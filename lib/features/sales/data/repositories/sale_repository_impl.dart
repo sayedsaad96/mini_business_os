@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+import '../../../parties/data/services/invoice_party_ledger.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../../parties/domain/models/party_transaction.dart';
 
@@ -187,7 +188,12 @@ class SaleRepositoryImpl implements SaleRepository {
         }
       }
 
-      // 5. Update customer credit balance & append party transaction if remaining amount > 0
+      // 5. Record the invoice and settlement, then carry its outstanding debt forward.
+      if (!customer.isWalkIn) {
+        await InvoicePartyLedger(_db).record(merchantId: sale.merchantId, branchId: sale.branchId,
+          partyType: PartyType.customer, partyId: customer.id, invoiceId: sale.id, invoiceNumber: invoiceNum,
+          total: sale.totalAmount, outstanding: sale.remainingAmount, issuedAt: sale.createdAt);
+      }
       if (sale.remainingAmount > Money.zero()) {
         final balance = MoneyAccountLedger.checkedMinorUnits(
           BigInt.from(customer.currentBalance) + BigInt.from(sale.remainingAmount.minorUnits),
@@ -196,21 +202,6 @@ class SaleRepositoryImpl implements SaleRepository {
           CustomersCompanion(currentBalance: Value(balance), updatedAt: Value(sale.createdAt)),
         );
 
-        await _db.into(_db.partyTransactions).insert(
-              PartyTransactionsCompanion.insert(
-                id: _uuid.v4(),
-                merchantId: sale.merchantId,
-                branchId: sale.branchId,
-                partyType: 'customer',
-                partyId: customer.id,
-                transactionType: 'invoice',
-                amount: sale.remainingAmount.minorUnits,
-                direction: 'debit',
-                referenceId: Value(sale.id),
-                notes: Value('متبقي فاتورة بيع آجل #$invoiceNum'),
-                createdAt: Value(sale.createdAt),
-              ),
-            );
       }
 
       // 6. Append audit log entry

@@ -11,6 +11,7 @@ import 'disbursement_voucher_state.dart';
 class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
   final PartyRepository _partyRepo;
   final Uuid _uuid;
+  PartyTransaction? _chequeDraft;
 
   DisbursementVoucherCubit(this._partyRepo, [Uuid? uuid])
     : _uuid = uuid ?? const Uuid(),
@@ -58,6 +59,7 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
   }
 
   void selectSupplier(Supplier? supplier) {
+    _chequeDraft = null;
     emit(state.copyWith(
       selectedSupplier: supplier,
       amount: supplier != null && supplier.currentBalance > Money.zero() ? supplier.currentBalance : state.amount,
@@ -65,22 +67,30 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
   }
 
   void selectAccount(MoneyAccount? account) {
-    emit(state.copyWith(selectedAccount: account));
+    _chequeDraft = null;
+    emit(state.copyWith(selectedAccount: account, clearSelectedAccount: account == null));
   }
 
   void setPaymentMethod(String method) {
-    emit(state.copyWith(paymentMethod: method));
+    _chequeDraft = null;
+    emit(state.copyWith(
+      paymentMethod: method,
+      clearSelectedAccount: method == 'cheque' && state.selectedAccount?.type != MoneyAccountType.bank,
+    ));
   }
 
   void setAmount(Money amount) {
+    _chequeDraft = null;
     emit(state.copyWith(amount: amount));
   }
 
   void setReference(String ref) {
+    _chequeDraft = null;
     emit(state.copyWith(referenceNumber: ref));
   }
 
   void setNotes(String notes) {
+    _chequeDraft = null;
     emit(state.copyWith(notes: notes));
   }
 
@@ -98,6 +108,14 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
       emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة أو طريقة الدفع'));
       return false;
     }
+    if (draft.paymentMethod == 'cheque' && draft.selectedAccount!.type != MoneyAccountType.bank) {
+      emit(state.copyWith(errorMessage: 'يرجى اختيار حساب بنكي للشيك'));
+      return false;
+    }
+    if (draft.paymentMethod == 'cheque' && draft.referenceNumber.trim().isEmpty) {
+      emit(state.copyWith(errorMessage: 'يرجى إدخال رقم الشيك'));
+      return false;
+    }
     if (!draft.amount.isPositive) {
       emit(state.copyWith(errorMessage: 'يرجى إدخال مبلغ صحيح أكبر من الصفر'));
       return false;
@@ -107,7 +125,7 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
 
     try {
       final currency = await _partyRepo.getPaymentCurrency(merchantId);
-      final tx = PartyTransaction(
+      final tx = (draft.paymentMethod == 'cheque' ? _chequeDraft : null) ?? PartyTransaction(
         id: _uuid.v4(),
         merchantId: merchantId,
         branchId: branchId,
@@ -123,7 +141,12 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
         createdAt: DateTime.now(),
       );
 
-      await _partyRepo.recordPartyTransaction(tx);
+      if (draft.paymentMethod == 'cheque') {
+        _chequeDraft = tx;
+        await _partyRepo.registerCheque(tx);
+      } else {
+        await _partyRepo.recordPartyTransaction(tx);
+      }
       emit(state.copyWith(isSubmitting: false, isSuccess: true));
       return true;
     } catch (e) {

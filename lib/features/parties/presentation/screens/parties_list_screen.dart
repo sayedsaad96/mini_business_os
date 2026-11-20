@@ -11,6 +11,7 @@ import '../../domain/models/money_account.dart';
 import '../../domain/repositories/party_repository.dart';
 import '../cubit/parties_cubit.dart';
 import '../cubit/parties_state.dart';
+import 'cheques_screen.dart';
 import 'dialogs/payment_collection_dialog.dart';
 import 'dialogs/money_transfer_dialog.dart';
 
@@ -55,8 +56,11 @@ class _PartiesListViewState extends State<_PartiesListView>
   Future<void> _initData() async {
     final activationRepo = getIt<ActivationRepository>();
     final device = await activationRepo.getActiveDevice();
-    _merchantId = device?.merchantId;
-    _branchId = device?.branchId;
+    if (!mounted) return;
+    setState(() {
+      _merchantId = device?.merchantId;
+      _branchId = device?.branchId;
+    });
 
     if (mounted) {
       context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
@@ -95,6 +99,18 @@ class _PartiesListViewState extends State<_PartiesListView>
       appBar: AppBar(
         title: const Text('العملاء والموردين والحسابات (Parties & Accounts)'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.receipt_long),
+            tooltip: 'الشيكات',
+            onPressed: _merchantId == null || _branchId == null ? null : () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => ChequesScreen(merchantId: _merchantId!, branchId: _branchId!),
+              ));
+              if (context.mounted) {
+                context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
+              }
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'تحديث البيانات',

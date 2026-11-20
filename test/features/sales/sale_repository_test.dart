@@ -432,13 +432,18 @@ void main() {
       final customer = await (db.select(db.customers)..where((c) => c.id.equals('cust-1'))).getSingle();
       expect(customer.currentBalance, 60000);
 
-      // 2. Party transaction recorded
-      final partyTx = await (db.select(db.partyTransactions)..where((p) => p.referenceId.equals('sale-credit-1'))).getSingle();
+      // 2. Post the full invoice and its checkout settlement to the party ledger.
+      final entries = await (db.select(db.partyTransactions)..where((p) => p.referenceId.equals('sale-credit-1'))).get();
+      expect(entries, hasLength(2));
+      final partyTx = entries.singleWhere((entry) => entry.transactionType == 'invoice');
       expect(partyTx.partyType, 'customer');
       expect(partyTx.partyId, 'cust-1');
       expect(partyTx.transactionType, 'invoice');
       expect(partyTx.direction, 'debit');
-      expect(partyTx.amount, 60000);
+      expect(partyTx.amount, 100000);
+      final settlement = entries.singleWhere((entry) => entry.transactionType == 'invoice_settlement');
+      expect(settlement.direction, 'credit');
+      expect(settlement.amount, 40000);
 
       // 3. Cash drawer increased by 400.00 EGP (50000 + 40000 = 90000)
       final drawer = await (db.select(db.moneyAccounts)..where((m) => m.id.equals('acc-cash'))).getSingle();

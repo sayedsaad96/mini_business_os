@@ -93,6 +93,31 @@ void main() {
     }
   });
 
+  test('round trips cheques and rejects invalid ownership atomically', () async {
+    await (db.update(db.customers)..where((c) => c.id.equals('cust-1')))
+        .write(const CustomersCompanion(branchId: Value('b-1')));
+    await db.into(db.moneyAccounts).insert(MoneyAccountsCompanion.insert(
+      id: 'account', merchantId: 'm-1', branchId: const Value('b-1'),
+      name: 'Bank', type: 'bank',
+    ));
+    await db.into(db.paymentCheques).insert(PaymentChequesCompanion.insert(
+      id: 'cheque', merchantId: 'm-1', branchId: 'b-1', partyType: 'customer',
+      partyId: 'cust-1', accountId: 'account', currency: 'EGP', amount: 100,
+      chequeNumber: '123', requestHash: 'hash', status: 'pending', registeredAt: DateTime(2026),
+    ));
+    final backup = await serializer.serialize(merchantId: 'm-1');
+    expect(backup.data['paymentCheques'], hasLength(1));
+    await deserializer.restore(backup);
+    expect((await db.select(db.paymentCheques).getSingle()).chequeNumber, '123');
+    backup.data['paymentCheques']!.single['partyId'] = 'missing';
+    final invalid = BackupPackage(
+      manifest: BackupManifest.fromJson({...backup.manifest.toJson(),
+        'checksum': BackupPackage.computeChecksum(backup.data)}),
+      data: backup.data,
+    );
+    await expectLater(deserializer.restore(invalid), throwsStateError);
+    expect((await db.select(db.paymentCheques).getSingle()).partyId, 'cust-1');
+  });
   group('BackupRepositoryImpl Integration Tests', () {
     test(
       'round trips payment schedules and allocations including releases',

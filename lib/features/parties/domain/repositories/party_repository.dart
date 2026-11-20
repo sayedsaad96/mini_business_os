@@ -5,6 +5,7 @@ import '../models/supplier.dart';
 import '../models/money_account.dart';
 import '../models/money_transfer.dart';
 import '../models/payment_allocation.dart';
+import '../models/payment_cheque.dart';
 import '../models/party_transaction.dart';
 
 /// Contract for managing Customers, Suppliers, Money Accounts, and Statement of Account Ledgers.
@@ -61,6 +62,16 @@ abstract class PartyRepository {
   Future<void> recordPartyTransaction(PartyTransaction transaction, {
     List<PaymentAllocationRequest>? allocations,
   });
+
+  Future<void> registerCheque(PartyTransaction voucher);
+
+  Future<List<PaymentCheque>> getCheques({required String merchantId, required String branchId});
+
+  Future<void> clearCheque({required String merchantId, required String branchId, required String chequeId});
+
+  Future<void> reverseCheque({required String merchantId, required String branchId, required String chequeId});
+
+  Future<void> cancelCheque({required String merchantId, required String branchId, required String chequeId});
 
   Future<List<PaymentTarget>> getPaymentTargets({
     required String merchantId,

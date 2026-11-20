@@ -40,11 +40,14 @@ class PaymentInstallmentDraft {
 class PaymentAllocationSummary {
   final Money amount;
   final Money allocated;
+  final bool reversed;
 
   const PaymentAllocationSummary({
     required this.amount,
     required this.allocated,
+    this.reversed = false,
   });
 
-  Money get unallocated => amount - allocated;
+  Money get unallocated =>
+      reversed ? Money.zero(currency: amount.currency) : amount - allocated;
 }

@@ -9,6 +9,8 @@ class MoneyAccountLedger {
 
   final AppDatabase _db;
   static const _uuid = Uuid();
+  static const chequeClearance = 'cheque_clearance';
+  static const chequeReversal = 'cheque_reversal';
   static final _int64Limit = BigInt.one << 63;
 
   static int checkedMinorUnits(BigInt value) {
@@ -30,6 +32,7 @@ class MoneyAccountLedger {
     String? actorId,
     String? deviceId,
     String? sessionId,
+    String? reversesChequePaymentId,
   }) => _db.transaction(() async {
     if (transactionId.isEmpty ||
         kind.isEmpty ||
@@ -38,6 +41,10 @@ class MoneyAccountLedger {
       throw ArgumentError('حركة الحساب تحتاج معرّفًا ومبلغًا صالحًا');
     }
     final opening = kind == 'opening';
+    final reversingCheque = kind == chequeReversal;
+    if (reversingCheque != (reversesChequePaymentId != null)) {
+      throw ArgumentError('عكس الشيك يتطلب مرجع حركة التصفية');
+    }
     final account =
         await (_db.select(_db.moneyAccounts)..where(
               (a) =>
@@ -52,7 +59,7 @@ class MoneyAccountLedger {
             ))
             .getSingleOrNull();
     if (account == null ||
-        (!opening && !account.isActive) ||
+        (!opening && !reversingCheque && !account.isActive) ||
         branch == null ||
         branch.status != 'active') {
       throw StateError('الحساب غير متاح للترحيل في هذا الفرع');
@@ -62,6 +69,23 @@ class MoneyAccountLedger {
     )..where((m) => m.id.equals(merchantId))).getSingle();
     if (currency != null && merchant.currency != currency) {
       throw StateError('عملة الحركة لا تطابق عملة الحساب');
+    }
+    if (reversesChequePaymentId != null) {
+      final original =
+          await (_db.select(_db.moneyAccountMovements)..where(
+                (movement) =>
+                    movement.merchantId.equals(merchantId) &
+                    movement.branchId.equals(branchId) &
+                    movement.accountId.equals(accountId) &
+                    movement.transactionId.equals(reversesChequePaymentId) &
+                    movement.kind.equals(chequeClearance),
+              ))
+              .getSingleOrNull();
+      if (original == null ||
+          original.signedAmount != -signedAmount ||
+          original.currency != merchant.currency) {
+        throw StateError('حركة عكس الشيك لا تطابق التصفية الأصلية');
+      }
     }
     final nextBalance = checkedMinorUnits(
       BigInt.from(account.currentBalance) + BigInt.from(signedAmount),
@@ -105,7 +129,7 @@ class MoneyAccountLedger {
       branchId,
       actorId: actorId,
       deviceId: deviceId,
-      drawer: account.type == 'cash' && !opening,
+      drawer: account.type == 'cash' && !opening && !reversingCheque,
     );
     await _db
         .into(_db.moneyAccountMovements)

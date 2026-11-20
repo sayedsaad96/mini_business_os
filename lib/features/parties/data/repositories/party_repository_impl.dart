@@ -13,6 +13,7 @@ import '../../domain/models/supplier.dart';
 import '../../domain/models/money_account.dart';
 import '../../domain/models/money_transfer.dart';
 import '../../domain/models/payment_allocation.dart';
+import '../../domain/models/payment_cheque.dart';
 import '../../domain/models/party_transaction.dart';
 import '../../domain/repositories/party_repository.dart';
 import '../services/payment_allocator.dart';
@@ -470,111 +471,108 @@ class PartyRepositoryImpl implements PartyRepository {
   // ==========================================
 
   @override
-  Future<void> recordPartyTransaction(PartyTransaction transaction, {
+  Future<void> recordPartyTransaction(
+    PartyTransaction transaction, {
     List<PaymentAllocationRequest>? allocations,
+  }) => _recordPartyTransaction(transaction, allocations: allocations);
+
+  bool _isCustomerReceipt(PartyTransaction transaction) =>
+      transaction.partyType == PartyType.customer &&
+      transaction.transactionType == PartyTransactionType.paymentCollection &&
+      transaction.direction == TransactionDirection.credit;
+
+  bool _isSupplierPayment(PartyTransaction transaction) =>
+      transaction.partyType == PartyType.supplier &&
+      transaction.transactionType == PartyTransactionType.paymentSettlement &&
+      transaction.direction == TransactionDirection.debit;
+
+  Future<void> _recordPartyTransaction(
+    PartyTransaction transaction, {
+    List<PaymentAllocationRequest>? allocations,
+    bool clearingCheque = false,
   }) async {
-    if (!transaction.amount.isPositive) throw ArgumentError('مبلغ السند يجب أن يكون موجبًا');
+    if (!transaction.amount.isPositive) {
+      throw ArgumentError('مبلغ السند يجب أن يكون موجبًا');
+    }
     final type = transaction.transactionType;
-    final voucher = type == PartyTransactionType.paymentCollection || type == PartyTransactionType.paymentSettlement;
-    final receipt = transaction.partyType == PartyType.customer &&
-        type == PartyTransactionType.paymentCollection && transaction.direction == TransactionDirection.credit;
-    final payment = transaction.partyType == PartyType.supplier &&
-        type == PartyTransactionType.paymentSettlement && transaction.direction == TransactionDirection.debit;
-    if ((voucher || transaction.moneyAccountId != null || allocations != null) && !receipt && !payment) {
+    if (type == PartyTransactionType.chequeReversal) {
+      throw ArgumentError('عكس الشيك يتم من سجل الشيكات');
+    }
+    final voucher =
+        type == PartyTransactionType.paymentCollection ||
+        type == PartyTransactionType.paymentSettlement;
+    final receipt = _isCustomerReceipt(transaction);
+    final payment = _isSupplierPayment(transaction);
+    if ((voucher ||
+            transaction.moneyAccountId != null ||
+            allocations != null) &&
+        !receipt &&
+        !payment) {
       throw ArgumentError('اتجاه السند ونوعه لا يناسبان حركة الدفع');
     }
-    final requested = allocations == null ? null : List<PaymentAllocationRequest>.of(allocations, growable: false);
-    final requestHash = voucher ? _paymentRequestHash(transaction, requested) : null;
+    final requested = allocations == null
+        ? null
+        : List<PaymentAllocationRequest>.of(allocations, growable: false);
+    final requestHash = voucher
+        ? _paymentRequestHash(transaction, requested)
+        : null;
     await _db.transaction(() async {
-      final parties = BranchParties(_db);
       final allocator = PaymentAllocator(_db);
+      if (!clearingCheque && await _findCheque(transaction.id) != null) {
+        throw StateError('مرجع السند محجوز لشيك مسجّل');
+      }
       if (requestHash != null) {
-        if (transaction.id.trim().isEmpty || transaction.amount.currency != await allocator.currencyFor(transaction.merchantId)) {
+        if (transaction.id.trim().isEmpty ||
+            transaction.amount.currency !=
+                await allocator.currencyFor(transaction.merchantId)) {
           throw StateError('مرجع السند أو عملته غير صالحين للنشاط');
         }
-        final existing = await (_db.select(_db.partyTransactions)..where((row) => row.id.equals(transaction.id)))
-            .getSingleOrNull();
+        final existing = await (_db.select(
+          _db.partyTransactions,
+        )..where((row) => row.id.equals(transaction.id))).getSingleOrNull();
         if (existing != null) {
           if (existing.paymentRequestHash == requestHash) return;
           throw StateError('مرجع السند سبق استخدامه لعملية مختلفة');
         }
       }
-      // 1. Insert transaction into party_transactions
-      await _db.into(_db.partyTransactions).insert(
-            PartyTransactionsCompanion.insert(
-              id: transaction.id,
-              merchantId: transaction.merchantId,
-              branchId: transaction.branchId,
-              partyType: transaction.partyType.toDbString(),
-              partyId: transaction.partyId,
-              transactionType: transaction.transactionType.toDbString(),
-              amount: transaction.amount.minorUnits,
-              direction: transaction.direction.toDbString(),
-              moneyAccountId: Value(transaction.moneyAccountId),
-              referenceId: Value(transaction.referenceId),
-              notes: Value(transaction.notes),
-              createdAt: Value(transaction.createdAt),
-              paymentRequestHash: Value(requestHash),
-            ),
-          );
-
+      await _insertPartyTransaction(transaction, requestHash: requestHash);
+      await _applyPartyBalance(transaction);
       final deltaUnits = transaction.amount.minorUnits;
-
-      // 2. Update Party Balance
-      if (transaction.partyType == PartyType.customer) {
-        final customer = await parties.customer(
-          transaction.merchantId, transaction.branchId, transaction.partyId,
-        );
-        if (customer.isWalkIn) throw StateError('العميل النقدي العام لا يقبل حركة على حسابه');
-        // For customer: debit (+) increases debt, credit (-) decreases debt (payment/collection)
-        final newBalance = MoneyAccountLedger.checkedMinorUnits(
-          BigInt.from(customer.currentBalance) + BigInt.from(
-            transaction.direction == TransactionDirection.debit ? deltaUnits : -deltaUnits,
-          ),
-        );
-
-        await (_db.update(_db.customers)..where((c) => c.id.equals(transaction.partyId))).write(
-          CustomersCompanion(
-            currentBalance: Value(newBalance),
-            updatedAt: Value(DateTime.now()),
-          ),
-        );
-      } else {
-        final supplier = await parties.supplier(
-          transaction.merchantId, transaction.branchId, transaction.partyId,
-        );
-        // For supplier: credit (+) increases payable, debit (-) decreases payable (settlement/payment)
-        final newBalance = MoneyAccountLedger.checkedMinorUnits(
-          BigInt.from(supplier.currentBalance) + BigInt.from(
-            transaction.direction == TransactionDirection.credit ? deltaUnits : -deltaUnits,
-          ),
-        );
-
-        await (_db.update(_db.suppliers)..where((s) => s.id.equals(transaction.partyId))).write(
-          SuppliersCompanion(
-            currentBalance: Value(newBalance),
-            updatedAt: Value(DateTime.now()),
-          ),
-        );
-      }
 
       // 3. Update Money Account Balance if targeted
       if (transaction.moneyAccountId != null) {
         await MoneyAccountLedger(_db).post(
-          merchantId: transaction.merchantId, branchId: transaction.branchId,
-          accountId: transaction.moneyAccountId!, transactionId: transaction.id,
-          kind: receipt ? 'customer_receipt' : 'supplier_payment',
+          merchantId: transaction.merchantId,
+          branchId: transaction.branchId,
+          accountId: transaction.moneyAccountId!,
+          transactionId: transaction.id,
+          kind: clearingCheque
+              ? MoneyAccountLedger.chequeClearance
+              : receipt
+              ? 'customer_receipt'
+              : 'supplier_payment',
           signedAmount: receipt ? deltaUnits : -deltaUnits,
-          currency: transaction.amount.currency.code, effectiveAt: transaction.createdAt,
+          currency: transaction.amount.currency.code,
+          effectiveAt: transaction.createdAt,
         );
       }
       if (voucher) {
-        await allocator.allocate((merchantId: transaction.merchantId, branchId: transaction.branchId,
-          partyType: transaction.partyType, partyId: transaction.partyId), transaction, requested);
+        await allocator.allocate(
+          (
+            merchantId: transaction.merchantId,
+            branchId: transaction.branchId,
+            partyType: transaction.partyType,
+            partyId: transaction.partyId,
+          ),
+          transaction,
+          requested,
+        );
       }
 
       // 4. Audit Log
-      await _db.into(_db.auditLogs).insert(
+      await _db
+          .into(_db.auditLogs)
+          .insert(
             AuditLogsCompanion.insert(
               id: _uuid.v4(),
               merchantId: transaction.merchantId,
@@ -591,18 +589,474 @@ class PartyRepositoryImpl implements PartyRepository {
     });
   }
 
-  String _paymentRequestHash(PartyTransaction voucher, List<PaymentAllocationRequest>? allocations) {
-    final selections = allocations?.map((entry) => jsonEncode([
-      entry.invoiceId, entry.installmentId, entry.amount.minorUnits,
-      entry.amount.currency.code, entry.amount.currency.decimalDigits,
-    ])).toList()?..sort();
+  Future<int> _insertPartyTransaction(
+    PartyTransaction transaction, {
+    String? requestHash,
+  }) => _db
+      .into(_db.partyTransactions)
+      .insert(
+        PartyTransactionsCompanion.insert(
+          id: transaction.id,
+          merchantId: transaction.merchantId,
+          branchId: transaction.branchId,
+          partyType: transaction.partyType.toDbString(),
+          partyId: transaction.partyId,
+          transactionType: transaction.transactionType.toDbString(),
+          amount: transaction.amount.minorUnits,
+          direction: transaction.direction.toDbString(),
+          moneyAccountId: Value(transaction.moneyAccountId),
+          referenceId: Value(transaction.referenceId),
+          notes: Value(transaction.notes),
+          createdAt: Value(transaction.createdAt),
+          paymentRequestHash: Value(requestHash),
+        ),
+      );
+
+  Future<void> _applyPartyBalance(
+    PartyTransaction transaction, {
+    bool activeOnly = true,
+  }) async {
+    final parties = BranchParties(_db);
+    final customerTransaction = transaction.partyType == PartyType.customer;
+    final increasesDebt =
+        transaction.direction ==
+        (customerTransaction
+            ? TransactionDirection.debit
+            : TransactionDirection.credit);
+    final amount = BigInt.from(transaction.amount.minorUnits);
+    final delta = increasesDebt ? amount : -amount;
+    int balanceAfter(int current) =>
+        MoneyAccountLedger.checkedMinorUnits(BigInt.from(current) + delta);
+    final now = DateTime.now();
+    if (customerTransaction) {
+      final customer = await parties.customer(
+        transaction.merchantId,
+        transaction.branchId,
+        transaction.partyId,
+        activeOnly: activeOnly,
+      );
+      if (customer.isWalkIn) {
+        throw StateError('العميل النقدي العام لا يقبل حركة على حسابه');
+      }
+      await (_db.update(
+        _db.customers,
+      )..where((row) => row.id.equals(customer.id))).write(
+        CustomersCompanion(
+          currentBalance: Value(balanceAfter(customer.currentBalance)),
+          updatedAt: Value(now),
+        ),
+      );
+    } else {
+      final supplier = await parties.supplier(
+        transaction.merchantId,
+        transaction.branchId,
+        transaction.partyId,
+        activeOnly: activeOnly,
+      );
+      await (_db.update(
+        _db.suppliers,
+      )..where((row) => row.id.equals(supplier.id))).write(
+        SuppliersCompanion(
+          currentBalance: Value(balanceAfter(supplier.currentBalance)),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+  }
+
+  String _paymentRequestHash(
+    PartyTransaction voucher,
+    List<PaymentAllocationRequest>? allocations,
+  ) {
+    final selections =
+        allocations
+            ?.map(
+              (entry) => jsonEncode([
+                entry.invoiceId,
+                entry.installmentId,
+                entry.amount.minorUnits,
+                entry.amount.currency.code,
+                entry.amount.currency.decimalDigits,
+              ]),
+            )
+            .toList()
+          ?..sort();
     final request = jsonEncode([
-      voucher.id, voucher.merchantId, voucher.branchId, voucher.partyType.name, voucher.partyId,
-      voucher.transactionType.name, voucher.direction.name, voucher.amount.minorUnits,
-      voucher.amount.currency.code, voucher.moneyAccountId, voucher.referenceId, voucher.notes,
-      voucher.createdAt.toUtc().microsecondsSinceEpoch, selections,
+      voucher.id,
+      voucher.merchantId,
+      voucher.branchId,
+      voucher.partyType.name,
+      voucher.partyId,
+      voucher.transactionType.name,
+      voucher.direction.name,
+      voucher.amount.minorUnits,
+      voucher.amount.currency.code,
+      voucher.moneyAccountId,
+      voucher.referenceId,
+      voucher.notes,
+      voucher.createdAt.toUtc().microsecondsSinceEpoch,
+      selections,
     ]);
     return sha256.convert(utf8.encode(request)).toString();
+  }
+
+  @override
+  Future<void> registerCheque(PartyTransaction voucher) =>
+      _db.transaction(() async {
+        final number = voucher.referenceId?.trim();
+        final account = voucher.moneyAccountId;
+        final receipt = _isCustomerReceipt(voucher);
+        if (voucher.id.trim().isEmpty ||
+            number == null ||
+            number.isEmpty ||
+            account == null ||
+            !voucher.amount.isPositive ||
+            (!receipt && !_isSupplierPayment(voucher))) {
+          throw ArgumentError(
+            'الشيك يحتاج رقمًا وحسابًا بنكيًا وسندًا بمبلغ موجب',
+          );
+        }
+        final parties = BranchParties(_db);
+        await parties.requireBranch(voucher.merchantId, voucher.branchId);
+        final requestHash = _paymentRequestHash(voucher, null);
+        final existing = await _findCheque(voucher.id);
+        if (existing != null) {
+          if (existing.requestHash == requestHash &&
+              existing.merchantId == voucher.merchantId &&
+              existing.branchId == voucher.branchId) {
+            return;
+          }
+          throw StateError('مرجع الشيك سبق استخدامه لبيانات مختلفة');
+        }
+        final previousVoucher = await (_db.select(
+          _db.partyTransactions,
+        )..where((entry) => entry.id.equals(voucher.id))).getSingleOrNull();
+        if (previousVoucher != null) {
+          throw StateError('مرجع الشيك سبق استخدامه لسند مرحّل');
+        }
+        if (voucher.amount.currency !=
+            await getPaymentCurrency(voucher.merchantId)) {
+          throw StateError('عملة الشيك لا تطابق عملة النشاط');
+        }
+        if (receipt) {
+          final customer = await parties.customer(
+            voucher.merchantId,
+            voucher.branchId,
+            voucher.partyId,
+          );
+          if (customer.isWalkIn) throw StateError('الشيك يحتاج عميلًا مسجّلًا');
+        } else {
+          await parties.supplier(
+            voucher.merchantId,
+            voucher.branchId,
+            voucher.partyId,
+          );
+        }
+        await _requireChequeBank(voucher.merchantId, voucher.branchId, account);
+        await _db
+            .into(_db.paymentCheques)
+            .insert(
+              PaymentChequesCompanion.insert(
+                id: voucher.id,
+                merchantId: voucher.merchantId,
+                branchId: voucher.branchId,
+                partyType: voucher.partyType.toDbString(),
+                partyId: voucher.partyId,
+                accountId: account,
+                currency: voucher.amount.currency.code,
+                amount: voucher.amount.minorUnits,
+                chequeNumber: number,
+                notes: Value(voucher.notes),
+                requestHash: requestHash,
+                status: PaymentChequeStatus.pending.name,
+                registeredAt: voucher.createdAt,
+              ),
+            );
+        await _auditCheque(
+          voucher.merchantId,
+          voucher.branchId,
+          voucher.id,
+          PaymentChequeStatus.pending,
+        );
+      });
+
+  @override
+  Future<List<PaymentCheque>> getCheques({
+    required String merchantId,
+    required String branchId,
+  }) => _db.transaction(() async {
+    await BranchParties(_db).requireBranch(merchantId, branchId);
+    final cheques = _db.paymentCheques;
+    final customers = _db.customers;
+    final suppliers = _db.suppliers;
+    final accounts = _db.moneyAccounts;
+    final rows =
+        await (_db.select(cheques).join([
+                leftOuterJoin(
+                  customers,
+                  cheques.partyType.equals('customer') &
+                      customers.id.equalsExp(cheques.partyId) &
+                      customers.merchantId.equals(merchantId) &
+                      customers.branchId.equals(branchId),
+                ),
+                leftOuterJoin(
+                  suppliers,
+                  cheques.partyType.equals('supplier') &
+                      suppliers.id.equalsExp(cheques.partyId) &
+                      suppliers.merchantId.equals(merchantId) &
+                      suppliers.branchId.equals(branchId),
+                ),
+                leftOuterJoin(
+                  accounts,
+                  accounts.id.equalsExp(cheques.accountId) &
+                      accounts.merchantId.equals(merchantId) &
+                      accounts.branchId.equals(branchId),
+                ),
+              ])
+              ..where(
+                cheques.merchantId.equals(merchantId) &
+                    cheques.branchId.equals(branchId),
+              )
+              ..orderBy([
+                OrderingTerm.desc(cheques.registeredAt),
+                OrderingTerm.desc(cheques.id),
+              ]))
+            .get();
+    if (rows.isEmpty) return [];
+    final currency = await getPaymentCurrency(merchantId);
+    return rows.map((row) {
+      final cheque = row.readTable(cheques);
+      return PaymentCheque(
+        id: cheque.id,
+        merchantId: cheque.merchantId,
+        branchId: cheque.branchId,
+        partyType: PartyType.fromString(cheque.partyType),
+        partyId: cheque.partyId,
+        partyName:
+            row.readTableOrNull(customers)?.name ??
+            row.readTableOrNull(suppliers)?.name ??
+            'طرف غير متاح',
+        accountId: cheque.accountId,
+        accountName: row.readTableOrNull(accounts)?.name ?? 'حساب غير متاح',
+        amount: Money(cheque.amount, currency: currency),
+        chequeNumber: cheque.chequeNumber,
+        notes: cheque.notes,
+        status: PaymentChequeStatus.values.byName(cheque.status),
+        registeredAt: cheque.registeredAt,
+        clearedAt: cheque.clearedAt,
+        reversedAt: cheque.reversedAt,
+        cancelledAt: cheque.cancelledAt,
+      );
+    }).toList();
+  });
+
+  @override
+  Future<void> clearCheque({
+    required String merchantId,
+    required String branchId,
+    required String chequeId,
+  }) => _db.transaction(() async {
+    final cheque = await _requireCheque(merchantId, branchId, chequeId);
+    if (cheque.status == PaymentChequeStatus.cleared.name) return;
+    if (cheque.status != PaymentChequeStatus.pending.name) {
+      throw StateError('الشيك غير متاح للتصفية');
+    }
+    await _requireChequeBank(merchantId, branchId, cheque.accountId);
+    final now = DateTime.now();
+    final voucher = await _chequeTransaction(cheque, now);
+    await _recordPartyTransaction(voucher, clearingCheque: true);
+    await _updateCheque(
+      cheque,
+      PaymentChequeStatus.cleared,
+      PaymentChequesCompanion(
+        status: Value(PaymentChequeStatus.cleared.name),
+        clearedAt: Value(now),
+        clearingPaymentId: Value(voucher.id),
+      ),
+    );
+  });
+
+  @override
+  Future<void> reverseCheque({
+    required String merchantId,
+    required String branchId,
+    required String chequeId,
+  }) => _db.transaction(() async {
+    final cheque = await _requireCheque(merchantId, branchId, chequeId);
+    if (cheque.status == PaymentChequeStatus.reversed.name) return;
+    final clearingPaymentId = cheque.clearingPaymentId;
+    if (cheque.status != PaymentChequeStatus.cleared.name ||
+        clearingPaymentId == null) {
+      throw StateError('يمكن عكس الشيك بعد تصفيته');
+    }
+    final now = DateTime.now();
+    final reversal = await _chequeTransaction(cheque, now, reverse: true);
+    await _insertPartyTransaction(reversal);
+    await _applyPartyBalance(reversal, activeOnly: false);
+    await MoneyAccountLedger(_db).post(
+      merchantId: merchantId,
+      branchId: branchId,
+      accountId: cheque.accountId,
+      transactionId: reversal.id,
+      kind: MoneyAccountLedger.chequeReversal,
+      signedAmount: reversal.partyType == PartyType.customer
+          ? -cheque.amount
+          : cheque.amount,
+      currency: cheque.currency,
+      effectiveAt: now,
+      reversesChequePaymentId: clearingPaymentId,
+    );
+    await PaymentAllocator(_db).reversePayment(
+      (
+        merchantId: merchantId,
+        branchId: branchId,
+        partyType: reversal.partyType,
+        partyId: reversal.partyId,
+      ),
+      clearingPaymentId,
+      cheque.currency,
+      now,
+    );
+    await _updateCheque(
+      cheque,
+      PaymentChequeStatus.reversed,
+      PaymentChequesCompanion(
+        status: Value(PaymentChequeStatus.reversed.name),
+        reversedAt: Value(now),
+        reversalPaymentId: Value(reversal.id),
+      ),
+    );
+  });
+
+  @override
+  Future<void> cancelCheque({
+    required String merchantId,
+    required String branchId,
+    required String chequeId,
+  }) => _db.transaction(() async {
+    final cheque = await _requireCheque(merchantId, branchId, chequeId);
+    if (cheque.status == PaymentChequeStatus.cancelled.name) return;
+    if (cheque.status != PaymentChequeStatus.pending.name) {
+      throw StateError('يمكن إلغاء الشيك أثناء التعليق فقط');
+    }
+    await _updateCheque(
+      cheque,
+      PaymentChequeStatus.cancelled,
+      PaymentChequesCompanion(
+        status: Value(PaymentChequeStatus.cancelled.name),
+        cancelledAt: Value(DateTime.now()),
+      ),
+    );
+  });
+
+  Future<PaymentChequeEntry?> _findCheque(String chequeId) => (_db.select(
+    _db.paymentCheques,
+  )..where((row) => row.id.equals(chequeId))).getSingleOrNull();
+
+  Future<PaymentChequeEntry> _requireCheque(
+    String merchantId,
+    String branchId,
+    String chequeId,
+  ) async {
+    await BranchParties(_db).requireBranch(merchantId, branchId);
+    final cheque = await _findCheque(chequeId);
+    if (cheque == null ||
+        cheque.merchantId != merchantId ||
+        cheque.branchId != branchId) {
+      throw StateError('الشيك غير متاح لهذا الفرع');
+    }
+    return cheque;
+  }
+
+  Future<void> _requireChequeBank(
+    String merchantId,
+    String branchId,
+    String accountId,
+  ) async {
+    final bank =
+        await (_db.select(_db.moneyAccounts)..where(
+              (account) =>
+                  account.id.equals(accountId) &
+                  account.merchantId.equals(merchantId) &
+                  account.branchId.equals(branchId) &
+                  account.isActive.equals(true) &
+                  account.type.equals('bank'),
+            ))
+            .getSingleOrNull();
+    if (bank == null) {
+      throw StateError('الشيك يحتاج حسابًا بنكيًا نشطًا من هذا الفرع');
+    }
+  }
+
+  Future<PartyTransaction> _chequeTransaction(
+    PaymentChequeEntry cheque,
+    DateTime date, {
+    bool reverse = false,
+  }) async {
+    final currency = await getPaymentCurrency(cheque.merchantId);
+    if (currency.code != cheque.currency) {
+      throw StateError('عملة الشيك لا تطابق عملة النشاط');
+    }
+    final partyType = PartyType.fromString(cheque.partyType);
+    final receipt = partyType == PartyType.customer;
+    return PartyTransaction(
+      id: reverse ? _uuid.v4() : cheque.id,
+      merchantId: cheque.merchantId,
+      branchId: cheque.branchId,
+      partyId: cheque.partyId,
+      partyType: partyType,
+      transactionType: reverse
+          ? PartyTransactionType.chequeReversal
+          : receipt
+          ? PartyTransactionType.paymentCollection
+          : PartyTransactionType.paymentSettlement,
+      direction: receipt != reverse
+          ? TransactionDirection.credit
+          : TransactionDirection.debit,
+      amount: Money(cheque.amount, currency: currency),
+      moneyAccountId: cheque.accountId,
+      referenceId: reverse ? cheque.id : cheque.chequeNumber,
+      notes: reverse ? 'عكس تصفية الشيك ${cheque.chequeNumber}' : cheque.notes,
+      createdAt: date,
+    );
+  }
+
+  Future<void> _updateCheque(
+    PaymentChequeEntry cheque,
+    PaymentChequeStatus status,
+    PaymentChequesCompanion values,
+  ) async {
+    final updated =
+        await (_db.update(_db.paymentCheques)..where(
+              (row) =>
+                  row.id.equals(cheque.id) &
+                  row.merchantId.equals(cheque.merchantId) &
+                  row.branchId.equals(cheque.branchId) &
+                  row.status.equals(cheque.status),
+            ))
+            .write(values);
+    if (updated != 1) throw StateError('تغيّرت حالة الشيك أثناء العملية');
+    await _auditCheque(cheque.merchantId, cheque.branchId, cheque.id, status);
+  }
+
+  Future<void> _auditCheque(
+    String merchantId,
+    String branchId,
+    String chequeId,
+    PaymentChequeStatus status,
+  ) async {
+    await _db
+        .into(_db.auditLogs)
+        .insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: merchantId,
+            branchId: Value(branchId),
+            action: 'cheque_${status.name}',
+            entityType: 'cheque',
+            entityId: chequeId,
+          ),
+        );
   }
 
   @override

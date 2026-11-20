@@ -94,8 +94,8 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
             }
             if (state.isSuccess) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('تم تسجيل سند القبض بنجاح وتحديث الرصيد'),
+                SnackBar(
+                  content: Text(state.paymentMethod == 'cheque' ? 'تم تسجيل الشيك بحالة معلق' : 'تم تسجيل سند القبض بنجاح وتحديث الرصيد'),
                   backgroundColor: AppTheme.emeraldAction,
                 ),
               );
@@ -264,13 +264,14 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
 
                             // Target money account
                             DropdownButtonFormField<MoneyAccount>(
+                              key: ValueKey(state.paymentMethod == 'cheque'),
                               initialValue: state.selectedAccount,
                               isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'جهة استلام النقدية (الخزينة / الحساب) *',
                                 prefixIcon: Icon(Icons.savings_outlined),
                               ),
-                              items: state.moneyAccounts.map((acc) {
+                              items: state.moneyAccounts.where((acc) => state.paymentMethod != 'cheque' || acc.type == MoneyAccountType.bank).map((acc) {
                                 return DropdownMenuItem(
                                   value: acc,
                                   child: Text('${acc.name} (${acc.currentBalance.formatArabic()})'),
@@ -291,6 +292,7 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                                 _buildMethodChip(context, state, 'instapay', 'إنستاباي', Icons.flash_on),
                                 _buildMethodChip(context, state, 'wallet', 'محفظة (فودافون كاش)', Icons.smartphone),
                                 _buildMethodChip(context, state, 'bank_transfer', 'تحويل بنكي', Icons.account_balance),
+                                _buildMethodChip(context, state, 'cheque', 'شيك', Icons.receipt_long),
                               ],
                             ),
                             const SizedBox(height: 16),
@@ -298,11 +300,12 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                             // Reference number & notes
                             TextFormField(
                               controller: _refController,
-                              decoration: const InputDecoration(
-                                labelText: 'رقم الإيصال / الحوالة / العملية (اختياري)',
+                              decoration: InputDecoration(
+                                labelText: state.paymentMethod == 'cheque' ? 'رقم الشيك *' : 'رقم الإيصال / الحوالة / العملية (اختياري)',
                                 prefixIcon: Icon(Icons.tag),
                               ),
                               onChanged: (val) => context.read<ReceiptVoucherCubit>().setReference(val.trim()),
+                              validator: (val) => state.paymentMethod == 'cheque' && (val == null || val.trim().isEmpty) ? 'يرجى إدخال رقم الشيك' : null,
                             ),
                             const SizedBox(height: 12),
                             TextFormField(

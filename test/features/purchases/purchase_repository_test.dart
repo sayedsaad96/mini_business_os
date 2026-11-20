@@ -429,14 +429,19 @@ void main() {
           .getSingle();
       expect(supplier.currentBalance, equals(70000));
 
-      // Verify party transaction logged
-      final partyTx = await (db.select(db.partyTransactions)
+      // Verify both the supplier invoice and its settlement at receipt.
+      final entries = await (db.select(db.partyTransactions)
             ..where((pt) => pt.referenceId.equals('pur-2')))
-          .getSingle();
+          .get();
+      expect(entries, hasLength(2));
+      final partyTx = entries.singleWhere((entry) => entry.transactionType == 'invoice');
       expect(partyTx.partyType, equals('supplier'));
       expect(partyTx.partyId, equals('supp-1'));
       expect(partyTx.direction, equals('credit'));
-      expect(partyTx.amount, equals(70000));
+      expect(partyTx.amount, equals(100000));
+      final settlement = entries.singleWhere((entry) => entry.transactionType == 'invoice_settlement');
+      expect(settlement.direction, 'debit');
+      expect(settlement.amount, 30000);
     });
 
     test('receivePurchase handles bulk packaging multiplier', () async {

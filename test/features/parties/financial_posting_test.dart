@@ -5,15 +5,20 @@ import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/currency.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
 import 'package:mini_business_os/features/parties/data/repositories/party_repository_impl.dart';
 import 'package:mini_business_os/features/parties/domain/models/payment_allocation.dart';
+import 'package:mini_business_os/features/parties/domain/models/payment_cheque.dart';
 import 'package:mini_business_os/features/parties/domain/models/party_transaction.dart';
+import 'package:mini_business_os/features/parties/presentation/cubit/receipt_voucher_cubit.dart';
 import 'package:mini_business_os/features/purchases/data/repositories/purchase_repository_impl.dart';
 import 'package:mini_business_os/features/returns/data/repositories/return_repository_impl.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_enums.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_record.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import 'package:mini_business_os/features/shifts/data/repositories/shift_repository_impl.dart';
 
 void main() {
   const merchant = 'merchant';
@@ -97,18 +102,20 @@ void main() {
 
   tearDown(() => db.close());
 
-  PartyTransaction receipt(String id, int amount) => PartyTransaction(
-    id: id,
-    merchantId: merchant,
-    branchId: branch,
-    partyType: PartyType.customer,
-    partyId: customer,
-    transactionType: PartyTransactionType.paymentCollection,
-    amount: Money(amount),
-    direction: TransactionDirection.credit,
-    moneyAccountId: account,
-    createdAt: DateTime.utc(2026, 10, 3),
-  );
+  PartyTransaction receipt(String id, int amount, {String? chequeNumber}) =>
+      PartyTransaction(
+        id: id,
+        merchantId: merchant,
+        branchId: branch,
+        partyType: PartyType.customer,
+        partyId: customer,
+        transactionType: PartyTransactionType.paymentCollection,
+        amount: Money(amount),
+        direction: TransactionDirection.credit,
+        moneyAccountId: account,
+        referenceId: chequeNumber,
+        createdAt: DateTime.utc(2026, 10, 3),
+      );
 
   test(
     'one 250 receipt settles two invoices and retains the 30 advance',
@@ -162,6 +169,321 @@ void main() {
       );
     },
   );
+
+  test(
+    'a receipt entered as a cheque has no financial effect before clearing',
+    () async {
+      final voucher = ReceiptVoucherCubit(parties);
+      addTearDown(voucher.close);
+      await voucher.loadInitialData(
+        merchantId: merchant,
+        branchId: branch,
+        preselectedCustomerId: customer,
+      );
+      voucher.setPaymentMethod('cheque');
+      voucher.setAmount(const Money(10000));
+      voucher.setReference('CH-120');
+
+      expect(
+        await voucher.submitVoucher(merchantId: merchant, branchId: branch),
+        isTrue,
+      );
+      expect(
+        (await parties.getMoneyAccountById(account))!.currentBalance,
+        const Money(0),
+      );
+      expect(
+        (await sales.getSaleById('first'))!.remainingAmount,
+        const Money(10000),
+      );
+      expect(await db.select(db.partyTransactions).get(), isEmpty);
+    },
+  );
+
+  test(
+    'a cheque clears and reverses once and releases only live allocations',
+    () async {
+      const id = 'cheque-receipt';
+      final cheque = receipt(id, 25000, chequeNumber: 'R-101');
+      Future<void> clear() => parties.clearCheque(
+        merchantId: merchant,
+        branchId: branch,
+        chequeId: id,
+      );
+      Future<void> reverse() => parties.reverseCheque(
+        merchantId: merchant,
+        branchId: branch,
+        chequeId: id,
+      );
+      Future<int> balance() async => (await parties.getCustomerById(
+        customer,
+        merchantId: merchant,
+        branchId: branch,
+      ))!.currentBalance.minorUnits;
+
+      await Future.wait([
+        parties.registerCheque(cheque),
+        parties.registerCheque(cheque),
+      ]);
+      await expectLater(
+        parties.registerCheque(receipt(id, 25400, chequeNumber: 'R-101')),
+        throwsStateError,
+      );
+      expect(
+        (await parties.getCheques(
+          merchantId: merchant,
+          branchId: branch,
+        )).single.status,
+        PaymentChequeStatus.pending,
+      );
+      expect(await balance(), 22000);
+      expect(await db.select(db.paymentAllocations).get(), isEmpty);
+      expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+      await expectLater(
+        parties.recordPartyTransaction(cheque),
+        throwsStateError,
+      );
+      await expectLater(reverse(), throwsStateError);
+
+      await db
+          .into(db.cashShifts)
+          .insert(
+            CashShiftsCompanion.insert(
+              id: 'drawer-shift',
+              merchantId: merchant,
+              branchId: branch,
+              shiftNumber: 1,
+              openedAt: firstDate,
+              openingCash: 700,
+            ),
+          );
+      await Future.wait([clear(), clear()]);
+      expect(
+        (await sales.getSaleById('second'))!.remainingAmount,
+        const Money(0),
+      );
+      expect(await balance(), -3000);
+      expect(
+        (await parties.getMoneyAccountById(account))!.currentBalance,
+        const Money(25000),
+      );
+      expect(
+        (await parties.getCheques(
+          merchantId: merchant,
+          branchId: branch,
+        )).single.status,
+        PaymentChequeStatus.cleared,
+      );
+      final shift = await ShiftRepositoryImpl(db)
+          .calculateShiftSummary('drawer-shift');
+      expect(shift.cashCollections, const Money(0));
+      expect(shift.expectedCash, const Money(700));
+
+      await ReturnRepositoryImpl(db, sales).cancelSaleInvoice(
+        saleId: 'first',
+        merchantId: merchant,
+        branchId: branch,
+        reason: 'Cancelled',
+      );
+      await (db.update(db.moneyAccounts)
+            ..where((row) => row.id.equals(account)))
+          .write(const MoneyAccountsCompanion(isActive: Value(false)));
+      await Future.wait([reverse(), reverse()]);
+      await expectLater(clear(), throwsStateError);
+
+      expect(await balance(), 12000);
+      expect(
+        (await sales.getSaleById('first'))!.remainingAmount,
+        const Money(0),
+      );
+      expect(
+        (await sales.getSaleById('second'))!.remainingAmount,
+        const Money(12000),
+      );
+      expect(
+        (await parties.getMoneyAccountById(account))!.currentBalance,
+        const Money(0),
+      );
+      final summary = (await parties.getPaymentAllocationSummary(
+        id,
+        merchantId: merchant,
+        branchId: branch,
+      ))!;
+      expect(summary.reversed, isTrue);
+      expect(summary.amount, const Money(25000));
+      expect(summary.allocated, const Money(0));
+      expect(summary.unallocated, const Money(0));
+      expect(await db.select(db.paymentAllocations).get(), hasLength(4));
+      final ledger = await db.select(db.moneyAccountMovements).get();
+      expect(
+        ledger
+            .where((row) => row.kind == 'cheque_clearance')
+            .single
+            .signedAmount,
+        25000,
+      );
+      expect(
+        ledger
+            .where((row) => row.kind == 'cheque_reversal')
+            .single
+            .signedAmount,
+        -25000,
+      );
+      final history = await parties.getPartyTransactions(
+        customer,
+        PartyType.customer,
+        merchantId: merchant,
+        branchId: branch,
+      );
+      expect(
+        history
+            .where(
+              (row) =>
+                  row.transactionType == PartyTransactionType.chequeReversal,
+            )
+            .single
+            .referenceId,
+        id,
+      );
+
+      final backup = await BackupSerializer(db)
+          .serialize(merchantId: merchant, branchId: branch);
+      await BackupDeserializer(db).restore(backup);
+      expect(
+        (await parties.getCheques(
+          merchantId: merchant,
+          branchId: branch,
+        )).single.status,
+        PaymentChequeStatus.reversed,
+      );
+      expect(
+        (await parties.getMoneyAccountById(account))!.currentBalance,
+        const Money(0),
+      );
+      expect(
+        (await sales.getSaleById('second'))!.remainingAmount,
+        const Money(12000),
+      );
+    },
+  );
+
+  test(
+    'a pending cheque is scoped and can be cancelled without financial effects',
+    () async {
+      const id = 'withdrawn-cheque';
+      const other = 'other-branch';
+      await db
+          .into(db.branches)
+          .insert(
+            BranchesCompanion.insert(
+              id: other,
+              merchantId: merchant,
+              branchCode: 'B02',
+              name: 'Other',
+            ),
+          );
+      await parties.registerCheque(receipt(id, 10000, chequeNumber: 'R-102'));
+      expect(
+        await parties.getCheques(merchantId: merchant, branchId: other),
+        isEmpty,
+      );
+      await expectLater(
+        parties.clearCheque(
+          merchantId: merchant,
+          branchId: other,
+          chequeId: id,
+        ),
+        throwsStateError,
+      );
+      Future<void> cancel() => parties.cancelCheque(
+        merchantId: merchant,
+        branchId: branch,
+        chequeId: id,
+      );
+      await Future.wait([cancel(), cancel()]);
+      await expectLater(
+        parties.clearCheque(
+          merchantId: merchant,
+          branchId: branch,
+          chequeId: id,
+        ),
+        throwsStateError,
+      );
+      final cancelled = (await parties.getCheques(
+        merchantId: merchant,
+        branchId: branch,
+      )).single;
+      expect(cancelled.status, PaymentChequeStatus.cancelled);
+      expect(cancelled.cancelledAt, isNotNull);
+      expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+      expect(await db.select(db.partyTransactions).get(), isEmpty);
+      expect(await db.select(db.paymentAllocations).get(), isEmpty);
+    },
+  );
+
+  test('supplier cheque reverses the outgoing bank amount and restores its payable', () async {
+    const id = 'supplier-cheque';
+    const supplier = 'cheque-supplier';
+    await db
+        .into(db.suppliers)
+        .insert(
+          SuppliersCompanion.insert(
+            id: supplier,
+            merchantId: merchant,
+            branchId: const Value(branch),
+            name: 'Supplier',
+            currentBalance: const Value(1000),
+          ),
+        );
+    await parties.registerCheque(
+      PartyTransaction(
+        id: id,
+        merchantId: merchant,
+        branchId: branch,
+        partyType: PartyType.supplier,
+        partyId: supplier,
+        transactionType: PartyTransactionType.paymentSettlement,
+        amount: const Money(1000),
+        direction: TransactionDirection.debit,
+        moneyAccountId: account,
+        referenceId: 'S-1',
+      ),
+    );
+    await parties.clearCheque(
+      merchantId: merchant,
+      branchId: branch,
+      chequeId: id,
+    );
+    expect(
+      (await parties.getMoneyAccountById(account))!.currentBalance,
+      const Money(-1000),
+    );
+    expect(
+      (await parties.getSupplierById(
+        supplier,
+        merchantId: merchant,
+        branchId: branch,
+      ))!.currentBalance,
+      const Money(0),
+    );
+    await parties.reverseCheque(
+      merchantId: merchant,
+      branchId: branch,
+      chequeId: id,
+    );
+    expect(
+      (await parties.getMoneyAccountById(account))!.currentBalance,
+      const Money(0),
+    );
+    expect(
+      (await parties.getSupplierById(
+        supplier,
+        merchantId: merchant,
+        branchId: branch,
+      ))!.currentBalance,
+      const Money(1000),
+    );
+  });
 
   test(
     'oldest invoice is settled before the newer outstanding invoice',

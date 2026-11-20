@@ -21,6 +21,7 @@ import 'tables/money_accounts_table.dart';
 import 'tables/money_account_movements_table.dart';
 import 'tables/party_transactions_table.dart';
 import 'tables/payment_allocations_table.dart';
+import 'tables/payment_cheques_table.dart';
 import 'tables/payment_schedule_items_table.dart';
 import 'tables/payment_schedules_table.dart';
 import 'tables/sales_table.dart';
@@ -84,6 +85,7 @@ part 'app_database.g.dart';
     PaymentSchedules,
     PaymentScheduleItems,
     PaymentAllocations,
+    PaymentCheques,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -92,7 +94,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   String? _backupPath;
   String? _databasePath;
@@ -131,7 +133,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 9 || to != 10) {
+          if (currentVersion != from || from < 1 || from > 10 || to != 11) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -213,17 +215,20 @@ class AppDatabase extends _$AppDatabase {
             await inferLegacyCatalogBranches();
             await _createV9Indexes();
           }
-          if (legacyTables == null ||
-              legacyTables.contains('party_transactions')) {
+          if (from < 10 &&
+              (legacyTables == null || legacyTables.contains('party_transactions'))) {
             await m.addColumn(
               partyTransactions,
               partyTransactions.paymentRequestHash,
             );
           }
+          if (from < 10) {
           await m.createTable(paymentSchedules);
           await m.createTable(paymentScheduleItems);
           await m.createTable(paymentAllocations);
-          await _createV10Indexes();
+            await _createV10Indexes();
+          }
+          await m.createTable(paymentCheques);
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -232,7 +237,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 10');
+          await customStatement('PRAGMA user_version = 11');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -464,9 +469,8 @@ class AppDatabase extends _$AppDatabase {
     final tables = allTables
         .where(
           (t) => !{
-            'payment_allocations',
-            'payment_schedules',
-            'payment_schedule_items',
+            'payment_cheques',
+            if (version < 10) ...{'payment_allocations', 'payment_schedules', 'payment_schedule_items'},
             if (version < 7) 'money_account_movements',
             if (version < 6) ...{
               'stock_counts',
@@ -486,6 +490,7 @@ class AppDatabase extends _$AppDatabase {
         includeV5: version >= 5,
         includeV8: version >= 8,
         includeV9: version >= 9,
+        includeV10: version >= 10,
       );
     }
   }
@@ -566,6 +571,7 @@ class AppDatabase extends _$AppDatabase {
     bool includeV5 = false,
     bool includeV8 = false,
     bool includeV9 = false,
+    bool includeV10 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
@@ -574,7 +580,7 @@ class AppDatabase extends _$AppDatabase {
       if (!includeV9 && {'products', 'categories', 'units'}.contains(name))
         'branch_id',
       if (!includeV9 && name == 'units') 'legacy_source_id',
-      if (name == 'party_transactions') 'payment_request_hash',
+      if (!includeV10 && name == 'party_transactions') 'payment_request_hash',
       if (!includeV5) ...?_v5Columns[name],
       if (legacyMilestone < 28 && name == 'users') 'branch_id',
       if (legacyMilestone < 26 && (name == 'sales' || name == 'purchases')) ...{

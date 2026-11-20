@@ -99,6 +99,11 @@ class ShiftRepositoryImpl implements ShiftRepository {
     final fromDate = shiftEntry.openedAt;
     final toDate = shiftEntry.closedAt ?? DateTime.now();
     final branchId = shiftEntry.branchId;
+    final cheques = _db.paymentCheques;
+    final bankChequeVouchers = _db.selectOnly(cheques)
+      ..addColumns([cheques.clearingPaymentId])
+      ..where(cheques.merchantId.equals(shiftEntry.merchantId) & cheques.branchId.equals(branchId) &
+          cheques.clearingPaymentId.isNotNull());
 
     // 1. Cash Sales payments
     final salesQuery = _db.selectOnly(_db.payments)
@@ -116,6 +121,7 @@ class ShiftRepositoryImpl implements ShiftRepository {
       ..where(_db.partyTransactions.branchId.equals(branchId) &
           _db.partyTransactions.partyType.equals('customer') &
           _db.partyTransactions.transactionType.equals('payment_collection') &
+          _db.partyTransactions.id.isNotInQuery(bankChequeVouchers) &
           _db.partyTransactions.createdAt.isBiggerOrEqualValue(fromDate) &
           _db.partyTransactions.createdAt.isSmallerOrEqualValue(toDate));
     final collectionsSumCol = _db.partyTransactions.amount.sum();
@@ -128,6 +134,7 @@ class ShiftRepositoryImpl implements ShiftRepository {
       ..where(_db.partyTransactions.branchId.equals(branchId) &
           _db.partyTransactions.partyType.equals('supplier') &
           _db.partyTransactions.transactionType.equals('payment_settlement') &
+          _db.partyTransactions.id.isNotInQuery(bankChequeVouchers) &
           _db.partyTransactions.createdAt.isBiggerOrEqualValue(fromDate) &
           _db.partyTransactions.createdAt.isSmallerOrEqualValue(toDate));
     final disbursementsSumCol = _db.partyTransactions.amount.sum();

@@ -102,6 +102,8 @@ class BackupSerializer {
         _db.select(_db.moneyAccounts)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.moneyAccountMovements, 'moneyAccountMovements',
         _db.select(_db.moneyAccountMovements)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.paymentCheques, 'paymentCheques',
+        _db.select(_db.paymentCheques)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.partyTransactions, 'partyTransactions',
         _db.select(_db.partyTransactions)..where((t) => t.merchantId.equals(merchantId)));
     await collect(

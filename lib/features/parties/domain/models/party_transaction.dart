@@ -19,8 +19,10 @@ enum PartyType {
 enum PartyTransactionType {
   openingBalance,
   invoice,
+  invoiceSettlement,
   paymentCollection,
   paymentSettlement,
+  chequeReversal,
   adjustment,
   returnTransaction;
 
@@ -30,10 +32,14 @@ enum PartyTransactionType {
         return 'رصيد افتتاحي';
       case PartyTransactionType.invoice:
         return 'فاتورة';
+      case PartyTransactionType.invoiceSettlement:
+        return 'تسوية عند إصدار الفاتورة';
       case PartyTransactionType.paymentCollection:
         return 'سند قبض / تحصيل';
       case PartyTransactionType.paymentSettlement:
         return 'سند دفع / سداد';
+      case PartyTransactionType.chequeReversal:
+        return 'عكس تصفية شيك';
       case PartyTransactionType.adjustment:
         return 'تسوية حساب';
       case PartyTransactionType.returnTransaction:
@@ -45,12 +51,16 @@ enum PartyTransactionType {
     switch (val) {
       case 'invoice':
         return PartyTransactionType.invoice;
+      case 'invoice_settlement':
+        return PartyTransactionType.invoiceSettlement;
       case 'payment_collection':
       case 'paymentCollection':
         return PartyTransactionType.paymentCollection;
       case 'payment_settlement':
       case 'paymentSettlement':
         return PartyTransactionType.paymentSettlement;
+      case 'cheque_reversal':
+        return PartyTransactionType.chequeReversal;
       case 'adjustment':
         return PartyTransactionType.adjustment;
       case 'return':
@@ -69,10 +79,14 @@ enum PartyTransactionType {
         return 'opening_balance';
       case PartyTransactionType.invoice:
         return 'invoice';
+      case PartyTransactionType.invoiceSettlement:
+        return 'invoice_settlement';
       case PartyTransactionType.paymentCollection:
         return 'payment_collection';
       case PartyTransactionType.paymentSettlement:
         return 'payment_settlement';
+      case PartyTransactionType.chequeReversal:
+        return 'cheque_reversal';
       case PartyTransactionType.adjustment:
         return 'adjustment';
       case PartyTransactionType.returnTransaction:

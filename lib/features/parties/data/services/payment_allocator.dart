@@ -464,48 +464,18 @@ class PaymentAllocator {
         assignedLimit;
     if (release <= BigInt.zero) return;
 
-    final reversed = rows.map((a) => a.reversesAllocationId).nonNulls.toSet();
     final now = DateTime.now();
     final corrections = <PaymentAllocationsCompanion>[];
-    for (final entry in rows.where(
-      (a) => a.signedAmount > 0 && !reversed.contains(a.id),
-    )) {
+    for (final entry in _activeAllocations(rows)) {
       if (release == BigInt.zero) break;
       final assigned = BigInt.from(entry.signedAmount);
       final portion = release < assigned ? release : assigned;
       corrections.add(
-        PaymentAllocationsCompanion.insert(
-          id: _uuid.v4(),
-          merchantId: entry.merchantId,
-          branchId: entry.branchId,
-          partyType: entry.partyType,
-          partyId: entry.partyId,
-          invoiceId: entry.invoiceId,
-          paymentId: entry.paymentId,
-          installmentId: Value(entry.installmentId),
-          signedAmount: -entry.signedAmount,
-          currency: entry.currency,
-          reversesAllocationId: Value(entry.id),
-          createdAt: Value(now),
-        ),
+        _copyAllocation(entry, -entry.signedAmount, now, reverses: entry.id),
       );
       final kept = assigned - portion;
       if (kept > BigInt.zero) {
-        corrections.add(
-          PaymentAllocationsCompanion.insert(
-            id: _uuid.v4(),
-            merchantId: entry.merchantId,
-            branchId: entry.branchId,
-            partyType: entry.partyType,
-            partyId: entry.partyId,
-            invoiceId: entry.invoiceId,
-            paymentId: entry.paymentId,
-            installmentId: Value(entry.installmentId),
-            signedAmount: kept.toInt(),
-            currency: entry.currency,
-            createdAt: Value(now),
-          ),
-        );
+        corrections.add(_copyAllocation(entry, kept.toInt(), now));
       }
       release -= portion;
     }
@@ -514,6 +484,63 @@ class PaymentAllocator {
     }
     await _db.batch((batch) => batch.insertAll(allocations, corrections));
   }
+
+  /// Compensates only assignments still effective on the voucher being reversed.
+  Future<void> reversePayment(
+    PaymentScope scope,
+    String paymentId,
+    String currency,
+    DateTime effectiveAt,
+  ) async {
+    final allocations = _db.paymentAllocations;
+    final rows =
+        await (_db.select(allocations)..where(
+              (a) =>
+                  a.paymentId.equals(paymentId) &
+                  a.merchantId.equals(scope.merchantId) &
+                  a.branchId.equals(scope.branchId) &
+                  a.partyId.equals(scope.partyId) &
+                  a.partyType.equals(scope.partyType.toDbString()) &
+                  a.currency.equals(currency),
+            ))
+            .get();
+    final compensation = _activeAllocations(rows).map(
+      (entry) => _copyAllocation(
+        entry,
+        -entry.signedAmount,
+        effectiveAt,
+        reverses: entry.id,
+      ),
+    );
+    await _db.batch((batch) => batch.insertAll(allocations, compensation));
+  }
+
+  Iterable<PaymentAllocationEntry> _activeAllocations(
+    List<PaymentAllocationEntry> rows,
+  ) {
+    final reversed = rows.map((a) => a.reversesAllocationId).nonNulls.toSet();
+    return rows.where((a) => a.signedAmount > 0 && !reversed.contains(a.id));
+  }
+
+  PaymentAllocationsCompanion _copyAllocation(
+    PaymentAllocationEntry from,
+    int amount,
+    DateTime date, {
+    String? reverses,
+  }) => PaymentAllocationsCompanion.insert(
+    id: _uuid.v4(),
+    merchantId: from.merchantId,
+    branchId: from.branchId,
+    partyType: from.partyType,
+    partyId: from.partyId,
+    invoiceId: from.invoiceId,
+    paymentId: from.paymentId,
+    installmentId: Value(from.installmentId),
+    signedAmount: amount,
+    currency: from.currency,
+    reversesAllocationId: Value(reverses),
+    createdAt: Value(date),
+  );
 
   Future<PaymentAllocationSummary?> summary(
     String paymentId,
@@ -544,12 +571,22 @@ class PaymentAllocator {
       BigInt.zero,
       (sum, entry) => sum + BigInt.from(entry.signedAmount),
     );
+    final reversedCheque =
+        await (_db.select(_db.paymentCheques)..where(
+              (cheque) =>
+                  cheque.clearingPaymentId.equals(paymentId) &
+                  cheque.merchantId.equals(merchantId) &
+                  cheque.branchId.equals(branchId) &
+                  cheque.status.equals('reversed'),
+            ))
+            .getSingleOrNull();
     return PaymentAllocationSummary(
       amount: Money(voucher.amount, currency: currency),
       allocated: Money(
         MoneyAccountLedger.checkedMinorUnits(allocated),
         currency: currency,
       ),
+      reversed: reversedCheque != null,
     );
   });
 }
