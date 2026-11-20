@@ -25,6 +25,7 @@ void main() {
     await getIt<ActivationRepository>().activateDevice(
       activationCode: 'ACT-GARMENT-2026',
       deviceName: 'كاشير المحل',
+        ownerPin: '7416',
       customPreset: BusinessPreset.garmentSupplies,
     );
 

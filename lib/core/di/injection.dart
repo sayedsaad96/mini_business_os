@@ -1,6 +1,6 @@
 import 'package:get_it/get_it.dart';
 import '../database/app_database.dart';
-import '../posting/posting_context.dart';
+import '../../features/auth/data/services/local_posting_authorizer.dart';
 import '../posting/posting_gateway.dart';
 import '../../features/activation/data/repositories/activation_repository_impl.dart';
 import '../../features/activation/domain/repositories/activation_repository.dart';
@@ -229,14 +229,20 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
   if (getIt.isRegistered<PostingGateway>()) {
     await getIt.unregister<PostingGateway>();
   }
+  if (getIt.isRegistered<LocalPostingAuthorizer>()) {
+    await getIt.unregister<LocalPostingAuthorizer>();
+  }
   if (getIt.isRegistered<AppDatabase>()) {
     await getIt.unregister<AppDatabase>();
   }
 
   // Register local SQLite database
   getIt.registerLazySingleton<AppDatabase>(() => testDb ?? AppDatabase());
-  getIt.registerFactoryParam<PostingGateway, PostingAuthority, Object?>(
-    (authority, _) => PostingGateway(getIt<AppDatabase>(), authority),
+  getIt.registerLazySingleton<LocalPostingAuthorizer>(
+    () => LocalPostingAuthorizer(getIt<AppDatabase>(), getIt<StaffAuthService>()),
+  );
+  getIt.registerLazySingleton<PostingGateway>(
+    () => PostingGateway(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
   );
 
   // Feature: Activation
@@ -278,7 +284,7 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
 
   // Feature: Sales & POS Engine
   getIt.registerLazySingleton<SaleRepository>(
-    () => SaleRepositoryImpl(getIt<AppDatabase>()),
+    () => SaleRepositoryImpl(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
   );
   getIt.registerFactory<PosCubit>(
     () => PosCubit(
@@ -361,7 +367,7 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
 
   // Feature: Roles, Staff Permissions & Approval Engine
   getIt.registerLazySingleton<StaffRepository>(
-    () => StaffRepositoryImpl(getIt<AppDatabase>()),
+    () => StaffRepositoryImpl.forActiveDevice(getIt<AppDatabase>(), () => getIt<StaffAuthService>().activeSession),
   );
   getIt.registerLazySingleton<PolicyRepository>(
     () => PolicyRepositoryImpl(getIt<AppDatabase>()),
@@ -370,7 +376,10 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
     () => ApprovalRepositoryImpl(getIt<AppDatabase>()),
   );
   getIt.registerLazySingleton<StaffAuthService>(
-    () => StaffAuthServiceImpl(getIt<StaffRepository>()),
+    () => StaffAuthServiceImpl(
+      getIt<StaffRepository>(),
+      getIt<ActivationRepository>(),
+    ),
   );
   getIt.registerLazySingleton<ApprovalService>(
     () => ApprovalServiceImpl(getIt<PolicyRepository>()),

@@ -4,7 +4,7 @@ import '../../../../core/di/injection.dart';
 import '../../domain/models/approval_action.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/repositories/approval_repository.dart';
-import '../../domain/repositories/staff_repository.dart';
+import '../../domain/services/staff_auth_service.dart';
 
 class ManagerOverrideDialog extends StatefulWidget {
   final String merchantId;
@@ -60,14 +60,17 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
 
   Future<void> _submitApproval() async {
     setState(() => _isVerifying = true);
-    final staffRepo = getIt<StaffRepository>();
-    final manager = await staffRepo.verifyAnyManagerOrOwnerPin(
+    final auth = getIt<StaffAuthService>();
+    final session = auth.activeSession;
+    final validOperator = session != null && session.merchantId == widget.merchantId &&
+        session.branchId == widget.branchId && session.userId == widget.requestedByUserId;
+    final manager = !validOperator ? null : await auth.verifyOverridePin(
       merchantId: widget.merchantId,
       pin: _enteredPin,
       minimumRole: widget.requiredRole,
     );
 
-    if (manager != null) {
+    if (manager != null && identical(auth.activeSession, session)) {
       // Record audit log entry
       final apprRepo = getIt<ApprovalRepository>();
       final status = widget.isEmergencyCapApplicable ? 'emergencyOverride' : 'approvedLocally';

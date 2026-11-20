@@ -12,6 +12,7 @@ import 'package:mini_business_os/features/parties/data/repositories/party_reposi
 import 'package:mini_business_os/features/parties/domain/models/customer.dart';
 import 'package:mini_business_os/features/parties/domain/models/supplier.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import '../../support/fixture_checkout_authorization.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
@@ -33,7 +34,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    saleRepo = SaleRepositoryImpl(db);
+    saleRepo = SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db));
     partyRepo = PartyRepositoryImpl(db);
     inventoryRepo = InventoryRepositoryImpl(db);
     expenseRepo = ExpenseRepositoryImpl(db);

@@ -47,6 +47,7 @@ void main() {
       await cubit.activate(
         code: 'ACT-GARMENT-2026',
         deviceName: 'نقطة بيع الأزهر',
+        ownerPin: '7416',
         preset: BusinessPreset.garmentSupplies,
       );
 
@@ -68,6 +69,7 @@ void main() {
       await cubit.activate(
         code: 'BAD',
         deviceName: 'POS',
+        ownerPin: '7416',
         preset: BusinessPreset.garmentSupplies,
       );
 

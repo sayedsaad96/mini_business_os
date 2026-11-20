@@ -74,6 +74,7 @@ class PosCubit extends Cubit<PosState> {
       final defaultDrawer =
           drawers.where((a) => a.isDefault).firstOrNull ?? drawers.firstOrNull;
 
+      if (isClosed) return;
       emit(
         state.copyWith(
           status: PosStatus.ready,
@@ -91,6 +92,7 @@ class PosCubit extends Cubit<PosState> {
         ),
       );
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(
         status: PosStatus.failure,
         errorMessage: 'فشل تحميل بيانات نقطة البيع: $e',
@@ -456,6 +458,7 @@ class PosCubit extends Cubit<PosState> {
     List<SalePayment> payments, {
     Money? changeGiven,
   }) async {
+    if (isClosed) return;
     emit(state.copyWith(status: PosStatus.checkingOut));
     try {
       final saleId = await _saleRepo.checkoutSale(
@@ -476,6 +479,7 @@ class PosCubit extends Cubit<PosState> {
 
       final walkIn = updatedCustomers.where((c) => c.isWalkIn).firstOrNull;
       if (walkIn == null) throw StateError('العميل النقدي العام غير متاح لهذا الفرع');
+      if (isClosed) return;
       emit(
         state.copyWith(
           status: PosStatus.checkoutSuccess,
@@ -491,6 +495,7 @@ class PosCubit extends Cubit<PosState> {
         ),
       );
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(
         status: PosStatus.failure,
         errorMessage: 'فشل إتمام عملية البيع: $e',

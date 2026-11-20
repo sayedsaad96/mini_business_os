@@ -18,6 +18,7 @@ import 'package:mini_business_os/features/returns/domain/models/return_enums.dar
 import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_record.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import '../../support/fixture_checkout_authorization.dart';
 import 'package:mini_business_os/features/shifts/data/repositories/shift_repository_impl.dart';
 
 void main() {
@@ -34,7 +35,7 @@ void main() {
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     parties = PartyRepositoryImpl(db);
-    sales = SaleRepositoryImpl(db);
+    sales = SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db));
     await db
         .into(db.merchants)
         .insert(

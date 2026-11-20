@@ -40,6 +40,7 @@ class ActivationCubit extends Cubit<ActivationState> {
     required String code,
     required String deviceName,
     BusinessPreset? preset,
+    required String ownerPin,
   }) async {
     emit(const ActivationLoading());
 
@@ -48,6 +49,7 @@ class ActivationCubit extends Cubit<ActivationState> {
         activationCode: code,
         deviceName: deviceName,
         customPreset: preset,
+        ownerPin: ownerPin,
       );
 
       final merchant = await _repository.getActiveMerchant();

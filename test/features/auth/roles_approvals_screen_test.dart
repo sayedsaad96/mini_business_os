@@ -1,13 +1,15 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
+import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
 import 'package:mini_business_os/features/auth/domain/models/approval_action.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/auth/domain/repositories/approval_repository.dart';
-import 'package:mini_business_os/features/auth/domain/repositories/staff_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/auth/presentation/cubit/approval_audit_cubit.dart';
 import 'package:mini_business_os/features/auth/presentation/cubit/policy_settings_cubit.dart';
 import 'package:mini_business_os/features/auth/presentation/cubit/staff_management_cubit.dart';
@@ -45,14 +47,17 @@ void main() {
         );
 
     // Seed Owner and Cashier
-    final staffRepo = getIt<StaffRepository>();
-    await staffRepo.createStaffMember(
+    await db.into(db.devices).insert(DevicesCompanion.insert(id: 'register', merchantId: merchantId,
+      branchId: const Value(branchId), deviceName: 'Register', platform: 'test'));
+    final staffRepo = StaffRepositoryImpl(db);
+    final owner = await staffRepo.createStaffMember(
       merchantId: merchantId,
       branchId: branchId,
       name: 'سعيد المالك',
       role: UserRole.owner,
       pin: '9999',
     );
+    expect(await getIt<StaffAuthService>().switchActiveUser(userId: owner.id, pin: '9999'), isTrue);
 
     await staffRepo.createStaffMember(
       merchantId: merchantId,

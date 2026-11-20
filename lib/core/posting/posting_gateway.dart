@@ -16,9 +16,18 @@ class PostingGateway {
   Future<PostingReceipt> post(
     PostingRequest request,
     Future<PostingCommit> Function(PostingContext) apply,
+  ) async {
+    final sessionId = request.sessionId ?? _authority.captureSession();
+    return _post(request, sessionId, apply);
+  }
+
+  Future<PostingReceipt> _post(
+    PostingRequest request,
+    String sessionId,
+    Future<PostingCommit> Function(PostingContext) apply,
   ) => _db.transaction(() async {
     _requireText([request.transactionId, request.action, request.payloadHash]);
-    final context = await _authority.resolve(request);
+    final context = await _authority.resolve(request, sessionId);
     _requireText([
       context.merchantId,
       context.branchId,
@@ -45,11 +54,13 @@ class PostingGateway {
           existing.approvalId != request.approvalId) {
         throw StateError('Transaction identity conflicts with stored receipt');
       }
-      return _receipt(
+      final receipt = await _receipt(
         context.merchantId,
         request.transactionId,
         existing.eventId,
       );
+      _authority.verifyCurrentSession(context);
+      return receipt;
     }
     await _authority.authorize(request, context);
     var active = true;
@@ -145,6 +156,7 @@ class PostingGateway {
             createdAt: now,
           ),
         );
+    _authority.verifyCurrentSession(context);
     return receipt;
   });
 

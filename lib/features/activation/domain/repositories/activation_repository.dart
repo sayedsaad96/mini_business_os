@@ -20,5 +20,6 @@ abstract class ActivationRepository {
     required String activationCode,
     required String deviceName,
     BusinessPreset? customPreset,
+    required String ownerPin,
   });
 }

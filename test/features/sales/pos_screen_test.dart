@@ -9,6 +9,7 @@ import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
 import 'package:mini_business_os/features/products/domain/models/product.dart';
 import 'package:mini_business_os/features/products/domain/repositories/product_repository.dart';
@@ -26,7 +27,10 @@ void main() {
       activationCode: 'ACT-GARMENT-2026',
       deviceName: 'كاشير المحل',
       customPreset: BusinessPreset.garmentSupplies,
+      ownerPin: '7416',
     );
+    final owner = await db.select(db.users).getSingle();
+    expect(await getIt<StaffAuthService>().switchActiveUser(userId: owner.id, pin: '7416'), isTrue);
 
     final merchant = await getIt<ActivationRepository>().getActiveMerchant();
     final branch = await getIt<ActivationRepository>().getActiveBranch();
@@ -119,6 +123,32 @@ void main() {
 
       // Cart is reset to empty
       expect(find.text('السلة فارغة - اضغط على صنف للإضافة'), findsOneWidget);
+    });
+
+    testWidgets('locking closes checkout and requires a new cart after sign-in', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      resetAppRouter(initialLocation: '/pos');
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('خيط تطريز حرير'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('دفع وإنهاء الفاتورة'));
+      await tester.pumpAndSettle();
+      expect(find.text('إتمام وإنهاء الفاتورة'), findsOneWidget);
+
+      final auth = getIt<StaffAuthService>();
+      auth.lockSession();
+      await tester.pumpAndSettle();
+      expect(find.text('إتمام وإنهاء الفاتورة'), findsNothing);
+      expect(find.text('سجّل الدخول لفتح نقطة البيع'), findsOneWidget);
+
+      expect(await tester.runAsync(() => auth.unlockSession('7416')), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('السلة فارغة - اضغط على صنف للإضافة'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('Sales list screen displays sales invoices and navigates to details', (tester) async {

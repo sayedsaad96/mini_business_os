@@ -11,6 +11,7 @@ import 'package:mini_business_os/features/purchases/domain/models/purchase_item.
 import 'package:mini_business_os/features/purchases/domain/models/purchase_payment.dart';
 import 'package:mini_business_os/features/reports/data/repositories/report_repository_impl.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import '../../support/fixture_checkout_authorization.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
@@ -213,7 +214,7 @@ void main() {
       );
       expect(report.totalCostValue, const Money(50));
 
-      final sales = SaleRepositoryImpl(db);
+      final sales = SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db));
       Future<void> sell(String id, int pieces) => sales.checkoutSale(
         sale: SaleInvoice(
           id: id, merchantId: merchantId, branchId: branchId,

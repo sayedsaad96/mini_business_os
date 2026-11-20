@@ -1,4 +1,5 @@
 const postingBundleEntityType = 'posting_bundle';
+const saleCheckoutAction = 'sale.checkout';
 
 typedef DocumentAllocator = Future<String> Function(
   String documentType,
@@ -51,17 +52,39 @@ class PostingRequest {
     required this.action,
     required this.payloadHash,
     this.approvalId,
+    this.merchantId,
+    this.branchId,
+    this.sessionId,
   });
   final String transactionId, action, payloadHash;
   final String? approvalId;
+  final String? merchantId, branchId, sessionId;
 }
 
 abstract interface class PostingAuthority {
+  String captureSession();
+
   /// Resolves a verified current session and writer scope for this request.
-  Future<PostingContext> resolve(PostingRequest request);
+  Future<PostingContext> resolve(PostingRequest request, String sessionId);
 
   /// Checks policy and consumes any required approval using the gateway database.
   Future<void> authorize(PostingRequest request, PostingContext context);
+
+  void verifyCurrentSession(PostingContext context);
+}
+
+abstract interface class CheckoutAuthorization {
+  String captureSession();
+
+  Future<PostingContext> authorizeCheckout({
+    required String merchantId,
+    required String branchId,
+    required String sessionId,
+    String? cashierId,
+    String? deviceId,
+  });
+
+  void verifyCurrentSession(PostingContext context);
 }
 
 class PostingCommit {

@@ -129,6 +129,7 @@ void main() {
     await actRepo.activateDevice(
       activationCode: 'ACT-BACKUP-2026',
       deviceName: 'Main POS Device',
+        ownerPin: '7416',
       customPreset: BusinessPreset.clothing,
     );
   });

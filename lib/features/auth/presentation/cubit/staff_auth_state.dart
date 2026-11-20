@@ -9,7 +9,7 @@ class StaffAuthState extends Equatable {
 
   const StaffAuthState({
     this.activeUser,
-    this.isLocked = false,
+    this.isLocked = true,
     this.isLoading = false,
     this.errorMessage,
   });
@@ -19,9 +19,10 @@ class StaffAuthState extends Equatable {
     bool? isLocked,
     bool? isLoading,
     String? errorMessage,
+    bool clearActiveUser = false,
   }) {
     return StaffAuthState(
-      activeUser: activeUser ?? this.activeUser,
+      activeUser: clearActiveUser ? null : activeUser ?? this.activeUser,
       isLocked: isLocked ?? this.isLocked,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,

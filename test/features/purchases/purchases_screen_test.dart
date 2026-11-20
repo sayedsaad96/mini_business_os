@@ -26,6 +26,7 @@ void main() {
     await getIt<ActivationRepository>().activateDevice(
       activationCode: 'ACT-GROCERY-2026',
       deviceName: 'جهاز المحل',
+        ownerPin: '7416',
       customPreset: BusinessPreset.supermarket,
     );
 

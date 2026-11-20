@@ -20,11 +20,15 @@ class Authority implements PostingAuthority {
   );
   int authorizations = 0;
   @override
-  Future<PostingContext> resolve(PostingRequest request) async => context;
+  String captureSession() => context.sessionId;
+  @override
+  Future<PostingContext> resolve(PostingRequest request, String sessionId) async => context;
   @override
   Future<void> authorize(PostingRequest request, PostingContext context) async {
     authorizations++;
   }
+  @override
+  void verifyCurrentSession(PostingContext context) {}
 }
 
 void main() {

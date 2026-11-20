@@ -26,18 +26,13 @@ abstract class StaffRepository {
     bool? isActive,
   });
 
-  Future<void> setStaffPin({
-    required String id,
-    required String newPin,
-  });
+  Future<void> setStaffPin({required String id, required String newPin});
 
-  Future<bool> verifyStaffPin({
-    required String id,
-    required String pin,
-  });
+  Future<bool> verifyStaffPin({required String id, required String pin});
 
   Future<UserProfile?> verifyAnyManagerOrOwnerPin({
     required String merchantId,
+    String? branchId,
     required String pin,
     UserRole minimumRole = UserRole.manager,
   });

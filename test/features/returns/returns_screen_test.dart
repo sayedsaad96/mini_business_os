@@ -8,6 +8,7 @@ import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/parties/domain/models/customer.dart';
 import 'package:mini_business_os/features/parties/domain/models/money_account.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
@@ -38,7 +39,10 @@ void main() {
       activationCode: 'ACT-RET-SCREEN-2026',
       deviceName: 'POS 1',
       customPreset: BusinessPreset.supermarket,
+      ownerPin: '7416',
     );
+    final owner = await db.select(db.users).getSingle();
+    expect(await getIt<StaffAuthService>().switchActiveUser(userId: owner.id, pin: '7416'), isTrue);
 
     final merchant = await actRepo.getActiveMerchant();
     final branch = await actRepo.getActiveBranch();

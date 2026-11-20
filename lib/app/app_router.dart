@@ -33,6 +33,12 @@ import '../features/auth/presentation/screens/staff_management_screen.dart';
 import '../features/auth/presentation/screens/policy_settings_screen.dart';
 import '../features/auth/presentation/screens/approval_audit_screen.dart';
 import '../features/auth/presentation/widgets/active_staff_badge.dart';
+import '../features/auth/presentation/cubit/staff_auth_cubit.dart';
+import '../features/auth/presentation/cubit/staff_auth_state.dart';
+import '../features/auth/presentation/dialogs/staff_switch_dialog.dart';
+import '../features/auth/domain/services/staff_auth_service.dart';
+import '../features/auth/domain/models/staff_session.dart';
+import '../features/auth/domain/models/user_role.dart';
 import '../features/parties/domain/repositories/party_repository.dart';
 import '../features/reports/presentation/screens/reports_dashboard_screen.dart';
 import '../features/backup/presentation/screens/backup_recovery_screen.dart';
@@ -97,7 +103,11 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
       ),
       GoRoute(
         path: '/pos',
-        builder: (context, state) => const PosScreen(),
+        builder: (context, state) => _StaffAccessScreen(
+          roles: const {UserRole.owner, UserRole.manager, UserRole.cashier},
+          prompt: 'سجّل الدخول لفتح نقطة البيع',
+          builder: (_) => const PosScreen(),
+        ),
       ),
       GoRoute(
         path: '/sales',
@@ -166,23 +176,19 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
       ),
       GoRoute(
         path: '/staff',
-        builder: (context, state) => StaffManagementScreen(
-          merchantId: state.uri.queryParameters['merchantId'] ?? 'm-default',
-          branchId: state.uri.queryParameters['branchId'],
-        ),
+        builder: (context, state) => _ownerAccess((session) => StaffManagementScreen(
+          merchantId: session.merchantId, branchId: session.branchId,
+        )),
       ),
       GoRoute(
         path: '/staff/policies',
-        builder: (context, state) => PolicySettingsScreen(
-          merchantId: state.uri.queryParameters['merchantId'] ?? 'm-default',
-        ),
+        builder: (context, state) => _ownerAccess((session) => PolicySettingsScreen(merchantId: session.merchantId)),
       ),
       GoRoute(
         path: '/staff/audit',
-        builder: (context, state) => ApprovalAuditScreen(
-          merchantId: state.uri.queryParameters['merchantId'] ?? 'm-default',
-          branchId: state.uri.queryParameters['branchId'],
-        ),
+        builder: (context, state) => _ownerAccess((session) => ApprovalAuditScreen(
+          merchantId: session.merchantId, branchId: session.branchId,
+        )),
       ),
       GoRoute(
         path: '/reports',
@@ -190,25 +196,86 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
       ),
       GoRoute(
         path: '/backup',
-        builder: (context, state) => const BackupRecoveryScreen(),
+        builder: (context, state) => _ownerAccess((_) => const BackupRecoveryScreen()),
       ),
       GoRoute(
         path: '/owner',
-        builder: (context, state) => const OwnerShellScreen(initialTab: 0),
+        builder: (context, state) => _ownerAccess((_) => const OwnerShellScreen(initialTab: 0)),
       ),
       GoRoute(
         path: '/owner/decisions',
-        builder: (context, state) => const OwnerShellScreen(initialTab: 1),
+        builder: (context, state) => _ownerAccess((_) => const OwnerShellScreen(initialTab: 1)),
       ),
       GoRoute(
         path: '/owner/branches',
-        builder: (context, state) => const OwnerShellScreen(initialTab: 2),
+        builder: (context, state) => _ownerAccess((_) => const OwnerShellScreen(initialTab: 2)),
       ),
     ],
   );
 }
 
 GoRouter appRouter = createAppRouter();
+
+Widget _ownerAccess(Widget Function(StaffSession) builder) => _StaffAccessScreen(
+  roles: const {UserRole.owner}, prompt: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة', builder: builder,
+);
+
+class _StaffAccessScreen extends StatefulWidget {
+  const _StaffAccessScreen({required this.roles, required this.prompt, required this.builder});
+
+  final Set<UserRole> roles;
+  final String prompt;
+  final Widget Function(StaffSession) builder;
+
+  @override
+  State<_StaffAccessScreen> createState() => _StaffAccessScreenState();
+}
+
+class _StaffAccessScreenState extends State<_StaffAccessScreen> {
+  late final _device = getIt<ActivationRepository>().getActiveDevice();
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = getIt<StaffAuthCubit>();
+    return FutureBuilder<Device?>(
+      future: _device,
+      builder: (context, snapshot) {
+        final device = snapshot.data;
+        if (!snapshot.hasError && snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        return BlocBuilder<StaffAuthCubit, StaffAuthState>(
+          bloc: cubit,
+          builder: (context, state) {
+            final auth = getIt<StaffAuthService>();
+            final session = auth.activeSession;
+            if (device != null && device.branchId != null && session != null &&
+                session.deviceId == device.id && session.merchantId == device.merchantId &&
+                session.branchId == device.branchId && widget.roles.contains(auth.activeUser?.role) && !state.isLocked) {
+              return KeyedSubtree(key: ValueKey(session.id), child: widget.builder(session));
+            }
+            return Scaffold(
+              appBar: AppBar(title: const Text('تسجيل الدخول')),
+              body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(widget.prompt, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: device == null || device.branchId == null ? null : () => showDialog<void>(
+                    context: context,
+                    builder: (_) => BlocProvider.value(value: cubit, child: StaffSwitchDialog(
+                      merchantId: device.merchantId, branchId: device.branchId,
+                    )),
+                  ),
+                  child: const Text('تسجيل الدخول'),
+                ),
+              ])),
+            );
+          },
+        );
+      },
+    );
+  }
+}
 
 void resetAppRouter({String initialLocation = '/'}) {
   appRouter = createAppRouter(initialLocation: initialLocation);

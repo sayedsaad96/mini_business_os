@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+
+import '../../../../core/posting/posting_context.dart';
 import '../../../parties/data/services/invoice_party_ledger.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../../parties/domain/models/party_transaction.dart';
@@ -19,7 +21,9 @@ class SaleRepositoryImpl implements SaleRepository {
   final AppDatabase _db;
   static const _uuid = Uuid();
 
-  SaleRepositoryImpl(this._db);
+  final CheckoutAuthorization _authorization;
+
+  SaleRepositoryImpl(this._db, this._authorization);
 
   @override
   Future<String> checkoutSale({
@@ -27,7 +31,15 @@ class SaleRepositoryImpl implements SaleRepository {
     required List<SaleItem> items,
     required List<SalePayment> payments,
   }) async {
+    final sessionId = _authorization.captureSession();
     return await _db.transaction(() async {
+      final posting = await _authorization.authorizeCheckout(
+        merchantId: sale.merchantId,
+        branchId: sale.branchId,
+        sessionId: sessionId,
+        cashierId: sale.cashierId,
+        deviceId: sale.deviceId,
+      );
       final customer = await BranchParties(_db).customer(
         sale.merchantId, sale.branchId, sale.customerId,
       );
@@ -59,8 +71,8 @@ class SaleRepositoryImpl implements SaleRepository {
               id: sale.id,
               merchantId: sale.merchantId,
               branchId: sale.branchId,
-              deviceId: Value(sale.deviceId),
-              cashierId: Value(sale.cashierId),
+              deviceId: Value(posting.deviceId),
+              cashierId: Value(posting.actorId),
               invoiceNumber: invoiceNum,
               customerId: sale.customerId,
               subtotal: sale.subtotal.minorUnits,
@@ -182,8 +194,9 @@ class SaleRepositoryImpl implements SaleRepository {
             signedAmount: payment.amount.minorUnits,
             effectiveAt: sale.createdAt,
             currency: payment.amount.currency.code,
-            actorId: sale.cashierId,
-            deviceId: sale.deviceId,
+            actorId: posting.actorId,
+            deviceId: posting.deviceId,
+            sessionId: posting.sessionId,
           );
         }
       }
@@ -210,7 +223,7 @@ class SaleRepositoryImpl implements SaleRepository {
               id: _uuid.v4(),
               merchantId: sale.merchantId,
               branchId: Value(sale.branchId),
-              userId: Value(sale.cashierId ?? 'system'),
+              userId: Value(posting.actorId),
               action: 'sale_completed',
               entityType: 'sale',
               entityId: sale.id,
@@ -235,6 +248,7 @@ class SaleRepositoryImpl implements SaleRepository {
             ),
           );
 
+      _authorization.verifyCurrentSession(posting);
       return sale.id;
     });
   }

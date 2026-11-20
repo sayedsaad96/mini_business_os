@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
@@ -16,6 +17,7 @@ import 'package:mini_business_os/features/purchases/data/repositories/purchase_r
 import 'package:mini_business_os/features/purchases/domain/models/purchase_invoice.dart';
 import 'package:mini_business_os/features/purchases/domain/models/purchase_item.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import '../../support/fixture_checkout_authorization.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 
@@ -34,11 +36,11 @@ void main() {
   late DateTime now;
 
   Future<void> signIn(String id) async {
-    auth.setActiveUser((await staff.getStaffById(id))!);
+    await auth.switchActiveUser(userId: id, pin: '1234');
   }
 
   Future<String> sell(String productId, {String branchId = branch}) {
-    return SaleRepositoryImpl(db).checkoutSale(
+    return SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db)).checkoutSale(
       sale: SaleInvoice(
         id: 'sale-$branchId-$productId',
         merchantId: merchant,
@@ -109,7 +111,10 @@ void main() {
     now = DateTime.now();
     db = AppDatabase.forTesting(NativeDatabase.memory());
     staff = StaffRepositoryImpl(db);
-    auth = StaffAuthServiceImpl(staff);
+    auth = StaffAuthServiceImpl(
+      staff,
+      ActivationRepositoryImpl(db),
+    );
     inventory = InventoryRepositoryImpl(db);
     counts = StockCountRepositoryImpl(db, auth, inventory);
     await db
@@ -134,6 +139,17 @@ void main() {
             ),
           );
     }
+    await db
+        .into(db.devices)
+        .insert(
+          DevicesCompanion.insert(
+            id: 'device',
+            merchantId: merchant,
+            branchId: const Value(branch),
+            deviceName: 'Device',
+            platform: 'test',
+          ),
+        );
     for (final (id, role, branchId) in [
       ('worker', 'cashier', branch),
       ('manager', 'manager', branch),
@@ -153,6 +169,15 @@ void main() {
               pinHash: 'unused',
             ),
           );
+    }
+    for (final id in [
+      'worker',
+      'manager',
+      'other-manager',
+      'viewer',
+      'unassigned-owner',
+    ]) {
+      await staff.setStaffPin(id: id, newPin: '1234');
     }
     await db
         .into(db.customers)

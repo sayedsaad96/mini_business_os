@@ -9,6 +9,7 @@ import 'package:mini_business_os/features/returns/domain/models/return_enums.dar
 import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_record.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+import '../../support/fixture_checkout_authorization.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
@@ -23,7 +24,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    saleRepo = SaleRepositoryImpl(db);
+    saleRepo = SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db));
     returnRepo = ReturnRepositoryImpl(db, saleRepo);
 
     // 1. Setup Base Data

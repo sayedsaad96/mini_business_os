@@ -23,6 +23,7 @@ class StaffSwitchDialog extends StatefulWidget {
 class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
   List<UserProfile> _staffList = [];
   bool _isLoading = true;
+  bool _checking = false;
   UserProfile? _selectedUser;
   String _enteredPin = '';
   String? _errorMessage;
@@ -42,27 +43,30 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
   }
 
   Future<void> _loadStaff() async {
-    final repo = getIt<StaffRepository>();
-    final list = await repo.getStaffMembers(
-      merchantId: widget.merchantId,
-      branchId: widget.branchId,
-      includeInactive: false,
-    );
-    if (mounted) {
+    try {
+      final repo = getIt<StaffRepository>();
+      final list = await repo.getStaffMembers(
+        merchantId: widget.merchantId,
+        branchId: widget.branchId,
+      );
+      if (!mounted) return;
       setState(() {
-        _staffList = list;
+        _staffList = list.where((user) => widget.branchId != null && user.branchId == widget.branchId).toList();
         _isLoading = false;
-        // Default select active user if already present
         final current = _getCubit().state.activeUser;
-        if (current != null) {
-          _selectedUser = list.where((u) => u.id == current.id).firstOrNull;
-        }
+        _selectedUser = _staffList.where((u) => u.id == current?.id).firstOrNull;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'تعذر تحميل الموظفين';
       });
     }
   }
 
   void _onKeyTap(String digit) {
-    if (_enteredPin.length < 4) {
+    if (!_checking && _enteredPin.length < 4) {
       setState(() {
         _enteredPin += digit;
         _errorMessage = null;
@@ -75,7 +79,7 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
   }
 
   void _onBackspace() {
-    if (_enteredPin.isNotEmpty) {
+    if (!_checking && _enteredPin.isNotEmpty) {
       setState(() {
         _enteredPin = _enteredPin.substring(0, _enteredPin.length - 1);
         _errorMessage = null;
@@ -84,10 +88,12 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
   }
 
   Future<void> _submitPin() async {
-    if (_selectedUser == null) return;
+    if (_selectedUser == null || _checking) return;
+    setState(() => _checking = true);
     final cubit = _getCubit();
     final success = await cubit.switchUser(_selectedUser!.id, _enteredPin);
     if (mounted) {
+      setState(() => _checking = false);
       if (success) {
         Navigator.pop(context, true);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -100,7 +106,7 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
       } else {
         setState(() {
           _enteredPin = '';
-          _errorMessage = 'رمز PIN غير صحيح، يرجى المحاولة مرة أخرى';
+          _errorMessage = cubit.state.errorMessage ?? 'تعذر تسجيل الدخول';
         });
       }
     }
@@ -137,7 +143,7 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
                   )),
                   IconButton(
                     icon: const Icon(Icons.close, size: 20),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _checking ? null : () => Navigator.pop(context),
                   ),
                 ],
               ),
@@ -148,12 +154,12 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
                   child: Center(child: CircularProgressIndicator()),
                 )
               else if (_staffList.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'لا يوجد موظفون مسجلون في هذا الفرع. يرجى إضافة موظف من لوحة الإعدادات.',
+                    _errorMessage ?? 'لا يوجد موظفون مسجلون في هذا الفرع. يرجى إضافة موظف من لوحة الإعدادات.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
+                    style: const TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
                   ),
                 )
               else ...[
@@ -172,7 +178,7 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
                       label: Text('${user.name} (${user.role.arabicName})'),
                       selected: isSelected,
                       selectedColor: AppTheme.slatePrimary.withValues(alpha: 0.15),
-                      onSelected: (selected) {
+                      onSelected: _checking ? null : (selected) {
                         if (selected) {
                           setState(() {
                             _selectedUser = user;
@@ -228,7 +234,7 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
                 if (activeUser != null && !isLocked) ...[
                   const Divider(height: 24),
                   OutlinedButton.icon(
-                    onPressed: () {
+                    onPressed: _checking ? null : () {
                       _getCubit().lockSession();
                       Navigator.pop(context);
                     },
@@ -273,7 +279,7 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
               margin: const EdgeInsets.symmetric(horizontal: 6),
               child: IconButton(
                 icon: const Icon(Icons.backspace_outlined),
-                onPressed: _onBackspace,
+                onPressed: _checking ? null : _onBackspace,
               ),
             ),
           ],
@@ -292,7 +298,7 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           padding: EdgeInsets.zero,
         ),
-        onPressed: () => _onKeyTap(label),
+        onPressed: _checking ? null : () => _onKeyTap(label),
         child: Text(
           label,
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),

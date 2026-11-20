@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/app_theme.dart';
@@ -29,12 +30,14 @@ class _ActivationView extends StatefulWidget {
 class _ActivationViewState extends State<_ActivationView> {
   final _codeController = TextEditingController(text: 'ACT-GARMENT-2026');
   final _deviceController = TextEditingController(text: 'كاشير الفرع 1');
+  final _pinController = TextEditingController();
   BusinessPreset _selectedPreset = BusinessPreset.garmentSupplies;
 
   @override
   void dispose() {
     _codeController.dispose();
     _deviceController.dispose();
+    _pinController.dispose();
     super.dispose();
   }
 
@@ -56,10 +59,19 @@ class _ActivationViewState extends State<_ActivationView> {
       return;
     }
 
+    final pin = _pinController.text;
+    if (!RegExp(r'^\d{4}$').hasMatch(pin) || pin == '0000') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اختر رمز PIN من أربعة أرقام غير 0000')),
+      );
+      return;
+    }
+
     context.read<ActivationCubit>().activate(
           code: code,
           deviceName: device.isNotEmpty ? device : 'جهاز الكاشير 1',
           preset: _selectedPreset,
+          ownerPin: pin,
         );
   }
 
@@ -217,6 +229,16 @@ class _ActivationViewState extends State<_ActivationView> {
                       ),
                       const SizedBox(height: 28),
 
+                      const Text('4. رمز PIN للمالك', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary)),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _pinController,
+                        obscureText: true,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                        decoration: const InputDecoration(labelText: 'رمز PIN للمالك', hintText: 'أربعة أرقام', prefixIcon: Icon(Icons.lock_outline)),
+                      ),
+                      const SizedBox(height: 28),
                       // Submit Activation Button
                       ElevatedButton(
                         onPressed: state is ActivationLoading ? null : _submit,

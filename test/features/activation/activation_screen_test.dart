@@ -1,6 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:mini_business_os/app/app.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
@@ -39,6 +39,9 @@ void main() {
       final activateButton = find.text('تفعيل الجهاز والبدء في التشغيل');
       expect(activateButton, findsOneWidget);
 
+      final pinInput = find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == 'رمز PIN للمالك');
+      await tester.ensureVisible(pinInput);
+      await tester.enterText(pinInput, '1234');
       await tester.ensureVisible(activateButton);
       await tester.tap(activateButton);
       await tester.pumpAndSettle();

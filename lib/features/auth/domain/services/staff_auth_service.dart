@@ -1,19 +1,16 @@
+import '../models/staff_session.dart';
 import '../models/user_profile.dart';
 import '../models/user_role.dart';
 
 abstract class StaffAuthService {
   UserProfile? get activeUser;
   bool get isLocked;
+  StaffSession? get activeSession;
 
   Stream<UserProfile?> get activeUserStream;
   Stream<bool> get lockStatusStream;
 
-  Future<bool> switchActiveUser({
-    required String userId,
-    required String pin,
-  });
-
-  void setActiveUser(UserProfile user);
+  Future<bool> switchActiveUser({required String userId, required String pin});
 
   void lockSession();
 

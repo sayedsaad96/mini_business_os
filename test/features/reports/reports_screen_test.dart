@@ -18,6 +18,7 @@ void main() {
     await actRepo.activateDevice(
       activationCode: 'ACT-REPORTS-2026',
       deviceName: 'Main Register',
+        ownerPin: '7416',
       customPreset: BusinessPreset.supermarket,
     );
   });

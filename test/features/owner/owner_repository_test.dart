@@ -2,6 +2,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
@@ -29,7 +30,7 @@ void main() {
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     final staffRepo = StaffRepositoryImpl(db);
-    staffAuthService = StaffAuthServiceImpl(staffRepo);
+    staffAuthService = StaffAuthServiceImpl(staffRepo, ActivationRepositoryImpl(db));
     final cloudClient = MockCloudSyncClient();
     final connectivity = ConnectivityService(autoStart: false);
     syncRepo = SyncRepositoryImpl(db, cloudClient, connectivity);
@@ -68,14 +69,16 @@ void main() {
       ),
     );
 
-    // Seed Owner User (PIN: 1234)
-    await staffRepo.createStaffMember(
+    await db.into(db.devices).insert(DevicesCompanion.insert(id: 'owner-test-device', merchantId: merchantId,
+      branchId: Value(branch1Id), deviceName: 'Test register', platform: 'test'));
+    final owner = await staffRepo.createStaffMember(
       merchantId: merchantId,
       branchId: branch1Id,
       name: 'الحاج إبراهيم (المالك)',
       role: UserRole.owner,
       pin: '1234',
     );
+    expect(await staffAuthService.switchActiveUser(userId: owner.id, pin: '1234'), isTrue);
 
     // Seed Cashier
     await db.into(db.users).insert(

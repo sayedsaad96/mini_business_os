@@ -8,6 +8,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../auth/domain/models/staff_session.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../domain/models/stock_movement.dart';
 import '../../domain/repositories/inventory_repository.dart';
@@ -23,7 +24,8 @@ class StockCountRepositoryImpl implements StockCountRepository {
 
   @override
   Future<List<StockCount>> listCounts(String branchId) async {
-    final actor = await _requireActor(branchId);
+    final session = _captureSession();
+    final actor = await _requireActor(session, branchId);
     final headers = _db.stockCounts;
     final items = _db.stockCountItems;
     final rows =
@@ -47,7 +49,7 @@ class StockCountRepositoryImpl implements StockCountRepository {
         row.readTable<$StockCountItemsTable, StockCountItemEntry>(items),
       );
     }
-    _requireSession(actor.id);
+    _requireSession(session);
     return grouped.entries.map((row) => _toCount(row.key, row.value)).toList();
   }
 
@@ -56,10 +58,11 @@ class StockCountRepositoryImpl implements StockCountRepository {
     required String branchId,
     required Set<String> productIds,
     bool blind = false,
-  }) {
+  }) async {
+    final session = _captureSession();
     final ids = productIds.toList()..sort();
     return _db.transaction(() async {
-      final actor = await _requireActor(branchId, write: true);
+      final actor = await _requireActor(session, branchId, write: true);
       if (ids.isEmpty) throw StateError('اختر صنفًا واحدًا على الأقل للجرد');
       final countId = _uuid.v4();
       await _db
@@ -111,7 +114,7 @@ class StockCountRepositoryImpl implements StockCountRepository {
       }
       final header = await _header(countId);
       await _audit(header, actor.id, 'stock_count_started');
-      return _result(countId, actor.id);
+      return _result(countId, session);
     });
   }
 
@@ -119,11 +122,13 @@ class StockCountRepositoryImpl implements StockCountRepository {
   Future<StockCount> submit({
     required String countId,
     required Map<String, Quantity> quantities,
-  }) {
+  }) async {
+    final session = _captureSession();
     final recorded = Map<String, Quantity>.of(quantities);
     return _db.transaction(() async {
       final header = await _header(countId);
       final actor = await _requireActor(
+        session,
         header.branchId,
         write: true,
         merchantId: header.merchantId,
@@ -156,150 +161,162 @@ class StockCountRepositoryImpl implements StockCountRepository {
       }
       await _changeStatus(header, StockCountStatus.review);
       await _audit(header, actor.id, 'stock_count_submitted');
-      return _result(countId, actor.id);
+      return _result(countId, session);
     });
   }
 
   @override
-  Future<StockCount> post(String countId) => _db.transaction(() async {
-    final header = await _header(countId);
-    final actor = await _requireActor(
-      header.branchId,
-      write: true,
-      merchantId: header.merchantId,
-    );
-    if (!_canReview(actor)) {
-      throw StateError(
-        'اعتماد الجرد يتطلب مديرًا أو مالكًا مسجّلًا لهذا الفرع',
-      );
-    }
-    _requireStatus(header, StockCountStatus.review);
-    final items = await _items(countId);
-    final claims =
-        await (_db.select(_db.stockCountLocks)..where(
-              (lock) =>
-                  lock.countId.equals(countId) &
-                  lock.merchantId.equals(header.merchantId) &
-                  lock.branchId.equals(header.branchId),
-            ))
-            .get();
-    final claimedProducts = claims.map((lock) => lock.productId).toSet();
-    if (items.isEmpty ||
-        claimedProducts.length != items.length ||
-        items.any((item) => !claimedProducts.contains(item.productId))) {
-      throw StateError('تجميد الأصناف غير مكتمل لهذا الجرد');
-    }
-
-    final adjustments = <StockMovement>[];
-    for (final item in items) {
-      final stock = await StockQuantity.read(
-        _db,
+  Future<StockCount> post(String countId) async {
+    final session = _captureSession();
+    return _db.transaction(() async {
+      final header = await _header(countId);
+      final actor = await _requireActor(
+        session,
+        header.branchId,
+        write: true,
         merchantId: header.merchantId,
-        branchId: header.branchId,
-        productId: item.productId,
       );
-      final counted = item.countedQuantity;
-      if (counted == null ||
-          !stock.product.trackStock ||
-          item.quantityScale != stock.onHand.scale ||
-          !await _snapshotMatches(
-            stock,
-            header.branchId,
-            item.snapshotVersion,
-          )) {
+      if (!_canReview(actor)) {
         throw StateError(
-          'تغيّر الرصيد المسجّل للصنف ${item.productName}. ألغِ الجرد وابدأ جردًا جديدًا',
+          'اعتماد الجرد يتطلب مديرًا أو مالكًا مسجّلًا لهذا الفرع',
         );
       }
-      final difference = counted - item.snapshotQuantity;
-      if (difference == BigInt.zero) continue;
-      final magnitude = difference.abs();
-      if (magnitude > (BigInt.one << 63) - BigInt.one) {
-        throw RangeError('فرق كمية الجرد يتجاوز الحد المسموح');
+      _requireStatus(header, StockCountStatus.review);
+      final items = await _items(countId);
+      final claims =
+          await (_db.select(_db.stockCountLocks)..where(
+                (lock) =>
+                    lock.countId.equals(countId) &
+                    lock.merchantId.equals(header.merchantId) &
+                    lock.branchId.equals(header.branchId),
+              ))
+              .get();
+      final claimedProducts = claims.map((lock) => lock.productId).toSet();
+      if (items.isEmpty ||
+          claimedProducts.length != items.length ||
+          items.any((item) => !claimedProducts.contains(item.productId))) {
+        throw StateError('تجميد الأصناف غير مكتمل لهذا الجرد');
       }
-      adjustments.add(
-        StockMovement(
-          id: _uuid.v4(),
+
+      final adjustments = <StockMovement>[];
+      for (final item in items) {
+        final stock = await StockQuantity.read(
+          _db,
           merchantId: header.merchantId,
           branchId: header.branchId,
           productId: item.productId,
-          movementType: difference.isNegative
-              ? StockMovementType.adjustmentOut
-              : StockMovementType.adjustmentIn,
-          quantity: Quantity(magnitude.toInt(), scale: item.quantityScale),
-          costPrice: Money(stock.level?.averageCost ?? 0),
-          referenceType: 'stock_count',
-          referenceId: countId,
-          notes: 'ترحيل فروق الجرد',
-          createdAt: DateTime.now(),
-          createdByUserId: actor.id,
-        ),
-      );
-    }
-
-    // Releasing claims here lets the ordinary writer perform the adjustments.
-    // The transaction prevents any other writer from observing the release early.
-    await _releaseClaims(header);
-    for (final movement in adjustments) {
-      await _inventory.recordMovement(movement);
-      await (_db.update(_db.stockCountItems)..where(
-            (row) =>
-                row.countId.equals(countId) &
-                row.productId.equals(movement.productId),
-          ))
-          .write(
-            StockCountItemsCompanion(adjustmentMovementId: Value(movement.id)),
+        );
+        final counted = item.countedQuantity;
+        if (counted == null ||
+            !stock.product.trackStock ||
+            item.quantityScale != stock.onHand.scale ||
+            !await _snapshotMatches(
+              stock,
+              header.branchId,
+              item.snapshotVersion,
+            )) {
+          throw StateError(
+            'تغيّر الرصيد المسجّل للصنف ${item.productName}. ألغِ الجرد وابدأ جردًا جديدًا',
           );
-    }
-    await _changeStatus(
-      header,
-      StockCountStatus.posted,
-      reviewer: actor.id,
-      closedAt: DateTime.now(),
-    );
-    await _audit(header, actor.id, 'stock_count_posted');
-    return _result(countId, actor.id);
-  });
-
-  @override
-  Future<StockCount> cancel(String countId) => _db.transaction(() async {
-    final header = await _header(countId);
-    final actor = await _requireActor(
-      header.branchId,
-      write: true,
-      merchantId: header.merchantId,
-    );
-    if (header.status == StockCountStatus.counting.name) {
-      _requireOwner(header, actor);
-    } else {
-      _requireStatus(header, StockCountStatus.review);
-      if (!_canReview(actor)) {
-        throw StateError(
-          'إلغاء الجرد المرسل يتطلب مديرًا أو مالكًا لهذا الفرع',
+        }
+        final difference = counted - item.snapshotQuantity;
+        if (difference == BigInt.zero) continue;
+        final magnitude = difference.abs();
+        if (magnitude > (BigInt.one << 63) - BigInt.one) {
+          throw RangeError('فرق كمية الجرد يتجاوز الحد المسموح');
+        }
+        adjustments.add(
+          StockMovement(
+            id: _uuid.v4(),
+            merchantId: header.merchantId,
+            branchId: header.branchId,
+            productId: item.productId,
+            movementType: difference.isNegative
+                ? StockMovementType.adjustmentOut
+                : StockMovementType.adjustmentIn,
+            quantity: Quantity(magnitude.toInt(), scale: item.quantityScale),
+            costPrice: Money(stock.level?.averageCost ?? 0),
+            referenceType: 'stock_count',
+            referenceId: countId,
+            notes: 'ترحيل فروق الجرد',
+            createdAt: DateTime.now(),
+            createdByUserId: actor.id,
+          ),
         );
       }
-    }
-    await _releaseClaims(header);
-    await _changeStatus(
-      header,
-      StockCountStatus.cancelled,
-      closedAt: DateTime.now(),
-    );
-    await _audit(header, actor.id, 'stock_count_cancelled');
-    return _result(countId, actor.id);
-  });
+
+      // Releasing claims here lets the ordinary writer perform the adjustments.
+      // The transaction prevents any other writer from observing the release early.
+      await _releaseClaims(header);
+      for (final movement in adjustments) {
+        await _inventory.recordMovement(movement);
+        await (_db.update(_db.stockCountItems)..where(
+              (row) =>
+                  row.countId.equals(countId) &
+                  row.productId.equals(movement.productId),
+            ))
+            .write(
+              StockCountItemsCompanion(
+                adjustmentMovementId: Value(movement.id),
+              ),
+            );
+      }
+      await _changeStatus(
+        header,
+        StockCountStatus.posted,
+        reviewer: actor.id,
+        closedAt: DateTime.now(),
+      );
+      await _audit(header, actor.id, 'stock_count_posted');
+      return _result(countId, session);
+    });
+  }
+
+  @override
+  Future<StockCount> cancel(String countId) async {
+    final session = _captureSession();
+    return _db.transaction(() async {
+      final header = await _header(countId);
+      final actor = await _requireActor(
+        session,
+        header.branchId,
+        write: true,
+        merchantId: header.merchantId,
+      );
+      if (header.status == StockCountStatus.counting.name) {
+        _requireOwner(header, actor);
+      } else {
+        _requireStatus(header, StockCountStatus.review);
+        if (!_canReview(actor)) {
+          throw StateError(
+            'إلغاء الجرد المرسل يتطلب مديرًا أو مالكًا لهذا الفرع',
+          );
+        }
+      }
+      await _releaseClaims(header);
+      await _changeStatus(
+        header,
+        StockCountStatus.cancelled,
+        closedAt: DateTime.now(),
+      );
+      await _audit(header, actor.id, 'stock_count_cancelled');
+      return _result(countId, session);
+    });
+  }
 
   bool _canReview(User actor) =>
       actor.role == 'owner' || actor.role == 'manager';
 
   Future<User> _requireActor(
+    StaffSession session,
     String branchId, {
     bool write = false,
     String? merchantId,
   }) async {
-    final session = _auth.activeUser;
-    if (session == null || _auth.isLocked) {
-      throw StateError('سجّل الدخول إلى جلسة الموظف أولًا');
+    _requireSession(session);
+    if (session.branchId != branchId ||
+        (merchantId != null && merchantId != session.merchantId)) {
+      throw StateError('جلسة الموظف لا تطابق فرع الجرد');
     }
     final branch =
         await (_db.select(_db.branches)..where(
@@ -311,26 +328,39 @@ class StockCountRepositoryImpl implements StockCountRepository {
     final actor =
         await (_db.select(_db.users)..where(
               (row) =>
-                  row.id.equals(session.id) &
+                  row.id.equals(session.userId) &
                   row.merchantId.equals(session.merchantId) &
                   row.branchId.equals(branchId) &
                   row.isActive.equals(true),
             ))
             .getSingleOrNull();
     const writers = {'owner', 'manager', 'accountant', 'cashier'};
-    if ((merchantId != null && merchantId != session.merchantId) ||
-        branch == null ||
+    final devices =
+        await (_db.select(_db.devices)
+              ..where((row) => row.isActive.equals(true))
+              ..limit(2))
+            .get();
+    final device = devices.singleOrNull;
+    if (branch == null ||
         branch.status != 'active' ||
+        device == null ||
+        device.id != session.deviceId ||
+        device.merchantId != session.merchantId ||
+        device.branchId != branchId ||
         actor == null ||
         (write && !writers.contains(actor.role))) {
       throw StateError('اختر موظفًا نشطًا ومصرّحًا له في هذا الفرع');
     }
-    _requireSession(actor.id);
+    _requireSession(session);
     return actor;
   }
 
-  void _requireSession(String actorId) {
-    if (_auth.isLocked || _auth.activeUser?.id != actorId) {
+  StaffSession _captureSession() =>
+      _auth.activeSession ??
+      (throw StateError('سجّل الدخول إلى جلسة الموظف أولًا'));
+
+  void _requireSession(StaffSession session) {
+    if (_auth.activeSession?.id != session.id) {
       throw StateError('تغيّرت جلسة الموظف أثناء العملية');
     }
   }
@@ -361,9 +391,9 @@ class StockCountRepositoryImpl implements StockCountRepository {
             ..orderBy([(row) => OrderingTerm.asc(row.productId)]))
           .get();
 
-  Future<StockCount> _result(String countId, String actorId) async {
+  Future<StockCount> _result(String countId, StaffSession session) async {
     final result = _toCount(await _header(countId), await _items(countId));
-    _requireSession(actorId);
+    _requireSession(session);
     return result;
   }
 

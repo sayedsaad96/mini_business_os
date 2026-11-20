@@ -18,6 +18,7 @@ void main() {
     await actRepo.activateDevice(
       activationCode: 'ACT-SHIFTS-2026',
       deviceName: 'POS 1',
+        ownerPin: '7416',
       customPreset: BusinessPreset.supermarket,
     );
   });

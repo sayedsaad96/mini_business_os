@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/features/auth/domain/models/staff_session.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_profile.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/auth/domain/repositories/staff_repository.dart';
@@ -75,6 +76,7 @@ class MockStaffRepository implements StaffRepository {
   Future<UserProfile?> verifyAnyManagerOrOwnerPin({
     required String merchantId,
     required String pin,
+    String? branchId,
     UserRole minimumRole = UserRole.manager,
   }) async {
     if (pin == '5555') {
@@ -92,6 +94,11 @@ class MockStaffAuthService implements StaffAuthService {
   UserProfile? get activeUser => _user;
 
   @override
+  StaffSession? get activeSession => _locked || _user == null ? null : StaffSession(
+    id: 'test-session', userId: _user!.id, merchantId: _user!.merchantId, branchId: 'b-1', deviceId: 'device',
+  );
+
+  @override
   bool get isLocked => _locked;
 
   @override
@@ -103,12 +110,6 @@ class MockStaffAuthService implements StaffAuthService {
   @override
   void lockSession() {
     _locked = true;
-  }
-
-  @override
-  void setActiveUser(UserProfile user) {
-    _user = user;
-    _locked = false;
   }
 
   @override

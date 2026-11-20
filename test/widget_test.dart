@@ -14,7 +14,7 @@ void main() {
   testWidgets('MiniBusinessOSApp renders and navigates to home shell when activated', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     await setupInjection(testDb: db);
-    await getIt<ActivationRepository>().activateDevice(activationCode: 'ACT-GARMENT-2026', deviceName: 'جهاز الكاشير الرئيسي');
+    await getIt<ActivationRepository>().activateDevice(activationCode: 'ACT-GARMENT-2026', deviceName: 'جهاز الكاشير الرئيسي', ownerPin: '7416');
     resetAppRouter();
     await tester.pumpWidget(const MiniBusinessOSApp());
     await tester.pumpAndSettle();
@@ -35,7 +35,7 @@ void main() {
       addTearDown(() { tester.view.resetPhysicalSize(); tester.view.resetDevicePixelRatio(); tester.platformDispatcher.clearTextScaleFactorTestValue(); });
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       await setupInjection(testDb: db);
-      await getIt<ActivationRepository>().activateDevice(activationCode: 'ACT-GARMENT-2026', deviceName: 'جهاز');
+      await getIt<ActivationRepository>().activateDevice(activationCode: 'ACT-GARMENT-2026', deviceName: 'جهاز', ownerPin: '7416');
       await db.customStatement("UPDATE merchants SET business_name = 'متجر طويل جداً لمستلزمات الملابس والتجارة العامة والفروع المتعددة'");
       resetAppRouter(initialLocation: '/home');
       await tester.pumpWidget(const MiniBusinessOSApp());

@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
+import '../../../auth/presentation/cubit/staff_auth_state.dart';
 import '../../../products/domain/models/product.dart';
 import '../cubit/pos_cubit.dart';
 import '../cubit/pos_state.dart';
@@ -645,27 +648,29 @@ class _PosScreenViewState extends State<_PosScreenView> {
   }
 
   void _showMobileCartModal(BuildContext context, PosState state) {
+    final sessionId = getIt<StaffAuthService>().activeSession?.id;
+    if (sessionId == null) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (ctx) {
-        return BlocProvider.value(
-          value: context.read<PosCubit>(),
-          child: Directionality(
-            textDirection: TextDirection.rtl,
-            child: SizedBox(
-              height: MediaQuery.of(context).size.height * 0.75,
-              child: _buildCartPane(context, state),
+        return _sessionOverlay(ctx, sessionId, () => BlocProvider.value(
+            value: context.read<PosCubit>(),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: SizedBox(
+                height: MediaQuery.of(ctx).size.height * 0.75,
+                child: _buildCartPane(context, state),
+              ),
             ),
-          ),
-        );
+          ));
       },
     );
   }
 
   void _showCustomerSelectDialog(BuildContext context, PosState state) {
-    showDialog(
+    _showSessionDialog<void>(
       context: context,
       builder: (ctx) {
         return Directionality(
@@ -707,12 +712,13 @@ class _PosScreenViewState extends State<_PosScreenView> {
   }
 
   Future<void> _openCheckoutDialog(BuildContext context) async {
-    final result = await showDialog<bool>(
+    final cubit = context.read<PosCubit>();
+    final result = await _showSessionDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
         return BlocProvider.value(
-          value: context.read<PosCubit>(),
+          value: cubit,
           child: const SaleCheckoutDialog(),
         );
       },
@@ -727,7 +733,7 @@ class _PosScreenViewState extends State<_PosScreenView> {
     final change = state.lastChangeGiven;
     final saleId = state.lastCheckoutSaleId;
 
-    showDialog(
+    _showSessionDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
@@ -781,6 +787,40 @@ class _PosScreenViewState extends State<_PosScreenView> {
           ),
         );
       },
+    );
+  }
+
+  Future<T?> _showSessionDialog<T>({
+    required BuildContext context,
+    required WidgetBuilder builder,
+    bool barrierDismissible = true,
+  }) async {
+    final sessionId = getIt<StaffAuthService>().activeSession?.id;
+    if (sessionId == null) return null;
+    return showDialog<T>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (context) => _sessionOverlay(context, sessionId, () => builder(context)),
+    );
+  }
+
+  Widget _sessionOverlay(BuildContext context, String sessionId, Widget Function() build) {
+    final route = ModalRoute.of(context);
+    final auth = getIt<StaffAuthService>();
+    void dismissIfSessionChanged() {
+      if (auth.activeSession?.id != sessionId && route != null && route.isActive) {
+        route.navigator?.removeRoute(route);
+      }
+    }
+
+    if (auth.activeSession?.id != sessionId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => dismissIfSessionChanged());
+      return const SizedBox.shrink();
+    }
+    return BlocListener<StaffAuthCubit, StaffAuthState>(
+      bloc: getIt<StaffAuthCubit>(),
+      listener: (_, _) => dismissIfSessionChanged(),
+      child: build(),
     );
   }
 }
