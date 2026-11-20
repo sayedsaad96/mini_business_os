@@ -19,7 +19,7 @@ void main() {
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     productRepo = ProductRepositoryImpl(db);
-    cubit = ProductsCubit(productRepo);
+    cubit = ProductsCubit(productRepo, merchantId: merchantId, branchId: branchId);
 
     await db.into(db.merchants).insert(
           MerchantsCompanion.insert(id: merchantId, merchantCode: 'M01', businessName: 'محل البركة', businessPreset: 'garment_supplies'),
@@ -27,7 +27,7 @@ void main() {
     await db.into(db.branches).insert(
           BranchesCompanion.insert(id: branchId, merchantId: merchantId, branchCode: 'B01', name: 'الفرع الرئيسي'),
         );
-    await productRepo.seedDefaultsIfEmpty(BusinessPreset.garmentSupplies, merchantId: merchantId);
+    await productRepo.seedDefaultsIfEmpty(BusinessPreset.garmentSupplies, merchantId: merchantId, branchId: branchId);
   });
 
   tearDown(() async {
@@ -58,12 +58,13 @@ void main() {
     });
 
     test('saveProduct saves product and updates state', () async {
-      final units = await productRepo.getUnits(merchantId: merchantId);
+      final units = await productRepo.getUnits(merchantId: merchantId, branchId: branchId);
       final meter = units.firstWhere((u) => u.name == 'متر');
 
       final product = Product(
         id: 'p-1',
         merchantId: merchantId,
+        branchId: branchId,
         name: 'قماش روزالين كحلي',
         baseUnit: meter,
         defaultSellingPrice: const Money(8500),
@@ -83,10 +84,10 @@ void main() {
     });
 
     test('surfaces a rejected opening stock save to the form', () async {
-      final meter = (await productRepo.getUnits(merchantId: merchantId))
+      final meter = (await productRepo.getUnits(merchantId: merchantId, branchId: branchId))
           .firstWhere((unit) => unit.name == 'متر');
       final product = Product(
-        id: 'opening-stock', merchantId: merchantId, name: 'قماش',
+        id: 'opening-stock', merchantId: merchantId, branchId: branchId, name: 'قماش',
         baseUnit: meter, defaultSellingPrice: const Money(200),
         purchaseCost: const Money(100),
       );

@@ -26,9 +26,10 @@ class StockValueChange {
 
 /// Quantity at a branch/product position, expressed in its base unit scale.
 class StockQuantity {
-  const StockQuantity._(this.product, this.level, this.onHand);
+  const StockQuantity._(this.product, this.unit, this.level, this.onHand);
 
   final ProductEntry product;
+  final UnitEntry unit;
   final StockLevelEntry? level;
   final Quantity onHand;
 
@@ -82,12 +83,18 @@ class StockQuantity {
     required String branchId,
     required String productId,
   }) async {
-    final product =
-        await (db.select(db.products)..where(
-              (p) => p.id.equals(productId) & p.merchantId.equals(merchantId),
-            ))
-            .getSingleOrNull();
-    if (product == null) throw StateError('الصنف غير موجود في النشاط');
+    final product = await requireProduct(
+      db,
+      merchantId: merchantId,
+      branchId: branchId,
+      productId: productId,
+    );
+    final unit = await requireUnit(
+      db,
+      merchantId: merchantId,
+      branchId: branchId,
+      unitId: product.baseUnitId,
+    );
 
     final level =
         await (db.select(db.stockLevels)..where(
@@ -97,19 +104,8 @@ class StockQuantity {
                   s.productId.equals(productId),
             ))
             .getSingleOrNull();
-    final unit =
-        await (db.select(db.units)..where(
-              (u) =>
-                  u.id.equals(product.baseUnitId) &
-                  u.merchantId.equals(merchantId),
-            ))
-            .getSingleOrNull();
-
-    // Older records may only have a known scale in the existing stock level.
-    final scale = unit?.scale ?? level?.quantityScale;
-    if (scale == null ||
-        scale <= 0 ||
-        (level != null && level.quantityScale <= 0)) {
+    final scale = unit.scale;
+    if (level != null && level.quantityScale <= 0) {
       throw StateError('مقياس وحدة المخزون غير متاح للصنف ${product.name}');
     }
     final onHand = level == null
@@ -118,11 +114,75 @@ class StockQuantity {
             level.currentQuantityValue.toInt(),
             scale: level.quantityScale,
           ).rescaleExact(scale);
-    return StockQuantity._(product, level, onHand);
+    return StockQuantity._(product, unit, level, onHand);
   }
+
+  static Future<ProductEntry> requireProduct(
+    AppDatabase db, {
+    required String merchantId,
+    required String branchId,
+    required String productId,
+  }) async =>
+      await (db.select(db.products)..where(
+            (product) =>
+                product.id.equals(productId) &
+                product.merchantId.equals(merchantId) &
+                product.branchId.equals(branchId),
+          ))
+          .getSingleOrNull() ??
+      (throw StateError('الصنف خارج كتالوج هذا الفرع أو يحتاج مراجعة'));
+
+  static Future<UnitEntry> requireUnit(
+    AppDatabase db, {
+    required String merchantId,
+    required String branchId,
+    required String unitId,
+  }) async =>
+      await (db.select(db.units)..where(
+            (unit) =>
+                unit.id.equals(unitId) &
+                unit.merchantId.equals(merchantId) &
+                unit.branchId.equals(branchId) &
+                unit.scale.isBiggerThanValue(0),
+          ))
+          .getSingleOrNull() ??
+      (throw StateError('وحدة القياس خارج كتالوج هذا الفرع أو غير صالحة'));
 
   Quantity normalize(Quantity quantity, {int multiplier = 1}) =>
       quantity.rescaleExact(onHand.scale, multiplier: multiplier);
+
+  Future<void> requireCatalogConversion(
+    AppDatabase db,
+    String unitId,
+    int multiplier,
+  ) async {
+    if (unitId == unit.id && multiplier == 1) return;
+    if (multiplier > 0) {
+      final packages = db.productUnits;
+      final units = db.units;
+      final match =
+          await (db.select(packages).join([
+                  innerJoin(
+                    units,
+                    units.id.equalsExp(packages.unitId) &
+                        units.merchantId.equals(product.merchantId) &
+                        units.branchId.equals(product.branchId!) &
+                        units.scale.isBiggerThanValue(0),
+                  ),
+                ])
+                ..where(
+                  packages.productId.equals(product.id) &
+                      packages.unitId.equals(unitId) &
+                      packages.conversionFactor.equals(multiplier),
+                )
+                ..limit(1))
+              .getSingleOrNull();
+      if (match != null) return;
+    }
+    throw StateError(
+      'وحدة البيع أو الشراء ومعاملها خارج تعريف الصنف في هذا الفرع',
+    );
+  }
 
   BigInt? get carryingValue =>
       level?.inventoryValue ?? (onHand.isZero ? BigInt.zero : null);

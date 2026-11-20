@@ -290,6 +290,7 @@ void main() {
             UnitsCompanion.insert(
               id: unitId,
               merchantId: merchantId,
+              branchId: Value(branchId),
               name: 'قطعة',
               symbol: 'قطعة',
               createdAt: Value(DateTime.now()),
@@ -314,6 +315,7 @@ void main() {
             ProductsCompanion.insert(
               id: productId,
               merchantId: merchantId,
+              branchId: Value(branchId),
               name: 'منتج قديم',
               baseUnitId: unitId,
               defaultSellingPrice: 500,
@@ -369,7 +371,7 @@ void main() {
       ]);
 
       // Sync (with empty outbox)
-      final result = await repository.syncAll(merchantId: merchantId);
+      final result = await repository.syncAll(merchantId: merchantId, branchId: branchId);
 
       expect(result.pulledCount, equals(3));
 

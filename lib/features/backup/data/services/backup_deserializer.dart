@@ -31,6 +31,7 @@ class BackupDeserializer {
       throw StateError('Money account movement data is incomplete.');
     }
     const stockSerializer = BackupValueSerializer();
+    final legacyCatalog = package.manifest.schemaVersion < 9;
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
@@ -90,15 +91,21 @@ class BackupDeserializer {
 
         // Catalogs
         if (data.containsKey('categories')) {
-          final rows = data['categories']!.map((r) => CategoryEntry.fromJson(r));
+          final rows = data['categories']!.map((r) => CategoryEntry.fromJson(
+            legacyCatalog ? {...r, 'branchId': null} : r,
+          ));
           batch.insertAll(_db.categories, rows);
         }
         if (data.containsKey('units')) {
-          final rows = data['units']!.map((r) => UnitEntry.fromJson(r));
+          final rows = data['units']!.map((r) => UnitEntry.fromJson(
+            legacyCatalog ? {...r, 'branchId': null, 'legacySourceId': null} : r,
+          ));
           batch.insertAll(_db.units, rows);
         }
         if (data.containsKey('products')) {
-          final rows = data['products']!.map((r) => ProductEntry.fromJson(r));
+          final rows = data['products']!.map((r) => ProductEntry.fromJson(
+            legacyCatalog ? {...r, 'branchId': null} : r,
+          ));
           batch.insertAll(_db.products, rows);
         }
         if (data.containsKey('productUnits')) {
@@ -261,6 +268,9 @@ class BackupDeserializer {
       });
       if (package.manifest.schemaVersion < 8) {
         await _db.inferLegacyPartyBranches();
+      }
+      if (legacyCatalog) {
+        await _db.inferLegacyCatalogBranches();
       }
       if (package.manifest.schemaVersion >= 6) {
         final invalid = await _db.customSelect('''

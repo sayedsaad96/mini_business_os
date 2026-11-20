@@ -60,6 +60,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'u-piece',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'قطعة',
             symbol: 'ق',
             scale: const Value(1),
@@ -71,6 +72,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'p-sugar',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'سكر أبيض 1 كجم',
             baseUnitId: 'u-piece',
             barcode: const Value('6221111'),

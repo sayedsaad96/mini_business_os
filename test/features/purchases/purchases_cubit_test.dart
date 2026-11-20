@@ -50,6 +50,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'u-piece',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'قطعة',
             symbol: 'ق',
             scale: const Value(1),
@@ -60,6 +61,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'p-tea',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'شاي العروسة',
             baseUnitId: 'u-piece',
             defaultSellingPrice: 2000,

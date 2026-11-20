@@ -67,6 +67,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
   }
 
   void _showAddProductSheet(BuildContext context) {
+    if (_merchantId == null || _branchId == null) return;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -76,6 +77,8 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
       ),
       builder: (sheetContext) {
         return _ProductSearchSheet(
+          merchantId: _merchantId!,
+          branchId: _branchId!,
           onProductSelected: (product) {
             context.read<ExchangeCubit>().addReplacementProduct(product);
             Navigator.pop(sheetContext);
@@ -588,7 +591,9 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
 class _ProductSearchSheet extends StatefulWidget {
   final ValueChanged<Product> onProductSelected;
 
-  const _ProductSearchSheet({required this.onProductSelected});
+  final String merchantId;
+  final String branchId;
+  const _ProductSearchSheet({required this.onProductSelected, required this.merchantId, required this.branchId});
 
   @override
   State<_ProductSearchSheet> createState() => _ProductSearchSheetState();
@@ -608,7 +613,7 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
   Future<void> _loadProducts([String? query]) async {
     setState(() => _isLoading = true);
     final repo = getIt<ProductRepository>();
-    final list = await repo.getProducts(query: query);
+    final list = await repo.getProducts(query: query, merchantId: widget.merchantId, branchId: widget.branchId);
     if (mounted) {
       setState(() {
         _products = list;

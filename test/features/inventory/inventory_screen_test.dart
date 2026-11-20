@@ -35,15 +35,17 @@ void main() {
     await getIt<ProductRepository>().seedDefaultsIfEmpty(
       BusinessPreset.garmentSupplies,
       merchantId: merchant!.id,
+      branchId: branch!.id,
     );
 
-    final units = await getIt<ProductRepository>().getUnits(merchantId: merchant.id);
+    final units = await getIt<ProductRepository>().getUnits(merchantId: merchant.id, branchId: branch.id);
     final spoolUnit = units.firstWhere((u) => u.name == 'بكرة');
 
     // Create a product with initial stock
     final product = Product(
       id: 'prod-thread-blue',
       merchantId: merchant.id,
+      branchId: branch.id,
       name: 'خيط خياطة كحلي',
       baseUnit: spoolUnit,
       defaultSellingPrice: const Money(1500),
@@ -57,7 +59,7 @@ void main() {
       StockMovement(
         id: 'sm-init',
         merchantId: merchant.id,
-        branchId: branch!.id,
+        branchId: branch.id,
         productId: 'prod-thread-blue',
         movementType: StockMovementType.opening,
         quantity: Quantity.integer(80),

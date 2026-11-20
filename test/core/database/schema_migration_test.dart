@@ -32,7 +32,18 @@ void main() {
     'posting_device_sequences',
   ];
 
+  void restoreV8CatalogShape(sqlite.Database raw) {
+    raw.execute('DROP INDEX IF EXISTS products_catalog_scope');
+    raw.execute('DROP INDEX IF EXISTS categories_catalog_scope');
+    raw.execute('DROP INDEX IF EXISTS units_catalog_scope');
+    raw.execute('ALTER TABLE products DROP COLUMN branch_id');
+    raw.execute('ALTER TABLE categories DROP COLUMN branch_id');
+    raw.execute('ALTER TABLE units DROP COLUMN branch_id');
+    raw.execute('ALTER TABLE units DROP COLUMN legacy_source_id');
+  }
+
   void restoreV7PartyShape(sqlite.Database raw) {
+    restoreV8CatalogShape(raw);
     raw.execute('DROP INDEX IF EXISTS customers_walk_in_scope');
     raw.execute('DROP INDEX IF EXISTS customers_scope');
     raw.execute('DROP INDEX IF EXISTS suppliers_scope');
@@ -41,15 +52,75 @@ void main() {
     raw.execute('ALTER TABLE suppliers DROP COLUMN branch_id');
   }
 
-  test('v4 infers only unanimous valid typed party evidence', () async {
+  test('v4 scopes only products with unanimous branch evidence and preserves shared legacy units', () async {
     final raw = sqlite.sqlite3.open(file.path);
-    raw.execute("INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b1', 'm1', 'B1', 'First'), ('b2', 'm1', 'B2', 'Second')");
-    raw.execute("INSERT INTO customers (id, merchant_id, name) VALUES ('agreed', 'm1', 'A'), ('conflict', 'm1', 'C'), ('none', 'm1', 'N'), ('cust-general-cash', 'm1', 'Cash')");
-    raw.execute("INSERT INTO audit_logs (id, merchant_id, branch_id, action, entity_type, entity_id) VALUES ('a', 'm1', 'b1', 'customer_created', 'customer', 'agreed'), ('b', 'm1', 'b1', 'customer_created', 'customer', 'conflict'), ('c', 'm1', 'b2', 'customer_created', 'customer', 'conflict'), ('d', 'm1', 'b1', 'customer_created', 'customer', 'cust-general-cash'), ('e', 'm1', 'system', 'customer_created', 'customer', 'none')");
+    raw.execute(
+      "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b1','m1','B1','One'), ('b2','m1','B2','Two')",
+    );
+    raw.execute(
+      "INSERT INTO units (id, merchant_id, name, symbol, scale) VALUES ('u','m1','Unit','ea',1000)",
+    );
+    raw.execute(
+      "INSERT INTO categories (id, merchant_id, name) VALUES ('c','m1','Category')",
+    );
+    raw.execute(
+      "INSERT INTO products (id, merchant_id, name, base_unit_id, category_id, default_selling_price, purchase_cost) VALUES ('p1','m1','One','u','c',10,5), ('p2','m1','Two','u','c',10,5), ('amb','m1','Ambiguous','u','c',10,5)",
+    );
+    raw.execute(
+      "INSERT INTO stock_levels (id, merchant_id, branch_id, product_id, current_quantity_value, average_cost) VALUES ('s1','m1','b1','p1',42,5), ('s2','m1','b2','p2',12,5), ('s3','m1','b1','amb',1,5), ('s4','m1','b2','amb',2,5)",
+    );
     raw.close();
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    final rows = await db.customSelect('SELECT id, branch_id, is_walk_in FROM customers').get();
+    final products = await db
+        .customSelect(
+          'SELECT id, branch_id, base_unit_id, category_id FROM products',
+        )
+        .get();
+    final byId = {for (final row in products) row.read<String>('id'): row.data};
+    expect(byId['p1']!['branch_id'], 'b1');
+    expect(byId['p2']!['branch_id'], 'b2');
+    expect(byId['amb']!['branch_id'], isNull);
+    expect(byId['amb']!['base_unit_id'], 'u');
+    expect(byId['p1']!['base_unit_id'], isNot(byId['p2']!['base_unit_id']));
+    final clones = await db
+        .customSelect(
+          "SELECT branch_id, legacy_source_id, scale FROM units WHERE id != 'u'",
+        )
+        .get();
+    expect(clones.length, 2);
+    expect(
+      clones.every(
+        (row) =>
+            row.data['legacy_source_id'] == 'u' && row.data['scale'] == 1000,
+      ),
+      isTrue,
+    );
+    final stock = await db
+        .customSelect(
+          "SELECT current_quantity_value FROM stock_levels WHERE id = 's1'",
+        )
+        .getSingle();
+    expect(stock.data['current_quantity_value'], 42);
+  });
+
+  test('v4 infers only unanimous valid typed party evidence', () async {
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute(
+      "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b1', 'm1', 'B1', 'First'), ('b2', 'm1', 'B2', 'Second')",
+    );
+    raw.execute(
+      "INSERT INTO customers (id, merchant_id, name) VALUES ('agreed', 'm1', 'A'), ('conflict', 'm1', 'C'), ('none', 'm1', 'N'), ('cust-general-cash', 'm1', 'Cash')",
+    );
+    raw.execute(
+      "INSERT INTO audit_logs (id, merchant_id, branch_id, action, entity_type, entity_id) VALUES ('a', 'm1', 'b1', 'customer_created', 'customer', 'agreed'), ('b', 'm1', 'b1', 'customer_created', 'customer', 'conflict'), ('c', 'm1', 'b2', 'customer_created', 'customer', 'conflict'), ('d', 'm1', 'b1', 'customer_created', 'customer', 'cust-general-cash'), ('e', 'm1', 'system', 'customer_created', 'customer', 'none')",
+    );
+    raw.close();
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    final rows = await db
+        .customSelect('SELECT id, branch_id, is_walk_in FROM customers')
+        .get();
     final byId = {for (final row in rows) row.read<String>('id'): row.data};
     expect(byId['agreed']!['branch_id'], 'b1');
     expect(byId['conflict']!['branch_id'], isNull);
@@ -58,6 +129,57 @@ void main() {
     expect(byId['cust-general-cash']!['is_walk_in'], 0);
   });
 
+  test(
+    'v8 assigns a sale-only product and retains its original invoice unit',
+    () async {
+      final initial = AppDatabase.forTesting(NativeDatabase(file));
+      await initial.customSelect('SELECT 1').get();
+      await initial.close();
+      final raw = sqlite.sqlite3.open(file.path);
+      restoreV8CatalogShape(raw);
+      raw.execute('PRAGMA user_version = 8');
+      raw.execute(
+        "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b','m1','B','Main')",
+      );
+      raw.execute(
+        "INSERT INTO customers (id, merchant_id, branch_id, name) VALUES ('c','m1','b','Customer')",
+      );
+      raw.execute(
+        "INSERT INTO units (id, merchant_id, name, symbol, scale) VALUES ('base','m1','Unit','ea',1000), ('pack','m1','Box','bx',1)",
+      );
+      raw.execute(
+        "INSERT INTO products (id, merchant_id, name, base_unit_id, default_selling_price, purchase_cost, track_stock) VALUES ('sold','m1','Sold','base',10,5,0), ('unknown','m1','Unknown','base',10,5,0)",
+      );
+      raw.execute(
+        "INSERT INTO product_units (id, product_id, unit_id, conversion_factor) VALUES ('link','sold','pack',12)",
+      );
+      raw.execute(
+        "INSERT INTO sales (id, merchant_id, branch_id, invoice_number, customer_id, subtotal, total_amount) VALUES ('sale','m1','b','INV-1','c',10,10)",
+      );
+      raw.execute(
+        "INSERT INTO sale_items (id, sale_id, product_id, product_name, unit_id, unit_name, quantity_value, quantity_scale, unit_price, total_price) VALUES ('item','sale','sold','Sold','pack','Box',1,1,10,10)",
+      );
+      raw.close();
+
+      final db = AppDatabase.forTesting(NativeDatabase(file));
+      addTearDown(db.close);
+      final products = {
+        for (final row in await db.select(db.products).get()) row.id: row,
+      };
+      final link = await db.select(db.productUnits).getSingle();
+      final units = {
+        for (final row in await db.select(db.units).get()) row.id: row,
+      };
+      expect(products['sold']?.branchId, 'b');
+      expect(products['unknown']?.branchId, isNull);
+      expect(units[products['sold']!.baseUnitId]?.scale, 1000);
+      expect(units[link.unitId]?.branchId, 'b');
+      expect(units[link.unitId]?.legacySourceId, 'pack');
+      expect(link.conversionFactor, 12);
+      expect((await db.select(db.saleItems).getSingle()).unitId, 'pack');
+    },
+  );
+
   test('upgrades v7 and enforces one walk-in per branch', () async {
     var db = AppDatabase.forTesting(NativeDatabase(file));
     await db.customSelect('SELECT 1').get();
@@ -65,18 +187,32 @@ void main() {
     final raw = sqlite.sqlite3.open(file.path);
     restoreV7PartyShape(raw);
     raw.execute('PRAGMA user_version = 7');
-    raw.execute("INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b', 'm1', 'B', 'Main')");
-    raw.execute("INSERT INTO customers (id, merchant_id, name) VALUES ('c', 'm1', 'Customer')");
-    raw.execute("INSERT INTO audit_logs (id, merchant_id, branch_id, action, entity_type, entity_id) VALUES ('a', 'm1', 'b', 'customer_created', 'customer', 'c')");
+    raw.execute(
+      "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b', 'm1', 'B', 'Main')",
+    );
+    raw.execute(
+      "INSERT INTO customers (id, merchant_id, name) VALUES ('c', 'm1', 'Customer')",
+    );
+    raw.execute(
+      "INSERT INTO audit_logs (id, merchant_id, branch_id, action, entity_type, entity_id) VALUES ('a', 'm1', 'b', 'customer_created', 'customer', 'c')",
+    );
     raw.close();
     db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    final row = await db.customSelect("SELECT branch_id, is_walk_in FROM customers WHERE id = 'c'").getSingle();
+    final row = await db
+        .customSelect(
+          "SELECT branch_id, is_walk_in FROM customers WHERE id = 'c'",
+        )
+        .getSingle();
     expect(row.data, containsPair('branch_id', 'b'));
     expect(row.data, containsPair('is_walk_in', 0));
-    await db.customStatement("UPDATE customers SET is_walk_in = 1 WHERE id = 'c'");
+    await db.customStatement(
+      "UPDATE customers SET is_walk_in = 1 WHERE id = 'c'",
+    );
     await expectLater(
-      db.customStatement("INSERT INTO customers (id, merchant_id, branch_id, name, is_walk_in) VALUES ('other', 'm1', 'b', 'Other', 1)"),
+      db.customStatement(
+        "INSERT INTO customers (id, merchant_id, branch_id, name, is_walk_in) VALUES ('other', 'm1', 'b', 'Other', 1)",
+      ),
       throwsA(anything),
     );
   });
@@ -113,7 +249,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      8,
+      9,
     );
     expect(
       await db.customSelect('SELECT * FROM money_account_movements').get(),
@@ -179,7 +315,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      8,
+      9,
     );
     await db.close();
   });
@@ -300,7 +436,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 8);
+      expect(version.read<int>('user_version'), 9);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -495,7 +631,7 @@ void main() {
             .data
             .values
             .single,
-        8,
+        9,
       );
       await db.close();
     },
@@ -592,7 +728,7 @@ void main() {
     },
   );
 
-  for (final version in [0, 9]) {
+  for (final version in [0, 10]) {
     test('rejects existing version $version without altering data', () async {
       final raw = sqlite.sqlite3.open(file.path);
       raw.execute('PRAGMA user_version = $version');

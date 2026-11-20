@@ -16,6 +16,7 @@ class ProductsLoading extends ProductsState {}
 
 class ProductsLoaded extends ProductsState {
   final List<Product> products;
+  final List<Product> reviewProducts;
   final List<Category> categories;
   final List<Unit> units;
   final String? selectedCategoryId;
@@ -23,6 +24,7 @@ class ProductsLoaded extends ProductsState {
 
   const ProductsLoaded({
     required this.products,
+    this.reviewProducts = const [],
     required this.categories,
     required this.units,
     this.selectedCategoryId,
@@ -31,6 +33,7 @@ class ProductsLoaded extends ProductsState {
 
   ProductsLoaded copyWith({
     List<Product>? products,
+    List<Product>? reviewProducts,
     List<Category>? categories,
     List<Unit>? units,
     String? selectedCategoryId,
@@ -39,6 +42,7 @@ class ProductsLoaded extends ProductsState {
   }) {
     return ProductsLoaded(
       products: products ?? this.products,
+      reviewProducts: reviewProducts ?? this.reviewProducts,
       categories: categories ?? this.categories,
       units: units ?? this.units,
       selectedCategoryId: clearCategory ? null : (selectedCategoryId ?? this.selectedCategoryId),
@@ -47,7 +51,7 @@ class ProductsLoaded extends ProductsState {
   }
 
   @override
-  List<Object?> get props => [products, categories, units, selectedCategoryId, searchQuery];
+  List<Object?> get props => [products, reviewProducts, categories, units, selectedCategoryId, searchQuery];
 }
 
 class ProductsError extends ProductsState {

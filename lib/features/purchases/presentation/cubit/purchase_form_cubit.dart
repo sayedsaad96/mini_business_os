@@ -53,7 +53,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
       }
       _merchantId = merchantId;
       _branchId = branchId;
-      final products = await _productRepo.getProducts();
+      final products = await _productRepo.getProducts(merchantId: merchantId, branchId: branchId);
       final suppliers = await _partyRepo.getSuppliers(merchantId: merchantId, branchId: branchId);
       var accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
       if (accounts.isEmpty) {

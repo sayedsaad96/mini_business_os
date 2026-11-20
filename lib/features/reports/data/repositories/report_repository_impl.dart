@@ -401,10 +401,18 @@ class ReportRepositoryImpl implements ReportRepository {
     // 1. Fetch active products
     final productsQuery = _db.select(_db.products)
       ..where((p) => p.merchantId.equals(merchantId) & p.isActive.equals(true));
+    if (branchId != null) {
+      final historicalProducts = _db.selectOnly(_db.stockLevels)
+        ..addColumns([_db.stockLevels.productId])
+        ..where(_db.stockLevels.merchantId.equals(merchantId) &
+            _db.stockLevels.branchId.equals(branchId));
+      productsQuery.where((p) => p.branchId.equals(branchId) | p.id.isInQuery(historicalProducts));
+    }
     final products = await productsQuery.get();
 
     // 2. Fetch units map
-    final unitsList = await _db.select(_db.units).get();
+    final unitsList = await (_db.select(_db.units)..where((u) =>
+      u.merchantId.equals(merchantId))).get();
     final unitMap = {for (var u in unitsList) u.id: u.name};
 
     // 3. Fetch stock levels
@@ -419,9 +427,9 @@ class ReportRepositoryImpl implements ReportRepository {
     final stockLevels = await stockQuery.get();
 
     // Group stock by productId
-    final stockMap = <String, StockLevelEntry>{};
+    final stockMap = <String, List<StockLevelEntry>>{};
     for (final s in stockLevels) {
-      stockMap[s.productId] = s;
+      (stockMap[s.productId] ??= []).add(s);
     }
 
     var totalInventoryValue = BigInt.zero;
@@ -432,24 +440,30 @@ class ReportRepositoryImpl implements ReportRepository {
     final lowStockItems = <LowStockAlertItem>[];
 
     for (final p in products) {
-      final s = stockMap[p.id];
+      final positions = stockMap[p.id] ?? const <StockLevelEntry>[];
+      for (final position in positions) {
+        final quantity = position.currentQuantityValue.toInt();
+        final scale = position.quantityScale;
+        if (scale <= 0 || quantity <= 0) continue;
+        final unitCost = (position.inventoryValue != null || position.averageCost > 0)
+            ? position.averageCost : p.purchaseCost;
+        hasEstimatedValuation |= position.inventoryValue == null;
+        totalInventoryValue += position.inventoryValue ?? StockValuation.valueAtUnitCost(
+          Quantity(quantity, scale: scale), unitCost > 0 ? unitCost : 0,
+        );
+        final retailVal = (p.defaultSellingPrice * quantity) ~/ scale;
+        if (retailVal > 0) totalRetailMinor += retailVal;
+      }
+
+      // Historical balances contribute to valuation independently of catalog ownership.
+      if (p.branchId == null || (branchId != null && p.branchId != branchId)) continue;
+      final s = positions.where((s) => s.branchId == p.branchId).firstOrNull;
       final qtyVal = s != null ? s.currentQuantityValue.toInt() : 0;
       final scale = s?.quantityScale ?? 1;
       final effectiveCost = (s != null &&
               (s.inventoryValue != null || s.averageCost > 0))
           ? s.averageCost
           : p.purchaseCost;
-
-      if (scale > 0 && qtyVal > 0) {
-        final inventoryValue = s?.inventoryValue;
-        hasEstimatedValuation |= inventoryValue == null;
-        totalInventoryValue += inventoryValue ?? StockValuation.valueAtUnitCost(
-          Quantity(qtyVal, scale: scale),
-          effectiveCost > 0 ? effectiveCost : 0,
-        );
-        final retailVal = (p.defaultSellingPrice * qtyVal) ~/ scale;
-        if (retailVal > 0) totalRetailMinor += retailVal;
-      }
 
       final unitName = unitMap[p.baseUnitId] ?? 'قطعة';
       final currentQty = Quantity(qtyVal, scale: scale > 0 ? scale : 1);

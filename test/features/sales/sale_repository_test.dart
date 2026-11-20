@@ -44,6 +44,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'unit-piece',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'قطعة',
             symbol: 'قطعة',
             scale: const Value(1),
@@ -54,6 +55,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'unit-meter',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'متر',
             symbol: 'م',
             scale: const Value(1000),
@@ -65,6 +67,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'prod-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'قماش حرير إيطالي',
             baseUnitId: 'unit-meter',
             defaultSellingPrice: 15000, // 150.00 EGP

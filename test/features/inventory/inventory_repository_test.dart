@@ -31,12 +31,13 @@ void main() {
 
     // Setup unit and products
     await db.into(db.units).insert(
-          UnitsCompanion.insert(id: 'u-piece', merchantId: merchantId, name: 'قطعة', symbol: 'قطعة', scale: const Value(1)),
+          UnitsCompanion.insert(id: 'u-piece', merchantId: merchantId, branchId: const Value(branchId), name: 'قطعة', symbol: 'قطعة', scale: const Value(1)),
         );
     await db.into(db.products).insert(
           ProductsCompanion.insert(
             id: 'prod-zipper',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'سحاب معدن 20 سم',
             baseUnitId: 'u-piece',
             defaultSellingPrice: 500, // 5.00 EGP

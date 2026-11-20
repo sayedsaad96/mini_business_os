@@ -69,6 +69,22 @@ void main() {
       expect(merchant!.businessPreset, 'general_trade');
     });
 
+    test('operating scope is selected from the active device', () async {
+      await db.into(db.merchants).insert(MerchantsCompanion.insert(
+        id: 'stored-merchant', merchantCode: 'OLD', businessName: 'Stored merchant',
+        businessPreset: 'general_trade',
+      ));
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'stored-branch', merchantId: 'stored-merchant', branchCode: 'OLD',
+        name: 'Stored branch',
+      ));
+      await repository.activateDevice(activationCode: 'ACT-GARMENT-2026', deviceName: 'Register');
+      final device = (await repository.getActiveDevice())!;
+
+      expect((await repository.getActiveMerchant())?.id, device.merchantId);
+      expect((await repository.getActiveBranch())?.id, device.branchId);
+    });
+
     test('fails on invalid activation code without modifying DB', () async {
       expect(
         () => repository.activateDevice(

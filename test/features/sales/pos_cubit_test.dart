@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/parties/data/repositories/party_repository_impl.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
 import 'package:mini_business_os/features/products/data/repositories/product_repository_impl.dart';
@@ -59,6 +60,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'u-piece',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'قطعة',
             symbol: 'قطعة',
             scale: const Value(1),
@@ -70,6 +72,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'p-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'متر كريب حرير',
             baseUnitId: 'u-piece',
             barcode: const Value('62210001'),
@@ -83,6 +86,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'p-2',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'شريط ستان فاخر',
             baseUnitId: 'u-piece',
             barcode: const Value('62210002'),
@@ -206,6 +210,37 @@ void main() {
       // Non-existent barcode returns false or handles gracefully
       final notFound = cubit.scanBarcode('99999999');
       expect(notFound, false);
+    });
+
+    test('scans the local packaging barcode with its price and conversion', () async {
+      const otherBranch = 'other-branch';
+      const code = '62210012';
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: otherBranch, merchantId: merchantId, branchCode: 'OTHER', name: 'Other branch',
+      ));
+      await db.into(db.units).insert(UnitsCompanion.insert(
+        id: 'local-box', merchantId: merchantId, branchId: const Value(branchId), name: 'Box', symbol: 'bx',
+      ));
+      await db.into(db.units).insert(UnitsCompanion.insert(
+        id: 'remote-unit', merchantId: merchantId, branchId: const Value(otherBranch), name: 'Unit', symbol: 'ea',
+      ));
+      await db.into(db.products).insert(ProductsCompanion.insert(
+        id: 'remote-product', merchantId: merchantId, branchId: const Value(otherBranch),
+        name: 'Remote product', baseUnitId: 'remote-unit', barcode: const Value(code),
+        defaultSellingPrice: 1000, purchaseCost: 500,
+      ));
+      await db.into(db.productUnits).insert(ProductUnitsCompanion.insert(
+        id: 'pack', productId: 'p-2', unitId: 'local-box', conversionFactor: 12,
+        barcode: const Value(code), sellingPrice: const Value(25000),
+      ));
+      await cubit.init(merchantId: merchantId, branchId: branchId);
+
+      expect(cubit.scanBarcode(code), isTrue);
+      final item = cubit.state.cart.items.single;
+      expect(item.product.id, 'p-2');
+      expect(item.unit.id, 'local-box');
+      expect(item.totalBaseQuantity, const Quantity(12));
+      expect(item.unitPrice, const Money(25000));
     });
 
     test('checkoutCash completes sale, calculates change, and updates drawer', () async {

@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
@@ -19,124 +20,219 @@ class ProductRepositoryImpl implements ProductRepository {
 
   ProductRepositoryImpl(this._db);
 
-  Future<String?> _getActiveMerchantId() async {
-    final merchant = await (_db.select(_db.merchants)..limit(1)).getSingleOrNull();
-    return merchant?.id;
+  Future<Branch?> _findBranch({String? merchantId, String? branchId}) async {
+    if (branchId == null) {
+      final device =
+          await (_db.select(_db.devices)
+                ..where((d) => d.isActive.equals(true))
+                ..limit(1))
+              .getSingleOrNull();
+      if (device == null ||
+          (merchantId != null && merchantId != device.merchantId)) {
+        return null;
+      }
+      branchId = device.branchId;
+      merchantId = device.merchantId;
+    }
+    if (branchId == null) return null;
+    final query = _db.select(_db.branches)
+      ..where((b) => b.id.equals(branchId!) & b.status.equals('active'));
+    if (merchantId != null) {
+      query.where((b) => b.merchantId.equals(merchantId!));
+    }
+    return query.getSingleOrNull();
   }
 
+  Future<Branch> _requireBranch({String? merchantId, String? branchId}) async =>
+      await _findBranch(merchantId: merchantId, branchId: branchId) ??
+      (throw StateError('يلزم اختيار فرع نشط لإدارة الأصناف'));
+
+  Expression<bool> _ownedProducts(Branch branch) =>
+      _db.products.merchantId.equals(branch.merchantId) &
+      _db.products.branchId.equals(branch.id);
+
   @override
-  Future<List<Product>> getProducts({String? query, String? categoryId, String? merchantId}) async {
-    final mId = merchantId ?? await _getActiveMerchantId();
-    if (mId == null) return [];
-
-    final queryExpr = _db.select(_db.products).join([
-      innerJoin(_db.units, _db.units.id.equalsExp(_db.products.baseUnitId)),
-      leftOuterJoin(_db.categories, _db.categories.id.equalsExp(_db.products.categoryId)),
-    ])..where(_db.products.merchantId.equals(mId));
-
+  Future<List<Product>> getProducts({
+    String? query,
+    String? categoryId,
+    String? merchantId,
+    String? branchId,
+    bool reviewOnly = false,
+  }) async {
+    final branch = await _findBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    if (branch == null) return [];
+    final search = query?.trim() ?? '';
+    var filter = reviewOnly
+        ? _db.products.merchantId.equals(branch.merchantId) &
+              _db.products.branchId.isNull()
+        : _ownedProducts(branch);
     if (categoryId != null && categoryId.isNotEmpty) {
-      queryExpr.where(_db.products.categoryId.equals(categoryId));
+      filter = filter & _db.products.categoryId.equals(categoryId);
     }
-
-    if (query != null && query.trim().isNotEmpty) {
-      final q = '%${query.trim()}%';
-      queryExpr.where(_db.products.name.like(q) | _db.products.barcode.equals(query.trim()));
+    if (search.isNotEmpty) {
+      filter =
+          filter &
+          (_db.products.name.like('%$search%') |
+              _db.products.barcode.equals(search));
     }
+    return _readProducts(branch, filter, reviewOnly: reviewOnly);
+  }
 
-    final rows = await queryExpr.get();
-    final List<Product> result = [];
+  Future<List<Product>> _readProducts(
+    Branch branch,
+    Expression<bool> filter, {
+    bool reviewOnly = false,
+  }) async {
+    final products = _db.products;
+    final units = _db.units;
+    final categories = _db.categories;
+    final packages = _db.productUnits;
+    var baseUnit =
+        units.id.equalsExp(products.baseUnitId) &
+        units.merchantId.equals(branch.merchantId);
+    var category =
+        categories.id.equalsExp(products.categoryId) &
+        categories.merchantId.equals(branch.merchantId);
+    if (!reviewOnly) {
+      baseUnit =
+          baseUnit &
+          units.branchId.equals(branch.id) &
+          units.scale.isBiggerThanValue(0);
+      category = category & categories.branchId.equals(branch.id);
+    }
+    final rows = await (_db.select(products).join([
+      if (reviewOnly)
+        leftOuterJoin(units, baseUnit)
+      else
+        innerJoin(units, baseUnit),
+      leftOuterJoin(categories, category),
+    ])..where(filter)).get();
+    if (rows.isEmpty) return [];
 
-    for (final row in rows) {
-      final prodEntry = row.readTable(_db.products);
-      final unitEntry = row.readTable(_db.units);
-      final catEntry = row.readTableOrNull(_db.categories);
-
-      final packRows = await (_db.select(_db.productUnits).join([
-        innerJoin(_db.units, _db.units.id.equalsExp(_db.productUnits.unitId)),
-      ])..where(_db.productUnits.productId.equals(prodEntry.id))).get();
-
-      final packagingUnits = packRows.map((pr) {
-        final pu = pr.readTable(_db.productUnits);
-        final u = pr.readTable(_db.units);
-        return ProductPackagingUnit(
-          id: pu.id,
-          productId: pu.productId,
-          unit: Unit(
-            id: u.id,
-            merchantId: u.merchantId,
-            name: u.name,
-            symbol: u.symbol,
-            scale: u.scale,
-          ),
-          conversionFactor: pu.conversionFactor,
-          barcode: pu.barcode,
-          sellingPrice: pu.sellingPrice != null ? Money(pu.sellingPrice!) : null,
-        );
-      }).toList();
-
-      result.add(
-        Product(
-          id: prodEntry.id,
-          merchantId: prodEntry.merchantId,
-          name: prodEntry.name,
-          sku: prodEntry.sku,
-          barcode: prodEntry.barcode,
-          categoryId: prodEntry.categoryId,
-          categoryName: catEntry?.name,
-          baseUnit: Unit(
-            id: unitEntry.id,
-            merchantId: unitEntry.merchantId,
-            name: unitEntry.name,
-            symbol: unitEntry.symbol,
-            scale: unitEntry.scale,
-          ),
-          packagingUnits: packagingUnits,
-          defaultSellingPrice: Money(prodEntry.defaultSellingPrice),
-          purchaseCost: Money(prodEntry.purchaseCost),
-          minSellingPrice: prodEntry.minSellingPrice != null ? Money(prodEntry.minSellingPrice!) : null,
-          trackStock: prodEntry.trackStock,
-          isActive: prodEntry.isActive,
-          createdAt: prodEntry.createdAt,
-          updatedAt: prodEntry.updatedAt,
+    var packageUnit =
+        units.id.equalsExp(packages.unitId) &
+        units.merchantId.equals(branch.merchantId);
+    if (!reviewOnly) {
+      packageUnit = packageUnit & units.branchId.equals(branch.id) &
+          units.scale.isBiggerThanValue(0) & packages.conversionFactor.isBiggerThanValue(0);
+    }
+    final packRows = await (_db.select(packages).join([
+      innerJoin(products, products.id.equalsExp(packages.productId)),
+      innerJoin(units, packageUnit),
+    ])..where(filter)).get();
+    final packagingByProduct = <String, List<ProductPackagingUnit>>{};
+    for (final row in packRows) {
+      final pack = row.readTable(packages);
+      (packagingByProduct[pack.productId] ??= []).add(
+        ProductPackagingUnit(
+          id: pack.id,
+          productId: pack.productId,
+          unit: _mapUnit(row.readTable(units)),
+          conversionFactor: pack.conversionFactor,
+          barcode: pack.barcode,
+          sellingPrice: pack.sellingPrice == null
+              ? null
+              : Money(pack.sellingPrice!),
         ),
       );
     }
 
-    return result;
+    return rows.map((row) {
+      final product = row.readTable(products);
+      final unit = row.readTableOrNull(units);
+      final category = row.readTableOrNull(categories);
+      return Product(
+        id: product.id,
+        merchantId: product.merchantId,
+        branchId: product.branchId,
+        name: product.name,
+        sku: product.sku,
+        barcode: product.barcode,
+        categoryId: category?.id,
+        categoryName: category?.name,
+        baseUnit: unit == null
+            ? Unit(
+                id: product.baseUnitId,
+                merchantId: branch.merchantId,
+                name: 'وحدة غير متاحة',
+                symbol: '',
+              )
+            : _mapUnit(unit),
+        packagingUnits: packagingByProduct[product.id] ?? const [],
+        defaultSellingPrice: Money(product.defaultSellingPrice),
+        purchaseCost: Money(product.purchaseCost),
+        minSellingPrice: product.minSellingPrice == null
+            ? null
+            : Money(product.minSellingPrice!),
+        trackStock: product.trackStock,
+        isActive: product.isActive,
+        createdAt: product.createdAt,
+        updatedAt: product.updatedAt,
+      );
+    }).toList();
   }
 
   @override
-  Future<Product?> getProductById(String id) async {
-    final prods = await getProducts();
-    final match = prods.where((p) => p.id == id);
-    return match.isNotEmpty ? match.first : null;
+  Future<Product?> getProductById(
+    String id, {
+    String? merchantId,
+    String? branchId,
+  }) async {
+    final branch = await _findBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    if (branch == null) return null;
+    return (await _readProducts(
+      branch,
+      _ownedProducts(branch) & _db.products.id.equals(id),
+    )).singleOrNull;
   }
 
   @override
-  Future<Product?> getProductByBarcode(String barcode, {String? merchantId}) async {
-    final mId = merchantId ?? await _getActiveMerchantId();
-    if (mId == null) return null;
+  Future<Product?> getProductByBarcode(
+    String barcode, {
+    String? merchantId,
+    String? branchId,
+  }) async {
+    final branch = await _findBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    final code = barcode.trim();
+    if (branch == null || code.isEmpty) return null;
+    final products = _db.products;
+    final packages = _db.productUnits;
+    final units = _db.units;
+    final active = _ownedProducts(branch) & products.isActive.equals(true);
+    final base = await _readProducts(
+      branch,
+      active & products.barcode.equals(code),
+    );
 
-    // First check base product barcode
-    final baseProd = await (_db.select(_db.products)
-          ..where((t) => t.merchantId.equals(mId) & t.barcode.equals(barcode)))
-        .getSingleOrNull();
-
-    if (baseProd != null) {
-      final prods = await getProducts(merchantId: mId);
-      final match = prods.where((p) => p.id == baseProd.id);
-      return match.isNotEmpty ? match.first : null;
-    }
-
-    // Then check packaging unit barcode
-    final packUnit = await (_db.select(_db.productUnits)..where((t) => t.barcode.equals(barcode))).getSingleOrNull();
-    if (packUnit != null) {
-      final prods = await getProducts(merchantId: mId);
-      final match = prods.where((p) => p.id == packUnit.productId);
-      return match.isNotEmpty ? match.first : null;
-    }
-
-    return null;
+    final matches = await (_db.select(packages).join([
+      innerJoin(products, products.id.equalsExp(packages.productId)),
+      innerJoin(
+        units,
+        units.id.equalsExp(packages.unitId) &
+            units.merchantId.equals(branch.merchantId) &
+            units.branchId.equals(branch.id) &
+            units.scale.isBiggerThanValue(0),
+      ),
+    ])
+          ..where(active & packages.barcode.equals(code) & packages.conversionFactor.isBiggerThanValue(0))
+          ..limit(2)).get();
+    if (matches.isEmpty) return base.singleOrNull;
+    if (base.isNotEmpty) return null;
+    final id = matches.singleOrNull?.readTable(packages).productId;
+    if (id == null) return null;
+    return (await _readProducts(
+      branch,
+      active & products.id.equals(id),
+    )).singleOrNull;
   }
 
   @override
@@ -149,29 +245,87 @@ class ProductRepositoryImpl implements ProductRepository {
     final pId = product.id.isEmpty ? _uuid.v4() : product.id;
     final now = DateTime.now();
 
-    await _db.transaction(() async {
-      final existing = await (_db.select(_db.products)..where((p) => p.id.equals(pId))).getSingleOrNull();
+    if (branchId != null &&
+        product.branchId != null &&
+        product.branchId != branchId) {
+      throw StateError('الصنف يتبع فرعًا مختلفًا');
+    }
+    if (product.packagingUnits.any((unit) => unit.conversionFactor <= 0)) {
+      throw ArgumentError('معامل تحويل العبوة يجب أن يكون أكبر من صفر');
+    }
+    return _db.transaction(() async {
+      final branch = await _requireBranch(
+        merchantId: product.merchantId,
+        branchId: branchId,
+      );
+      final ownerBranch = branch.id;
+      final existing = await (_db.select(
+        _db.products,
+      )..where((p) => p.id.equals(pId))).getSingleOrNull();
+      if ((existing != null &&
+              (existing.branchId != ownerBranch ||
+                  existing.merchantId != branch.merchantId)) ||
+          (product.branchId != null && product.branchId != ownerBranch)) {
+        throw StateError('الصنف خارج كتالوج هذا الفرع أو يحتاج مراجعة');
+      }
+      for (final unitId in {
+        product.baseUnit.id,
+        ...product.packagingUnits.map((item) => item.unit.id),
+      }) {
+        await StockQuantity.requireUnit(
+          _db,
+          merchantId: branch.merchantId,
+          branchId: ownerBranch,
+          unitId: unitId,
+        );
+      }
+      final categoryId = product.categoryId;
+      if (categoryId != null &&
+          await (_db.select(_db.categories)..where(
+                    (c) =>
+                        c.id.equals(categoryId) &
+                        c.merchantId.equals(branch.merchantId) &
+                        c.branchId.equals(ownerBranch),
+                  ))
+                  .getSingleOrNull() ==
+              null) {
+        throw StateError('التصنيف خارج كتالوج هذا الفرع');
+      }
       if (existing != null &&
           (existing.baseUnitId != product.baseUnit.id ||
               existing.trackStock != product.trackStock ||
               existing.isActive != product.isActive)) {
         await StockQuantity.requireUnfrozen(
-          _db, merchantId: existing.merchantId, productId: pId,
+          _db,
+          merchantId: existing.merchantId,
+          productId: pId,
+          branchId: ownerBranch,
           productName: existing.name,
         );
       }
       if (existing != null && existing.baseUnitId != product.baseUnit.id) {
-        final movement = await (_db.select(_db.stockMovements)..where((m) => m.productId.equals(pId))..limit(1)).getSingleOrNull();
-        if (movement != null) throw StateError('Cannot change the base unit after stock movement');
+        final movement =
+            await (_db.select(_db.stockMovements)
+                  ..where((m) => m.productId.equals(pId))
+                  ..limit(1))
+                .getSingleOrNull();
+        if (movement != null) {
+          throw StateError('Cannot change the base unit after stock movement');
+        }
       }
-      if (initialStock != null && initialStock.isNegative) throw ArgumentError('Opening stock cannot be negative');
-      if (initialStock != null && !initialStock.isZero && (!product.trackStock || branchId == null)) {
+      if (initialStock != null && initialStock.isNegative) {
+        throw ArgumentError('Opening stock cannot be negative');
+      }
+      if (initialStock != null && !initialStock.isZero && !product.trackStock) {
         throw StateError('Opening stock requires a tracked product and branch');
       }
-      await _db.into(_db.products).insertOnConflictUpdate(
+      await _db
+          .into(_db.products)
+          .insertOnConflictUpdate(
             ProductsCompanion.insert(
               id: pId,
               merchantId: product.merchantId,
+              branchId: Value(ownerBranch),
               name: product.name,
               sku: Value(product.sku),
               barcode: Value(product.barcode),
@@ -182,15 +336,19 @@ class ProductRepositoryImpl implements ProductRepository {
               minSellingPrice: Value(product.minSellingPrice?.minorUnits),
               trackStock: Value(product.trackStock),
               isActive: Value(product.isActive),
-              createdAt: Value(product.createdAt ?? now),
+              createdAt: Value(existing?.createdAt ?? product.createdAt ?? now),
               updatedAt: Value(now),
             ),
           );
 
       // Save packaging units
-      await (_db.delete(_db.productUnits)..where((t) => t.productId.equals(pId))).go();
+      await (_db.delete(
+        _db.productUnits,
+      )..where((t) => t.productId.equals(pId))).go();
       for (final pu in product.packagingUnits) {
-        await _db.into(_db.productUnits).insert(
+        await _db
+            .into(_db.productUnits)
+            .insert(
               ProductUnitsCompanion.insert(
                 id: pu.id.isEmpty ? _uuid.v4() : pu.id,
                 productId: pId,
@@ -203,24 +361,39 @@ class ProductRepositoryImpl implements ProductRepository {
             );
       }
 
-      // If initial opening stock is supplied and branchId is given
-      if (initialStock != null && !initialStock.isZero && branchId != null) {
+      if (initialStock != null && !initialStock.isZero) {
         final cost = initialCost ?? product.purchaseCost;
-        final stock = await StockQuantity.load(_db, merchantId: product.merchantId,
-            branchId: branchId, productId: pId);
-        final prior = await (_db.select(_db.stockMovements)..where((m) =>
-            m.branchId.equals(branchId) & m.productId.equals(pId))..limit(1)).getSingleOrNull();
-        if (stock.level != null || prior != null) throw StateError('Opening stock already exists');
+        final stock = await StockQuantity.load(
+          _db,
+          merchantId: product.merchantId,
+          branchId: ownerBranch,
+          productId: pId,
+        );
+        final prior =
+            await (_db.select(_db.stockMovements)
+                  ..where(
+                    (m) =>
+                        m.branchId.equals(ownerBranch) &
+                        m.productId.equals(pId),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+        if (stock.level != null || prior != null) {
+          throw StateError('Opening stock already exists');
+        }
         final quantity = stock.normalize(initialStock);
         final opening = stock.valueChange(
-          quantity, valueDelta: StockValuation.valueAtUnitCost(quantity, cost.minorUnits),
+          quantity,
+          valueDelta: StockValuation.valueAtUnitCost(quantity, cost.minorUnits),
         );
 
-        await _db.into(_db.stockLevels).insertOnConflictUpdate(
+        await _db
+            .into(_db.stockLevels)
+            .insertOnConflictUpdate(
               StockLevelsCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: product.merchantId,
-                branchId: branchId,
+                branchId: ownerBranch,
                 productId: pId,
                 currentQuantityValue: opening.quantityRaw,
                 quantityScale: Value(quantity.scale),
@@ -231,11 +404,13 @@ class ProductRepositoryImpl implements ProductRepository {
               ),
             );
 
-        await _db.into(_db.stockMovements).insert(
+        await _db
+            .into(_db.stockMovements)
+            .insert(
               StockMovementsCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: product.merchantId,
-                branchId: branchId,
+                branchId: ownerBranch,
                 productId: pId,
                 movementType: 'opening',
                 quantityValue: BigInt.from(quantity.rawValue),
@@ -248,113 +423,188 @@ class ProductRepositoryImpl implements ProductRepository {
               ),
             );
       }
+      return (await _readProducts(
+        branch,
+        _ownedProducts(branch) & _db.products.id.equals(pId),
+      )).single;
     });
-
-    final saved = await getProductById(pId);
-    return saved ?? product.copyWith(id: pId);
   }
 
   @override
-  Future<List<Category>> getCategories({String? merchantId}) async {
-    final mId = merchantId ?? await _getActiveMerchantId();
-    if (mId == null) return [];
-
-    final rows = await (_db.select(_db.categories)..where((t) => t.merchantId.equals(mId))).get();
-    return rows
-        .map((r) => Category(
-              id: r.id,
-              merchantId: r.merchantId,
-              name: r.name,
-              description: r.description,
-            ))
+  Future<List<Category>> getCategories({
+    String? merchantId,
+    String? branchId,
+  }) async {
+    final branch = await _findBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    if (branch == null) return [];
+    return (await _categories(branch))
+        .map(
+          (row) => Category(
+            id: row.id,
+            merchantId: row.merchantId,
+            branchId: row.branchId,
+            name: row.name,
+            description: row.description,
+          ),
+        )
         .toList();
   }
 
   @override
-  Future<Category> createCategory(String name, {String? description, String? merchantId}) async {
-    final mId = merchantId ?? await _getActiveMerchantId() ?? 'default-merchant';
+  Future<Category> createCategory(
+    String name, {
+    String? description,
+    String? merchantId,
+    String? branchId,
+  }) async {
+    final branch = await _requireBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final id = _uuid.v4();
-
-    await _db.into(_db.categories).insert(
+    await _db
+        .into(_db.categories)
+        .insert(
           CategoriesCompanion.insert(
             id: id,
-            merchantId: mId,
+            merchantId: branch.merchantId,
+            branchId: Value(branch.id),
             name: name,
             description: Value(description),
           ),
         );
-
-    return Category(id: id, merchantId: mId, name: name, description: description);
+    return Category(
+      id: id,
+      merchantId: branch.merchantId,
+      branchId: branch.id,
+      name: name,
+      description: description,
+    );
   }
 
   @override
-  Future<List<Unit>> getUnits({String? merchantId}) async {
-    final mId = merchantId ?? await _getActiveMerchantId();
-    if (mId == null) return [];
-
-    final rows = await (_db.select(_db.units)..where((t) => t.merchantId.equals(mId))).get();
-    return rows
-        .map((r) => Unit(
-              id: r.id,
-              merchantId: r.merchantId,
-              name: r.name,
-              symbol: r.symbol,
-              scale: r.scale,
-            ))
-        .toList();
+  Future<List<Unit>> getUnits({String? merchantId, String? branchId}) async {
+    final branch = await _findBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    if (branch == null) return [];
+    return (await _units(branch)).map(_mapUnit).toList();
   }
 
   @override
-  Future<Unit> createUnit(String name, String symbol, {int scale = 1, String? merchantId}) async {
-    final mId = merchantId ?? await _getActiveMerchantId() ?? 'default-merchant';
+  Future<Unit> createUnit(
+    String name,
+    String symbol, {
+    int scale = 1,
+    String? merchantId,
+    String? branchId,
+  }) async {
+    if (scale <= 0) throw ArgumentError.value(scale, 'scale');
+    final branch = await _requireBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final id = _uuid.v4();
-
-    await _db.into(_db.units).insert(
+    await _db
+        .into(_db.units)
+        .insert(
           UnitsCompanion.insert(
             id: id,
-            merchantId: mId,
+            merchantId: branch.merchantId,
+            branchId: Value(branch.id),
             name: name,
             symbol: symbol,
             scale: Value(scale),
           ),
         );
-
-    return Unit(id: id, merchantId: mId, name: name, symbol: symbol, scale: scale);
+    return Unit(
+      id: id,
+      merchantId: branch.merchantId,
+      branchId: branch.id,
+      name: name,
+      symbol: symbol,
+      scale: scale,
+    );
   }
 
   @override
-  Future<void> seedDefaultsIfEmpty(BusinessPreset preset, {String? merchantId}) async {
-    final mId = merchantId ?? await _getActiveMerchantId();
-    if (mId == null) return;
-
-    final existingUnits = await getUnits(merchantId: mId);
-    if (existingUnits.isNotEmpty) return;
-
-    final seedData = PresetCatalogSeeder.getSeedData(preset: preset, merchantId: mId);
-
+  Future<void> seedDefaultsIfEmpty(
+    BusinessPreset preset, {
+    String? merchantId,
+    String? branchId,
+  }) async {
+    final branch = await _findBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    if (branch == null) return;
     await _db.transaction(() async {
-      for (final u in seedData.units) {
-        await _db.into(_db.units).insert(
-              UnitsCompanion.insert(
-                id: u.id,
-                merchantId: mId,
-                name: u.name,
-                symbol: u.symbol,
-                scale: Value(u.scale),
+      final seed = PresetCatalogSeeder.getSeedData(
+        preset: preset,
+        merchantId: branch.merchantId,
+      );
+      if ((await _units(branch)).isEmpty) {
+        await _db.batch(
+          (batch) => batch.insertAll(
+            _db.units,
+            seed.units.map(
+              (unit) => UnitsCompanion.insert(
+                id: unit.id,
+                merchantId: branch.merchantId,
+                branchId: Value(branch.id),
+                name: unit.name,
+                symbol: unit.symbol,
+                scale: Value(unit.scale),
               ),
-            );
+            ),
+          ),
+        );
       }
-
-      for (final c in seedData.categories) {
-        await _db.into(_db.categories).insert(
-              CategoriesCompanion.insert(
-                id: c.id,
-                merchantId: mId,
-                name: c.name,
-                description: Value(c.description),
+      if ((await _categories(branch)).isEmpty) {
+        await _db.batch(
+          (batch) => batch.insertAll(
+            _db.categories,
+            seed.categories.map(
+              (category) => CategoriesCompanion.insert(
+                id: category.id,
+                merchantId: branch.merchantId,
+                branchId: Value(branch.id),
+                name: category.name,
+                description: Value(category.description),
               ),
-            );
+            ),
+          ),
+        );
       }
     });
   }
+
+  Future<List<CategoryEntry>> _categories(Branch branch) =>
+      (_db.select(_db.categories)..where(
+            (c) =>
+                c.merchantId.equals(branch.merchantId) &
+                c.branchId.equals(branch.id),
+          ))
+          .get();
+
+  Future<List<UnitEntry>> _units(Branch branch) =>
+      (_db.select(_db.units)..where(
+            (u) =>
+                u.merchantId.equals(branch.merchantId) &
+                u.branchId.equals(branch.id),
+          ))
+          .get();
+
+  Unit _mapUnit(UnitEntry row) => Unit(
+    id: row.id,
+    merchantId: row.merchantId,
+    branchId: row.branchId,
+    name: row.name,
+    symbol: row.symbol,
+    scale: row.scale,
+  );
 }

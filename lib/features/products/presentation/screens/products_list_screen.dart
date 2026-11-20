@@ -90,16 +90,23 @@ class _ProductsListViewState extends State<_ProductsListView> {
                   }
 
                   if (state is ProductsLoaded) {
-                    if (state.products.isEmpty) {
+                    if (state.products.isEmpty && state.reviewProducts.isEmpty) {
                       return _buildEmptyState(context);
                     }
 
                     return ListView.separated(
                       padding: const EdgeInsets.all(16),
-                      itemCount: state.products.length,
+                      itemCount: state.products.length + (state.reviewProducts.isEmpty ? 0 : state.reviewProducts.length + 1),
                       separatorBuilder: (context, index) => const SizedBox(height: 10),
                       itemBuilder: (context, index) {
-                        return _buildProductCard(context, state.products[index]);
+                        if (index < state.products.length) {
+                          return _buildProductCard(context, state.products[index]);
+                        }
+                        if (index == state.products.length) {
+                          return const Text('أصناف تحتاج إلى مراجعة الفرع (للقراءة فقط)',
+                              style: TextStyle(fontWeight: FontWeight.bold));
+                        }
+                        return _buildProductCard(context, state.reviewProducts[index - state.products.length - 1]);
                       },
                     );
                   }

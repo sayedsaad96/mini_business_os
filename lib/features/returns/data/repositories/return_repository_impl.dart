@@ -87,9 +87,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ),
             );
 
-        final product = await (_db.select(_db.products)..where((p) =>
-          p.id.equals(item.productId) & p.merchantId.equals(returnRecord.merchantId))).getSingleOrNull();
-        if (product == null) throw StateError('الصنف غير موجود في النشاط');
+        final product = await StockQuantity.requireProduct(_db,
+          merchantId: returnRecord.merchantId, branchId: returnRecord.branchId,
+          productId: item.productId);
         final trackedAtSale = item.sourceInvoiceItemId == null
             ? product.trackStock
             : await _wasTrackedAtSale(record: returnRecord, item: item, saleId: effectiveSaleId!);
@@ -261,9 +261,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ),
             );
 
-        final product = await (_db.select(_db.products)..where((p) =>
-          p.id.equals(item.productId) & p.merchantId.equals(returnRecord.merchantId))).getSingleOrNull();
-        if (product == null) throw StateError('الصنف غير موجود في النشاط');
+        final product = await StockQuantity.requireProduct(_db,
+          merchantId: returnRecord.merchantId, branchId: returnRecord.branchId,
+          productId: item.productId);
         if (!product.trackStock) continue;
         final stock = await StockQuantity.load(
           _db,

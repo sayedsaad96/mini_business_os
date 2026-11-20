@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+
 import 'categories_table.dart';
 import 'units_table.dart';
 
@@ -6,6 +7,7 @@ import 'units_table.dart';
 class Products extends Table {
   TextColumn get id => text()();
   TextColumn get merchantId => text()();
+  TextColumn get branchId => text().nullable()();
   TextColumn get name => text().withLength(min: 1, max: 200)();
   TextColumn get sku => text().nullable()();
   TextColumn get barcode => text().nullable()();

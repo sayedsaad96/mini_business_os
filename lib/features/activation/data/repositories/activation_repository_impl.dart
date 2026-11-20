@@ -26,14 +26,18 @@ class ActivationRepositoryImpl implements ActivationRepository {
 
   @override
   Future<Merchant?> getActiveMerchant() async {
-    final merchants = await _db.select(_db.merchants).get();
-    return merchants.isNotEmpty ? merchants.first : null;
+    final device = await getActiveDevice();
+    if (device == null) return null;
+    return (_db.select(_db.merchants)..where((m) => m.id.equals(device.merchantId))).getSingleOrNull();
   }
 
   @override
   Future<Branch?> getActiveBranch() async {
-    final branches = await (_db.select(_db.branches)..where((b) => b.status.equals('active'))).get();
-    return branches.isNotEmpty ? branches.first : null;
+    final device = await getActiveDevice();
+    final branchId = device?.branchId;
+    if (device == null || branchId == null) return null;
+    return (_db.select(_db.branches)..where((b) => b.id.equals(branchId) &
+        b.merchantId.equals(device.merchantId) & b.status.equals('active'))).getSingleOrNull();
   }
 
   @override

@@ -20,7 +20,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
   @override
   Future<List<StockLevel>> getStockLevels(String branchId, {String? query, String? categoryId}) async {
     final q = _db.select(_db.stockLevels).join([
-      innerJoin(_db.products, _db.products.id.equalsExp(_db.stockLevels.productId)),
+      leftOuterJoin(_db.products, _db.products.id.equalsExp(_db.stockLevels.productId) &
+          _db.products.merchantId.equalsExp(_db.stockLevels.merchantId)),
       leftOuterJoin(_db.units, _db.units.id.equalsExp(_db.products.baseUnitId) &
           _db.units.merchantId.equalsExp(_db.stockLevels.merchantId)),
     ])..where(_db.stockLevels.branchId.equals(branchId));
@@ -36,29 +37,30 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
     final rows = await q.get();
     return rows.map((row) {
-      final sl = row.readTable(_db.stockLevels);
-      return _mapStockLevel(sl, row.readTableOrNull(_db.units)?.scale);
+      return _mapStockLevel(row);
     }).toList();
   }
 
   @override
   Future<StockLevel?> getStockLevel(String branchId, String productId) async {
     final result = await (_db.select(_db.stockLevels).join([
-      leftOuterJoin(_db.products, _db.products.id.equalsExp(_db.stockLevels.productId)),
+      leftOuterJoin(_db.products, _db.products.id.equalsExp(_db.stockLevels.productId) &
+          _db.products.merchantId.equalsExp(_db.stockLevels.merchantId)),
       leftOuterJoin(_db.units, _db.units.id.equalsExp(_db.products.baseUnitId) &
           _db.units.merchantId.equalsExp(_db.stockLevels.merchantId)),
     ])..where(_db.stockLevels.branchId.equals(branchId) &
         _db.stockLevels.productId.equals(productId))).getSingleOrNull();
     if (result == null) return null;
-    return _mapStockLevel(
-      result.readTable(_db.stockLevels),
-      result.readTableOrNull(_db.units)?.scale,
-    );
+    return _mapStockLevel(result);
   }
 
-  StockLevel _mapStockLevel(StockLevelEntry row, int? baseScale) {
+  StockLevel _mapStockLevel(TypedResult result) {
+    final row = result.readTable(_db.stockLevels);
+    final product = result.readTableOrNull(_db.products);
+    final unit = result.readTableOrNull(_db.units);
+    final baseScale = unit?.scale;
     var quantity = Quantity(row.currentQuantityValue.toInt(), scale: row.quantityScale);
-    if (baseScale != null && baseScale != quantity.scale) {
+    if (baseScale != null && baseScale > 0 && baseScale != quantity.scale) {
       try {
         quantity = quantity.rescaleExact(baseScale);
       } on ArgumentError {
@@ -76,6 +78,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
       inventoryValue: row.inventoryValue,
       needsValuationReview: row.needsValuationReview ||
           (row.inventoryValue == null && !quantity.isZero),
+      needsCatalogReview: product?.branchId != row.branchId ||
+          unit?.branchId != row.branchId || unit == null || unit.scale <= 0,
       updatedAt: row.updatedAt,
     );
   }

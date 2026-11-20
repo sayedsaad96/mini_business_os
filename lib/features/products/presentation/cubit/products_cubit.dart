@@ -7,21 +7,30 @@ import 'products_state.dart';
 
 class ProductsCubit extends Cubit<ProductsState> {
   final ProductRepository _productRepo;
+  final String? merchantId;
+  final String? branchId;
 
-  ProductsCubit(this._productRepo) : super(ProductsInitial());
+  ProductsCubit(this._productRepo, {this.merchantId, this.branchId}) : super(ProductsInitial());
 
   Future<void> loadProducts({String? categoryId, String? query}) async {
     emit(ProductsLoading());
     try {
-      final categories = await _productRepo.getCategories();
-      final units = await _productRepo.getUnits();
+      final categories = await _productRepo.getCategories(merchantId: merchantId, branchId: branchId);
+      final units = await _productRepo.getUnits(merchantId: merchantId, branchId: branchId);
       final products = await _productRepo.getProducts(
+        merchantId: merchantId,
+        branchId: branchId,
         categoryId: categoryId,
         query: query,
+      );
+      final reviewProducts = await _productRepo.getProducts(
+        merchantId: merchantId, branchId: branchId, query: query,
+        categoryId: categoryId, reviewOnly: true,
       );
 
       emit(ProductsLoaded(
         products: products,
+        reviewProducts: reviewProducts,
         categories: categories,
         units: units,
         selectedCategoryId: categoryId,

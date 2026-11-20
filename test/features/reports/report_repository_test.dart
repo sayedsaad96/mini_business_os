@@ -54,6 +54,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'unit-piece',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'قطعة',
             symbol: 'PCS',
             scale: const Value(1),
@@ -64,6 +65,7 @@ void main() {
           CategoriesCompanion.insert(
             id: 'cat-grocery',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'بقالة ومواد غذائية',
           ),
         );
@@ -72,6 +74,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'p-tea',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'شاي العروسة 250جم',
             baseUnitId: 'unit-piece',
             categoryId: const Value('cat-grocery'),
@@ -281,6 +284,25 @@ void main() {
       expect(report.totalRetailValue.minorUnits, 100000);
       // Potential profit = 1,000 - 800 = 200.00 EGP (20,000 cents)
       expect(report.potentialGrossProfit.minorUnits, 20000);
+    });
+
+    test('branch reports exclude another catalog while retaining historical inventory value', () async {
+      const otherBranch = 'other-branch';
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: otherBranch, branchCode: 'B-02', merchantId: merchantId, name: 'Other branch',
+      ));
+      final empty = await repo.getInventoryValuationReport(merchantId: merchantId, branchId: otherBranch);
+      expect(empty.totalUniqueProducts, 0);
+      await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+        id: 'legacy-other-stock', merchantId: merchantId, branchId: otherBranch,
+        productId: 'p-tea', currentQuantityValue: BigInt.two, averageCost: const Value(4000),
+      ));
+
+      final historical = await repo.getInventoryValuationReport(merchantId: merchantId, branchId: otherBranch);
+      expect(historical.totalCostValue.minorUnits, 8000);
+      expect(historical.lowStockItems, isEmpty);
+      final consolidated = await repo.getInventoryValuationReport(merchantId: merchantId);
+      expect(consolidated.totalCostValue.minorUnits, 88000);
     });
 
     test('getDebtsAgingReport extracts customer debts and supplier payables', () async {

@@ -66,6 +66,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         // Query existing stock level and product
         final stock = await StockQuantity.load(_db, merchantId: purchase.merchantId,
             branchId: purchase.branchId, productId: item.productId);
+        await stock.requireCatalogConversion(_db, item.unitId, item.baseUnitMultiplier);
         final stockRow = stock.level;
         final baseQuantity = stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier);
         if (!baseQuantity.isPositive) {

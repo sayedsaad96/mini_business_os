@@ -57,18 +57,26 @@ class Counts implements StockCountRepository {
 }
 
 class Products implements ProductRepository {
+  String? requestedBranch;
   @override
   Future<List<Product>> getProducts({
     String? query,
     String? categoryId,
-  }) async => [
+    String? merchantId,
+    String? branchId,
+    bool reviewOnly = false,
+  }) async {
+    requestedBranch = branchId;
+    return [
     const Product(
       id: 'p',
       merchantId: 'm',
+      branchId: 'branch',
       name: 'صنف',
       baseUnit: Unit(
         id: 'u',
         merchantId: 'm',
+        branchId: 'branch',
         name: 'متر',
         symbol: 'م',
         scale: 1000,
@@ -79,13 +87,15 @@ class Products implements ProductRepository {
     const Product(
       id: 'inactive',
       merchantId: 'm',
+      branchId: 'branch',
       name: 'غير نشط',
       isActive: false,
-      baseUnit: Unit(id: 'u', merchantId: 'm', name: 'قطعة', symbol: 'ق'),
+      baseUnit: Unit(id: 'u', merchantId: 'm', branchId: 'branch', name: 'قطعة', symbol: 'ق'),
       defaultSellingPrice: Money(0),
       purchaseCost: Money(0),
     ),
-  ];
+    ];
+  }
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -99,16 +109,18 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final counts = Counts();
+      final products = Products();
       await tester.pumpWidget(
         MaterialApp(
           home: StockCountScreen(
             branchId: 'branch',
             repository: counts,
-            products: Products(),
+            products: products,
           ),
         ),
       );
       await tester.pumpAndSettle();
+      expect(products.requestedBranch, 'branch');
       expect(find.text('لا توجد جلسات جرد'), findsOneWidget);
       await tester.tap(find.text('بدء جرد جديد'));
       await tester.pumpAndSettle();

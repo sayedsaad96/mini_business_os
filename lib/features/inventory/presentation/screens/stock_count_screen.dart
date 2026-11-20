@@ -67,7 +67,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
   Future<void> _load() => _run(() async {
     final loaded = await Future.wait([
       widget.repository.listCounts(widget.branchId),
-      widget.products.getProducts(),
+      widget.products.getProducts(merchantId: widget.merchantId, branchId: widget.branchId),
     ]);
     counts = loaded[0] as List<StockCount>;
     products = (loaded[1] as List<Product>)

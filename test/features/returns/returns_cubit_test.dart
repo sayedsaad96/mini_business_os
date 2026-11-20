@@ -56,12 +56,14 @@ void main() {
     await db.into(db.units).insert(UnitsCompanion.insert(
       id: 'u-piece',
       merchantId: merchantId,
+      branchId: const Value(branchId),
       name: 'قطعة',
       symbol: 'قطعة',
     ));
     await db.into(db.products).insert(ProductsCompanion.insert(
       id: 'p-1',
       merchantId: merchantId,
+      branchId: const Value(branchId),
       name: 'منتج أ',
       baseUnitId: 'u-piece',
       defaultSellingPrice: 2000,

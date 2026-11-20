@@ -202,8 +202,11 @@ class StockCountRepositoryImpl implements StockCountRepository {
       if (counted == null ||
           !stock.product.trackStock ||
           item.quantityScale != stock.onHand.scale ||
-          item.snapshotVersion !=
-              await _snapshotVersion(stock, header.branchId)) {
+          !await _snapshotMatches(
+            stock,
+            header.branchId,
+            item.snapshotVersion,
+          )) {
         throw StateError(
           'تغيّر الرصيد المسجّل للصنف ${item.productName}. ألغِ الجرد وابدأ جردًا جديدًا',
         );
@@ -396,6 +399,29 @@ class StockCountRepositoryImpl implements StockCountRepository {
   );
 
   Future<String> _snapshotVersion(StockQuantity stock, String branchId) async {
+    final snapshot = await _snapshotData(stock, branchId);
+    return _snapshotHash(stock.unit.id, snapshot);
+  }
+
+  Future<bool> _snapshotMatches(
+    StockQuantity stock,
+    String branchId,
+    String expected,
+  ) async {
+    final snapshot = await _snapshotData(stock, branchId);
+    if (_snapshotHash(stock.unit.id, snapshot) == expected) return true;
+    // During migration a branch copy can replace an otherwise unchanged base unit.
+    final oldUnit = stock.unit.legacySourceId;
+    return oldUnit != null && _snapshotHash(oldUnit, snapshot) == expected;
+  }
+
+  String _snapshotHash(String unitId, List<Object?> snapshot) =>
+      sha256.convert(utf8.encode(jsonEncode([unitId, ...snapshot]))).toString();
+
+  Future<List<Object?>> _snapshotData(
+    StockQuantity stock,
+    String branchId,
+  ) async {
     final history = await _db
         .customSelect(
           'SELECT count(*) AS movement_count FROM stock_movements '
@@ -409,8 +435,7 @@ class StockCountRepositoryImpl implements StockCountRepository {
         )
         .getSingle();
     final row = stock.level;
-    final snapshot = [
-      stock.product.baseUnitId,
+    return [
       stock.product.trackStock,
       stock.product.isActive,
       stock.onHand.rawValue.toString(),
@@ -425,7 +450,6 @@ class StockCountRepositoryImpl implements StockCountRepository {
       row?.updatedAt.millisecondsSinceEpoch,
       history.read<int>('movement_count'),
     ];
-    return sha256.convert(utf8.encode(jsonEncode(snapshot))).toString();
   }
 
   Future<int> _releaseClaims(StockCountEntry count) =>

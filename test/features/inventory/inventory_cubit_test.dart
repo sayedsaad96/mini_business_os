@@ -32,12 +32,13 @@ void main() {
           UsersCompanion.insert(id: userId, merchantId: merchantId, name: 'كاشير 1', pinHash: 'hash', role: 'cashier'),
         );
     await db.into(db.units).insert(
-          UnitsCompanion.insert(id: 'u-piece', merchantId: merchantId, name: 'قطعة', symbol: 'قطعة', scale: const Value(1)),
+          UnitsCompanion.insert(id: 'u-piece', merchantId: merchantId, branchId: const Value(branchId), name: 'قطعة', symbol: 'قطعة', scale: const Value(1)),
         );
     await db.into(db.products).insert(
           ProductsCompanion.insert(
             id: 'prod-needle',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'إبر ماكينة سينجر',
             baseUnitId: 'u-piece',
             defaultSellingPrice: 200,

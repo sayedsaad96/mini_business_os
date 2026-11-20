@@ -2561,6 +2561,17 @@ class $CategoriesTable extends Categories
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
   late final GeneratedColumn<String> name = GeneratedColumn<String>(
@@ -2601,6 +2612,7 @@ class $CategoriesTable extends Categories
   List<GeneratedColumn> get $columns => [
     id,
     merchantId,
+    branchId,
     name,
     description,
     createdAt,
@@ -2629,6 +2641,12 @@ class $CategoriesTable extends Categories
       );
     } else if (isInserting) {
       context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
     }
     if (data.containsKey('name')) {
       context.handle(
@@ -2670,6 +2688,10 @@ class $CategoriesTable extends Categories
         DriftSqlType.string,
         data['${effectivePrefix}merchant_id'],
       )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      ),
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -2694,12 +2716,14 @@ class $CategoriesTable extends Categories
 class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
   final String id;
   final String merchantId;
+  final String? branchId;
   final String name;
   final String? description;
   final DateTime createdAt;
   const CategoryEntry({
     required this.id,
     required this.merchantId,
+    this.branchId,
     required this.name,
     this.description,
     required this.createdAt,
@@ -2709,6 +2733,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['merchant_id'] = Variable<String>(merchantId);
+    if (!nullToAbsent || branchId != null) {
+      map['branch_id'] = Variable<String>(branchId);
+    }
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || description != null) {
       map['description'] = Variable<String>(description);
@@ -2721,6 +2748,9 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     return CategoriesCompanion(
       id: Value(id),
       merchantId: Value(merchantId),
+      branchId: branchId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(branchId),
       name: Value(name),
       description: description == null && nullToAbsent
           ? const Value.absent()
@@ -2737,6 +2767,7 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     return CategoryEntry(
       id: serializer.fromJson<String>(json['id']),
       merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String?>(json['branchId']),
       name: serializer.fromJson<String>(json['name']),
       description: serializer.fromJson<String?>(json['description']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -2748,6 +2779,7 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String?>(branchId),
       'name': serializer.toJson<String>(name),
       'description': serializer.toJson<String?>(description),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -2757,12 +2789,14 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
   CategoryEntry copyWith({
     String? id,
     String? merchantId,
+    Value<String?> branchId = const Value.absent(),
     String? name,
     Value<String?> description = const Value.absent(),
     DateTime? createdAt,
   }) => CategoryEntry(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
+    branchId: branchId.present ? branchId.value : this.branchId,
     name: name ?? this.name,
     description: description.present ? description.value : this.description,
     createdAt: createdAt ?? this.createdAt,
@@ -2773,6 +2807,7 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
       merchantId: data.merchantId.present
           ? data.merchantId.value
           : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
       name: data.name.present ? data.name.value : this.name,
       description: data.description.present
           ? data.description.value
@@ -2786,6 +2821,7 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
     return (StringBuffer('CategoryEntry(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('description: $description, ')
           ..write('createdAt: $createdAt')
@@ -2794,13 +2830,15 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
   }
 
   @override
-  int get hashCode => Object.hash(id, merchantId, name, description, createdAt);
+  int get hashCode =>
+      Object.hash(id, merchantId, branchId, name, description, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CategoryEntry &&
           other.id == this.id &&
           other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
           other.name == this.name &&
           other.description == this.description &&
           other.createdAt == this.createdAt);
@@ -2809,6 +2847,7 @@ class CategoryEntry extends DataClass implements Insertable<CategoryEntry> {
 class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
   final Value<String> id;
   final Value<String> merchantId;
+  final Value<String?> branchId;
   final Value<String> name;
   final Value<String?> description;
   final Value<DateTime> createdAt;
@@ -2816,6 +2855,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
   const CategoriesCompanion({
     this.id = const Value.absent(),
     this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
     this.name = const Value.absent(),
     this.description = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -2824,6 +2864,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
   CategoriesCompanion.insert({
     required String id,
     required String merchantId,
+    this.branchId = const Value.absent(),
     required String name,
     this.description = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -2834,6 +2875,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
   static Insertable<CategoryEntry> custom({
     Expression<String>? id,
     Expression<String>? merchantId,
+    Expression<String>? branchId,
     Expression<String>? name,
     Expression<String>? description,
     Expression<DateTime>? createdAt,
@@ -2842,6 +2884,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
       if (name != null) 'name': name,
       if (description != null) 'description': description,
       if (createdAt != null) 'created_at': createdAt,
@@ -2852,6 +2895,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
   CategoriesCompanion copyWith({
     Value<String>? id,
     Value<String>? merchantId,
+    Value<String?>? branchId,
     Value<String>? name,
     Value<String?>? description,
     Value<DateTime>? createdAt,
@@ -2860,6 +2904,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     return CategoriesCompanion(
       id: id ?? this.id,
       merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
       name: name ?? this.name,
       description: description ?? this.description,
       createdAt: createdAt ?? this.createdAt,
@@ -2875,6 +2920,9 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     }
     if (merchantId.present) {
       map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
     }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
@@ -2896,6 +2944,7 @@ class CategoriesCompanion extends UpdateCompanion<CategoryEntry> {
     return (StringBuffer('CategoriesCompanion(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('description: $description, ')
           ..write('createdAt: $createdAt, ')
@@ -2929,6 +2978,28 @@ class $UnitsTable extends Units with TableInfo<$UnitsTable, UnitEntry> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _legacySourceIdMeta = const VerificationMeta(
+    'legacySourceId',
+  );
+  @override
+  late final GeneratedColumn<String> legacySourceId = GeneratedColumn<String>(
+    'legacy_source_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
@@ -2982,6 +3053,8 @@ class $UnitsTable extends Units with TableInfo<$UnitsTable, UnitEntry> {
   List<GeneratedColumn> get $columns => [
     id,
     merchantId,
+    branchId,
+    legacySourceId,
     name,
     symbol,
     scale,
@@ -3011,6 +3084,21 @@ class $UnitsTable extends Units with TableInfo<$UnitsTable, UnitEntry> {
       );
     } else if (isInserting) {
       context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    }
+    if (data.containsKey('legacy_source_id')) {
+      context.handle(
+        _legacySourceIdMeta,
+        legacySourceId.isAcceptableOrUnknown(
+          data['legacy_source_id']!,
+          _legacySourceIdMeta,
+        ),
+      );
     }
     if (data.containsKey('name')) {
       context.handle(
@@ -3057,6 +3145,14 @@ class $UnitsTable extends Units with TableInfo<$UnitsTable, UnitEntry> {
         DriftSqlType.string,
         data['${effectivePrefix}merchant_id'],
       )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      ),
+      legacySourceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}legacy_source_id'],
+      ),
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -3085,6 +3181,8 @@ class $UnitsTable extends Units with TableInfo<$UnitsTable, UnitEntry> {
 class UnitEntry extends DataClass implements Insertable<UnitEntry> {
   final String id;
   final String merchantId;
+  final String? branchId;
+  final String? legacySourceId;
   final String name;
   final String symbol;
   final int scale;
@@ -3092,6 +3190,8 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
   const UnitEntry({
     required this.id,
     required this.merchantId,
+    this.branchId,
+    this.legacySourceId,
     required this.name,
     required this.symbol,
     required this.scale,
@@ -3102,6 +3202,12 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['merchant_id'] = Variable<String>(merchantId);
+    if (!nullToAbsent || branchId != null) {
+      map['branch_id'] = Variable<String>(branchId);
+    }
+    if (!nullToAbsent || legacySourceId != null) {
+      map['legacy_source_id'] = Variable<String>(legacySourceId);
+    }
     map['name'] = Variable<String>(name);
     map['symbol'] = Variable<String>(symbol);
     map['scale'] = Variable<int>(scale);
@@ -3113,6 +3219,12 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
     return UnitsCompanion(
       id: Value(id),
       merchantId: Value(merchantId),
+      branchId: branchId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(branchId),
+      legacySourceId: legacySourceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(legacySourceId),
       name: Value(name),
       symbol: Value(symbol),
       scale: Value(scale),
@@ -3128,6 +3240,8 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
     return UnitEntry(
       id: serializer.fromJson<String>(json['id']),
       merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String?>(json['branchId']),
+      legacySourceId: serializer.fromJson<String?>(json['legacySourceId']),
       name: serializer.fromJson<String>(json['name']),
       symbol: serializer.fromJson<String>(json['symbol']),
       scale: serializer.fromJson<int>(json['scale']),
@@ -3140,6 +3254,8 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String?>(branchId),
+      'legacySourceId': serializer.toJson<String?>(legacySourceId),
       'name': serializer.toJson<String>(name),
       'symbol': serializer.toJson<String>(symbol),
       'scale': serializer.toJson<int>(scale),
@@ -3150,6 +3266,8 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
   UnitEntry copyWith({
     String? id,
     String? merchantId,
+    Value<String?> branchId = const Value.absent(),
+    Value<String?> legacySourceId = const Value.absent(),
     String? name,
     String? symbol,
     int? scale,
@@ -3157,6 +3275,10 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
   }) => UnitEntry(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
+    branchId: branchId.present ? branchId.value : this.branchId,
+    legacySourceId: legacySourceId.present
+        ? legacySourceId.value
+        : this.legacySourceId,
     name: name ?? this.name,
     symbol: symbol ?? this.symbol,
     scale: scale ?? this.scale,
@@ -3168,6 +3290,10 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
       merchantId: data.merchantId.present
           ? data.merchantId.value
           : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      legacySourceId: data.legacySourceId.present
+          ? data.legacySourceId.value
+          : this.legacySourceId,
       name: data.name.present ? data.name.value : this.name,
       symbol: data.symbol.present ? data.symbol.value : this.symbol,
       scale: data.scale.present ? data.scale.value : this.scale,
@@ -3180,6 +3306,8 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
     return (StringBuffer('UnitEntry(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('legacySourceId: $legacySourceId, ')
           ..write('name: $name, ')
           ..write('symbol: $symbol, ')
           ..write('scale: $scale, ')
@@ -3189,14 +3317,24 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, merchantId, name, symbol, scale, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    legacySourceId,
+    name,
+    symbol,
+    scale,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is UnitEntry &&
           other.id == this.id &&
           other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.legacySourceId == this.legacySourceId &&
           other.name == this.name &&
           other.symbol == this.symbol &&
           other.scale == this.scale &&
@@ -3206,6 +3344,8 @@ class UnitEntry extends DataClass implements Insertable<UnitEntry> {
 class UnitsCompanion extends UpdateCompanion<UnitEntry> {
   final Value<String> id;
   final Value<String> merchantId;
+  final Value<String?> branchId;
+  final Value<String?> legacySourceId;
   final Value<String> name;
   final Value<String> symbol;
   final Value<int> scale;
@@ -3214,6 +3354,8 @@ class UnitsCompanion extends UpdateCompanion<UnitEntry> {
   const UnitsCompanion({
     this.id = const Value.absent(),
     this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.legacySourceId = const Value.absent(),
     this.name = const Value.absent(),
     this.symbol = const Value.absent(),
     this.scale = const Value.absent(),
@@ -3223,6 +3365,8 @@ class UnitsCompanion extends UpdateCompanion<UnitEntry> {
   UnitsCompanion.insert({
     required String id,
     required String merchantId,
+    this.branchId = const Value.absent(),
+    this.legacySourceId = const Value.absent(),
     required String name,
     required String symbol,
     this.scale = const Value.absent(),
@@ -3235,6 +3379,8 @@ class UnitsCompanion extends UpdateCompanion<UnitEntry> {
   static Insertable<UnitEntry> custom({
     Expression<String>? id,
     Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? legacySourceId,
     Expression<String>? name,
     Expression<String>? symbol,
     Expression<int>? scale,
@@ -3244,6 +3390,8 @@ class UnitsCompanion extends UpdateCompanion<UnitEntry> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (legacySourceId != null) 'legacy_source_id': legacySourceId,
       if (name != null) 'name': name,
       if (symbol != null) 'symbol': symbol,
       if (scale != null) 'scale': scale,
@@ -3255,6 +3403,8 @@ class UnitsCompanion extends UpdateCompanion<UnitEntry> {
   UnitsCompanion copyWith({
     Value<String>? id,
     Value<String>? merchantId,
+    Value<String?>? branchId,
+    Value<String?>? legacySourceId,
     Value<String>? name,
     Value<String>? symbol,
     Value<int>? scale,
@@ -3264,6 +3414,8 @@ class UnitsCompanion extends UpdateCompanion<UnitEntry> {
     return UnitsCompanion(
       id: id ?? this.id,
       merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      legacySourceId: legacySourceId ?? this.legacySourceId,
       name: name ?? this.name,
       symbol: symbol ?? this.symbol,
       scale: scale ?? this.scale,
@@ -3280,6 +3432,12 @@ class UnitsCompanion extends UpdateCompanion<UnitEntry> {
     }
     if (merchantId.present) {
       map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (legacySourceId.present) {
+      map['legacy_source_id'] = Variable<String>(legacySourceId.value);
     }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
@@ -3304,6 +3462,8 @@ class UnitsCompanion extends UpdateCompanion<UnitEntry> {
     return (StringBuffer('UnitsCompanion(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('legacySourceId: $legacySourceId, ')
           ..write('name: $name, ')
           ..write('symbol: $symbol, ')
           ..write('scale: $scale, ')
@@ -3339,6 +3499,17 @@ class $ProductsTable extends Products
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _nameMeta = const VerificationMeta('name');
   @override
@@ -3491,6 +3662,7 @@ class $ProductsTable extends Products
   List<GeneratedColumn> get $columns => [
     id,
     merchantId,
+    branchId,
     name,
     sku,
     barcode,
@@ -3528,6 +3700,12 @@ class $ProductsTable extends Products
       );
     } else if (isInserting) {
       context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
     }
     if (data.containsKey('name')) {
       context.handle(
@@ -3638,6 +3816,10 @@ class $ProductsTable extends Products
         DriftSqlType.string,
         data['${effectivePrefix}merchant_id'],
       )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      ),
       name: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}name'],
@@ -3698,6 +3880,7 @@ class $ProductsTable extends Products
 class ProductEntry extends DataClass implements Insertable<ProductEntry> {
   final String id;
   final String merchantId;
+  final String? branchId;
   final String name;
   final String? sku;
   final String? barcode;
@@ -3713,6 +3896,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
   const ProductEntry({
     required this.id,
     required this.merchantId,
+    this.branchId,
     required this.name,
     this.sku,
     this.barcode,
@@ -3731,6 +3915,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['merchant_id'] = Variable<String>(merchantId);
+    if (!nullToAbsent || branchId != null) {
+      map['branch_id'] = Variable<String>(branchId);
+    }
     map['name'] = Variable<String>(name);
     if (!nullToAbsent || sku != null) {
       map['sku'] = Variable<String>(sku);
@@ -3758,6 +3945,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     return ProductsCompanion(
       id: Value(id),
       merchantId: Value(merchantId),
+      branchId: branchId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(branchId),
       name: Value(name),
       sku: sku == null && nullToAbsent ? const Value.absent() : Value(sku),
       barcode: barcode == null && nullToAbsent
@@ -3787,6 +3977,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     return ProductEntry(
       id: serializer.fromJson<String>(json['id']),
       merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String?>(json['branchId']),
       name: serializer.fromJson<String>(json['name']),
       sku: serializer.fromJson<String?>(json['sku']),
       barcode: serializer.fromJson<String?>(json['barcode']),
@@ -3809,6 +4000,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String?>(branchId),
       'name': serializer.toJson<String>(name),
       'sku': serializer.toJson<String?>(sku),
       'barcode': serializer.toJson<String?>(barcode),
@@ -3827,6 +4019,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
   ProductEntry copyWith({
     String? id,
     String? merchantId,
+    Value<String?> branchId = const Value.absent(),
     String? name,
     Value<String?> sku = const Value.absent(),
     Value<String?> barcode = const Value.absent(),
@@ -3842,6 +4035,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
   }) => ProductEntry(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
+    branchId: branchId.present ? branchId.value : this.branchId,
     name: name ?? this.name,
     sku: sku.present ? sku.value : this.sku,
     barcode: barcode.present ? barcode.value : this.barcode,
@@ -3863,6 +4057,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       merchantId: data.merchantId.present
           ? data.merchantId.value
           : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
       name: data.name.present ? data.name.value : this.name,
       sku: data.sku.present ? data.sku.value : this.sku,
       barcode: data.barcode.present ? data.barcode.value : this.barcode,
@@ -3895,6 +4090,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     return (StringBuffer('ProductEntry(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('sku: $sku, ')
           ..write('barcode: $barcode, ')
@@ -3915,6 +4111,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
   int get hashCode => Object.hash(
     id,
     merchantId,
+    branchId,
     name,
     sku,
     barcode,
@@ -3934,6 +4131,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       (other is ProductEntry &&
           other.id == this.id &&
           other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
           other.name == this.name &&
           other.sku == this.sku &&
           other.barcode == this.barcode &&
@@ -3951,6 +4149,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
 class ProductsCompanion extends UpdateCompanion<ProductEntry> {
   final Value<String> id;
   final Value<String> merchantId;
+  final Value<String?> branchId;
   final Value<String> name;
   final Value<String?> sku;
   final Value<String?> barcode;
@@ -3967,6 +4166,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
   const ProductsCompanion({
     this.id = const Value.absent(),
     this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
     this.name = const Value.absent(),
     this.sku = const Value.absent(),
     this.barcode = const Value.absent(),
@@ -3984,6 +4184,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
   ProductsCompanion.insert({
     required String id,
     required String merchantId,
+    this.branchId = const Value.absent(),
     required String name,
     this.sku = const Value.absent(),
     this.barcode = const Value.absent(),
@@ -4006,6 +4207,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
   static Insertable<ProductEntry> custom({
     Expression<String>? id,
     Expression<String>? merchantId,
+    Expression<String>? branchId,
     Expression<String>? name,
     Expression<String>? sku,
     Expression<String>? barcode,
@@ -4023,6 +4225,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
       if (name != null) 'name': name,
       if (sku != null) 'sku': sku,
       if (barcode != null) 'barcode': barcode,
@@ -4043,6 +4246,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
   ProductsCompanion copyWith({
     Value<String>? id,
     Value<String>? merchantId,
+    Value<String?>? branchId,
     Value<String>? name,
     Value<String?>? sku,
     Value<String?>? barcode,
@@ -4060,6 +4264,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     return ProductsCompanion(
       id: id ?? this.id,
       merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
       name: name ?? this.name,
       sku: sku ?? this.sku,
       barcode: barcode ?? this.barcode,
@@ -4084,6 +4289,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     }
     if (merchantId.present) {
       map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
     }
     if (name.present) {
       map['name'] = Variable<String>(name.value);
@@ -4132,6 +4340,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     return (StringBuffer('ProductsCompanion(')
           ..write('id: $id, ')
           ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
           ..write('name: $name, ')
           ..write('sku: $sku, ')
           ..write('barcode: $barcode, ')
@@ -29366,6 +29575,7 @@ typedef $$AuditLogsTableProcessedTableManager =
 typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
   required String id,
   required String merchantId,
+  Value<String?> branchId,
   required String name,
   Value<String?> description,
   Value<DateTime> createdAt,
@@ -29374,6 +29584,7 @@ typedef $$CategoriesTableCreateCompanionBuilder = CategoriesCompanion Function({
 typedef $$CategoriesTableUpdateCompanionBuilder = CategoriesCompanion Function({
   Value<String> id,
   Value<String> merchantId,
+  Value<String?> branchId,
   Value<String> name,
   Value<String?> description,
   Value<DateTime> createdAt,
@@ -29419,6 +29630,11 @@ class $$CategoriesTableFilterComposer
 
   ColumnFilters<String> get merchantId => $composableBuilder(
     column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -29482,6 +29698,11 @@ class $$CategoriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -29514,6 +29735,9 @@ class $$CategoriesTableAnnotationComposer
     column: $table.merchantId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
@@ -29582,6 +29806,7 @@ class $$CategoriesTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> merchantId = const Value.absent(),
+                Value<String?> branchId = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String?> description = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -29589,6 +29814,7 @@ class $$CategoriesTableTableManager
               }) => CategoriesCompanion(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 description: description,
                 createdAt: createdAt,
@@ -29598,6 +29824,7 @@ class $$CategoriesTableTableManager
               ({
                 required String id,
                 required String merchantId,
+                Value<String?> branchId = const Value.absent(),
                 required String name,
                 Value<String?> description = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -29605,6 +29832,7 @@ class $$CategoriesTableTableManager
               }) => CategoriesCompanion.insert(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 description: description,
                 createdAt: createdAt,
@@ -29669,6 +29897,8 @@ typedef $$CategoriesTableProcessedTableManager =
 typedef $$UnitsTableCreateCompanionBuilder = UnitsCompanion Function({
   required String id,
   required String merchantId,
+  Value<String?> branchId,
+  Value<String?> legacySourceId,
   required String name,
   required String symbol,
   Value<int> scale,
@@ -29678,6 +29908,8 @@ typedef $$UnitsTableCreateCompanionBuilder = UnitsCompanion Function({
 typedef $$UnitsTableUpdateCompanionBuilder = UnitsCompanion Function({
   Value<String> id,
   Value<String> merchantId,
+  Value<String?> branchId,
+  Value<String?> legacySourceId,
   Value<String> name,
   Value<String> symbol,
   Value<int> scale,
@@ -29777,6 +30009,16 @@ class $$UnitsTableFilterComposer extends Composer<_$AppDatabase, $UnitsTable> {
 
   ColumnFilters<String> get merchantId => $composableBuilder(
     column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get legacySourceId => $composableBuilder(
+    column: $table.legacySourceId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -29920,6 +30162,16 @@ class $$UnitsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get legacySourceId => $composableBuilder(
+    column: $table.legacySourceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -29955,6 +30207,14 @@ class $$UnitsTableAnnotationComposer
 
   GeneratedColumn<String> get merchantId => $composableBuilder(
     column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+
+  GeneratedColumn<String> get legacySourceId => $composableBuilder(
+    column: $table.legacySourceId,
     builder: (column) => column,
   );
 
@@ -30106,6 +30366,8 @@ class $$UnitsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> merchantId = const Value.absent(),
+                Value<String?> branchId = const Value.absent(),
+                Value<String?> legacySourceId = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String> symbol = const Value.absent(),
                 Value<int> scale = const Value.absent(),
@@ -30114,6 +30376,8 @@ class $$UnitsTableTableManager
               }) => UnitsCompanion(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
+                legacySourceId: legacySourceId,
                 name: name,
                 symbol: symbol,
                 scale: scale,
@@ -30124,6 +30388,8 @@ class $$UnitsTableTableManager
               ({
                 required String id,
                 required String merchantId,
+                Value<String?> branchId = const Value.absent(),
+                Value<String?> legacySourceId = const Value.absent(),
                 required String name,
                 required String symbol,
                 Value<int> scale = const Value.absent(),
@@ -30132,6 +30398,8 @@ class $$UnitsTableTableManager
               }) => UnitsCompanion.insert(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
+                legacySourceId: legacySourceId,
                 name: name,
                 symbol: symbol,
                 scale: scale,
@@ -30278,6 +30546,7 @@ typedef $$UnitsTableProcessedTableManager =
 typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   required String id,
   required String merchantId,
+  Value<String?> branchId,
   required String name,
   Value<String?> sku,
   Value<String?> barcode,
@@ -30295,6 +30564,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
 typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<String> id,
   Value<String> merchantId,
+  Value<String?> branchId,
   Value<String> name,
   Value<String?> sku,
   Value<String?> barcode,
@@ -30513,6 +30783,11 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<String> get merchantId => $composableBuilder(
     column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -30832,6 +31107,11 @@ class $$ProductsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get name => $composableBuilder(
     column: $table.name,
     builder: (column) => ColumnOrderings(column),
@@ -30945,6 +31225,9 @@ class $$ProductsTableAnnotationComposer
     column: $table.merchantId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
 
   GeneratedColumn<String> get name =>
       $composableBuilder(column: $table.name, builder: (column) => column);
@@ -31272,6 +31555,7 @@ class $$ProductsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> merchantId = const Value.absent(),
+                Value<String?> branchId = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<String?> sku = const Value.absent(),
                 Value<String?> barcode = const Value.absent(),
@@ -31288,6 +31572,7 @@ class $$ProductsTableTableManager
               }) => ProductsCompanion(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 sku: sku,
                 barcode: barcode,
@@ -31306,6 +31591,7 @@ class $$ProductsTableTableManager
               ({
                 required String id,
                 required String merchantId,
+                Value<String?> branchId = const Value.absent(),
                 required String name,
                 Value<String?> sku = const Value.absent(),
                 Value<String?> barcode = const Value.absent(),
@@ -31322,6 +31608,7 @@ class $$ProductsTableTableManager
               }) => ProductsCompanion.insert(
                 id: id,
                 merchantId: merchantId,
+                branchId: branchId,
                 name: name,
                 sku: sku,
                 barcode: barcode,

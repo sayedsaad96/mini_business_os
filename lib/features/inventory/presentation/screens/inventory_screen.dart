@@ -24,6 +24,7 @@ class InventoryScreen extends StatefulWidget {
 class _InventoryScreenState extends State<InventoryScreen> {
   String? _branchId;
   String? _userId;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -39,8 +40,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
     if (mounted) {
       setState(() {
-        _branchId = branch?.id ?? 'default-branch';
+        _branchId = branch?.id;
         _userId = user?.id ?? 'default-user';
+        _loading = false;
       });
     }
   }
@@ -48,7 +50,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
   @override
   Widget build(BuildContext context) {
     if (_branchId == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(body: Center(child: _loading
+          ? const CircularProgressIndicator()
+          : const Text('يجب تفعيل الفرع أولاً')));
     }
 
     return BlocProvider(
@@ -83,9 +87,8 @@ class _InventoryView extends StatelessWidget {
               onPressed: () async {
                 final activation = getIt<ActivationRepository>();
                 final branch = await activation.getActiveBranch();
-                final merchant = await activation.getActiveMerchant();
                 if (!context.mounted) return;
-                if (branch == null || merchant == null) {
+                if (branch == null) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('يجب تفعيل الفرع أولاً')),
                   );
@@ -94,7 +97,7 @@ class _InventoryView extends StatelessWidget {
                 await Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => StockCountScreen(
                     branchId: branch.id,
-                    merchantId: merchant.id,
+                    merchantId: branch.merchantId,
                     repository: getIt<StockCountRepository>(),
                     products: getIt<ProductRepository>(),
                   ),
@@ -288,6 +291,8 @@ class _InventoryView extends StatelessWidget {
                         'صنف: ${level.productId}',
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                       ),
+                      if (level.needsCatalogReview)
+                        const Text('يحتاج إلى مراجعة الفرع', style: TextStyle(color: AppTheme.roseDanger)),
                       const SizedBox(height: 2),
                       Text(
                         'متوسط التكلفة: ${level.averageCost.formatArabic()}',
@@ -314,6 +319,7 @@ class _InventoryView extends StatelessWidget {
                 const SizedBox(width: 12),
                 PopupMenuButton<String>(
                   tooltip: 'خيارات الصنف',
+                  enabled: !level.needsCatalogReview,
                   onSelected: (val) {
                     if (val == 'adjust') {
                       _showAdjustDialog(context, level);

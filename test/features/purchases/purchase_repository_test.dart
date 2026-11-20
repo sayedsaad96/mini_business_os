@@ -50,6 +50,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'unit-piece',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'قطعة',
             symbol: 'ق',
             scale: const Value(1),
@@ -60,6 +61,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'unit-carton',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'كرتونة',
             symbol: 'كرتونة',
             scale: const Value(1),
@@ -71,6 +73,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'prod-oil',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'زيت عباد الشمس 1 لتر',
             baseUnitId: 'unit-piece',
             defaultSellingPrice: 12000, // 120.00 EGP
@@ -466,6 +469,13 @@ void main() {
         totalCost: const Money(240000),
         createdAt: now,
       );
+
+      await expectLater(repository.receivePurchase(purchase: purchase, items: [item], payments: []), throwsStateError);
+      expect(await db.select(db.purchases).get(), isEmpty);
+      expect((await db.select(db.stockLevels).getSingle()).currentQuantityValue, BigInt.from(10));
+      await db.into(db.productUnits).insert(ProductUnitsCompanion.insert(
+        id: 'oil-carton', productId: 'prod-oil', unitId: 'unit-carton', conversionFactor: 12,
+      ));
 
       await repository.receivePurchase(
         purchase: purchase,

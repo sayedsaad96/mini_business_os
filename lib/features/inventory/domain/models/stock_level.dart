@@ -13,6 +13,7 @@ class StockLevel extends Equatable {
   final Money lastCost;
   final BigInt? inventoryValue;
   final bool needsValuationReview;
+  final bool needsCatalogReview;
   final DateTime updatedAt;
 
   const StockLevel({
@@ -25,6 +26,7 @@ class StockLevel extends Equatable {
     required this.lastCost,
     this.inventoryValue,
     this.needsValuationReview = false,
+    this.needsCatalogReview = false,
     required this.updatedAt,
   });
 
@@ -47,6 +49,7 @@ class StockLevel extends Equatable {
         lastCost,
         inventoryValue,
         needsValuationReview,
+        needsCatalogReview,
         updatedAt,
       ];
 }

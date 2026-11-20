@@ -6,6 +6,7 @@ import 'unit.dart';
 class Product extends Equatable {
   final String id;
   final String merchantId;
+  final String? branchId;
   final String name;
   final String? sku;
   final String? barcode;
@@ -24,6 +25,7 @@ class Product extends Equatable {
   const Product({
     required this.id,
     required this.merchantId,
+    this.branchId,
     required this.name,
     this.sku,
     this.barcode,
@@ -43,6 +45,7 @@ class Product extends Equatable {
   Product copyWith({
     String? id,
     String? merchantId,
+    String? branchId,
     String? name,
     String? sku,
     String? barcode,
@@ -61,6 +64,7 @@ class Product extends Equatable {
     return Product(
       id: id ?? this.id,
       merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
       name: name ?? this.name,
       sku: sku ?? this.sku,
       barcode: barcode ?? this.barcode,
@@ -82,6 +86,7 @@ class Product extends Equatable {
   List<Object?> get props => [
         id,
         merchantId,
+        branchId,
         name,
         sku,
         barcode,

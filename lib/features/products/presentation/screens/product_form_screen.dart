@@ -8,6 +8,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../activation/domain/models/business_preset.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/product_packaging_unit.dart';
@@ -62,17 +63,28 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final productRepo = getIt<ProductRepository>();
     final activationRepo = getIt<ActivationRepository>();
 
-    final merchant = await activationRepo.getActiveMerchant();
     final branch = await activationRepo.getActiveBranch();
-    _merchantId = merchant?.id ?? 'default-merchant';
-    _branchId = branch?.id ?? 'default-branch';
+    if (branch == null) {
+      if (mounted) setState(() => _isLoadingMeta = false);
+      return;
+    }
+    _merchantId = branch.merchantId;
+    _branchId = branch.id;
 
-    final cats = await productRepo.getCategories(merchantId: _merchantId);
-    final units = await productRepo.getUnits(merchantId: _merchantId);
+    final merchant = await activationRepo.getActiveMerchant();
+    if (merchant != null && merchant.id == branch.merchantId) {
+      await productRepo.seedDefaultsIfEmpty(
+        BusinessPreset.fromCode(merchant.businessPreset), merchantId: branch.merchantId, branchId: branch.id,
+      );
+    }
+
+    final cats = await productRepo.getCategories(merchantId: _merchantId, branchId: _branchId);
+    final units = await productRepo.getUnits(merchantId: _merchantId, branchId: _branchId);
+    if (!mounted) return;
 
     setState(() {
-      _categories = cats;
-      _units = units;
+      _categories = cats.where((c) => c.branchId == _branchId && c.merchantId == _merchantId).toList();
+      _units = units.where((u) => u.branchId == _branchId && u.merchantId == _merchantId).toList();
       _isLoadingMeta = false;
 
       if (widget.productToEdit != null) {
@@ -85,8 +97,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         if (p.minSellingPrice != null) {
           _minPriceController.text = (p.minSellingPrice!.minorUnits / 100).toStringAsFixed(2);
         }
-        _selectedCategory = cats.where((c) => c.id == p.categoryId).firstOrNull;
-        _selectedBaseUnit = units.where((u) => u.id == p.baseUnit.id).firstOrNull;
+        _selectedCategory = _categories.where((c) => c.id == p.categoryId).firstOrNull;
+        _selectedBaseUnit = _units.where((u) => u.id == p.baseUnit.id).firstOrNull;
 
         if (p.packagingUnits.isNotEmpty) {
           _hasPackagingUnit = true;
@@ -96,7 +108,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             _packPriceController.text = (pu.sellingPrice!.minorUnits / 100).toStringAsFixed(2);
           }
           _packBarcodeController.text = pu.barcode ?? '';
-          _selectedPackUnit = units.where((u) => u.id == pu.unit.id).firstOrNull;
+          _selectedPackUnit = _units.where((u) => u.id == pu.unit.id).firstOrNull;
         }
       } else {
         if (_categories.isNotEmpty) _selectedCategory = _categories.first;
@@ -130,10 +142,29 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   }
 
   Future<void> _submit() async {
+    if (_merchantId == null || _branchId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يجب تفعيل الفرع أولاً')),
+      );
+      return;
+    }
+    if (widget.productToEdit != null &&
+        (widget.productToEdit!.merchantId != _merchantId || widget.productToEdit!.branchId != _branchId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الصنف لا ينتمي إلى الفرع النشط')),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     if (_selectedBaseUnit == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('يرجى تحديد وحدة القياس الأساسية للصنف')),
+      );
+      return;
+    }
+    if (_hasPackagingUnit && _selectedPackUnit == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يرجى تحديد وحدة العبوة')),
       );
       return;
     }
@@ -149,9 +180,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       final costPrice = Money((costPriceDouble * 100).round());
       final minSellingPrice = minPriceDouble != null ? Money((minPriceDouble * 100).round()) : null;
 
-      final pId = widget.productToEdit?.id ?? const Uuid().v4();
+      final existing = widget.productToEdit;
+      final pId = existing?.id ?? const Uuid().v4();
+      final existingPackages = existing?.packagingUnits ?? const <ProductPackagingUnit>[];
 
-      List<ProductPackagingUnit> packagingUnits = [];
+      final packagingUnits = <ProductPackagingUnit>[];
       if (_hasPackagingUnit && _selectedPackUnit != null) {
         final factor = int.tryParse(_packFactorController.text.trim()) ?? 1;
         final packPriceDouble = double.tryParse(_packPriceController.text.trim());
@@ -159,7 +192,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
         packagingUnits.add(
           ProductPackagingUnit(
-            id: const Uuid().v4(),
+            id: existingPackages.firstOrNull?.id ?? const Uuid().v4(),
             productId: pId,
             unit: _selectedPackUnit!,
             conversionFactor: factor,
@@ -168,10 +201,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           ),
         );
       }
+      packagingUnits.addAll(existingPackages.skip(1));
 
       final product = Product(
         id: pId,
         merchantId: _merchantId!,
+        branchId: _branchId,
         name: _nameController.text.trim(),
         barcode: _barcodeController.text.trim().isEmpty ? null : _barcodeController.text.trim(),
         sku: _skuController.text.trim().isEmpty ? null : _skuController.text.trim(),
@@ -182,8 +217,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         defaultSellingPrice: sellingPrice,
         purchaseCost: costPrice,
         minSellingPrice: minSellingPrice,
-        trackStock: true,
-        isActive: true,
+        trackStock: existing?.trackStock ?? true,
+        isActive: existing?.isActive ?? true,
+        createdAt: existing?.createdAt,
       );
 
       Quantity? initialStock;

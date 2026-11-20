@@ -59,7 +59,14 @@ class BackupSerializer {
         _db.select(_db.units)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.products, 'products',
         _db.select(_db.products)..where((t) => t.merchantId.equals(merchantId)));
-    await collect(_db.productUnits, 'productUnits', _db.select(_db.productUnits));
+    await collect(_db.productUnits, 'productUnits',
+        _db.select(_db.productUnits)..where(
+          (row) => row.productId.isInQuery(
+            _db.selectOnly(_db.products)
+              ..addColumns([_db.products.id])
+              ..where(_db.products.merchantId.equals(merchantId)),
+          ),
+        ));
     await collect(_db.stockLevels, 'stockLevels',
         _db.select(_db.stockLevels)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.stockMovements, 'stockMovements',

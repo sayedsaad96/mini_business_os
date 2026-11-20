@@ -61,6 +61,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'u-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'قطعة',
             symbol: 'قطعة',
             scale: const Value(1),
@@ -71,6 +72,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'p-1',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'دانتيل فرنسي',
             baseUnitId: 'u-1',
             defaultSellingPrice: 4000,

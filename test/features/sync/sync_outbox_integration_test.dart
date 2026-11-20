@@ -63,6 +63,7 @@ void main() {
           UnitsCompanion.insert(
             id: unitId,
             merchantId: merchantId,
+            branchId: Value(branchId),
             name: 'قطعة',
             symbol: 'قطعة',
             createdAt: Value(DateTime.now()),
@@ -73,6 +74,7 @@ void main() {
           ProductsCompanion.insert(
             id: productId,
             merchantId: merchantId,
+            branchId: Value(branchId),
             name: 'قميص رجالي',
             baseUnitId: unitId,
             defaultSellingPrice: 20000,

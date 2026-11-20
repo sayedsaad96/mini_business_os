@@ -86,7 +86,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   String? _backupPath;
   String? _databasePath;
@@ -115,6 +115,7 @@ class AppDatabase extends _$AppDatabase {
       await _createV6Indexes();
       await _createV7Indexes();
       await _createV8Indexes();
+      await _createV9Indexes();
     },
     onUpgrade: (m, from, to) async {
       try {
@@ -123,7 +124,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 7 || to != 8) {
+          if (currentVersion != from || from < 1 || from > 8 || to != 9) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -175,15 +176,31 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(moneyAccountMovements);
             await _createV7Indexes();
           }
-          if (legacyTables == null || legacyTables.contains('customers')) {
+          if (from < 8 &&
+              (legacyTables == null || legacyTables.contains('customers'))) {
             await m.addColumn(customers, customers.branchId);
             await m.addColumn(customers, customers.isWalkIn);
           }
-          if (legacyTables == null || legacyTables.contains('suppliers')) {
+          if (from < 8 &&
+              (legacyTables == null || legacyTables.contains('suppliers'))) {
             await m.addColumn(suppliers, suppliers.branchId);
           }
-          await inferLegacyPartyBranches();
-          await _createV8Indexes();
+          if (from < 8) {
+            await inferLegacyPartyBranches();
+            await _createV8Indexes();
+          }
+          if (legacyTables == null || legacyTables.contains('products')) {
+            await m.addColumn(products, products.branchId);
+          }
+          if (legacyTables == null || legacyTables.contains('units')) {
+            await m.addColumn(units, units.branchId);
+            await m.addColumn(units, units.legacySourceId);
+          }
+          if (legacyTables == null || legacyTables.contains('categories')) {
+            await m.addColumn(categories, categories.branchId);
+          }
+          await inferLegacyCatalogBranches();
+          await _createV9Indexes();
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -192,7 +209,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 8');
+          await customStatement('PRAGMA user_version = 9');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -225,9 +242,27 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> _createV8Indexes() async {
-    await customStatement('CREATE INDEX IF NOT EXISTS customers_scope ON customers (merchant_id, branch_id)');
-    await customStatement('CREATE INDEX IF NOT EXISTS suppliers_scope ON suppliers (merchant_id, branch_id)');
-    await customStatement('CREATE UNIQUE INDEX IF NOT EXISTS customers_walk_in_scope ON customers (merchant_id, branch_id) WHERE is_walk_in = 1 AND branch_id IS NOT NULL');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS customers_scope ON customers (merchant_id, branch_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS suppliers_scope ON suppliers (merchant_id, branch_id)',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS customers_walk_in_scope ON customers (merchant_id, branch_id) WHERE is_walk_in = 1 AND branch_id IS NOT NULL',
+    );
+  }
+
+  Future<void> _createV9Indexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS products_catalog_scope ON products (merchant_id, branch_id, barcode)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS units_catalog_scope ON units (merchant_id, branch_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS categories_catalog_scope ON categories (merchant_id, branch_id)',
+    );
   }
 
   /// Assigns legacy parties only when all typed evidence agrees on a valid branch.
@@ -264,6 +299,125 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
+  /// Assigns only products with unanimous valid historical branch evidence.
+  Future<void> inferLegacyCatalogBranches() async {
+    final candidates = await customSelect('''
+      WITH evidence(product_id, merchant_id, branch_id) AS (
+        SELECT product_id, merchant_id, branch_id FROM stock_levels
+        UNION ALL SELECT product_id, merchant_id, branch_id FROM stock_movements
+        UNION ALL SELECT i.product_id, d.merchant_id, d.branch_id FROM sale_items i JOIN sales d ON d.id = i.sale_id
+        UNION ALL SELECT i.product_id, d.merchant_id, d.branch_id FROM purchase_items i JOIN purchases d ON d.id = i.purchase_id
+        UNION ALL SELECT i.product_id, d.merchant_id, d.branch_id FROM return_items i JOIN returns d ON d.id = i.return_id
+        UNION ALL SELECT i.product_id, d.merchant_id, d.branch_id FROM stock_count_items i JOIN stock_counts d ON d.id = i.count_id
+        UNION ALL SELECT entity_id, merchant_id, branch_id FROM audit_logs
+          WHERE entity_type = 'product' AND action IN ('STOCK_ADJUSTMENT', 'STOCK_DAMAGE')
+      )
+      SELECT p.id, p.merchant_id, p.base_unit_id, p.category_id, MIN(e.branch_id) AS branch_id
+      FROM products p JOIN evidence e ON e.product_id = p.id
+      LEFT JOIN branches b ON b.id = e.branch_id AND b.merchant_id = p.merchant_id
+      WHERE p.branch_id IS NULL
+      GROUP BY p.id
+      HAVING COUNT(DISTINCT e.branch_id) = 1
+        AND SUM(CASE WHEN e.merchant_id IS NULL OR e.merchant_id != p.merchant_id OR b.id IS NULL THEN 1 ELSE 0 END) = 0
+    ''').get();
+    final unitRows = await customSelect('SELECT * FROM units').get();
+    final categoryRows = await customSelect('SELECT * FROM categories').get();
+    final links = await customSelect('SELECT * FROM product_units').get();
+    final unitsById = {
+      for (final row in unitRows) row.read<String>('id'): row.data,
+    };
+    final categoriesById = {
+      for (final row in categoryRows) row.read<String>('id'): row.data,
+    };
+    final linksByProduct = <String, List<Map<String, Object?>>>{};
+    for (final row in links) {
+      linksByProduct
+          .putIfAbsent(row.read<String>('product_id'), () => [])
+          .add(row.data);
+    }
+    final cache = <String, String>{};
+    Future<String> clone(
+      String table,
+      Map<String, Object?> source,
+      String merchant,
+      String branch,
+    ) async {
+      final original = source['id'] as String;
+      final key =
+          '$table:${merchant.length}:$merchant:${branch.length}:$branch:$original';
+      if (cache.containsKey(key)) return cache[key]!;
+      final existing = table == 'units' ? unitsById : categoriesById;
+      var attempt = 0;
+      late String id;
+      do {
+        id = const Uuid().v5(
+          '6ba7b811-9dad-11d1-80b4-00c04fd430c8',
+          '$key:${attempt++}',
+        );
+      } while (existing.containsKey(id));
+      if (table == 'units') {
+        await customStatement(
+          'INSERT INTO units (id, merchant_id, branch_id, legacy_source_id, name, symbol, scale, created_at) SELECT ?, ?, ?, id, name, symbol, scale, created_at FROM units WHERE id = ?',
+          [id, merchant, branch, original],
+        );
+      } else {
+        await customStatement(
+          'INSERT INTO categories (id, merchant_id, branch_id, name, description, created_at) SELECT ?, ?, ?, name, description, created_at FROM categories WHERE id = ?',
+          [id, merchant, branch, original],
+        );
+      }
+      existing[id] = {'id': id};
+      return cache[key] = id;
+    }
+
+    for (final row in candidates) {
+      final id = row.read<String>('id');
+      final merchant = row.read<String>('merchant_id');
+      final branch = row.read<String>('branch_id');
+      final base = unitsById[row.read<String>('base_unit_id')];
+      final categoryId = row.readNullable<String>('category_id');
+      final category = categoryId == null ? null : categoriesById[categoryId];
+      final productLinks = linksByProduct[id] ?? [];
+      bool validUnit(Map<String, Object?>? unit) =>
+          unit != null &&
+          unit['merchant_id'] == merchant &&
+          unit['branch_id'] == null &&
+          (unit['scale'] as int) > 0;
+      if (!validUnit(base) ||
+          (categoryId != null &&
+              (category == null ||
+                  category['merchant_id'] != merchant ||
+                  category['branch_id'] != null)) ||
+          productLinks.any(
+            (link) =>
+                !validUnit(unitsById[link['unit_id']]) ||
+                (link['conversion_factor'] as int) <= 0,
+          )) {
+        continue;
+      }
+      final newBase = await clone('units', base!, merchant, branch);
+      final newCategory = category == null
+          ? null
+          : await clone('categories', category, merchant, branch);
+      for (final link in productLinks) {
+        final newUnit = await clone(
+          'units',
+          unitsById[link['unit_id']]!,
+          merchant,
+          branch,
+        );
+        await customStatement(
+          'UPDATE product_units SET unit_id = ? WHERE id = ?',
+          [newUnit, link['id']],
+        );
+      }
+      await customStatement(
+        'UPDATE products SET branch_id = ?, base_unit_id = ?, category_id = ? WHERE id = ?',
+        [branch, newBase, newCategory, id],
+      );
+    }
+  }
+
   Future<void> _validateHistoricalSchema(int version) async {
     final rows = await customSelect(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
@@ -286,7 +440,11 @@ class AppDatabase extends _$AppDatabase {
       throw StateError('Unexpected version $version database table set.');
     }
     for (final table in tables) {
-      await _validateHistoricalColumns(table, includeV5: version >= 5);
+      await _validateHistoricalColumns(
+        table,
+        includeV5: version >= 5,
+        includeV8: version >= 8,
+      );
     }
   }
 
@@ -364,11 +522,14 @@ class AppDatabase extends _$AppDatabase {
     TableInfo<Table, Object?> table, {
     int legacyMilestone = 28,
     bool includeV5 = false,
+    bool includeV8 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
-      if (name == 'customers') ...{'branch_id', 'is_walk_in'},
-      if (name == 'suppliers') 'branch_id',
+      if (!includeV8 && name == 'customers') ...{'branch_id', 'is_walk_in'},
+      if (!includeV8 && name == 'suppliers') 'branch_id',
+      if ({'products', 'categories', 'units'}.contains(name)) 'branch_id',
+      if (name == 'units') 'legacy_source_id',
       if (!includeV5) ...?_v5Columns[name],
       if (legacyMilestone < 28 && name == 'users') 'branch_id',
       if (legacyMilestone < 26 && (name == 'sales' || name == 'purchases')) ...{

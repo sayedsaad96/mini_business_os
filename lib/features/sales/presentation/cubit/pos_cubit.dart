@@ -9,6 +9,7 @@ import '../../../parties/domain/models/customer.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import '../../../products/domain/models/product.dart';
+import '../../../products/domain/models/product_packaging_unit.dart';
 import '../../../products/domain/models/unit.dart';
 import '../../../products/domain/repositories/product_repository.dart';
 import '../../domain/models/cart.dart';
@@ -57,9 +58,10 @@ class PosCubit extends Cubit<PosState> {
       _merchantId = merchantId;
       _branchId = branchId;
       _deviceId = device?.id;
-      final products = await _productRepo.getProducts();
+      final products = await _productRepo.getProducts(merchantId: merchantId, branchId: branchId);
       final categories = await _productRepo.getCategories(
         merchantId: merchantId,
+        branchId: branchId,
       );
       var accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
       await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
@@ -134,15 +136,29 @@ class PosCubit extends Cubit<PosState> {
     final cleanBarcode = barcode.trim();
     if (cleanBarcode.isEmpty) return false;
 
-    final match = state.products.where(
-      (p) => p.barcode == cleanBarcode || p.sku == cleanBarcode,
-    ).firstOrNull;
-
-    if (match != null) {
-      addToCart(match);
-      return true;
+    final matches = <({Product product, ProductPackagingUnit? packaging})>[];
+    for (final product in state.products.where((product) => product.isActive)) {
+      if (product.barcode == cleanBarcode || product.sku == cleanBarcode) {
+        matches.add((product: product, packaging: null));
+      }
+      for (final packaging in product.packagingUnits) {
+        if (packaging.barcode == cleanBarcode) {
+          matches.add((product: product, packaging: packaging));
+        }
+      }
     }
-    return false;
+    final match = matches.singleOrNull;
+    if (match == null) return false;
+
+    final packaging = match.packaging;
+    if (packaging == null) {
+      addToCart(match.product);
+    } else {
+      addToCart(match.product, unit: packaging.unit,
+        customPrice: packaging.sellingPrice ?? match.product.defaultSellingPrice.multiply(packaging.conversionFactor),
+        baseUnitMultiplier: packaging.conversionFactor);
+    }
+    return true;
   }
 
   void updateItemQuantity(String itemId, Quantity newQuantity) {

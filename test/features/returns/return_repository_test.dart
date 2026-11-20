@@ -80,6 +80,7 @@ void main() {
           UnitsCompanion.insert(
             id: 'u-piece',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'Piece',
             symbol: 'pc',
             scale: const Value(1000),
@@ -90,6 +91,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'prod-milk',
             merchantId: merchantId,
+            branchId: const Value(branchId),
             name: 'لبن جهينة 1 لتر',
             baseUnitId: 'u-piece',
             defaultSellingPrice: 4000, // 40.00 EGP
@@ -664,6 +666,7 @@ void main() {
             ProductsCompanion.insert(
               id: 'prod-juice',
               merchantId: merchantId,
+              branchId: const Value(branchId),
               name: 'عصير راني خوخ',
               baseUnitId: 'u-piece',
               defaultSellingPrice: 5000, // 50.00 EGP

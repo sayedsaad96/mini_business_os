@@ -79,6 +79,7 @@ class SaleRepositoryImpl implements SaleRepository {
         // Query product and existing stock level to snapshot MWA cost
         final stock = await StockQuantity.load(_db, merchantId: sale.merchantId,
             branchId: sale.branchId, productId: item.productId);
+        await stock.requireCatalogConversion(_db, item.unitId, item.baseUnitMultiplier);
         final stockRow = stock.level;
         final issue = stock.product.trackStock
             ? stock.issue(stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier))

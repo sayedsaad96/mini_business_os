@@ -24,6 +24,7 @@ void main() {
   const branch = 'branch';
   const otherBranch = 'other-branch';
   const counted = 'counted';
+  const otherCounted = 'other-counted';
   const available = 'available';
   late AppDatabase db;
   late StaffRepositoryImpl staff;
@@ -60,7 +61,7 @@ void main() {
           saleId: 'sale-$branchId-$productId',
           productId: productId,
           productName: productId,
-          unitId: 'unit',
+          unitId: branchId == branch ? 'unit' : 'other-unit',
           unitName: 'قطعة',
           quantity: const Quantity(1),
           unitPrice: const Money(10),
@@ -163,10 +164,16 @@ void main() {
             name: 'Buyer',
           ),
         );
-    await db.into(db.customers).insert(CustomersCompanion.insert(
-      id: 'other-customer', merchantId: merchant,
-      branchId: const Value(otherBranch), name: 'Second branch buyer',
-    ));
+    await db
+        .into(db.customers)
+        .insert(
+          CustomersCompanion.insert(
+            id: 'other-customer',
+            merchantId: merchant,
+            branchId: const Value(otherBranch),
+            name: 'Second branch buyer',
+          ),
+        );
     await db
         .into(db.suppliers)
         .insert(
@@ -177,25 +184,36 @@ void main() {
             name: 'Supplier',
           ),
         );
-    await db
-        .into(db.units)
-        .insert(
-          UnitsCompanion.insert(
-            id: 'unit',
-            merchantId: merchant,
-            name: 'قطعة',
-            symbol: 'ق',
-          ),
-        );
-    for (final id in [counted, available]) {
+    for (final (branchId, unitId) in [
+      (branch, 'unit'),
+      (otherBranch, 'other-unit'),
+    ]) {
+      await db
+          .into(db.units)
+          .insert(
+            UnitsCompanion.insert(
+              id: unitId,
+              merchantId: merchant,
+              branchId: Value(branchId),
+              name: 'قطعة',
+              symbol: 'ق',
+            ),
+          );
+    }
+    for (final (id, branchId, unitId) in [
+      (counted, branch, 'unit'),
+      (available, branch, 'unit'),
+      (otherCounted, otherBranch, 'other-unit'),
+    ]) {
       await db
           .into(db.products)
           .insert(
             ProductsCompanion.insert(
               id: id,
               merchantId: merchant,
+              branchId: Value(branchId),
               name: id,
-              baseUnitId: 'unit',
+              baseUnitId: unitId,
               defaultSellingPrice: 10,
               purchaseCost: 10,
             ),
@@ -204,7 +222,7 @@ void main() {
     for (final (branchId, productId) in [
       (branch, counted),
       (branch, available),
-      (otherBranch, counted),
+      (otherBranch, otherCounted),
     ]) {
       await inventory.recordMovement(
         StockMovement(
@@ -252,7 +270,8 @@ void main() {
       expect(await db.select(db.purchases).get(), isEmpty);
 
       await sell(available);
-      await sell(counted, branchId: otherBranch);
+      await expectLater(sell(counted, branchId: otherBranch), throwsStateError);
+      await sell(otherCounted, branchId: otherBranch);
       final cancelled = await counts.cancel(count.id);
       expect(cancelled.status, StockCountStatus.cancelled);
       expect(
@@ -318,6 +337,36 @@ void main() {
       );
     },
   );
+
+  test('an unchanged count can post after its base unit is migrated', () async {
+    final count = await counts.start(branchId: branch, productIds: {counted});
+    await db
+        .into(db.units)
+        .insert(
+          UnitsCompanion.insert(
+            id: 'branch-copy',
+            merchantId: merchant,
+            branchId: const Value(branch),
+            legacySourceId: const Value('unit'),
+            name: 'قطعة',
+            symbol: 'ق',
+          ),
+        );
+    await (db.update(db.products)..where((p) => p.id.equals(counted))).write(
+      const ProductsCompanion(baseUnitId: Value('branch-copy')),
+    );
+    await counts.submit(
+      countId: count.id,
+      quantities: {counted: const Quantity(8)},
+    );
+    await signIn('manager');
+
+    expect((await counts.post(count.id)).status, StockCountStatus.posted);
+    expect(
+      (await inventory.getStockLevel(branch, counted))!.currentQuantity,
+      const Quantity(8),
+    );
+  });
 
   test('stale snapshot stops posting without releasing its freezes', () async {
     final count = await counts.start(

@@ -94,6 +94,39 @@ void main() {
   });
 
   group('BackupRepositoryImpl Integration Tests', () {
+    test('restores v8 catalog ownership from history and retains it in a v9 backup', () async {
+      await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
+        id: 'stock', merchantId: 'm-1', branchId: 'b-1', productId: 'prod-1',
+        currentQuantityValue: BigInt.one,
+      ));
+      final backup = await repository.createBackupPackage(merchantId: 'm-1');
+      for (final table in ['products', 'units', 'categories']) {
+        for (final row in backup.data[table]!) {
+          row.remove('branchId');
+          row.remove('legacySourceId');
+        }
+      }
+      final legacy = BackupPackage(
+        manifest: BackupManifest.fromJson({
+          ...backup.manifest.toJson(), 'schemaVersion': 8,
+          'checksum': BackupPackage.computeChecksum(backup.data),
+        }),
+        data: backup.data,
+      );
+      await repository.restoreFromPackage(legacy);
+      final product = await db.select(db.products).getSingle();
+      expect(product.branchId, 'b-1');
+      expect(product.baseUnitId, isNot('unit-piece'));
+      expect((await db.select(db.stockLevels).getSingle()).currentQuantityValue, BigInt.one);
+
+      final current = await repository.createBackupPackage(merchantId: 'm-1');
+      await repository.restoreFromPackage(current);
+      final restored = await db.select(db.products).getSingle();
+      expect(restored.branchId, 'b-1');
+      expect(restored.baseUnitId, product.baseUnitId);
+      expect(await db.select(db.units).get(), hasLength(2));
+    });
+
     test('rejects an active count without its stock lock atomically', () async {
       await db
           .into(db.stockCounts)

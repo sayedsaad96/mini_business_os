@@ -209,7 +209,7 @@ class SyncRepositoryImpl implements SyncRepository {
       );
 
       for (final update in remoteUpdates) {
-        await _applyRemoteUpdate(update);
+        await _applyRemoteUpdate(update, merchantId: merchantId, branchId: branchId);
       }
 
       _lastPulledAt = DateTime.now();
@@ -219,7 +219,9 @@ class SyncRepositoryImpl implements SyncRepository {
     }
   }
 
-  Future<void> _applyRemoteUpdate(SyncRemoteUpdate update) async {
+  Future<void> _applyRemoteUpdate(SyncRemoteUpdate update, {
+    required String merchantId, required String? branchId,
+  }) async {
     switch (update.action) {
       case 'approval':
         // Update ApprovalRequest table locally
@@ -250,11 +252,13 @@ class SyncRepositoryImpl implements SyncRepository {
         break;
 
       case 'upsert':
-        if (update.entityType == 'product') {
+        if (update.entityType == 'product' && branchId != null) {
           final name = update.data['name'] as String?;
           final defaultPrice = update.data['default_selling_price'] as int?;
           if (name != null || defaultPrice != null) {
-            await (_db.update(_db.products)..where((tbl) => tbl.id.equals(update.entityId))).write(
+            await (_db.update(_db.products)..where((tbl) =>
+              tbl.id.equals(update.entityId) & tbl.merchantId.equals(merchantId) &
+              tbl.branchId.equals(branchId))).write(
               ProductsCompanion(
                 name: name != null ? Value(name) : const Value.absent(),
                 defaultSellingPrice: defaultPrice != null ? Value(defaultPrice) : const Value.absent(),
