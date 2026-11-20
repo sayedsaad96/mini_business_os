@@ -28,7 +28,12 @@ abstract class StaffRepository {
 
   Future<void> setStaffPin({required String id, required String newPin});
 
-  Future<bool> verifyStaffPin({required String id, required String pin});
+  Future<bool> verifyStaffPin({
+    required String id,
+    required String pin,
+    String? merchantId,
+    String? branchId,
+  });
 
   Future<UserProfile?> verifyAnyManagerOrOwnerPin({
     required String merchantId,

@@ -18,6 +18,8 @@ import 'package:mini_business_os/features/auth/presentation/screens/approval_aud
 import 'package:mini_business_os/features/auth/presentation/screens/policy_settings_screen.dart';
 import 'package:mini_business_os/features/auth/presentation/screens/staff_management_screen.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   late AppDatabase db;
   const merchantId = 'm-scr-1';
@@ -25,7 +27,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    await setupInjection(testDb: db);
+    await setupTestInjection(testDb: db);
 
     // Setup base merchant and branch
     await db.into(db.merchants).insert(
@@ -49,7 +51,7 @@ void main() {
     // Seed Owner and Cashier
     await db.into(db.devices).insert(DevicesCompanion.insert(id: 'register', merchantId: merchantId,
       branchId: const Value(branchId), deviceName: 'Register', platform: 'test'));
-    final staffRepo = StaffRepositoryImpl(db);
+    final staffRepo = StaffRepositoryImpl(db, credentials: testStaffPinCredentials(db));
     final owner = await staffRepo.createStaffMember(
       merchantId: merchantId,
       branchId: branchId,

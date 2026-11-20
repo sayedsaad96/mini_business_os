@@ -69,7 +69,7 @@ class MockStaffRepository implements StaffRepository {
   Future<void> setStaffPin({required String id, required String newPin}) async {}
 
   @override
-  Future<bool> verifyStaffPin({required String id, required String pin}) async {
+  Future<bool> verifyStaffPin({required String id, required String pin, String? merchantId, String? branchId}) async {
     return pin == '1234';
   }
 

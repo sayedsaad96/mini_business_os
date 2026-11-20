@@ -13,13 +13,15 @@ import 'package:mini_business_os/features/parties/domain/models/party_transactio
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
 import 'package:mini_business_os/features/parties/presentation/screens/dialogs/money_transfer_dialog.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   late AppDatabase db;
 
   setUp(() async {
     resetAppRouter();
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    await setupInjection(testDb: db);
+    await setupTestInjection(testDb: db);
 
     // Pre-activate device with Garment Supplies preset
     await getIt<ActivationRepository>().activateDevice(

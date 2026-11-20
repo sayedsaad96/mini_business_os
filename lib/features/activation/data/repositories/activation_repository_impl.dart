@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../auth/data/repositories/staff_repository_impl.dart';
+import '../../../auth/data/services/staff_pin_credentials.dart';
 import '../../../auth/domain/models/user_role.dart';
 import '../../domain/models/activation_payload.dart';
 import '../../domain/models/business_preset.dart';
@@ -13,9 +14,13 @@ import '../../domain/repositories/activation_repository.dart';
 class ActivationRepositoryImpl implements ActivationRepository {
   final AppDatabase _db;
   final Uuid _uuid;
+  final StaffPinCredentials? _credentials;
 
-  ActivationRepositoryImpl(this._db, [Uuid? uuid])
-    : _uuid = uuid ?? const Uuid();
+  ActivationRepositoryImpl(
+    this._db, {
+    Uuid? uuid,
+    this._credentials,
+  }) : _uuid = uuid ?? const Uuid();
 
   @override
   Future<bool> isDeviceActivated() async {
@@ -126,13 +131,18 @@ class ActivationRepositoryImpl implements ActivationRepository {
             ),
           );
 
-      final owner = await StaffRepositoryImpl(_db, _uuid).createStaffMember(
-        merchantId: merchantId,
-        branchId: branchId,
-        name: 'المالك الأساسي',
-        role: UserRole.owner,
-        pin: ownerPin,
-      );
+      final owner =
+          await StaffRepositoryImpl(
+            _db,
+            uuid: _uuid,
+            credentials: _credentials,
+          ).createStaffMember(
+            merchantId: merchantId,
+            branchId: branchId,
+            name: 'المالك الأساسي',
+            role: UserRole.owner,
+            pin: ownerPin,
+          );
 
       // 5. Insert Audit Log
       await _db

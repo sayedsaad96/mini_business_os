@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
@@ -7,13 +10,18 @@ import 'package:mini_business_os/features/auth/data/services/staff_auth_service_
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   late AppDatabase db;
   late StaffRepositoryImpl staffRepo;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    staffRepo = StaffRepositoryImpl(db);
+    staffRepo = StaffRepositoryImpl(
+      db,
+      credentials: testStaffPinCredentials(db),
+    );
 
     await db
         .into(db.merchants)
@@ -43,6 +51,72 @@ void main() {
   });
 
   group('StaffRepositoryImpl Integration Tests', () {
+    test(
+      'employees with the same PIN get different stored verifiers',
+      () async {
+        for (final name in ['First employee', 'Second employee']) {
+          await staffRepo.createStaffMember(
+            merchantId: 'm-1',
+            branchId: 'b-1',
+            name: name,
+            role: UserRole.cashier,
+            pin: '7416',
+          );
+        }
+        final users = await db.select(db.users).get();
+        expect(users.map((user) => user.pinHash).toSet(), hasLength(2));
+        for (final user in users) {
+          expect(
+            await staffRepo.verifyStaffPin(id: user.id, pin: '7416'),
+            isTrue,
+          );
+        }
+      },
+    );
+
+    test(
+      'only correct proof upgrades a legacy PIN and preserves the user',
+      () async {
+        const pin = '3852';
+        final legacy = sha256
+            .convert(utf8.encode('$pin:mini_pos_salt_2026'))
+            .toString();
+        await db
+            .into(db.users)
+            .insert(
+              UsersCompanion.insert(
+                id: 'legacy',
+                merchantId: 'm-1',
+                branchId: const Value('b-1'),
+                name: 'Legacy owner',
+                role: 'owner',
+                pinHash: legacy,
+              ),
+            );
+
+        expect(
+          await staffRepo.verifyStaffPin(id: 'legacy', pin: '1280'),
+          isFalse,
+        );
+        expect(
+          await staffRepo.verifyStaffPin(
+            id: 'legacy',
+            pin: pin,
+            merchantId: 'm-1',
+            branchId: 'other-branch',
+          ),
+          isFalse,
+        );
+        expect((await db.select(db.users).getSingle()).pinHash, legacy);
+        expect(await staffRepo.verifyStaffPin(id: 'legacy', pin: pin), isTrue);
+        final upgraded = await db.select(db.users).getSingle();
+        expect(upgraded.pinHash, isNot(legacy));
+        expect(upgraded.id, 'legacy');
+        expect(upgraded.role, 'owner');
+        expect(await staffRepo.verifyStaffPin(id: 'legacy', pin: pin), isTrue);
+      },
+    );
+
     test('PIN login creates a scoped session and lock removes it', () async {
       await db
           .into(db.devices)
@@ -64,7 +138,7 @@ void main() {
       );
       final auth = StaffAuthServiceImpl(
         staffRepo,
-        ActivationRepositoryImpl(db),
+        ActivationRepositoryImpl(db, credentials: testStaffPinCredentials(db)),
       );
       expect(auth.isLocked, isTrue);
       expect(await auth.switchActiveUser(userId: user.id, pin: '1234'), isTrue);

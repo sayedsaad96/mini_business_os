@@ -8,7 +8,8 @@ and Android. It stores operational data locally in SQLite through Drift.
 Install Flutter 3.47.9 with Dart 3.13.7 from the
 [Flutter SDK archive](https://docs.flutter.dev/install/archive). For Windows
 builds, install Visual Studio 2022 with the Desktop development with C++
-workload. For Android builds, use JDK 21 and the Android SDK and NDK selected by
+workload and the C++ ATL component required by secure storage. For Android
+builds, use JDK 21 and the Android SDK and NDK selected by
 the Flutter Gradle plugin. Run `flutter doctor -v` to check the toolchains.
 
 From the project root, resolve the locked dependencies and run the checks.

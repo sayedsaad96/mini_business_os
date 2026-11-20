@@ -1,4 +1,4 @@
-﻿import 'package:drift/drift.dart' hide isNotNull;
+import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
@@ -12,6 +12,8 @@ import 'package:mini_business_os/features/sync/data/repositories/sync_repository
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
 import 'package:mini_business_os/features/sync/data/services/mock_cloud_sync_client.dart';
 import 'package:uuid/uuid.dart';
+
+import '../../support/staff_pin_fixture.dart';
 
 void main() {
   late AppDatabase db;
@@ -29,8 +31,8 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    final staffRepo = StaffRepositoryImpl(db);
-    staffAuthService = StaffAuthServiceImpl(staffRepo, ActivationRepositoryImpl(db));
+    final staffRepo = StaffRepositoryImpl(db, credentials: testStaffPinCredentials(db));
+    staffAuthService = StaffAuthServiceImpl(staffRepo, ActivationRepositoryImpl(db, credentials: testStaffPinCredentials(db)));
     final cloudClient = MockCloudSyncClient();
     final connectivity = ConnectivityService(autoStart: false);
     syncRepo = SyncRepositoryImpl(db, cloudClient, connectivity);

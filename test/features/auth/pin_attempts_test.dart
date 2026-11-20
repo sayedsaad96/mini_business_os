@@ -7,10 +7,14 @@ import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
+import 'package:mini_business_os/features/auth/data/services/staff_pin_credentials.dart';
 import 'package:mini_business_os/features/auth/domain/models/pin_temporarily_blocked.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
+import 'package:mini_business_os/features/backup/domain/models/backup_manifest.dart';
+
+import '../../support/staff_pin_fixture.dart';
 
 Matcher blockedFor(int seconds) => isA<PinTemporarilyBlocked>().having(
   (error) => error.retryAfter,
@@ -23,17 +27,23 @@ void main() {
   late File databaseFile;
   late AppDatabase db;
   late StaffRepositoryImpl staff;
+  late StaffPinCredentials credentials;
   late DateTime now;
 
   void open() {
     db = AppDatabase.forTesting(NativeDatabase(databaseFile));
-    staff = StaffRepositoryImpl.withClock(db, () => now);
+    staff = StaffRepositoryImpl.withClock(
+      db,
+      () => now,
+      credentials: credentials,
+    );
   }
 
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('staff-pin-attempts-');
     databaseFile = File('${directory.path}/staff.sqlite');
     now = DateTime.utc(2026, 11, 20);
+    credentials = newTestStaffPinCredentials();
     open();
     await db
         .into(db.merchants)
@@ -155,7 +165,10 @@ void main() {
         role: UserRole.owner,
         pin: '7618',
       );
-      final auth = StaffAuthServiceImpl(staff, ActivationRepositoryImpl(db));
+      final auth = StaffAuthServiceImpl(
+        staff,
+        ActivationRepositoryImpl(db, credentials: testStaffPinCredentials(db)),
+      );
       addTearDown(auth.dispose);
       expect(
         await auth.switchActiveUser(userId: owner.id, pin: '7618'),
@@ -196,6 +209,17 @@ void main() {
   test(
     'portable backup omits local attempt state and restore preserves it',
     () async {
+      await db
+          .into(db.devices)
+          .insert(
+            DevicesCompanion.insert(
+              id: 'register',
+              merchantId: 'merchant',
+              branchId: const Value('branch'),
+              deviceName: 'Register',
+              platform: 'windows',
+            ),
+          );
       final owner = await staff.createStaffMember(
         merchantId: 'merchant',
         branchId: 'branch',
@@ -209,14 +233,18 @@ void main() {
 
       final backup = await BackupSerializer(db)
           .serialize(merchantId: 'merchant');
-      expect(backup.manifest.schemaVersion, 11);
+      expect(
+        backup.manifest.schemaVersion,
+        BackupManifest.currentSchemaVersion,
+      );
       expect(backup.data.keys, isNot(contains('staffPinAttempts')));
       expect(
         backup.manifest.entityCounts.keys,
         isNot(contains('staffPinAttempts')),
       );
       expect(backup.serialize(), isNot(contains('"1414"')));
-      await BackupDeserializer(db).restore(backup);
+      expect(backup.data['users']!.single, isNot(contains('pinHash')));
+      await BackupDeserializer(db, credentials: credentials).restore(backup);
       await expectLater(
         staff.verifyStaffPin(id: owner.id, pin: '7618'),
         throwsA(blockedFor(30)),

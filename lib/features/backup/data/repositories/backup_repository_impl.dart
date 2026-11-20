@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import '../../../../core/database/app_database.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import '../../domain/models/backup_validation_result.dart';
@@ -12,12 +11,10 @@ import '../services/backup_deserializer.dart';
 import '../services/backup_serializer.dart';
 
 class BackupRepositoryImpl implements BackupRepository {
-  final AppDatabase _db;
   final BackupSerializer _serializer;
   final BackupDeserializer _deserializer;
 
   BackupRepositoryImpl(
-    this._db,
     this._serializer,
     this._deserializer,
   );
@@ -79,7 +76,7 @@ class BackupRepositoryImpl implements BackupRepository {
 
       final package = BackupPackage.fromJson(parsed);
       final isMerchantMatch = package.manifest.merchantId == currentMerchantId;
-      final isSchemaSupported = package.manifest.schemaVersion <= _db.schemaVersion;
+      final isSchemaSupported = package.manifest.schemaVersion <= BackupManifest.currentSchemaVersion;
 
       final warnings = <String>[];
       if (!isMerchantMatch) {

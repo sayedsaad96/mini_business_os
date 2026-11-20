@@ -1,6 +1,9 @@
 import 'package:equatable/equatable.dart';
 
 class BackupManifest extends Equatable {
+  // The backup format evolves independently of the local SQLite schema.
+  static const currentSchemaVersion = 13;
+
   final String format;
   final int version;
   final String appVersion;

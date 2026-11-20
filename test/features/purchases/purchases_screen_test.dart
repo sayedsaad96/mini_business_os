@@ -14,13 +14,15 @@ import 'package:mini_business_os/features/parties/domain/repositories/party_repo
 import 'package:mini_business_os/features/products/domain/models/product.dart';
 import 'package:mini_business_os/features/products/domain/repositories/product_repository.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   late AppDatabase db;
 
   setUp(() async {
     resetAppRouter(initialLocation: '/home');
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    await setupInjection(testDb: db);
+    await setupTestInjection(testDb: db);
 
     // Pre-activate device
     await getIt<ActivationRepository>().activateDevice(

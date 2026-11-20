@@ -4,11 +4,15 @@ import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
+import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/backup/data/repositories/backup_repository_impl.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
 import 'package:mini_business_os/features/backup/domain/models/backup_manifest.dart';
 import 'package:mini_business_os/features/backup/domain/models/backup_package.dart';
+
+import '../../support/staff_pin_fixture.dart';
 
 void main() {
   late AppDatabase db;
@@ -20,8 +24,8 @@ void main() {
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     serializer = BackupSerializer(db);
-    deserializer = BackupDeserializer(db);
-    repository = BackupRepositoryImpl(db, serializer, deserializer);
+    deserializer = BackupDeserializer(db, credentials: testStaffPinCredentials(db));
+    repository = BackupRepositoryImpl(serializer, deserializer);
     tempDir = await Directory.systemTemp.createTemp('mbos_backup_test_');
 
     // Seed database
@@ -91,6 +95,66 @@ void main() {
     if (await tempDir.exists()) {
       await tempDir.delete(recursive: true);
     }
+  });
+
+  Future<StaffRepositoryImpl> enrollRegister() async {
+    await db.into(db.devices).insert(DevicesCompanion.insert(
+      id: 'register', merchantId: 'm-1', branchId: const Value('b-1'),
+      deviceName: 'Register', platform: 'windows',
+    ));
+    return StaffRepositoryImpl(db, credentials: testStaffPinCredentials(db));
+  }
+
+  test('staff backups omit verifiers and keep current local access on restore', () async {
+    final staff = await enrollRegister();
+    final owner = await staff.createStaffMember(
+      merchantId: 'm-1', branchId: 'b-1', name: 'Owner', role: UserRole.owner, pin: '6347',
+    );
+    final cashier = await staff.createStaffMember(
+      merchantId: 'm-1', branchId: 'b-1', name: 'Cashier', role: UserRole.cashier, pin: '4781',
+    );
+    final backup = await serializer.serialize(merchantId: 'm-1');
+    expect(backup.data['users'], everyElement(isNot(contains('pinHash'))));
+
+    await staff.setStaffPin(id: owner.id, newPin: '9514');
+    await staff.updateStaffMember(id: cashier.id, name: cashier.name, role: UserRole.cashier, isActive: false);
+    final oldCashier = backup.data['users']!.singleWhere((row) => row['id'] == cashier.id);
+    oldCashier['role'] = 'owner';
+    oldCashier['pinHash'] = 'old-backup-credential';
+    final oldSnapshot = BackupPackage(
+      manifest: BackupManifest.fromJson({...backup.manifest.toJson(),
+        'schemaVersion': 11, 'checksum': BackupPackage.computeChecksum(backup.data),
+      }),
+      data: backup.data,
+    );
+    await deserializer.restore(oldSnapshot);
+    expect(await staff.verifyStaffPin(id: owner.id, pin: '6347'), isFalse);
+    expect(await staff.verifyStaffPin(id: owner.id, pin: '9514'), isTrue);
+    final restoredCashier = await staff.getStaffById(cashier.id);
+    expect(restoredCashier!.isActive, isFalse);
+    expect(restoredCashier.role, UserRole.cashier);
+
+    await (db.update(db.branches)..where((branch) => branch.id.equals('b-1')))
+      .write(const BranchesCompanion(status: Value('inactive')));
+    await expectLater(deserializer.restore(oldSnapshot), throwsStateError);
+    expect((await db.select(db.branches).getSingle()).status, 'inactive');
+  });
+
+  test('a portable staff backup cannot register a replacement device', () async {
+    final staff = await enrollRegister();
+    await staff.createStaffMember(
+      merchantId: 'm-1', branchId: 'b-1', name: 'Owner', role: UserRole.owner, pin: '6347',
+    );
+    final backup = await serializer.serialize(merchantId: 'm-1');
+    final replacement = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(replacement.close);
+    await replacement.into(replacement.merchants).insert(MerchantsCompanion.insert(
+      id: 'unrelated', merchantCode: 'U', businessName: 'Current shop', businessPreset: 'general_trade',
+    ));
+    await expectLater(BackupDeserializer(replacement, credentials: testStaffPinCredentials(replacement))
+      .restore(backup, forceMerchantOverride: true), throwsStateError);
+    expect((await replacement.select(replacement.merchants).getSingle()).id, 'unrelated');
+    expect(await replacement.select(replacement.users).get(), isEmpty);
   });
 
   test('round trips cheques and rejects invalid ownership atomically', () async {

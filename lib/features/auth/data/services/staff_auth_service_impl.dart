@@ -70,8 +70,15 @@ class StaffAuthServiceImpl implements StaffAuthService {
     final attempt = ++_attempt;
     final scope = await _scope();
     final before = await _staffRepository.getStaffById(userId);
-    if (attempt != _attempt || !_matches(before, scope)) return false;
-    if (!await _staffRepository.verifyStaffPin(id: userId, pin: pin)) {
+    if (attempt != _attempt || scope == null || !_matches(before, scope)) {
+      return false;
+    }
+    if (!await _staffRepository.verifyStaffPin(
+      id: userId,
+      pin: pin,
+      merchantId: scope.merchantId,
+      branchId: scope.branchId,
+    )) {
       return false;
     }
     final after = await _staffRepository.getStaffById(userId);

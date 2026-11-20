@@ -13,6 +13,8 @@ import 'package:mini_business_os/features/sync/presentation/widgets/sync_status_
 import 'package:mini_business_os/features/sync/presentation/widgets/sync_status_sheet.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 class TestSyncCubit extends SyncCubit {
   TestSyncCubit({
     required super.syncRepository,
@@ -36,7 +38,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    await setupInjection(testDb: db);
+    await setupTestInjection(testDb: db);
 
     connectivityService = getIt<ConnectivityService>();
     connectivityService.setMockStatus(true);

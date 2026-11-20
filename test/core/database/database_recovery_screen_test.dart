@@ -3,7 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/app/app.dart';
 import 'package:mini_business_os/app/app_router.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
-import 'package:mini_business_os/core/di/injection.dart';
+
+import '../../support/staff_pin_fixture.dart';
 
 void main() {
   testWidgets(
@@ -18,7 +19,7 @@ void main() {
         ),
       );
       addTearDown(database.close);
-      await setupInjection(testDb: database);
+      await setupTestInjection(testDb: database);
       final router = createAppRouter();
       addTearDown(router.dispose);
 

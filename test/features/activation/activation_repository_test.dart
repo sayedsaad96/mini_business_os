@@ -4,13 +4,15 @@ import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   late AppDatabase db;
   late ActivationRepositoryImpl repository;
 
   setUp(() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    repository = ActivationRepositoryImpl(db);
+    repository = ActivationRepositoryImpl(db, credentials: testStaffPinCredentials(db));
   });
 
   tearDown(() async {

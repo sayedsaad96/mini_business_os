@@ -1,11 +1,16 @@
 import '../../../../core/database/app_database.dart';
+import '../../../auth/data/services/staff_pin_credentials.dart';
+import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
+import 'backup_local_access.dart';
 import 'backup_value_serializer.dart';
 
 class BackupDeserializer {
   final AppDatabase _db;
+  final BackupLocalAccess _localAccess;
 
-  BackupDeserializer(this._db);
+  BackupDeserializer(this._db, {StaffPinCredentials? credentials})
+    : _localAccess = BackupLocalAccess(_db, credentials ?? StaffPinCredentials());
 
   /// Atomically restores all database tables from the provided BackupPackage
   Future<void> restore(
@@ -19,6 +24,9 @@ class BackupDeserializer {
     }
 
     final data = package.data;
+    if (package.manifest.schemaVersion > BackupManifest.currentSchemaVersion) {
+      throw StateError('النسخة الاحتياطية تحتاج إصدارًا أحدث من التطبيق.');
+    }
     if (package.manifest.schemaVersion >= 6 &&
         !{
           'stockCounts',
@@ -46,6 +54,7 @@ class BackupDeserializer {
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
+      final access = await _localAccess.prepare(package);
       // Step A: Clear all tables in child-to-parent order
       await _db.delete(_db.paymentCheques).go();
       await _db.delete(_db.paymentAllocations).go();
@@ -95,14 +104,8 @@ class BackupDeserializer {
           final rows = data['branches']!.map((r) => Branch.fromJson(r));
           batch.insertAll(_db.branches, rows);
         }
-        if (data.containsKey('devices')) {
-          final rows = data['devices']!.map((r) => Device.fromJson(r));
-          batch.insertAll(_db.devices, rows);
-        }
-        if (data.containsKey('users')) {
-          final rows = data['users']!.map((r) => User.fromJson(r));
-          batch.insertAll(_db.users, rows);
-        }
+        batch.insertAll(_db.devices, access.devices);
+        batch.insertAll(_db.users, access.users);
 
         // Catalogs
         if (data.containsKey('categories')) {

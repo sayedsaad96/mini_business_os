@@ -15,13 +15,15 @@ import 'package:mini_business_os/features/auth/domain/services/staff_auth_servic
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/repositories/sale_repository.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late AppDatabase db;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    await setupInjection(testDb: db);
+    await setupTestInjection(testDb: db);
     await db
         .into(db.merchants)
         .insert(
@@ -105,7 +107,7 @@ void main() {
     String branchId = 'branch',
     String pin = '2481',
   }) async {
-    final user = await StaffRepositoryImpl(db).createStaffMember(
+    final user = await StaffRepositoryImpl(db, credentials: testStaffPinCredentials(db)).createStaffMember(
       merchantId: 'merchant',
       branchId: branchId,
       name: role.name,

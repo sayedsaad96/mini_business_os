@@ -7,12 +7,14 @@ import 'package:mini_business_os/features/activation/domain/models/business_pres
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
 import 'package:mini_business_os/features/reports/presentation/screens/reports_dashboard_screen.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   late AppDatabase db;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    await setupInjection(testDb: db);
+    await setupTestInjection(testDb: db);
 
     final actRepo = getIt<ActivationRepository>();
     await actRepo.activateDevice(

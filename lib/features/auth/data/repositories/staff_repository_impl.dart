@@ -10,28 +10,37 @@ import '../../domain/models/staff_session.dart';
 import '../../domain/models/user_profile.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/repositories/staff_repository.dart';
+import '../services/staff_pin_credentials.dart';
 
 class StaffRepositoryImpl implements StaffRepository {
   final AppDatabase _db;
   final Uuid _uuid;
   final StaffSession? Function()? _sessionForAdministration;
   final DateTime Function() _now;
+  final StaffPinCredentials _credentials;
 
-  StaffRepositoryImpl(this._db, [Uuid? uuid])
+  StaffRepositoryImpl(this._db, {Uuid? uuid, StaffPinCredentials? credentials})
     : _uuid = uuid ?? const Uuid(),
       _sessionForAdministration = null,
-      _now = DateTime.now;
+      _now = DateTime.now,
+      _credentials = credentials ?? StaffPinCredentials();
 
-  StaffRepositoryImpl.withClock(this._db, this._now)
-    : _uuid = const Uuid(),
-      _sessionForAdministration = null;
+  StaffRepositoryImpl.withClock(
+    this._db,
+    this._now, {
+    StaffPinCredentials? credentials,
+  }) : _uuid = const Uuid(),
+       _sessionForAdministration = null,
+       _credentials = credentials ?? StaffPinCredentials();
 
   StaffRepositoryImpl.forActiveDevice(
     this._db,
-    StaffSession? Function() session,
-  ) : _uuid = const Uuid(),
-      _sessionForAdministration = session,
-      _now = DateTime.now;
+    StaffSession? Function() session, {
+    StaffPinCredentials? credentials,
+  }) : _uuid = const Uuid(),
+       _sessionForAdministration = session,
+       _now = DateTime.now,
+       _credentials = credentials ?? StaffPinCredentials();
 
   static const String _salt = 'mini_pos_salt_2026';
   static const _firstCooldownAt = 5;
@@ -39,9 +48,58 @@ class StaffRepositoryImpl implements StaffRepository {
   static const _maxCooldownSeconds = 900;
   static const _maxCountedFailures = 10;
 
-  String _hashPin(String pin) {
-    final bytes = utf8.encode('$pin:$_salt');
-    return sha256.convert(bytes).toString();
+  bool _isAllowedPin(String pin) =>
+      RegExp(r'^\d{4}$').hasMatch(pin) && pin != '0000';
+
+  String _pinIdentity(String merchantId, String userId) =>
+      jsonEncode([merchantId, userId]);
+
+  Future<String> _sealPin(String merchantId, String userId, String pin) async {
+    // Acquire the SQLite write lock before a first use of the installation key.
+    // A second process cannot provision a different key for the same database.
+    await _db.customStatement('UPDATE users SET pin_hash = pin_hash WHERE 0');
+    final modernUser =
+        await (_db.select(_db.users)
+              ..where(
+                (user) =>
+                    user.pinHash.like('${StaffPinCredentials.modernPrefix}%'),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return _credentials.encode(
+      pin: pin,
+      identity: _pinIdentity(merchantId, userId),
+      allowSecretCreation: modernUser == null,
+    );
+  }
+
+  Future<bool> _matchesPin(User user, String pin) async {
+    if (!_isAllowedPin(pin)) return false;
+    if (StaffPinCredentials.isLegacy(user.pinHash)) {
+      final computed = sha256.convert(utf8.encode('$pin:$_salt')).toString();
+      var diff = 0;
+      for (var i = 0; i < computed.length; i++) {
+        diff |= computed.codeUnitAt(i) ^ user.pinHash.codeUnitAt(i);
+      }
+      return diff == 0;
+    }
+    return _credentials.verify(
+      pin: pin,
+      identity: _pinIdentity(user.merchantId, user.id),
+      verifier: user.pinHash,
+    );
+  }
+
+  Future<void> _upgradeLegacyPin(User user, String pin) async {
+    if (!StaffPinCredentials.isLegacy(user.pinHash)) return;
+    final sealed = await _sealPin(user.merchantId, user.id, pin);
+    final changed =
+        await (_db.update(_db.users)..where(
+              (row) =>
+                  row.id.equals(user.id) & row.pinHash.equals(user.pinHash),
+            ))
+            .write(UsersCompanion(pinHash: Value(sealed)));
+    if (changed != 1) throw StateError('تغيّر رمز الموظف أثناء التحقق');
   }
 
   @override
@@ -89,7 +147,7 @@ class StaffRepositoryImpl implements StaffRepository {
     _requirePinFormat(pin);
     final id = _uuid.v4();
     final now = DateTime.now();
-    final hashedPin = _hashPin(pin);
+    final hashedPin = await _sealPin(merchantId, id, pin);
 
     await _db
         .into(_db.users)
@@ -157,14 +215,14 @@ class StaffRepositoryImpl implements StaffRepository {
         if (staff == null) throw StateError('الموظف غير متاح');
         await _requireOwner(session, staff.merchantId, staff.branchId);
         _requirePinFormat(newPin);
-        final hashed = _hashPin(newPin);
+        final hashed = await _sealPin(staff.merchantId, id, newPin);
         await (_db.update(_db.users)..where((u) => u.id.equals(id))).write(
           UsersCompanion(pinHash: Value(hashed)),
         );
       });
 
   void _requirePinFormat(String pin) {
-    if (!RegExp(r'^\d{4}$').hasMatch(pin) || pin == '0000') {
+    if (!_isAllowedPin(pin)) {
       throw ArgumentError(
         'اختر رمزًا من أربعة أرقام مختلفًا عن الرمز الافتراضي',
       );
@@ -226,18 +284,28 @@ class StaffRepositoryImpl implements StaffRepository {
   }
 
   @override
-  Future<bool> verifyStaffPin({required String id, required String pin}) =>
-      _db.transaction(() async {
-        final row = await (_db.select(
-          _db.users,
-        )..where((u) => u.id.equals(id))).getSingleOrNull();
-        if (row == null || !row.isActive) return false;
-        final scope = jsonEncode(['staff', id]);
-        final failures = await _checkAttemptLimit(scope);
-        final matches = row.pinHash == _hashPin(pin);
-        await _recordAttempt(scope, failures, success: matches);
-        return matches;
-      });
+  Future<bool> verifyStaffPin({
+    required String id,
+    required String pin,
+    String? merchantId,
+    String? branchId,
+  }) => _db.transaction(() async {
+    final row = await (_db.select(
+      _db.users,
+    )..where((u) => u.id.equals(id))).getSingleOrNull();
+    if (row == null ||
+        !row.isActive ||
+        (merchantId != null && row.merchantId != merchantId) ||
+        (branchId != null && row.branchId != branchId)) {
+      return false;
+    }
+    final scope = jsonEncode(['staff', id]);
+    final failures = await _checkAttemptLimit(scope);
+    final matches = await _matchesPin(row, pin);
+    if (matches) await _upgradeLegacyPin(row, pin);
+    await _recordAttempt(scope, failures, success: matches);
+    return matches;
+  });
 
   @override
   Future<UserProfile?> verifyAnyManagerOrOwnerPin({
@@ -248,7 +316,6 @@ class StaffRepositoryImpl implements StaffRepository {
   }) => _db.transaction(() async {
     final scope = jsonEncode(['approval', merchantId, branchId]);
     final failures = await _checkAttemptLimit(scope);
-    final hashed = _hashPin(pin);
     final users =
         await (_db.select(_db.users)..where(
               (u) =>
@@ -259,13 +326,19 @@ class StaffRepositoryImpl implements StaffRepository {
                       : u.branchId.equals(branchId)),
             ))
             .get();
-    final approver = users
-        .where(
-          (row) =>
-              row.pinHash == hashed &&
-              _safeRole(row.role).hierarchyLevel >= minimumRole.hierarchyLevel,
-        )
-        .singleOrNull;
+    User? approver;
+    for (final user in users) {
+      if (_safeRole(user.role).hierarchyLevel < minimumRole.hierarchyLevel) {
+        continue;
+      }
+      if (!await _matchesPin(user, pin)) continue;
+      if (approver != null) {
+        approver = null;
+        break;
+      }
+      approver = user;
+    }
+    if (approver != null) await _upgradeLegacyPin(approver, pin);
     await _recordAttempt(scope, failures, success: approver != null);
     return approver == null ? null : _mapUserToProfile(approver);
   });

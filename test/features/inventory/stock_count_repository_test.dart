@@ -7,6 +7,7 @@ import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
+import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
 import 'package:mini_business_os/features/inventory/data/repositories/inventory_repository_impl.dart';
@@ -20,6 +21,8 @@ import 'package:mini_business_os/features/sales/data/repositories/sale_repositor
 import '../../support/fixture_checkout_authorization.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
+
+import '../../support/staff_pin_fixture.dart';
 
 void main() {
   const merchant = 'merchant';
@@ -110,10 +113,10 @@ void main() {
   setUp(() async {
     now = DateTime.now();
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    staff = StaffRepositoryImpl(db);
+    staff = StaffRepositoryImpl(db, credentials: testStaffPinCredentials(db));
     auth = StaffAuthServiceImpl(
       staff,
-      ActivationRepositoryImpl(db),
+      ActivationRepositoryImpl(db, credentials: testStaffPinCredentials(db)),
     );
     inventory = InventoryRepositoryImpl(db);
     counts = StockCountRepositoryImpl(db, auth, inventory);
@@ -438,13 +441,16 @@ void main() {
   test(
     'a restored count preserves the freeze and still validates its snapshot',
     () async {
+      await staff.createStaffMember(
+        merchantId: merchant, branchId: branch, name: 'Owner', role: UserRole.owner, pin: '8527',
+      );
       final count = await counts.start(branchId: branch, productIds: {counted});
       await counts.submit(
         countId: count.id,
         quantities: {counted: const Quantity(11)},
       );
       final backup = await BackupSerializer(db).serialize(merchantId: merchant);
-      await BackupDeserializer(db).restore(backup);
+      await BackupDeserializer(db, credentials: testStaffPinCredentials(db)).restore(backup);
 
       await expectLater(sell(counted), throwsStateError);
       await signIn('manager');

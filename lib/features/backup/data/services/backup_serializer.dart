@@ -5,9 +5,6 @@ import '../../domain/models/backup_package.dart';
 import 'backup_value_serializer.dart';
 
 class BackupSerializer {
-  // The v12 database change adds only device-local PIN attempt state.
-  static const _backupSchemaVersion = 11;
-
   final AppDatabase _db;
 
   BackupSerializer(this._db);
@@ -56,6 +53,9 @@ class BackupSerializer {
         _db.select(_db.devices)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.users, 'users',
         _db.select(_db.users)..where((t) => t.merchantId.equals(merchantId)));
+    for (final user in data['users']!) {
+      user.remove('pinHash');
+    }
     await collect(_db.categories, 'categories',
         _db.select(_db.categories)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.units, 'units',
@@ -167,7 +167,7 @@ class BackupSerializer {
       branchId: branchId,
       branchName: branchName,
       createdAt: DateTime.now(),
-      schemaVersion: _backupSchemaVersion,
+      schemaVersion: BackupManifest.currentSchemaVersion,
       checksum: checksum,
       entityCounts: entityCounts,
     );

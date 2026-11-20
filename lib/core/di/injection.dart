@@ -50,6 +50,7 @@ import '../../features/auth/data/repositories/staff_repository_impl.dart';
 import '../../features/auth/data/repositories/policy_repository_impl.dart';
 import '../../features/auth/data/repositories/approval_repository_impl.dart';
 import '../../features/auth/data/services/staff_auth_service_impl.dart';
+import '../../features/auth/data/services/staff_pin_credentials.dart';
 import '../../features/auth/data/services/approval_service_impl.dart';
 import '../../features/auth/presentation/cubit/staff_auth_cubit.dart';
 import '../../features/auth/presentation/cubit/staff_management_cubit.dart';
@@ -78,7 +79,8 @@ import '../../features/owner/presentation/cubit/decision_inbox_cubit.dart';
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
-Future<void> setupInjection({AppDatabase? testDb}) async {
+Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinCredentials}) async {
+  final pinCredentials = staffPinCredentials ?? StaffPinCredentials();
   if (getIt.isRegistered<OwnerPulseCubit>()) {
     await getIt.unregister<OwnerPulseCubit>();
   }
@@ -247,7 +249,7 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
 
   // Feature: Activation
   getIt.registerLazySingleton<ActivationRepository>(
-    () => ActivationRepositoryImpl(getIt<AppDatabase>()),
+    () => ActivationRepositoryImpl(getIt<AppDatabase>(), credentials: pinCredentials),
   );
   getIt.registerFactory<ActivationCubit>(
     () => ActivationCubit(getIt<ActivationRepository>()),
@@ -367,7 +369,9 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
 
   // Feature: Roles, Staff Permissions & Approval Engine
   getIt.registerLazySingleton<StaffRepository>(
-    () => StaffRepositoryImpl.forActiveDevice(getIt<AppDatabase>(), () => getIt<StaffAuthService>().activeSession),
+    () => StaffRepositoryImpl.forActiveDevice(
+      getIt<AppDatabase>(), () => getIt<StaffAuthService>().activeSession, credentials: pinCredentials,
+    ),
   );
   getIt.registerLazySingleton<PolicyRepository>(
     () => PolicyRepositoryImpl(getIt<AppDatabase>()),
@@ -412,11 +416,10 @@ Future<void> setupInjection({AppDatabase? testDb}) async {
     () => BackupSerializer(getIt<AppDatabase>()),
   );
   getIt.registerLazySingleton<BackupDeserializer>(
-    () => BackupDeserializer(getIt<AppDatabase>()),
+    () => BackupDeserializer(getIt<AppDatabase>(), credentials: pinCredentials),
   );
   getIt.registerLazySingleton<BackupRepository>(
     () => BackupRepositoryImpl(
-      getIt<AppDatabase>(),
       getIt<BackupSerializer>(),
       getIt<BackupDeserializer>(),
     ),

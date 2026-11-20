@@ -14,12 +14,14 @@ import 'package:mini_business_os/features/parties/domain/repositories/party_repo
 import 'package:mini_business_os/features/parties/presentation/screens/disbursement_voucher_screen.dart';
 import 'package:mini_business_os/features/parties/presentation/screens/receipt_voucher_screen.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   late AppDatabase db;
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    await setupInjection(testDb: db);
+    await setupTestInjection(testDb: db);
 
     final actRepo = getIt<ActivationRepository>();
     await actRepo.activateDevice(

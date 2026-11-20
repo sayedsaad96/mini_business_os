@@ -15,6 +15,8 @@ import 'package:mini_business_os/features/backup/presentation/dialogs/backup_ins
 import 'package:mini_business_os/features/backup/presentation/dialogs/restore_confirm_dialog.dart';
 import 'package:mini_business_os/features/backup/presentation/screens/backup_recovery_screen.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 class FakeBackupRepository implements BackupRepository {
   List<BackupManifest> manifests = [];
   bool safetySnapshotCalled = false;
@@ -113,7 +115,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    await setupInjection(testDb: db);
+    await setupTestInjection(testDb: db);
 
     fakeRepo = FakeBackupRepository();
     if (getIt.isRegistered<BackupCubit>()) {

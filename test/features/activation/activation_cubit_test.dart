@@ -6,6 +6,8 @@ import 'package:mini_business_os/features/activation/domain/models/business_pres
 import 'package:mini_business_os/features/activation/presentation/cubit/activation_cubit.dart';
 import 'package:mini_business_os/features/activation/presentation/cubit/activation_state.dart';
 
+import '../../support/staff_pin_fixture.dart';
+
 void main() {
   late AppDatabase db;
   late ActivationRepositoryImpl repository;
@@ -13,7 +15,7 @@ void main() {
 
   setUp(() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    repository = ActivationRepositoryImpl(db);
+    repository = ActivationRepositoryImpl(db, credentials: testStaffPinCredentials(db));
     cubit = ActivationCubit(repository);
   });
 

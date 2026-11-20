@@ -46,6 +46,8 @@ dependencies:
   uuid: ^4.4.0
   equatable: ^2.0.5
   crypto: ^3.0.6
+  flutter_secure_storage: ^11.2.0
+  pointycastle: ^4.0.0
 
 dev_dependencies:
   sqlite3: ^3.5.2
