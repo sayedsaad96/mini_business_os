@@ -112,7 +112,8 @@ class StaffRepositoryImpl implements StaffRepository {
       ..where((u) {
         var predicate = u.merchantId.equals(merchantId);
         if (!includeInactive) {
-          predicate = predicate & u.isActive.equals(true);
+          predicate =
+              predicate & u.isActive.equals(true) & u.pinHash.equals('').not();
         }
         if (branchId != null) {
           predicate = predicate & u.branchId.equals(branchId);
@@ -186,6 +187,9 @@ class StaffRepositoryImpl implements StaffRepository {
     final current = await getStaffById(id);
     if (current == null) throw StateError('الموظف غير متاح');
     await _requireOwner(session, current.merchantId, current.branchId);
+    if (current.needsPinEnrollment && isActive == true) {
+      throw StateError('أعد تسجيل الموظف لتعيين دوره ورمز دخوله');
+    }
     if (session != null &&
         (branchId != null && branchId != session.branchId ||
             id == session.userId &&
@@ -214,12 +218,60 @@ class StaffRepositoryImpl implements StaffRepository {
         final staff = await getStaffById(id);
         if (staff == null) throw StateError('الموظف غير متاح');
         await _requireOwner(session, staff.merchantId, staff.branchId);
+        if (staff.needsPinEnrollment) {
+          throw StateError('أعد تسجيل الموظف لتعيين دوره ورمز دخوله');
+        }
         _requirePinFormat(newPin);
         final hashed = await _sealPin(staff.merchantId, id, newPin);
         await (_db.update(_db.users)..where((u) => u.id.equals(id))).write(
           UsersCompanion(pinHash: Value(hashed)),
         );
       });
+
+  @override
+  Future<void> reenrollStaffMember({
+    required String id,
+    required UserRole role,
+    required String newPin,
+  }) => _administer((session) async {
+    if (session == null || role == UserRole.owner) {
+      throw StateError('إعادة التسجيل تحتاج جلسة المالك ودورًا وظيفيًا للموظف');
+    }
+    final staff = await getStaffById(id);
+    if (staff == null || !staff.needsPinEnrollment) {
+      throw StateError('هذا الموظف لا يحتاج إلى إعادة تسجيل');
+    }
+    await _requireOwner(session, staff.merchantId, staff.branchId);
+    _requirePinFormat(newPin);
+    final verifier = await _sealPin(staff.merchantId, id, newPin);
+    final changed =
+        await (_db.update(
+          _db.users,
+        )..where((row) => row.id.equals(id) & row.pinHash.equals(''))).write(
+          UsersCompanion(
+            pinHash: Value(verifier),
+            role: Value(role.name),
+            isActive: const Value(true),
+          ),
+        );
+    if (changed != 1) throw StateError('تغيّر حساب الموظف أثناء إعادة التسجيل');
+    await _db
+        .into(_db.auditLogs)
+        .insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: session.merchantId,
+            branchId: Value(session.branchId),
+            userId: Value(session.userId),
+            action: 'staff_pin_reenrolled',
+            entityType: 'staff',
+            entityId: id,
+            detailsJson: Value(
+              jsonEncode({'role': role.name, 'deviceId': session.deviceId}),
+            ),
+          ),
+        );
+  });
 
   void _requirePinFormat(String pin) {
     if (!_isAllowedPin(pin)) {
@@ -295,6 +347,7 @@ class StaffRepositoryImpl implements StaffRepository {
     )..where((u) => u.id.equals(id))).getSingleOrNull();
     if (row == null ||
         !row.isActive ||
+        row.pinHash.isEmpty ||
         (merchantId != null && row.merchantId != merchantId) ||
         (branchId != null && row.branchId != branchId)) {
       return false;
@@ -404,7 +457,8 @@ class StaffRepositoryImpl implements StaffRepository {
       branchId: row.branchId,
       name: row.name,
       role: _safeRole(row.role),
-      isActive: row.isActive,
+      isActive: row.isActive && row.pinHash.isNotEmpty,
+      needsPinEnrollment: row.pinHash.isEmpty,
       createdAt: row.createdAt,
     );
   }

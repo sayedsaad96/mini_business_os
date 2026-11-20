@@ -450,7 +450,7 @@ void main() {
         quantities: {counted: const Quantity(11)},
       );
       final backup = await BackupSerializer(db).serialize(merchantId: merchant);
-      await BackupDeserializer(db, credentials: testStaffPinCredentials(db)).restore(backup);
+      await BackupDeserializer.forTesting(db, credentials: testStaffPinCredentials(db)).restore(backup);
 
       await expectLater(sell(counted), throwsStateError);
       await signIn('manager');

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../auth/data/services/staff_pin_credentials.dart';
+import '../../../auth/domain/models/staff_session.dart';
 import '../../domain/models/backup_package.dart';
 
 class BackupLocalAccess {
@@ -11,8 +12,9 @@ class BackupLocalAccess {
   final StaffPinCredentials _credentials;
 
   Future<({List<User> users, List<Device> devices})> prepare(
-    BackupPackage package,
-  ) async {
+    BackupPackage package, {
+    StaffSession? restoringOwner,
+  }) async {
     final data = package.data;
     final users = (data['users'] ?? const [])
         .map((row) => User.fromJson({...row, 'pinHash': ''}))
@@ -24,7 +26,10 @@ class BackupLocalAccess {
               ..limit(2))
             .get();
     final sourceDevices = devices.where((device) => device.isActive);
-    if (currentDevices.isEmpty && sourceDevices.isEmpty && users.isEmpty) {
+    if (restoringOwner == null &&
+        currentDevices.isEmpty &&
+        sourceDevices.isEmpty &&
+        users.isEmpty) {
       return (users: users, devices: devices);
     }
 
@@ -46,9 +51,7 @@ class BackupLocalAccess {
               branch.merchantId == merchantId &&
               branch.status == 'active',
         )) {
-      throw StateError(
-        'تحتاج استعادة هذه النسخة إلى الجهاز المسجل أو إلى إعادة تسجيل معتمدة.',
-      );
+      throw StateError('تحتاج استعادة هذه النسخة إلى الجهاز المسجّل للفرع.');
     }
 
     final localBranch =
@@ -90,6 +93,13 @@ class BackupLocalAccess {
       throw StateError(
         'لا يمكن استعادة النسخة من دون حساب مالك محلي صالح لهذا الفرع.',
       );
+    }
+    if (restoringOwner != null &&
+        (restoringOwner.merchantId != merchantId ||
+            restoringOwner.branchId != activeBranchId ||
+            restoringOwner.deviceId != current.id ||
+            !owners.any((owner) => owner.id == restoringOwner.userId))) {
+      throw StateError('استعادة النسخة تحتاج جلسة مالك الفرع على هذا الجهاز.');
     }
     if (staff.any(
       (user) => user.isActive && StaffPinCredentials.isModern(user.pinHash),

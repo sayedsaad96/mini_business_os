@@ -28,6 +28,12 @@ abstract class StaffRepository {
 
   Future<void> setStaffPin({required String id, required String newPin});
 
+  Future<void> reenrollStaffMember({
+    required String id,
+    required UserRole role,
+    required String newPin,
+  });
+
   Future<bool> verifyStaffPin({
     required String id,
     required String pin,

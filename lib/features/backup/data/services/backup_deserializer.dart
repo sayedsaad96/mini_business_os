@@ -1,5 +1,6 @@
 import '../../../../core/database/app_database.dart';
 import '../../../auth/data/services/staff_pin_credentials.dart';
+import '../../../auth/domain/models/staff_session.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import 'backup_local_access.dart';
@@ -8,8 +9,18 @@ import 'backup_value_serializer.dart';
 class BackupDeserializer {
   final AppDatabase _db;
   final BackupLocalAccess _localAccess;
+  final StaffSession? Function()? _currentSession;
 
-  BackupDeserializer(this._db, {StaffPinCredentials? credentials})
+  BackupDeserializer(
+    AppDatabase db, {
+    required StaffSession? Function() currentSession,
+    StaffPinCredentials? credentials,
+  }) : this._(db, currentSession, credentials);
+
+  BackupDeserializer.forTesting(AppDatabase db, {StaffPinCredentials? credentials})
+    : this._(db, null, credentials);
+
+  BackupDeserializer._(this._db, this._currentSession, StaffPinCredentials? credentials)
     : _localAccess = BackupLocalAccess(_db, credentials ?? StaffPinCredentials());
 
   /// Atomically restores all database tables from the provided BackupPackage
@@ -17,6 +28,10 @@ class BackupDeserializer {
     BackupPackage package, {
     bool forceMerchantOverride = false,
   }) async {
+    final session = _currentSession?.call();
+    if (_currentSession != null && session == null) {
+      throw StateError('سجّل الدخول بحساب المالك لاستعادة النسخة.');
+    }
     // 1. Verify Checksum integrity before touching database
     if (!package.verifyChecksum()) {
       throw StateError(
@@ -54,7 +69,7 @@ class BackupDeserializer {
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
-      final access = await _localAccess.prepare(package);
+      final access = await _localAccess.prepare(package, restoringOwner: session);
       // Grants are tied to the exact local draft and are invalid after a restore.
       await _db.delete(_db.postingApprovals).go();
       // Step A: Clear all tables in child-to-parent order
@@ -357,6 +372,9 @@ class BackupDeserializer {
           LIMIT 1
         ''').get();
         if (invalid.isNotEmpty) throw StateError('Invalid stock count locks.');
+      }
+      if (session != null && !identical(_currentSession?.call(), session)) {
+        throw StateError('تغيّرت جلسة المالك أثناء استعادة النسخة.');
       }
     });
   }

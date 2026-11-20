@@ -7,6 +7,7 @@ class UserProfile {
   final String name;
   final UserRole role;
   final bool isActive;
+  final bool needsPinEnrollment;
   final DateTime createdAt;
 
   const UserProfile({
@@ -16,6 +17,7 @@ class UserProfile {
     required this.name,
     required this.role,
     required this.isActive,
+    this.needsPinEnrollment = false,
     required this.createdAt,
   });
 
@@ -31,6 +33,7 @@ class UserProfile {
     String? name,
     UserRole? role,
     bool? isActive,
+    bool? needsPinEnrollment,
     DateTime? createdAt,
   }) {
     return UserProfile(
@@ -40,6 +43,7 @@ class UserProfile {
       name: name ?? this.name,
       role: role ?? this.role,
       isActive: isActive ?? this.isActive,
+      needsPinEnrollment: needsPinEnrollment ?? this.needsPinEnrollment,
       createdAt: createdAt ?? this.createdAt,
     );
   }

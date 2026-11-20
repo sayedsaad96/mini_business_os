@@ -21,9 +21,11 @@ class StaffManagementCubit extends Cubit<StaffManagementState> {
         branchId: branchId,
         includeInactive: includeInactive,
       );
-      emit(state.copyWith(staff: list, isLoading: false));
+      if (!isClosed) emit(state.copyWith(staff: list, isLoading: false));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'فشل تحميل فريق العمل: $e'));
+      if (!isClosed) {
+        emit(state.copyWith(isLoading: false, errorMessage: 'فشل تحميل فريق العمل: $e'));
+      }
     }
   }
 
@@ -87,6 +89,30 @@ class StaffManagementCubit extends Cubit<StaffManagementState> {
       return true;
     } catch (e) {
       emit(state.copyWith(errorMessage: 'فشل إعادة ضبط رمز PIN: $e'));
+      return false;
+    }
+  }
+
+  Future<bool> reenrollStaffMember({
+    required String merchantId,
+    String? branchId,
+    required String id,
+    required UserRole role,
+    required String newPin,
+  }) async {
+    emit(state.copyWith(isLoading: true));
+    try {
+      await _staffRepository.reenrollStaffMember(
+        id: id,
+        role: role,
+        newPin: newPin,
+      );
+      if (!isClosed) await loadStaff(merchantId: merchantId, branchId: branchId);
+      return true;
+    } catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(isLoading: false, errorMessage: 'فشل إعادة تسجيل الموظف: $e'));
+      }
       return false;
     }
   }

@@ -5,6 +5,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
+import 'package:mini_business_os/features/auth/data/services/staff_pin_credentials.dart';
+import 'package:mini_business_os/features/auth/domain/models/staff_session.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/backup/data/repositories/backup_repository_impl.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
@@ -24,7 +26,7 @@ void main() {
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     serializer = BackupSerializer(db);
-    deserializer = BackupDeserializer(db, credentials: testStaffPinCredentials(db));
+    deserializer = BackupDeserializer.forTesting(db, credentials: testStaffPinCredentials(db));
     repository = BackupRepositoryImpl(serializer, deserializer);
     tempDir = await Directory.systemTemp.createTemp('mbos_backup_test_');
 
@@ -140,6 +142,108 @@ void main() {
     expect((await db.select(db.branches).getSingle()).status, 'inactive');
   });
 
+  test('staff restored without a PIN cannot use routine activation or reset', () async {
+    final staff = await enrollRegister();
+    final owner = await staff.createStaffMember(
+      merchantId: 'm-1', branchId: 'b-1', name: 'Owner', role: UserRole.owner, pin: '6347',
+    );
+    final manager = await staff.createStaffMember(
+      merchantId: 'm-1', branchId: 'b-1', name: 'Manager', role: UserRole.manager, pin: '4781',
+    );
+    final backup = await serializer.serialize(merchantId: 'm-1');
+    await (db.delete(db.users)..where((row) => row.id.equals(manager.id))).go();
+    await deserializer.restore(backup);
+
+    final administration = StaffRepositoryImpl.forActiveDevice(
+      db,
+      () => StaffSession(id: 'session', userId: owner.id,
+        merchantId: 'm-1', branchId: 'b-1', deviceId: 'register'),
+      credentials: testStaffPinCredentials(db),
+    );
+    await expectLater(administration.updateStaffMember(
+      id: manager.id, name: manager.name, role: manager.role, isActive: true,
+    ), throwsStateError);
+    await expectLater(administration.setStaffPin(id: manager.id, newPin: '1593'), throwsStateError);
+    expect((await administration.getStaffById(manager.id))!.isActive, isFalse);
+  });
+
+  test('branch owner reenrolls the same staff ID with a fresh PIN and explicitly selected role', () async {
+    final staff = await enrollRegister();
+    final owner = await staff.createStaffMember(
+      merchantId: 'm-1', branchId: 'b-1', name: 'Owner', role: UserRole.owner, pin: '6347',
+    );
+    final historicalOwner = await staff.createStaffMember(
+      merchantId: 'm-1', branchId: 'b-1', name: 'Second owner', role: UserRole.owner, pin: '4781',
+    );
+    final backup = await serializer.serialize(merchantId: 'm-1');
+    await (db.delete(db.users)..where((row) => row.id.equals(historicalOwner.id))).go();
+    await deserializer.restore(backup);
+    expect((await staff.getStaffById(historicalOwner.id))!.needsPinEnrollment, isTrue);
+    expect((await staff.getStaffMembers(merchantId: 'm-1')).map((user) => user.id), [owner.id]);
+
+    StaffSession? session;
+    final administration = StaffRepositoryImpl.forActiveDevice(
+      db, () => session, credentials: testStaffPinCredentials(db),
+    );
+    Future<void> reenroll({UserRole role = UserRole.cashier, String pin = '1593'}) =>
+      administration.reenrollStaffMember(id: historicalOwner.id, role: role, newPin: pin);
+    await expectLater(reenroll(), throwsStateError);
+    await expectLater(staff.reenrollStaffMember(id: historicalOwner.id, role: UserRole.cashier, newPin: '1593'), throwsStateError);
+
+    StaffSession ownerSession(String deviceId) => StaffSession(
+      id: 'session', userId: owner.id, merchantId: 'm-1', branchId: 'b-1', deviceId: deviceId,
+    );
+    session = ownerSession('other-device');
+    await expectLater(reenroll(), throwsStateError);
+    session = ownerSession('register');
+    await expectLater(reenroll(role: UserRole.owner), throwsStateError);
+    await expectLater(reenroll(pin: '0000'), throwsArgumentError);
+    expect(await staff.verifyStaffPin(id: historicalOwner.id, pin: '4781'), isFalse);
+    expect(await db.select(db.auditLogs).get(), isEmpty);
+
+    await reenroll();
+    await expectLater(reenroll(pin: '5149'), throwsStateError);
+    final profile = (await administration.getStaffById(historicalOwner.id))!;
+    expect(profile.isActive, isTrue);
+    expect(profile.needsPinEnrollment, isFalse);
+    expect(profile.role, UserRole.cashier);
+    expect(await staff.verifyStaffPin(id: historicalOwner.id, pin: '1593'), isTrue);
+    expect(await staff.verifyStaffPin(id: historicalOwner.id, pin: '4781'), isFalse);
+    final audit = await db.select(db.auditLogs).getSingle();
+    expect(audit.action, 'staff_pin_reenrolled');
+    expect(audit.userId, owner.id);
+    expect(audit.entityId, historicalOwner.id);
+    expect(jsonDecode(audit.detailsJson!), {'role': 'cashier', 'deviceId': 'register'});
+  });
+
+  test('locking the owner session during restore rolls back the snapshot', () async {
+    final staff = await enrollRegister();
+    final owner = await staff.createStaffMember(
+      merchantId: 'm-1', branchId: 'b-1', name: 'Owner', role: UserRole.owner, pin: '6347',
+    );
+    final backup = await serializer.serialize(merchantId: 'm-1');
+    await db.update(db.products).write(const ProductsCompanion(defaultSellingPrice: Value(42000)));
+
+    StaffSession? session = StaffSession(
+      id: 'session', userId: owner.id, merchantId: 'm-1', branchId: 'b-1', deviceId: 'register',
+    );
+    final restore = BackupDeserializer(db, currentSession: () => session,
+      credentials: StaffPinCredentials.withStorage(
+        readSecret: () async {
+          await testStaffPinCredentials(db).requireExistingSecret();
+          session = null;
+          return base64UrlEncode(List.filled(32, 1)).replaceAll('=', '');
+        },
+        writeSecret: (_) async => fail('Restore cannot provision a key.'),
+      ),
+    );
+
+    await expectLater(restore.restore(backup), throwsA(isA<StateError>().having(
+      (error) => error.message, 'message', contains('تغيّرت جلسة المالك'),
+    )));
+    expect((await db.select(db.products).getSingle()).defaultSellingPrice, 42000);
+  });
+
   test('a portable staff backup cannot register a replacement device', () async {
     final staff = await enrollRegister();
     await staff.createStaffMember(
@@ -151,7 +255,7 @@ void main() {
     await replacement.into(replacement.merchants).insert(MerchantsCompanion.insert(
       id: 'unrelated', merchantCode: 'U', businessName: 'Current shop', businessPreset: 'general_trade',
     ));
-    await expectLater(BackupDeserializer(replacement, credentials: testStaffPinCredentials(replacement))
+    await expectLater(BackupDeserializer.forTesting(replacement, credentials: testStaffPinCredentials(replacement))
       .restore(backup, forceMerchantOverride: true), throwsStateError);
     expect((await replacement.select(replacement.merchants).getSingle()).id, 'unrelated');
     expect(await replacement.select(replacement.users).get(), isEmpty);

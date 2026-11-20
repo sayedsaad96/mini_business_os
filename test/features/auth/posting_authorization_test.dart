@@ -291,25 +291,32 @@ void main() {
     },
   );
 
-  test(
-    'backup retains the audit but cannot restore an unused approval',
-    () async {
-      await createStaff(UserRole.owner, pin: '1506');
-      await createStaff(UserRole.manager, pin: '9062');
-      await enter(await createStaff(UserRole.cashier));
-      final id = await approve(await reviewFor());
+  test('only the current owner can restore a backup and it excludes unused approvals', () async {
+    final owner = await createStaff(UserRole.owner, pin: '1506');
+    await createStaff(UserRole.manager, pin: '9062');
+    final cashier = await createStaff(UserRole.cashier);
+    await enter(cashier);
+    final id = await approve(await reviewFor());
 
-      final backup = await BackupSerializer(db)
-          .serialize(merchantId: 'merchant');
-      expect(backup.data, isNot(contains('postingApprovals')));
-      await getIt<BackupDeserializer>().restore(backup);
+    final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
+    expect(backup.data, isNot(contains('postingApprovals')));
+    final restore = getIt<BackupDeserializer>().restore;
+    await expectLater(
+      restore(backup, forceMerchantOverride: true),
+      throwsStateError,
+    );
+    getIt<StaffAuthService>().lockSession();
+    await expectLater(restore(backup), throwsStateError);
+    expect((await db.select(db.postingApprovals).getSingle()).id, id);
+    await enter(owner, pin: '1506');
+    await restore(backup);
 
-      expect(await db.select(db.postingApprovals).get(), isEmpty);
-      expect((await db.select(db.approvalRequests).getSingle()).id, id);
-      await expectLater(post(discount: 180, approvalId: id), throwsStateError);
-      expect(await db.select(db.sales).get(), isEmpty);
-    },
-  );
+    expect(await db.select(db.postingApprovals).get(), isEmpty);
+    expect((await db.select(db.approvalRequests).getSingle()).id, id);
+    await enter(cashier);
+    await expectLater(post(discount: 180, approvalId: id), throwsStateError);
+    expect(await db.select(db.sales).get(), isEmpty);
+  });
 
   test('expired and revised policy approvals leave no postings', () async {
     await createStaff(UserRole.manager, pin: '9062');

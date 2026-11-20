@@ -423,7 +423,11 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
     () => BackupSerializer(getIt<AppDatabase>()),
   );
   getIt.registerLazySingleton<BackupDeserializer>(
-    () => BackupDeserializer(getIt<AppDatabase>(), credentials: pinCredentials),
+    () => BackupDeserializer(
+      getIt<AppDatabase>(),
+      currentSession: () => getIt<StaffAuthService>().activeSession,
+      credentials: pinCredentials,
+    ),
   );
   getIt.registerLazySingleton<BackupRepository>(
     () => BackupRepositoryImpl(

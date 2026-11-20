@@ -349,7 +349,7 @@ void main() {
 
       final backup = await BackupSerializer(db)
           .serialize(merchantId: merchant, branchId: branch);
-      await BackupDeserializer(db).restore(backup);
+      await BackupDeserializer.forTesting(db).restore(backup);
       expect(
         (await parties.getCheques(
           merchantId: merchant,

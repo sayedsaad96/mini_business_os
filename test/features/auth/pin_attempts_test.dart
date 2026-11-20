@@ -244,7 +244,7 @@ void main() {
       );
       expect(backup.serialize(), isNot(contains('"1414"')));
       expect(backup.data['users']!.single, isNot(contains('pinHash')));
-      await BackupDeserializer(db, credentials: credentials).restore(backup);
+      await BackupDeserializer.forTesting(db, credentials: credentials).restore(backup);
       await expectLater(
         staff.verifyStaffPin(id: owner.id, pin: '7618'),
         throwsA(blockedFor(30)),

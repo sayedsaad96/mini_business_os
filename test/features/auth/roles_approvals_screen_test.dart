@@ -110,6 +110,43 @@ void main() {
       expect(find.byType(FloatingActionButton), findsOneWidget);
     });
 
+    testWidgets('owner selects a fresh role and PIN for pending staff', (tester) async {
+      await db.into(db.users).insert(UsersCompanion.insert(
+        id: 'restored-staff', merchantId: merchantId, branchId: const Value(branchId),
+        name: 'موظف مستعاد', role: 'owner', pinHash: '', isActive: const Value(false),
+      ));
+      await tester.pumpWidget(MaterialApp(home: BlocProvider(
+        create: (_) => getIt<StaffManagementCubit>()..loadStaff(merchantId: merchantId, branchId: branchId),
+        child: const StaffManagementScreen(merchantId: merchantId, branchId: branchId),
+      )));
+      await tester.pumpAndSettle();
+
+      expect(find.text('بانتظار إعادة التسجيل'), findsOneWidget);
+      final staffCard = find.ancestor(of: find.text('موظف مستعاد'), matching: find.byType(Card));
+      await tester.tap(find.descendant(of: staffCard, matching: find.byType(PopupMenuButton<String>)));
+      await tester.pumpAndSettle();
+      expect(find.text('تنشيط الحساب'), findsNothing);
+      await tester.tap(find.text('إعادة تسجيل الموظف'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(ElevatedButton, 'إعادة تسجيل الموظف'));
+      await tester.pumpAndSettle();
+      expect(find.text('اختر الدور الوظيفي'), findsOneWidget);
+      await tester.tap(find.byType(DropdownButtonFormField<UserRole>));
+      await tester.pumpAndSettle();
+      final options = find.byType(DropdownMenuItem<UserRole>);
+      expect(find.descendant(of: options, matching: find.text(UserRole.owner.arabicName)), findsNothing);
+      await tester.tap(find.descendant(of: options, matching: find.text(UserRole.accountant.arabicName)).last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '5913');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'إعادة تسجيل الموظف'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('بانتظار إعادة التسجيل'), findsNothing);
+      expect(find.text(UserRole.accountant.arabicName), findsOneWidget);
+    });
+
     testWidgets('PolicySettingsScreen renders limit configuration fields', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
