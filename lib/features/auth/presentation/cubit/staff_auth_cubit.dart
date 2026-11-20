@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../domain/models/pin_temporarily_blocked.dart';
 import '../../domain/models/user_profile.dart';
 import '../../domain/services/staff_auth_service.dart';
+import '../pin_cooldown_message.dart';
 import 'staff_auth_state.dart';
 
 class StaffAuthCubit extends Cubit<StaffAuthState> {
@@ -47,14 +49,10 @@ class StaffAuthCubit extends Cubit<StaffAuthState> {
         ),
       );
       return success;
+    } on PinTemporarilyBlocked catch (error) {
+      return _showError(pinCooldownMessage(error.retryAfter));
     } catch (_) {
-      emit(
-        state.copyWith(
-          isLoading: false,
-          errorMessage: 'تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى',
-        ),
-      );
-      return false;
+      return _showError('تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى');
     }
   }
 
@@ -76,15 +74,18 @@ class StaffAuthCubit extends Cubit<StaffAuthState> {
         ),
       );
       return success;
+    } on PinTemporarilyBlocked catch (error) {
+      return _showError(pinCooldownMessage(error.retryAfter));
     } catch (_) {
-      emit(
-        state.copyWith(
-          isLoading: false,
-          errorMessage: 'تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى',
-        ),
-      );
-      return false;
+      return _showError('تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى');
     }
+  }
+
+  bool _showError(String message) {
+    if (!isClosed) {
+      emit(state.copyWith(isLoading: false, errorMessage: message));
+    }
+    return false;
   }
 
   @override

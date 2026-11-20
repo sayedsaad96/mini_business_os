@@ -1969,6 +1969,281 @@ class UsersCompanion extends UpdateCompanion<User> {
   }
 }
 
+class $StaffPinAttemptsTable extends StaffPinAttempts
+    with TableInfo<$StaffPinAttemptsTable, StaffPinAttempt> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StaffPinAttemptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _scopeMeta = const VerificationMeta('scope');
+  @override
+  late final GeneratedColumn<String> scope = GeneratedColumn<String>(
+    'scope',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _failuresMeta = const VerificationMeta(
+    'failures',
+  );
+  @override
+  late final GeneratedColumn<int> failures = GeneratedColumn<int>(
+    'failures',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _blockedUntilMillisMeta =
+      const VerificationMeta('blockedUntilMillis');
+  @override
+  late final GeneratedColumn<int> blockedUntilMillis = GeneratedColumn<int>(
+    'blocked_until_millis',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [scope, failures, blockedUntilMillis];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'staff_pin_attempts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StaffPinAttempt> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('scope')) {
+      context.handle(
+        _scopeMeta,
+        scope.isAcceptableOrUnknown(data['scope']!, _scopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeMeta);
+    }
+    if (data.containsKey('failures')) {
+      context.handle(
+        _failuresMeta,
+        failures.isAcceptableOrUnknown(data['failures']!, _failuresMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_failuresMeta);
+    }
+    if (data.containsKey('blocked_until_millis')) {
+      context.handle(
+        _blockedUntilMillisMeta,
+        blockedUntilMillis.isAcceptableOrUnknown(
+          data['blocked_until_millis']!,
+          _blockedUntilMillisMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {scope};
+  @override
+  StaffPinAttempt map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StaffPinAttempt(
+      scope: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope'],
+      )!,
+      failures: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}failures'],
+      )!,
+      blockedUntilMillis: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}blocked_until_millis'],
+      ),
+    );
+  }
+
+  @override
+  $StaffPinAttemptsTable createAlias(String alias) {
+    return $StaffPinAttemptsTable(attachedDatabase, alias);
+  }
+}
+
+class StaffPinAttempt extends DataClass implements Insertable<StaffPinAttempt> {
+  final String scope;
+  final int failures;
+  final int? blockedUntilMillis;
+  const StaffPinAttempt({
+    required this.scope,
+    required this.failures,
+    this.blockedUntilMillis,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['scope'] = Variable<String>(scope);
+    map['failures'] = Variable<int>(failures);
+    if (!nullToAbsent || blockedUntilMillis != null) {
+      map['blocked_until_millis'] = Variable<int>(blockedUntilMillis);
+    }
+    return map;
+  }
+
+  StaffPinAttemptsCompanion toCompanion(bool nullToAbsent) {
+    return StaffPinAttemptsCompanion(
+      scope: Value(scope),
+      failures: Value(failures),
+      blockedUntilMillis: blockedUntilMillis == null && nullToAbsent
+          ? const Value.absent()
+          : Value(blockedUntilMillis),
+    );
+  }
+
+  factory StaffPinAttempt.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StaffPinAttempt(
+      scope: serializer.fromJson<String>(json['scope']),
+      failures: serializer.fromJson<int>(json['failures']),
+      blockedUntilMillis: serializer.fromJson<int?>(json['blockedUntilMillis']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'scope': serializer.toJson<String>(scope),
+      'failures': serializer.toJson<int>(failures),
+      'blockedUntilMillis': serializer.toJson<int?>(blockedUntilMillis),
+    };
+  }
+
+  StaffPinAttempt copyWith({
+    String? scope,
+    int? failures,
+    Value<int?> blockedUntilMillis = const Value.absent(),
+  }) => StaffPinAttempt(
+    scope: scope ?? this.scope,
+    failures: failures ?? this.failures,
+    blockedUntilMillis: blockedUntilMillis.present
+        ? blockedUntilMillis.value
+        : this.blockedUntilMillis,
+  );
+  StaffPinAttempt copyWithCompanion(StaffPinAttemptsCompanion data) {
+    return StaffPinAttempt(
+      scope: data.scope.present ? data.scope.value : this.scope,
+      failures: data.failures.present ? data.failures.value : this.failures,
+      blockedUntilMillis: data.blockedUntilMillis.present
+          ? data.blockedUntilMillis.value
+          : this.blockedUntilMillis,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StaffPinAttempt(')
+          ..write('scope: $scope, ')
+          ..write('failures: $failures, ')
+          ..write('blockedUntilMillis: $blockedUntilMillis')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(scope, failures, blockedUntilMillis);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StaffPinAttempt &&
+          other.scope == this.scope &&
+          other.failures == this.failures &&
+          other.blockedUntilMillis == this.blockedUntilMillis);
+}
+
+class StaffPinAttemptsCompanion extends UpdateCompanion<StaffPinAttempt> {
+  final Value<String> scope;
+  final Value<int> failures;
+  final Value<int?> blockedUntilMillis;
+  final Value<int> rowid;
+  const StaffPinAttemptsCompanion({
+    this.scope = const Value.absent(),
+    this.failures = const Value.absent(),
+    this.blockedUntilMillis = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StaffPinAttemptsCompanion.insert({
+    required String scope,
+    required int failures,
+    this.blockedUntilMillis = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : scope = Value(scope),
+       failures = Value(failures);
+  static Insertable<StaffPinAttempt> custom({
+    Expression<String>? scope,
+    Expression<int>? failures,
+    Expression<int>? blockedUntilMillis,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (scope != null) 'scope': scope,
+      if (failures != null) 'failures': failures,
+      if (blockedUntilMillis != null)
+        'blocked_until_millis': blockedUntilMillis,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StaffPinAttemptsCompanion copyWith({
+    Value<String>? scope,
+    Value<int>? failures,
+    Value<int?>? blockedUntilMillis,
+    Value<int>? rowid,
+  }) {
+    return StaffPinAttemptsCompanion(
+      scope: scope ?? this.scope,
+      failures: failures ?? this.failures,
+      blockedUntilMillis: blockedUntilMillis ?? this.blockedUntilMillis,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (scope.present) {
+      map['scope'] = Variable<String>(scope.value);
+    }
+    if (failures.present) {
+      map['failures'] = Variable<int>(failures.value);
+    }
+    if (blockedUntilMillis.present) {
+      map['blocked_until_millis'] = Variable<int>(blockedUntilMillis.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StaffPinAttemptsCompanion(')
+          ..write('scope: $scope, ')
+          ..write('failures: $failures, ')
+          ..write('blockedUntilMillis: $blockedUntilMillis, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $AuditLogsTable extends AuditLogs
     with TableInfo<$AuditLogsTable, AuditLog> {
   @override
@@ -28119,6 +28394,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BranchesTable branches = $BranchesTable(this);
   late final $DevicesTable devices = $DevicesTable(this);
   late final $UsersTable users = $UsersTable(this);
+  late final $StaffPinAttemptsTable staffPinAttempts = $StaffPinAttemptsTable(
+    this,
+  );
   late final $AuditLogsTable auditLogs = $AuditLogsTable(this);
   late final $CategoriesTable categories = $CategoriesTable(this);
   late final $UnitsTable units = $UnitsTable(this);
@@ -28185,6 +28463,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     branches,
     devices,
     users,
+    staffPinAttempts,
     auditLogs,
     categories,
     units,
@@ -32283,6 +32562,185 @@ typedef $$UsersTableProcessedTableManager =
       (User, $$UsersTableReferences),
       User,
       PrefetchHooks Function({bool cashShiftsRefs})
+    >;
+typedef $$StaffPinAttemptsTableCreateCompanionBuilder =
+    StaffPinAttemptsCompanion Function({
+      required String scope,
+      required int failures,
+      Value<int?> blockedUntilMillis,
+      Value<int> rowid,
+    });
+typedef $$StaffPinAttemptsTableUpdateCompanionBuilder =
+    StaffPinAttemptsCompanion Function({
+      Value<String> scope,
+      Value<int> failures,
+      Value<int?> blockedUntilMillis,
+      Value<int> rowid,
+    });
+
+class $$StaffPinAttemptsTableFilterComposer
+    extends Composer<_$AppDatabase, $StaffPinAttemptsTable> {
+  $$StaffPinAttemptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get failures => $composableBuilder(
+    column: $table.failures,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get blockedUntilMillis => $composableBuilder(
+    column: $table.blockedUntilMillis,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$StaffPinAttemptsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StaffPinAttemptsTable> {
+  $$StaffPinAttemptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get scope => $composableBuilder(
+    column: $table.scope,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get failures => $composableBuilder(
+    column: $table.failures,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get blockedUntilMillis => $composableBuilder(
+    column: $table.blockedUntilMillis,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StaffPinAttemptsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StaffPinAttemptsTable> {
+  $$StaffPinAttemptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get scope =>
+      $composableBuilder(column: $table.scope, builder: (column) => column);
+
+  GeneratedColumn<int> get failures =>
+      $composableBuilder(column: $table.failures, builder: (column) => column);
+
+  GeneratedColumn<int> get blockedUntilMillis => $composableBuilder(
+    column: $table.blockedUntilMillis,
+    builder: (column) => column,
+  );
+}
+
+class $$StaffPinAttemptsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StaffPinAttemptsTable,
+          StaffPinAttempt,
+          $$StaffPinAttemptsTableFilterComposer,
+          $$StaffPinAttemptsTableOrderingComposer,
+          $$StaffPinAttemptsTableAnnotationComposer,
+          $$StaffPinAttemptsTableCreateCompanionBuilder,
+          $$StaffPinAttemptsTableUpdateCompanionBuilder,
+          (
+            StaffPinAttempt,
+            BaseReferences<
+              _$AppDatabase,
+              $StaffPinAttemptsTable,
+              StaffPinAttempt
+            >,
+          ),
+          StaffPinAttempt,
+          PrefetchHooks Function()
+        > {
+  $$StaffPinAttemptsTableTableManager(
+    _$AppDatabase db,
+    $StaffPinAttemptsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StaffPinAttemptsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StaffPinAttemptsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StaffPinAttemptsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> scope = const Value.absent(),
+                Value<int> failures = const Value.absent(),
+                Value<int?> blockedUntilMillis = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StaffPinAttemptsCompanion(
+                scope: scope,
+                failures: failures,
+                blockedUntilMillis: blockedUntilMillis,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String scope,
+                required int failures,
+                Value<int?> blockedUntilMillis = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StaffPinAttemptsCompanion.insert(
+                scope: scope,
+                failures: failures,
+                blockedUntilMillis: blockedUntilMillis,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StaffPinAttemptsTable, StaffPinAttempt>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $StaffPinAttemptsTable,
+                    StaffPinAttempt
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$StaffPinAttemptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StaffPinAttemptsTable,
+      StaffPinAttempt,
+      $$StaffPinAttemptsTableFilterComposer,
+      $$StaffPinAttemptsTableOrderingComposer,
+      $$StaffPinAttemptsTableAnnotationComposer,
+      $$StaffPinAttemptsTableCreateCompanionBuilder,
+      $$StaffPinAttemptsTableUpdateCompanionBuilder,
+      (
+        StaffPinAttempt,
+        BaseReferences<_$AppDatabase, $StaffPinAttemptsTable, StaffPinAttempt>,
+      ),
+      StaffPinAttempt,
+      PrefetchHooks Function()
     >;
 typedef $$AuditLogsTableCreateCompanionBuilder = AuditLogsCompanion Function({
   required String id,
@@ -55134,6 +55592,8 @@ class $AppDatabaseManager {
       $$DevicesTableTableManager(_db, _db.devices);
   $$UsersTableTableManager get users =>
       $$UsersTableTableManager(_db, _db.users);
+  $$StaffPinAttemptsTableTableManager get staffPinAttempts =>
+      $$StaffPinAttemptsTableTableManager(_db, _db.staffPinAttempts);
   $$AuditLogsTableTableManager get auditLogs =>
       $$AuditLogsTableTableManager(_db, _db.auditLogs);
   $$CategoriesTableTableManager get categories =>

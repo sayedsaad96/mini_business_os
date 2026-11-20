@@ -7,6 +7,7 @@ import 'tables/merchants_table.dart';
 import 'tables/branches_table.dart';
 import 'tables/devices_table.dart';
 import 'tables/users_table.dart';
+import 'tables/staff_pin_attempts_table.dart';
 import 'tables/audit_logs_table.dart';
 import 'tables/categories_table.dart';
 import 'tables/units_table.dart';
@@ -49,6 +50,7 @@ part 'app_database.g.dart';
     Branches,
     Devices,
     Users,
+    StaffPinAttempts,
     AuditLogs,
     Categories,
     Units,
@@ -94,7 +96,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   String? _backupPath;
   String? _databasePath;
@@ -133,7 +135,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 10 || to != 11) {
+          if (currentVersion != from || from < 1 || from > 11 || to != 12) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -216,19 +218,21 @@ class AppDatabase extends _$AppDatabase {
             await _createV9Indexes();
           }
           if (from < 10 &&
-              (legacyTables == null || legacyTables.contains('party_transactions'))) {
+              (legacyTables == null ||
+                  legacyTables.contains('party_transactions'))) {
             await m.addColumn(
               partyTransactions,
               partyTransactions.paymentRequestHash,
             );
           }
           if (from < 10) {
-          await m.createTable(paymentSchedules);
-          await m.createTable(paymentScheduleItems);
-          await m.createTable(paymentAllocations);
+            await m.createTable(paymentSchedules);
+            await m.createTable(paymentScheduleItems);
+            await m.createTable(paymentAllocations);
             await _createV10Indexes();
           }
-          await m.createTable(paymentCheques);
+          if (from < 11) await m.createTable(paymentCheques);
+          await m.createTable(staffPinAttempts);
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -237,7 +241,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 11');
+          await customStatement('PRAGMA user_version = 12');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -469,8 +473,13 @@ class AppDatabase extends _$AppDatabase {
     final tables = allTables
         .where(
           (t) => !{
-            'payment_cheques',
-            if (version < 10) ...{'payment_allocations', 'payment_schedules', 'payment_schedule_items'},
+            'staff_pin_attempts',
+            if (version < 11) 'payment_cheques',
+            if (version < 10) ...{
+              'payment_allocations',
+              'payment_schedules',
+              'payment_schedule_items',
+            },
             if (version < 7) 'money_account_movements',
             if (version < 6) ...{
               'stock_counts',

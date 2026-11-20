@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../domain/models/approval_action.dart';
+import '../../domain/models/pin_temporarily_blocked.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/repositories/approval_repository.dart';
 import '../../domain/services/staff_auth_service.dart';
+import '../pin_cooldown_message.dart';
 
 class ManagerOverrideDialog extends StatefulWidget {
   final String merchantId;
@@ -59,19 +61,32 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
   }
 
   Future<void> _submitApproval() async {
+    if (_isVerifying) return;
     setState(() => _isVerifying = true);
     final auth = getIt<StaffAuthService>();
     final session = auth.activeSession;
     final validOperator = session != null && session.merchantId == widget.merchantId &&
         session.branchId == widget.branchId && session.userId == widget.requestedByUserId;
-    final manager = !validOperator ? null : await auth.verifyOverridePin(
-      merchantId: widget.merchantId,
-      pin: _enteredPin,
-      minimumRole: widget.requiredRole,
-    );
+    if (!validOperator) {
+      _showPinError('جلسة الموظف غير متاحة للموافقة');
+      return;
+    }
 
-    if (manager != null && identical(auth.activeSession, session)) {
-      // Record audit log entry
+    try {
+      final manager = await auth.verifyOverridePin(
+        merchantId: widget.merchantId,
+        pin: _enteredPin,
+        minimumRole: widget.requiredRole,
+      );
+      if (!mounted) return;
+      if (!identical(auth.activeSession, session)) {
+        _showPinError('تغيّرت جلسة الموظف أثناء الموافقة');
+        return;
+      }
+      if (manager == null) {
+        _showPinError('رمز PIN غير صحيح أو ليس لديه رتبة ${widget.requiredRole.arabicName}');
+        return;
+      }
       final apprRepo = getIt<ApprovalRepository>();
       final status = widget.isEmergencyCapApplicable ? 'emergencyOverride' : 'approvedLocally';
       await apprRepo.recordApprovalLog(
@@ -88,24 +103,32 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
         reason: _reasonController.text.trim().isNotEmpty ? _reasonController.text.trim() : null,
       );
 
-      if (mounted) {
-        Navigator.pop(context, true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('تم اعتماد العملية بواسطة ${manager.name} (${manager.role.arabicName})'),
-            backgroundColor: AppTheme.emeraldAction,
-          ),
-        );
+      if (!mounted) return;
+      if (!identical(auth.activeSession, session)) {
+        _showPinError('تغيّرت جلسة الموظف أثناء الموافقة');
+        return;
       }
-    } else {
-      if (mounted) {
-        setState(() {
-          _isVerifying = false;
-          _enteredPin = '';
-          _errorMessage = 'رمز PIN غير صحيح أو ليس لديه رتبة ${widget.requiredRole.arabicName}';
-        });
-      }
+      Navigator.pop(context, true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تم اعتماد العملية بواسطة ${manager.name} (${manager.role.arabicName})'),
+          backgroundColor: AppTheme.emeraldAction,
+        ),
+      );
+    } on PinTemporarilyBlocked catch (error) {
+      _showPinError(pinCooldownMessage(error.retryAfter));
+    } catch (_) {
+      _showPinError('تعذر إتمام الموافقة، يرجى المحاولة مرة أخرى');
     }
+  }
+
+  void _showPinError(String message) {
+    if (!mounted) return;
+    setState(() {
+      _isVerifying = false;
+      _enteredPin = '';
+      _errorMessage = message;
+    });
   }
 
   @override

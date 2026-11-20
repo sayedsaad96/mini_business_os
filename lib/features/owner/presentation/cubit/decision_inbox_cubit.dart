@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../auth/domain/models/pin_temporarily_blocked.dart';
+import '../../../auth/presentation/pin_cooldown_message.dart';
 import '../../domain/models/decision_item.dart';
 import '../../domain/repositories/owner_remote_repository.dart';
 import 'decision_inbox_state.dart';
@@ -116,7 +118,21 @@ class DecisionInboxCubit extends Cubit<DecisionInboxState> {
         emit(state.copyWith(errorMessage: 'يتطلب هذا الإجراء إدخال رمز PIN المالك'));
         return false;
       }
-      final isPinValid = await _repository.verifyOwnerPin(_merchantId, pin);
+      final bool isPinValid;
+      try {
+        isPinValid = await _repository.verifyOwnerPin(_merchantId, pin);
+      } on PinTemporarilyBlocked catch (error) {
+        if (!isClosed) {
+          emit(state.copyWith(errorMessage: pinCooldownMessage(error.retryAfter)));
+        }
+        return false;
+      } catch (_) {
+        if (!isClosed) {
+          emit(state.copyWith(errorMessage: 'تعذر التحقق من رمز المالك'));
+        }
+        return false;
+      }
+      if (isClosed) return false;
       if (!isPinValid) {
         emit(state.copyWith(errorMessage: 'رمز PIN غير صحيح، تعذر إتمام الموافقة'));
         return false;

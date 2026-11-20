@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/features/auth/domain/models/pin_temporarily_blocked.dart';
 import 'package:mini_business_os/features/auth/domain/models/staff_session.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_profile.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
@@ -89,6 +90,7 @@ class MockStaffRepository implements StaffRepository {
 class MockStaffAuthService implements StaffAuthService {
   UserProfile? _user;
   bool _locked = false;
+  Duration? cooldown;
 
   @override
   UserProfile? get activeUser => _user;
@@ -114,6 +116,7 @@ class MockStaffAuthService implements StaffAuthService {
 
   @override
   Future<bool> switchActiveUser({required String userId, required String pin}) async {
+    if (cooldown case final delay?) throw PinTemporarilyBlocked(delay);
     if (pin == '1234') {
       _user = UserProfile(
         id: userId,
@@ -131,6 +134,7 @@ class MockStaffAuthService implements StaffAuthService {
 
   @override
   Future<bool> unlockSession(String pin) async {
+    if (cooldown case final delay?) throw PinTemporarilyBlocked(delay);
     if (pin == '1234') {
       _locked = false;
       return true;
@@ -177,6 +181,19 @@ void main() {
       final unlocked = await cubit.unlockSession('1234');
       expect(unlocked, isTrue);
       expect(cubit.state.isLocked, isFalse);
+    });
+
+    test('staff login and unlock show the remaining cooldown', () async {
+      final cubit = StaffAuthCubit(authService);
+      addTearDown(cubit.close);
+      authService.cooldown = const Duration(milliseconds: 1201);
+
+      expect(await cubit.switchUser('u-1', '1234'), isFalse);
+      expect(cubit.state.errorMessage, 'محاولات كثيرة. أعد المحاولة بعد 2 ثانية.');
+      expect(cubit.state.isLoading, isFalse);
+
+      expect(await cubit.unlockSession('1234'), isFalse);
+      expect(cubit.state.errorMessage, 'محاولات كثيرة. أعد المحاولة بعد 2 ثانية.');
     });
 
     test('StaffManagementCubit loads and creates team members', () async {

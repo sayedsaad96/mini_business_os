@@ -5,6 +5,9 @@ import '../../domain/models/backup_package.dart';
 import 'backup_value_serializer.dart';
 
 class BackupSerializer {
+  // The v12 database change adds only device-local PIN attempt state.
+  static const _backupSchemaVersion = 11;
+
   final AppDatabase _db;
 
   BackupSerializer(this._db);
@@ -164,7 +167,7 @@ class BackupSerializer {
       branchId: branchId,
       branchName: branchName,
       createdAt: DateTime.now(),
-      schemaVersion: _db.schemaVersion,
+      schemaVersion: _backupSchemaVersion,
       checksum: checksum,
       entityCounts: entityCounts,
     );

@@ -32,24 +32,51 @@ void main() {
     'posting_device_sequences',
   ];
 
+  test('v11 upgrade adds local attempt state without changing cheques or users', () async {
+    final initial = AppDatabase.forTesting(NativeDatabase(file));
+    await initial.customSelect('SELECT 1').get();
+    await initial.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE IF EXISTS staff_pin_attempts');
+    raw.execute('PRAGMA user_version = 11');
+    raw.execute("INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b','m1','B','Main')");
+    raw.execute("INSERT INTO users (id, merchant_id, branch_id, name, role, pin_hash) VALUES ('u','m1','b','Owner','owner','legacy-verifier')");
+    raw.execute("INSERT INTO money_accounts (id, merchant_id, branch_id, name, type) VALUES ('a','m1','b','Bank','bank')");
+    raw.execute('''
+      INSERT INTO payment_cheques (id, merchant_id, branch_id, party_type, party_id,
+        account_id, currency, amount, cheque_number, request_hash, status, registered_at)
+      VALUES ('c','m1','b','customer','customer','a','EGP',300,'123','hash','pending',1720000000)
+    ''');
+    raw.close();
+
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 12);
+    expect(await db.customSelect('SELECT * FROM staff_pin_attempts').get(), isEmpty);
+    expect((await db.select(db.paymentCheques).getSingle()).amount, 300);
+    expect((await db.select(db.users).getSingle()).pinHash, 'legacy-verifier');
+  });
+
   test('v10 upgrade adds an empty cheque table', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
     final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE IF EXISTS staff_pin_attempts');
     raw.execute('DROP TABLE IF EXISTS payment_cheques');
     raw.execute('PRAGMA user_version = 10');
     raw.close();
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
     expect(await db.customSelect('SELECT * FROM payment_cheques').get(), isEmpty);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 11);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 12);
   });
   test('v9 upgrade preserves unassigned catalog and legacy voucher', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
     final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE IF EXISTS staff_pin_attempts');
     raw.execute('DROP TABLE IF EXISTS payment_cheques');
     raw.execute('DROP TABLE payment_allocations');
     raw.execute('DROP TABLE payment_schedule_items');
@@ -87,6 +114,7 @@ void main() {
   });
 
   void restoreV8CatalogShape(sqlite.Database raw) {
+    raw.execute('DROP TABLE IF EXISTS staff_pin_attempts');
     raw.execute('DROP TABLE IF EXISTS payment_cheques');
     raw.execute('DROP TABLE payment_allocations');
     raw.execute('DROP TABLE payment_schedule_items');
@@ -279,6 +307,7 @@ void main() {
   });
 
   void restoreV3Shape(sqlite.Database raw) {
+    raw.execute('DROP TABLE IF EXISTS staff_pin_attempts');
     raw.execute('DROP TABLE IF EXISTS payment_cheques');
     for (final table in postingTables) {
       raw.execute('DROP TABLE IF EXISTS $table');
@@ -311,7 +340,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      11,
+      12,
     );
     expect(
       await db.customSelect('SELECT * FROM money_account_movements').get(),
@@ -377,7 +406,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      11,
+      12,
     );
     await db.close();
   });
@@ -498,7 +527,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 11);
+      expect(version.read<int>('user_version'), 12);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -693,7 +722,7 @@ void main() {
             .data
             .values
             .single,
-        11,
+        12,
       );
       await db.close();
     },
@@ -790,17 +819,20 @@ void main() {
     },
   );
 
-  for (final version in [0, 12]) {
+  for (final version in [0, 999]) {
     test('rejects existing version $version without altering data', () async {
       final raw = sqlite.sqlite3.open(file.path);
       raw.execute('PRAGMA user_version = $version');
       raw.close();
       final db = AppDatabase.forTesting(NativeDatabase(file));
-      await expectLater(
-        db.customSelect('SELECT 1').get(),
-        throwsA(isA<DatabaseMigrationException>()),
-      );
-      await db.close();
+      try {
+        await expectLater(
+          db.customSelect('SELECT 1').get(),
+          throwsA(isA<DatabaseMigrationException>()),
+        );
+      } finally {
+        await db.close();
+      }
       final unchanged = sqlite.sqlite3.open(
         file.path,
         mode: sqlite.OpenMode.readOnly,

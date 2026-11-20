@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../domain/models/pin_temporarily_blocked.dart';
 import '../../domain/models/staff_session.dart';
 import '../../domain/models/user_profile.dart';
 import '../../domain/models/user_role.dart';
@@ -14,18 +15,29 @@ class StaffRepositoryImpl implements StaffRepository {
   final AppDatabase _db;
   final Uuid _uuid;
   final StaffSession? Function()? _sessionForAdministration;
+  final DateTime Function() _now;
 
   StaffRepositoryImpl(this._db, [Uuid? uuid])
     : _uuid = uuid ?? const Uuid(),
+      _sessionForAdministration = null,
+      _now = DateTime.now;
+
+  StaffRepositoryImpl.withClock(this._db, this._now)
+    : _uuid = const Uuid(),
       _sessionForAdministration = null;
 
   StaffRepositoryImpl.forActiveDevice(
     this._db,
     StaffSession? Function() session,
   ) : _uuid = const Uuid(),
-      _sessionForAdministration = session;
+      _sessionForAdministration = session,
+      _now = DateTime.now;
 
   static const String _salt = 'mini_pos_salt_2026';
+  static const _firstCooldownAt = 5;
+  static const _baseCooldownSeconds = 30;
+  static const _maxCooldownSeconds = 900;
+  static const _maxCountedFailures = 10;
 
   String _hashPin(String pin) {
     final bytes = utf8.encode('$pin:$_salt');
@@ -214,14 +226,18 @@ class StaffRepositoryImpl implements StaffRepository {
   }
 
   @override
-  Future<bool> verifyStaffPin({required String id, required String pin}) async {
-    final row = await (_db.select(
-      _db.users,
-    )..where((u) => u.id.equals(id))).getSingleOrNull();
-    if (row == null || !row.isActive) return false;
-    final hashed = _hashPin(pin);
-    return row.pinHash == hashed;
-  }
+  Future<bool> verifyStaffPin({required String id, required String pin}) =>
+      _db.transaction(() async {
+        final row = await (_db.select(
+          _db.users,
+        )..where((u) => u.id.equals(id))).getSingleOrNull();
+        if (row == null || !row.isActive) return false;
+        final scope = jsonEncode(['staff', id]);
+        final failures = await _checkAttemptLimit(scope);
+        final matches = row.pinHash == _hashPin(pin);
+        await _recordAttempt(scope, failures, success: matches);
+        return matches;
+      });
 
   @override
   Future<UserProfile?> verifyAnyManagerOrOwnerPin({
@@ -229,7 +245,9 @@ class StaffRepositoryImpl implements StaffRepository {
     String? branchId,
     required String pin,
     UserRole minimumRole = UserRole.manager,
-  }) async {
+  }) => _db.transaction(() async {
+    final scope = jsonEncode(['approval', merchantId, branchId]);
+    final failures = await _checkAttemptLimit(scope);
     final hashed = _hashPin(pin);
     final users =
         await (_db.select(_db.users)..where(
@@ -241,7 +259,6 @@ class StaffRepositoryImpl implements StaffRepository {
                       : u.branchId.equals(branchId)),
             ))
             .get();
-
     final approver = users
         .where(
           (row) =>
@@ -249,7 +266,56 @@ class StaffRepositoryImpl implements StaffRepository {
               _safeRole(row.role).hierarchyLevel >= minimumRole.hierarchyLevel,
         )
         .singleOrNull;
+    await _recordAttempt(scope, failures, success: approver != null);
     return approver == null ? null : _mapUserToProfile(approver);
+  });
+
+  Future<int> _checkAttemptLimit(String scope) async {
+    final attempt = await (_db.select(
+      _db.staffPinAttempts,
+    )..where((a) => a.scope.equals(scope))).getSingleOrNull();
+    final until = attempt?.blockedUntilMillis;
+    if (until != null) {
+      final remaining = until - _now().millisecondsSinceEpoch;
+      if (remaining > 0) {
+        throw PinTemporarilyBlocked(Duration(milliseconds: remaining));
+      }
+    }
+    return attempt?.failures ?? 0;
+  }
+
+  Future<void> _recordAttempt(
+    String scope,
+    int previousFailures, {
+    required bool success,
+  }) async {
+    if (success) {
+      if (previousFailures > 0) {
+        await (_db.delete(
+          _db.staffPinAttempts,
+        )..where((a) => a.scope.equals(scope))).go();
+      }
+      return;
+    }
+    final failures = (previousFailures + 1).clamp(1, _maxCountedFailures);
+    int? deadline;
+    if (failures >= _firstCooldownAt) {
+      final exponent = failures - _firstCooldownAt;
+      final seconds = (_baseCooldownSeconds * (1 << exponent)).clamp(
+        0,
+        _maxCooldownSeconds,
+      );
+      deadline = _now().millisecondsSinceEpoch + seconds * 1000;
+    }
+    await _db
+        .into(_db.staffPinAttempts)
+        .insertOnConflictUpdate(
+          StaffPinAttemptsCompanion.insert(
+            scope: scope,
+            failures: failures,
+            blockedUntilMillis: Value(deadline),
+          ),
+        );
   }
 
   UserRole _safeRole(String role) =>
