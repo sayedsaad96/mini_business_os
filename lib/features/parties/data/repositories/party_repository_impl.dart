@@ -1,17 +1,21 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/money_account.dart';
 import '../../domain/models/money_transfer.dart';
+import '../../domain/models/payment_allocation.dart';
 import '../../domain/models/party_transaction.dart';
 import '../../domain/repositories/party_repository.dart';
+import '../services/payment_allocator.dart';
 
 class PartyRepositoryImpl implements PartyRepository {
   final AppDatabase _db;
@@ -466,10 +470,35 @@ class PartyRepositoryImpl implements PartyRepository {
   // ==========================================
 
   @override
-  Future<void> recordPartyTransaction(PartyTransaction transaction) async {
+  Future<void> recordPartyTransaction(PartyTransaction transaction, {
+    List<PaymentAllocationRequest>? allocations,
+  }) async {
     if (!transaction.amount.isPositive) throw ArgumentError('مبلغ السند يجب أن يكون موجبًا');
+    final type = transaction.transactionType;
+    final voucher = type == PartyTransactionType.paymentCollection || type == PartyTransactionType.paymentSettlement;
+    final receipt = transaction.partyType == PartyType.customer &&
+        type == PartyTransactionType.paymentCollection && transaction.direction == TransactionDirection.credit;
+    final payment = transaction.partyType == PartyType.supplier &&
+        type == PartyTransactionType.paymentSettlement && transaction.direction == TransactionDirection.debit;
+    if ((voucher || transaction.moneyAccountId != null || allocations != null) && !receipt && !payment) {
+      throw ArgumentError('اتجاه السند ونوعه لا يناسبان حركة الدفع');
+    }
+    final requested = allocations == null ? null : List<PaymentAllocationRequest>.of(allocations, growable: false);
+    final requestHash = voucher ? _paymentRequestHash(transaction, requested) : null;
     await _db.transaction(() async {
       final parties = BranchParties(_db);
+      final allocator = PaymentAllocator(_db);
+      if (requestHash != null) {
+        if (transaction.id.trim().isEmpty || transaction.amount.currency != await allocator.currencyFor(transaction.merchantId)) {
+          throw StateError('مرجع السند أو عملته غير صالحين للنشاط');
+        }
+        final existing = await (_db.select(_db.partyTransactions)..where((row) => row.id.equals(transaction.id)))
+            .getSingleOrNull();
+        if (existing != null) {
+          if (existing.paymentRequestHash == requestHash) return;
+          throw StateError('مرجع السند سبق استخدامه لعملية مختلفة');
+        }
+      }
       // 1. Insert transaction into party_transactions
       await _db.into(_db.partyTransactions).insert(
             PartyTransactionsCompanion.insert(
@@ -485,6 +514,7 @@ class PartyRepositoryImpl implements PartyRepository {
               referenceId: Value(transaction.referenceId),
               notes: Value(transaction.notes),
               createdAt: Value(transaction.createdAt),
+              paymentRequestHash: Value(requestHash),
             ),
           );
 
@@ -530,15 +560,6 @@ class PartyRepositoryImpl implements PartyRepository {
 
       // 3. Update Money Account Balance if targeted
       if (transaction.moneyAccountId != null) {
-        final receipt = transaction.partyType == PartyType.customer &&
-            transaction.transactionType == PartyTransactionType.paymentCollection &&
-            transaction.direction == TransactionDirection.credit;
-        final payment = transaction.partyType == PartyType.supplier &&
-            transaction.transactionType == PartyTransactionType.paymentSettlement &&
-            transaction.direction == TransactionDirection.debit;
-        if (!receipt && !payment) {
-          throw ArgumentError('اتجاه السند ونوعه لا يناسبان حركة الحساب');
-        }
         await MoneyAccountLedger(_db).post(
           merchantId: transaction.merchantId, branchId: transaction.branchId,
           accountId: transaction.moneyAccountId!, transactionId: transaction.id,
@@ -546,6 +567,10 @@ class PartyRepositoryImpl implements PartyRepository {
           signedAmount: receipt ? deltaUnits : -deltaUnits,
           currency: transaction.amount.currency.code, effectiveAt: transaction.createdAt,
         );
+      }
+      if (voucher) {
+        await allocator.allocate((merchantId: transaction.merchantId, branchId: transaction.branchId,
+          partyType: transaction.partyType, partyId: transaction.partyId), transaction, requested);
       }
 
       // 4. Audit Log
@@ -565,6 +590,42 @@ class PartyRepositoryImpl implements PartyRepository {
           );
     });
   }
+
+  String _paymentRequestHash(PartyTransaction voucher, List<PaymentAllocationRequest>? allocations) {
+    final selections = allocations?.map((entry) => jsonEncode([
+      entry.invoiceId, entry.installmentId, entry.amount.minorUnits,
+      entry.amount.currency.code, entry.amount.currency.decimalDigits,
+    ])).toList()?..sort();
+    final request = jsonEncode([
+      voucher.id, voucher.merchantId, voucher.branchId, voucher.partyType.name, voucher.partyId,
+      voucher.transactionType.name, voucher.direction.name, voucher.amount.minorUnits,
+      voucher.amount.currency.code, voucher.moneyAccountId, voucher.referenceId, voucher.notes,
+      voucher.createdAt.toUtc().microsecondsSinceEpoch, selections,
+    ]);
+    return sha256.convert(utf8.encode(request)).toString();
+  }
+
+  @override
+  Future<List<PaymentTarget>> getPaymentTargets({
+    required String merchantId, required String branchId, required PartyType partyType, required String partyId,
+  }) => PaymentAllocator(_db).targets((merchantId: merchantId, branchId: branchId, partyType: partyType, partyId: partyId));
+
+  @override
+  Future<Currency> getPaymentCurrency(String merchantId) => PaymentAllocator(_db).currencyFor(merchantId);
+
+  @override
+  Future<void> createPaymentSchedule({
+    required String merchantId, required String branchId, required PartyType partyType, required String partyId,
+    required String invoiceId, required List<PaymentInstallmentDraft> installments,
+  }) => PaymentAllocator(_db).createSchedule(
+    (merchantId: merchantId, branchId: branchId, partyType: partyType, partyId: partyId), invoiceId,
+    List<PaymentInstallmentDraft>.of(installments, growable: false),
+  );
+
+  @override
+  Future<PaymentAllocationSummary?> getPaymentAllocationSummary(String paymentId, {
+    required String merchantId, required String branchId,
+  }) => PaymentAllocator(_db).summary(paymentId, merchantId, branchId);
 
   @override
   Future<List<PartyTransaction>> getPartyTransactions(

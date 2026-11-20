@@ -298,10 +298,10 @@ class _PurchaseDetailScreenView extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('المدفوعات المسجلة (${payments.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            Text('مدفوعات إصدار الفاتورة (${payments.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             const SizedBox(height: 12),
             if (payments.isEmpty)
-              const Text('لم يتم سداد أي مبالغ نقدية (فاتورة آجلة بالكامل)', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13))
+              const Text('لم تُسجّل دفعات عند إصدار الفاتورة', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13))
             else
               ListView.separated(
                 shrinkWrap: true,

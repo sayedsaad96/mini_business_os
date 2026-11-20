@@ -1,8 +1,10 @@
 import '../../../../core/money/money.dart';
+import '../../../../core/money/currency.dart';
 import '../models/customer.dart';
 import '../models/supplier.dart';
 import '../models/money_account.dart';
 import '../models/money_transfer.dart';
+import '../models/payment_allocation.dart';
 import '../models/party_transaction.dart';
 
 /// Contract for managing Customers, Suppliers, Money Accounts, and Statement of Account Ledgers.
@@ -56,7 +58,32 @@ abstract class PartyRepository {
   Future<void> saveMoneyAccount(MoneyAccount account);
 
   // Statement of Account / Ledger Operations
-  Future<void> recordPartyTransaction(PartyTransaction transaction);
+  Future<void> recordPartyTransaction(PartyTransaction transaction, {
+    List<PaymentAllocationRequest>? allocations,
+  });
+
+  Future<List<PaymentTarget>> getPaymentTargets({
+    required String merchantId,
+    required String branchId,
+    required PartyType partyType,
+    required String partyId,
+  });
+
+  Future<Currency> getPaymentCurrency(String merchantId);
+
+  Future<void> createPaymentSchedule({
+    required String merchantId,
+    required String branchId,
+    required PartyType partyType,
+    required String partyId,
+    required String invoiceId,
+    required List<PaymentInstallmentDraft> installments,
+  });
+
+  Future<PaymentAllocationSummary?> getPaymentAllocationSummary(String paymentId, {
+    required String merchantId,
+    required String branchId,
+  });
 
   Future<List<PartyTransaction>> getPartyTransactions(
     String partyId, PartyType partyType, {String? merchantId, String? branchId}

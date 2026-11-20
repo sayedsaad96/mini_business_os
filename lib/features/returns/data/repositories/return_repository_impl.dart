@@ -8,6 +8,8 @@ import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
+import '../../../parties/data/services/payment_allocator.dart';
+import '../../../parties/domain/models/party_transaction.dart';
 import '../../../sales/domain/models/sale_invoice.dart';
 import '../../../sales/domain/models/sale_item.dart';
 import '../../../sales/domain/models/sale_payment.dart';
@@ -32,7 +34,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
   }) async {
     return await _db.transaction(() async {
       final effectiveSaleId = sourceSaleId ?? returnRecord.sourceInvoiceId;
-      final customer = await _customerForReturn(returnRecord, effectiveSaleId);
+      final (customer, source) = await _customerForReturn(returnRecord, effectiveSaleId);
       // 1. Generate return number
       final returnNum = returnRecord.returnNumber.isNotEmpty
           ? returnRecord.returnNumber
@@ -148,6 +150,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
         if (customer == null || customer.isWalkIn) {
           throw StateError('رد الرصيد يحتاج عميلًا مسجّلًا لهذا الفرع');
         }
+        await _requireCreditAmount(returnRecord);
         final balance = MoneyAccountLedger.checkedMinorUnits(
           BigInt.from(customer.currentBalance) - BigInt.from(returnRecord.totalAmount.minorUnits),
         );
@@ -169,6 +172,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 notes: Value('مرتجع مبيعات $returnNum'),
               ),
             );
+      }
+
+      if (source != null && returnRecord.refundMethod == RefundMethod.customerBalance) {
+        await PaymentAllocator(_db).releaseExcess((merchantId: source.merchantId,
+          branchId: source.branchId, partyType: PartyType.customer, partyId: source.customerId), source.id,
+          originalOutstanding: source.remainingAmount);
       }
 
       // 5. Update source sale status
@@ -209,7 +218,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
   }) async {
     return await _db.transaction(() async {
       final effectivePurId = sourcePurchaseId ?? returnRecord.sourceInvoiceId;
-      final supplier = await _supplierForReturn(returnRecord, effectivePurId);
+      final (supplier, source) = await _supplierForReturn(returnRecord, effectivePurId);
       // 1. Generate return number
       final returnNum = returnRecord.returnNumber.isNotEmpty
           ? returnRecord.returnNumber
@@ -308,6 +317,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
         if (supplier == null) {
           throw StateError('رد الرصيد يحتاج موردًا مسجّلًا لهذا الفرع');
         }
+        await _requireCreditAmount(returnRecord);
         final balance = MoneyAccountLedger.checkedMinorUnits(
           BigInt.from(supplier.currentBalance) - BigInt.from(returnRecord.totalAmount.minorUnits),
         );
@@ -332,6 +342,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
       } else if (returnRecord.refundMethod == RefundMethod.cash ||
           returnRecord.refundMethod == RefundMethod.bank) {
         await _postRefund(returnRecord, supplierRefund: true);
+      }
+
+      if (source != null && returnRecord.refundMethod == RefundMethod.customerBalance) {
+        await PaymentAllocator(_db).releaseExcess((merchantId: source.merchantId,
+          branchId: source.branchId, partyType: PartyType.supplier, partyId: source.supplierId), source.id,
+          originalOutstanding: source.remainingAmount);
       }
 
       // 5. Update source purchase status if linked
@@ -439,6 +455,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
       );
       await _ensureNoLinkedReturn(merchantId, branchId, saleId, ReturnType.saleReturn);
 
+      await PaymentAllocator(_db).releaseExcess((merchantId: merchantId, branchId: branchId,
+        partyType: PartyType.customer, partyId: sale.customerId), saleId);
+
       final now = DateTime.now();
 
       // 2. Mark sale cancelled
@@ -538,6 +557,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
         merchantId, branchId, purchase.supplierId, activeOnly: false,
       );
       await _ensureNoLinkedReturn(merchantId, branchId, purchaseId, ReturnType.purchaseReturn);
+
+      await PaymentAllocator(_db).releaseExcess((merchantId: merchantId, branchId: branchId,
+        partyType: PartyType.supplier, partyId: purchase.supplierId), purchaseId);
 
       final now = DateTime.now();
 
@@ -677,9 +699,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
     return 'RET-${nextSeq.toString().padLeft(4, '0')}';
   }
 
-  Future<CustomerEntry?> _customerForReturn(ReturnRecord record, String? saleId) async {
+  Future<(CustomerEntry?, SaleEntry?)> _customerForReturn(ReturnRecord record, String? saleId) async {
     final parties = BranchParties(_db);
     var partyId = record.partyId;
+    SaleEntry? source;
     if (saleId != null) {
       final sale = await (_db.select(_db.sales)..where((row) =>
           row.id.equals(saleId) & row.merchantId.equals(record.merchantId) &
@@ -689,17 +712,19 @@ class ReturnRepositoryImpl implements ReturnRepository {
         throw StateError('الفاتورة الأصلية أو عميلها غير متاح لهذا المرتجع');
       }
       partyId = sale.customerId;
+      source = sale;
     }
     if (partyId == null) {
       await parties.requireBranch(record.merchantId, record.branchId);
-      return null;
+      return (null, source);
     }
-    return parties.customer(record.merchantId, record.branchId, partyId, activeOnly: false);
+    return (await parties.customer(record.merchantId, record.branchId, partyId, activeOnly: false), source);
   }
 
-  Future<SupplierEntry?> _supplierForReturn(ReturnRecord record, String? purchaseId) async {
+  Future<(SupplierEntry?, PurchaseEntry?)> _supplierForReturn(ReturnRecord record, String? purchaseId) async {
     final parties = BranchParties(_db);
     var partyId = record.partyId;
+    PurchaseEntry? source;
     if (purchaseId != null) {
       final purchase = await (_db.select(_db.purchases)..where((row) =>
           row.id.equals(purchaseId) & row.merchantId.equals(record.merchantId) &
@@ -709,12 +734,13 @@ class ReturnRepositoryImpl implements ReturnRepository {
         throw StateError('الفاتورة الأصلية أو موردها غير متاح لهذا المرتجع');
       }
       partyId = purchase.supplierId;
+      source = purchase;
     }
     if (partyId == null) {
       await parties.requireBranch(record.merchantId, record.branchId);
-      return null;
+      return (null, source);
     }
-    return parties.supplier(record.merchantId, record.branchId, partyId, activeOnly: false);
+    return (await parties.supplier(record.merchantId, record.branchId, partyId, activeOnly: false), source);
   }
 
   Future<void> _postRefund(ReturnRecord record, {required bool supplierRefund}) async {
@@ -729,6 +755,13 @@ class ReturnRepositoryImpl implements ReturnRepository {
       signedAmount: record.totalAmount.minorUnits * (supplierRefund ? 1 : -1),
       currency: record.totalAmount.currency.code, effectiveAt: record.createdAt,
     );
+  }
+
+  Future<void> _requireCreditAmount(ReturnRecord record) async {
+    if (record.totalAmount.isNegative ||
+        record.totalAmount.currency != await PaymentAllocator(_db).currencyFor(record.merchantId)) {
+      throw ArgumentError('مبلغ رد الرصيد أو عملته غير مطابقان للنشاط');
+    }
   }
 
   Future<void> _writeStock(

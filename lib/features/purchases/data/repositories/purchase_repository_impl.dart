@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+import '../../../parties/data/services/payment_allocator.dart';
+import '../../../parties/domain/models/party_transaction.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
@@ -284,10 +286,14 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     query.orderBy([OrderingTerm.desc(_db.purchases.createdAt)]);
 
     final rows = await query.get();
+    final settlements = await PaymentAllocator(_db).invoiceSettlements(
+      PartyType.supplier, rows.map((row) => row.readTable(_db.purchases).id),
+    );
     return rows.map((row) {
       final purchaseEntry = row.readTable(_db.purchases);
       final supplierEntry = row.readTableOrNull(_db.suppliers);
-      return _mapPurchaseEntryToDomain(purchaseEntry, supplierName: supplierEntry?.name);
+      return _mapPurchaseEntryToDomain(purchaseEntry, supplierName: supplierEntry?.name,
+        settlement: settlements[purchaseEntry.id]);
     }).toList();
   }
 
@@ -303,7 +309,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
 
     final purchaseEntry = row.readTable(_db.purchases);
     final supplierEntry = row.readTableOrNull(_db.suppliers);
-    return _mapPurchaseEntryToDomain(purchaseEntry, supplierName: supplierEntry?.name);
+    final settlements = await PaymentAllocator(_db).invoiceSettlements(PartyType.supplier, [purchaseId]);
+    return _mapPurchaseEntryToDomain(purchaseEntry, supplierName: supplierEntry?.name,
+      settlement: settlements[purchaseEntry.id]);
   }
 
   @override
@@ -377,7 +385,15 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     return 'PUR-${nextSeq.toString().padLeft(4, '0')}';
   }
 
-  PurchaseInvoice _mapPurchaseEntryToDomain(PurchaseEntry entry, {String? supplierName}) {
+  PurchaseInvoice _mapPurchaseEntryToDomain(PurchaseEntry entry, {String? supplierName, InvoiceSettlement? settlement}) {
+    final active = entry.status == 'received' || entry.status == 'partially_returned';
+    final remaining = active ? settlement?.outstanding(entry.remainingAmount) ?? entry.remainingAmount : 0;
+    final paid = settlement?.paid(entry.paidAmount) ?? entry.paidAmount;
+    final paymentStatus = switch (entry.paymentStatus) {
+      'unpaid' => PurchasePaymentStatus.unpaid,
+      'partially_paid' || 'partiallyPaid' => PurchasePaymentStatus.partiallyPaid,
+      _ => PurchasePaymentStatus.paid,
+    };
     return PurchaseInvoice(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -390,12 +406,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       discountAmount: Money(entry.discountAmount),
       taxAmount: Money(entry.taxAmount),
       totalAmount: Money(entry.totalAmount),
-      paidAmount: Money(entry.paidAmount),
-      remainingAmount: Money(entry.remainingAmount),
-      paymentStatus: PurchasePaymentStatus.values.firstWhere(
-        (e) => e.name == entry.paymentStatus,
-        orElse: () => PurchasePaymentStatus.paid,
-      ),
+      paidAmount: Money(paid),
+      remainingAmount: Money(remaining),
+      paymentStatus: !active || settlement == null
+          ? paymentStatus
+          : remaining == 0 ? PurchasePaymentStatus.paid : paid > 0 ? PurchasePaymentStatus.partiallyPaid : PurchasePaymentStatus.unpaid,
       paymentTerms: PurchasePaymentTerms.values.firstWhere(
         (e) => e.name == entry.paymentTerms,
         orElse: () => PurchasePaymentTerms.immediate,

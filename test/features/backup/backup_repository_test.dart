@@ -94,7 +94,109 @@ void main() {
   });
 
   group('BackupRepositoryImpl Integration Tests', () {
-    test('restores v8 catalog ownership from history and retains it in a v9 backup', () async {
+    test(
+      'round trips payment schedules and allocations including releases',
+      () async {
+        await db.into(db.sales).insert(SalesCompanion.insert(
+          id: 'invoice', merchantId: 'm-1', branchId: 'b-1', invoiceNumber: 'INV',
+          customerId: 'cust-1', subtotal: 50, totalAmount: 50, remainingAmount: const Value(50),
+        ));
+        await db
+            .into(db.partyTransactions)
+            .insert(
+              PartyTransactionsCompanion.insert(
+                id: 'payment',
+                merchantId: 'm-1',
+                branchId: 'b-1',
+                partyType: 'customer',
+                partyId: 'cust-1',
+                transactionType: 'payment_collection',
+                amount: 50,
+                direction: 'credit',
+                paymentRequestHash: const Value('request'),
+              ),
+            );
+        await db
+            .into(db.paymentSchedules)
+            .insert(
+              PaymentSchedulesCompanion.insert(
+                id: 'schedule',
+                merchantId: 'm-1',
+                branchId: 'b-1',
+                partyType: 'customer',
+                partyId: 'cust-1',
+                invoiceId: 'invoice',
+                currency: 'EGP',
+              ),
+            );
+        await db
+            .into(db.paymentScheduleItems)
+            .insert(
+              PaymentScheduleItemsCompanion.insert(
+                id: 'item',
+                scheduleId: 'schedule',
+                amount: 50,
+                dueDate: DateTime(2026),
+              ),
+            );
+        await db
+            .into(db.paymentAllocations)
+            .insert(
+              PaymentAllocationsCompanion.insert(
+                id: 'allocation',
+                merchantId: 'm-1',
+                branchId: 'b-1',
+                partyType: 'customer',
+                partyId: 'cust-1',
+                invoiceId: 'invoice',
+                paymentId: 'payment',
+                installmentId: const Value('item'),
+                signedAmount: 50,
+                currency: 'EGP',
+              ),
+            );
+        await db
+            .into(db.paymentAllocations)
+            .insert(
+              PaymentAllocationsCompanion.insert(
+                id: 'release',
+                merchantId: 'm-1',
+                branchId: 'b-1',
+                partyType: 'customer',
+                partyId: 'cust-1',
+                invoiceId: 'invoice',
+                paymentId: 'payment',
+                installmentId: const Value('item'),
+                signedAmount: -50,
+                currency: 'EGP',
+                reversesAllocationId: const Value('allocation'),
+              ),
+            );
+        final backup = await serializer.serialize(merchantId: 'm-1');
+        backup.data['paymentAllocations'] = backup
+            .data['paymentAllocations']!
+            .reversed
+            .toList();
+        final reordered = BackupPackage(
+          manifest: BackupManifest.fromJson({
+            ...backup.manifest.toJson(),
+            'checksum': BackupPackage.computeChecksum(backup.data),
+          }),
+          data: backup.data,
+        );
+        await deserializer.restore(reordered);
+        expect(await db.select(db.paymentSchedules).get(), hasLength(1));
+        expect(await db.select(db.paymentScheduleItems).get(), hasLength(1));
+        expect(await db.select(db.paymentAllocations).get(), hasLength(2));
+        expect(
+          (await db.select(db.partyTransactions).getSingle())
+              .paymentRequestHash,
+          'request',
+        );
+      },
+    );
+
+    test('restores v8 catalog ownership from history and retains it in a current backup', () async {
       await db.into(db.stockLevels).insert(StockLevelsCompanion.insert(
         id: 'stock', merchantId: 'm-1', branchId: 'b-1', productId: 'prod-1',
         currentQuantityValue: BigInt.one,

@@ -1,0 +1,572 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/database/app_database.dart';
+import '../../../../core/database/branch_parties.dart';
+import '../../../../core/database/money_account_ledger.dart';
+import '../../../../core/money/currency.dart';
+import '../../../../core/money/money.dart';
+import '../../domain/models/party_transaction.dart';
+import '../../domain/models/payment_allocation.dart';
+
+typedef PaymentScope = ({
+  String merchantId,
+  String branchId,
+  PartyType partyType,
+  String partyId,
+});
+
+class InvoiceSettlement {
+  final BigInt allocated;
+  final BigInt credited;
+
+  InvoiceSettlement({required this.allocated, required this.credited});
+
+  int outstanding(int original) {
+    final remaining = BigInt.from(original) - allocated - credited;
+    return remaining.isNegative
+        ? 0
+        : MoneyAccountLedger.checkedMinorUnits(remaining);
+  }
+
+  int paid(int original) =>
+      MoneyAccountLedger.checkedMinorUnits(BigInt.from(original) + allocated);
+}
+
+class PaymentAllocator {
+  PaymentAllocator(this._db);
+
+  final AppDatabase _db;
+  static const _uuid = Uuid();
+
+  Future<Currency> currencyFor(String merchantId) async {
+    final merchant = await (_db.select(
+      _db.merchants,
+    )..where((m) => m.id.equals(merchantId))).getSingleOrNull();
+    return switch (merchant?.currency) {
+      'EGP' => Currency.egp,
+      'USD' => Currency.usd,
+      'SAR' => Currency.sar,
+      _ => throw StateError('عملة النشاط غير متاحة للتخصيص'),
+    };
+  }
+
+  Future<void> _requireParty(PaymentScope scope) async {
+    final parties = BranchParties(_db);
+    if (scope.partyType == PartyType.customer) {
+      final customer = await parties.customer(
+        scope.merchantId,
+        scope.branchId,
+        scope.partyId,
+      );
+      if (customer.isWalkIn) {
+        throw StateError('العميل النقدي العام لا يقبل تخصيص دفعات');
+      }
+    } else {
+      await parties.supplier(scope.merchantId, scope.branchId, scope.partyId);
+    }
+  }
+
+  Future<List<PaymentTarget>> targets(PaymentScope scope) =>
+      _db.transaction(() async {
+        await _requireParty(scope);
+        final currency = await currencyFor(scope.merchantId);
+        return _targets(scope, currency, includeReview: true);
+      });
+
+  Future<List<PaymentTarget>> _targets(
+    PaymentScope scope,
+    Currency currency, {
+    bool includeReview = false,
+  }) async {
+    final kind = _InvoiceKind(scope.partyType);
+    final oldVoucher =
+        await (_db.select(_db.partyTransactions)
+              ..where(
+                (entry) =>
+                    entry.merchantId.equals(scope.merchantId) &
+                    entry.branchId.equals(scope.branchId) &
+                    entry.partyId.equals(scope.partyId) &
+                    entry.partyType.equals(scope.partyType.toDbString()) &
+                    entry.transactionType.isIn(kind.voucherNames) &
+                    entry.direction.equals(
+                      scope.partyType == PartyType.customer
+                          ? 'credit'
+                          : 'debit',
+                    ) &
+                    entry.amount.isBiggerThanValue(0) &
+                    entry.paymentRequestHash.isNull(),
+              )
+              ..orderBy([(entry) => OrderingTerm.desc(entry.createdAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    final cutoff = oldVoucher?.createdAt;
+    final invoices = await _db
+        .customSelect(
+          '''
+      SELECT id, invoice_number, created_at, remaining_amount, ${kind.dueColumn} AS due_at
+      FROM ${kind.table}
+      WHERE merchant_id = ? AND branch_id = ? AND ${kind.partyColumn} = ?
+        AND remaining_amount > 0 AND status IN ('${kind.openStatus}', 'partially_returned')
+        ${cutoff != null && !includeReview ? 'AND created_at > ?' : ''}
+      ''',
+          variables: [
+            Variable(scope.merchantId),
+            Variable(scope.branchId),
+            Variable(scope.partyId),
+            if (cutoff != null && !includeReview) Variable(cutoff),
+          ],
+          readsFrom: {_db.sales, _db.purchases},
+        )
+        .get();
+    if (invoices.isEmpty) return [];
+
+    final settlements = await invoiceSettlements(
+      scope.partyType,
+      invoices.map((row) => row.read<String>('id')),
+    );
+    final scheduleRows =
+        await (_db.select(_db.paymentSchedules).join([
+                leftOuterJoin(
+                  _db.paymentScheduleItems,
+                  _db.paymentScheduleItems.scheduleId.equalsExp(
+                    _db.paymentSchedules.id,
+                  ),
+                ),
+              ])
+              ..where(
+                _db.paymentSchedules.merchantId.equals(scope.merchantId) &
+                    _db.paymentSchedules.branchId.equals(scope.branchId) &
+                    _db.paymentSchedules.partyType.equals(
+                      scope.partyType.toDbString(),
+                    ) &
+                    _db.paymentSchedules.partyId.equals(scope.partyId) &
+                    _db.paymentSchedules.currency.equals(currency.code),
+              )
+              ..orderBy([
+                OrderingTerm.asc(_db.paymentScheduleItems.dueDate),
+                OrderingTerm.asc(_db.paymentScheduleItems.id),
+              ]))
+            .get();
+    final installmentsByInvoice = <String, List<PaymentScheduleItemEntry>>{};
+    for (final row in scheduleRows) {
+      final invoiceId = row.readTable(_db.paymentSchedules).invoiceId;
+      final installments = installmentsByInvoice.putIfAbsent(
+        invoiceId,
+        () => [],
+      );
+      final item = row.readTableOrNull(_db.paymentScheduleItems);
+      if (item != null) installments.add(item);
+    }
+    final allocatedByInstallment = <String, BigInt>{};
+    if (installmentsByInvoice.isNotEmpty) {
+      final entries =
+          await (_db.select(_db.paymentAllocations)..where(
+                (a) =>
+                    a.merchantId.equals(scope.merchantId) &
+                    a.branchId.equals(scope.branchId) &
+                    a.partyType.equals(scope.partyType.toDbString()) &
+                    a.partyId.equals(scope.partyId) &
+                    a.currency.equals(currency.code) &
+                    a.installmentId.isNotNull(),
+              ))
+              .get();
+      for (final entry in entries) {
+        allocatedByInstallment.update(
+          entry.installmentId!,
+          (sum) => sum + BigInt.from(entry.signedAmount),
+          ifAbsent: () => BigInt.from(entry.signedAmount),
+        );
+      }
+    }
+
+    final result = <PaymentTarget>[];
+    for (final row in invoices) {
+      final invoiceId = row.read<String>('id');
+      final invoiceNumber = row.read<String>('invoice_number');
+      final needsReview =
+          cutoff != null && !row.read<DateTime>('created_at').isAfter(cutoff);
+      if (needsReview && !includeReview) continue;
+      final original = row.read<int>('remaining_amount');
+      var invoiceRemaining =
+          settlements[invoiceId]?.outstanding(original) ?? original;
+      if (invoiceRemaining <= 0) continue;
+      final installments = installmentsByInvoice[invoiceId];
+      if (installments == null) {
+        result.add(
+          PaymentTarget(
+            invoiceId: invoiceId,
+            invoiceNumber: invoiceNumber,
+            dueDate: row.read<DateTime>('due_at'),
+            outstanding: Money(invoiceRemaining, currency: currency),
+            needsReview: needsReview,
+          ),
+        );
+        continue;
+      }
+      for (final installment in installments) {
+        final allocated = allocatedByInstallment[installment.id] ?? BigInt.zero;
+        final remaining = BigInt.from(installment.amount) - allocated;
+        if (remaining <= BigInt.zero) continue;
+        final available = remaining >= BigInt.from(invoiceRemaining)
+            ? invoiceRemaining
+            : remaining.toInt();
+        result.add(
+          PaymentTarget(
+            invoiceId: invoiceId,
+            invoiceNumber: invoiceNumber,
+            installmentId: installment.id,
+            dueDate: installment.dueDate,
+            outstanding: Money(available, currency: currency),
+            needsReview: needsReview,
+          ),
+        );
+        invoiceRemaining -= available;
+        if (invoiceRemaining == 0) break;
+      }
+    }
+    return result..sort((a, b) {
+      final due = a.dueDate.compareTo(b.dueDate);
+      if (due != 0) return due;
+      final invoice = a.invoiceId.compareTo(b.invoiceId);
+      return invoice != 0
+          ? invoice
+          : (a.installmentId ?? '').compareTo(b.installmentId ?? '');
+    });
+  }
+
+  Future<void> createSchedule(
+    PaymentScope scope,
+    String invoiceId,
+    List<PaymentInstallmentDraft> installments,
+  ) => _db.transaction(() async {
+    await _requireParty(scope);
+    final currency = await currencyFor(scope.merchantId);
+    final existing =
+        await (_db.select(_db.paymentSchedules)..where(
+              (s) =>
+                  s.merchantId.equals(scope.merchantId) &
+                  s.branchId.equals(scope.branchId) &
+                  s.partyType.equals(scope.partyType.toDbString()) &
+                  s.invoiceId.equals(invoiceId),
+            ))
+            .getSingleOrNull();
+    if (existing != null) throw StateError('تمت جدولة هذه الفاتورة بالفعل');
+    final target = (await _targets(
+      scope,
+      currency,
+    )).where((target) => target.invoiceId == invoiceId).singleOrNull;
+    if (target == null) {
+      throw StateError('الفاتورة غير متاحة للجدولة لهذا الطرف');
+    }
+    var total = BigInt.zero;
+    for (final installment in installments) {
+      if (!installment.amount.isPositive ||
+          installment.amount.currency != currency) {
+        throw ArgumentError('مبلغ القسط أو عملته غير صالحين');
+      }
+      total += BigInt.from(installment.amount.minorUnits);
+    }
+    if (total != BigInt.from(target.outstanding.minorUnits)) {
+      throw ArgumentError(
+        'إجمالي الأقساط يجب أن يساوي المبلغ المتبقي على الفاتورة',
+      );
+    }
+    final scheduleId = _uuid.v4();
+    await _db
+        .into(_db.paymentSchedules)
+        .insert(
+          PaymentSchedulesCompanion.insert(
+            id: scheduleId,
+            merchantId: scope.merchantId,
+            branchId: scope.branchId,
+            partyType: scope.partyType.toDbString(),
+            partyId: scope.partyId,
+            invoiceId: invoiceId,
+            currency: currency.code,
+          ),
+        );
+    await _db.batch(
+      (batch) => batch.insertAll(
+        _db.paymentScheduleItems,
+        installments.map(
+          (item) => PaymentScheduleItemsCompanion.insert(
+            id: _uuid.v4(),
+            scheduleId: scheduleId,
+            amount: item.amount.minorUnits,
+            dueDate: item.dueDate,
+          ),
+        ),
+      ),
+    );
+  });
+
+  /// Writes allocation rows inside the transaction that posts the full voucher.
+  Future<void> allocate(
+    PaymentScope scope,
+    PartyTransaction voucher,
+    List<PaymentAllocationRequest>? requests,
+  ) async {
+    if (requests?.isEmpty == true) return;
+    final targets = await _targets(scope, voucher.amount.currency);
+    final open = {
+      for (final target in targets)
+        (target.invoiceId, target.installmentId): target.outstanding.minorUnits,
+    };
+    var remaining = voucher.amount.minorUnits;
+    final entries = <PaymentAllocationsCompanion>[];
+    void apply(String invoiceId, String? installmentId, Money amount) {
+      final key = (invoiceId, installmentId);
+      final available = open[key];
+      if (available == null ||
+          !amount.isPositive ||
+          amount.currency != voucher.amount.currency ||
+          amount.minorUnits > available ||
+          amount.minorUnits > remaining) {
+        throw StateError('التخصيص يتجاوز المتبقي أو يخص فاتورة أو عملة أخرى');
+      }
+      open[key] = available - amount.minorUnits;
+      remaining -= amount.minorUnits;
+      entries.add(
+        PaymentAllocationsCompanion.insert(
+          id: _uuid.v4(),
+          merchantId: scope.merchantId,
+          branchId: scope.branchId,
+          partyType: scope.partyType.toDbString(),
+          partyId: scope.partyId,
+          invoiceId: invoiceId,
+          paymentId: voucher.id,
+          installmentId: Value(installmentId),
+          signedAmount: amount.minorUnits,
+          currency: amount.currency.code,
+          createdAt: Value(voucher.createdAt),
+        ),
+      );
+    }
+
+    if (requests == null) {
+      for (final target in targets) {
+        if (remaining == 0) break;
+        final capacity = target.outstanding.minorUnits;
+        final portion = capacity < remaining ? capacity : remaining;
+        apply(
+          target.invoiceId,
+          target.installmentId,
+          Money(portion, currency: voucher.amount.currency),
+        );
+      }
+    } else {
+      for (final request in requests) {
+        apply(request.invoiceId, request.installmentId, request.amount);
+      }
+    }
+    await _db.batch(
+      (batch) => batch.insertAll(_db.paymentAllocations, entries),
+    );
+  }
+
+  Future<Map<String, InvoiceSettlement>> invoiceSettlements(
+    PartyType partyType,
+    Iterable<String> invoiceIds,
+  ) async {
+    final kind = _InvoiceKind(partyType);
+    final ids = invoiceIds.toSet().toList();
+    final totals = <String, InvoiceSettlement>{};
+    for (var start = 0; start < ids.length; start += 350) {
+      final chunk = ids.skip(start).take(350).toList();
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await _db
+          .customSelect(
+            '''
+        SELECT a.invoice_id AS id, a.signed_amount AS allocated, 0 AS credited
+        FROM payment_allocations a JOIN ${kind.table} i ON i.id = a.invoice_id
+        JOIN merchants m ON m.id = i.merchant_id AND m.currency = a.currency
+        WHERE a.party_type = ? AND a.invoice_id IN ($placeholders)
+          AND a.merchant_id = i.merchant_id AND a.branch_id = i.branch_id AND a.party_id = i.${kind.partyColumn}
+        UNION ALL
+        SELECT r.source_invoice_id AS id, 0, r.total_amount
+        FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
+        WHERE r.source_invoice_id IN ($placeholders) AND r.return_type = ? AND r.refund_method = 'customer_balance'
+          AND r.total_amount > 0
+          AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
+        ''',
+            variables: [
+              Variable(partyType.toDbString()),
+              ...chunk.map(Variable.new),
+              ...chunk.map(Variable.new),
+              Variable(kind.returnType),
+            ],
+            readsFrom: {
+              _db.paymentAllocations,
+              _db.returns,
+              _db.sales,
+              _db.purchases,
+              _db.merchants,
+            },
+          )
+          .get();
+      for (final row in rows) {
+        final id = row.read<String>('id');
+        final previous = totals[id];
+        totals[id] = InvoiceSettlement(
+          allocated:
+              (previous?.allocated ?? BigInt.zero) +
+              BigInt.from(row.read<int>('allocated')),
+          credited:
+              (previous?.credited ?? BigInt.zero) +
+              BigInt.from(row.read<int>('credited')),
+        );
+      }
+    }
+    return totals;
+  }
+
+  /// Releases assigned amounts when an invoice is cancelled or credited to the party.
+  /// The original voucher and bank movement stay posted.
+  Future<void> releaseExcess(
+    PaymentScope scope,
+    String invoiceId, {
+    int? originalOutstanding,
+  }) async {
+    final allocations = _db.paymentAllocations;
+    final rows =
+        await (_db.select(allocations)
+              ..where(
+                (a) =>
+                    a.merchantId.equals(scope.merchantId) &
+                    a.branchId.equals(scope.branchId) &
+                    a.partyType.equals(scope.partyType.toDbString()) &
+                    a.partyId.equals(scope.partyId) &
+                    a.invoiceId.equals(invoiceId),
+              )
+              ..orderBy([
+                (a) => OrderingTerm.desc(a.createdAt),
+                (a) => OrderingTerm.desc(a.id),
+              ]))
+            .get();
+    if (rows.isEmpty) return;
+
+    var assignedLimit = BigInt.zero;
+    if (originalOutstanding != null) {
+      final credited =
+          (await invoiceSettlements(scope.partyType, [
+            invoiceId,
+          ]))[invoiceId]?.credited ??
+          BigInt.zero;
+      final afterCredit = BigInt.from(originalOutstanding) - credited;
+      if (afterCredit > BigInt.zero) assignedLimit = afterCredit;
+    }
+    var release =
+        rows.fold(
+          BigInt.zero,
+          (sum, entry) => sum + BigInt.from(entry.signedAmount),
+        ) -
+        assignedLimit;
+    if (release <= BigInt.zero) return;
+
+    final reversed = rows.map((a) => a.reversesAllocationId).nonNulls.toSet();
+    final now = DateTime.now();
+    final corrections = <PaymentAllocationsCompanion>[];
+    for (final entry in rows.where(
+      (a) => a.signedAmount > 0 && !reversed.contains(a.id),
+    )) {
+      if (release == BigInt.zero) break;
+      final assigned = BigInt.from(entry.signedAmount);
+      final portion = release < assigned ? release : assigned;
+      corrections.add(
+        PaymentAllocationsCompanion.insert(
+          id: _uuid.v4(),
+          merchantId: entry.merchantId,
+          branchId: entry.branchId,
+          partyType: entry.partyType,
+          partyId: entry.partyId,
+          invoiceId: entry.invoiceId,
+          paymentId: entry.paymentId,
+          installmentId: Value(entry.installmentId),
+          signedAmount: -entry.signedAmount,
+          currency: entry.currency,
+          reversesAllocationId: Value(entry.id),
+          createdAt: Value(now),
+        ),
+      );
+      final kept = assigned - portion;
+      if (kept > BigInt.zero) {
+        corrections.add(
+          PaymentAllocationsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: entry.merchantId,
+            branchId: entry.branchId,
+            partyType: entry.partyType,
+            partyId: entry.partyId,
+            invoiceId: entry.invoiceId,
+            paymentId: entry.paymentId,
+            installmentId: Value(entry.installmentId),
+            signedAmount: kept.toInt(),
+            currency: entry.currency,
+            createdAt: Value(now),
+          ),
+        );
+      }
+      release -= portion;
+    }
+    if (release != BigInt.zero) {
+      throw StateError('سجل تخصيص الفاتورة غير متوازن');
+    }
+    await _db.batch((batch) => batch.insertAll(allocations, corrections));
+  }
+
+  Future<PaymentAllocationSummary?> summary(
+    String paymentId,
+    String merchantId,
+    String branchId,
+  ) => _db.transaction(() async {
+    final voucher =
+        await (_db.select(_db.partyTransactions)..where(
+              (p) =>
+                  p.id.equals(paymentId) &
+                  p.merchantId.equals(merchantId) &
+                  p.branchId.equals(branchId) &
+                  p.paymentRequestHash.isNotNull(),
+            ))
+            .getSingleOrNull();
+    if (voucher == null) return null;
+    final currency = await currencyFor(merchantId);
+    final entries =
+        await (_db.select(_db.paymentAllocations)..where(
+              (a) =>
+                  a.paymentId.equals(paymentId) &
+                  a.merchantId.equals(merchantId) &
+                  a.branchId.equals(branchId) &
+                  a.currency.equals(currency.code),
+            ))
+            .get();
+    final allocated = entries.fold(
+      BigInt.zero,
+      (sum, entry) => sum + BigInt.from(entry.signedAmount),
+    );
+    return PaymentAllocationSummary(
+      amount: Money(voucher.amount, currency: currency),
+      allocated: Money(
+        MoneyAccountLedger.checkedMinorUnits(allocated),
+        currency: currency,
+      ),
+    );
+  });
+}
+
+class _InvoiceKind {
+  final PartyType type;
+
+  const _InvoiceKind(this.type);
+
+  bool get _sale => type == PartyType.customer;
+  String get table => _sale ? 'sales' : 'purchases';
+  String get partyColumn => _sale ? 'customer_id' : 'supplier_id';
+  String get dueColumn =>
+      _sale ? 'created_at' : 'COALESCE(due_date, created_at)';
+  String get openStatus => _sale ? 'completed' : 'received';
+  String get returnType => _sale ? 'sale_return' : 'purchase_return';
+  List<String> get voucherNames => _sale
+      ? ['payment_collection', 'paymentCollection']
+      : ['payment_settlement', 'paymentSettlement'];
+}

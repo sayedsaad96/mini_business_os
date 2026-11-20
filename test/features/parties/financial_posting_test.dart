@@ -1,0 +1,553 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/money/currency.dart';
+import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/parties/data/repositories/party_repository_impl.dart';
+import 'package:mini_business_os/features/parties/domain/models/payment_allocation.dart';
+import 'package:mini_business_os/features/parties/domain/models/party_transaction.dart';
+import 'package:mini_business_os/features/purchases/data/repositories/purchase_repository_impl.dart';
+import 'package:mini_business_os/features/returns/data/repositories/return_repository_impl.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_enums.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_record.dart';
+import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
+
+void main() {
+  const merchant = 'merchant';
+  const branch = 'branch';
+  const customer = 'customer';
+  const account = 'bank';
+  late AppDatabase db;
+  late PartyRepositoryImpl parties;
+  late SaleRepositoryImpl sales;
+  final firstDate = DateTime.utc(2026, 10, 1);
+  final secondDate = DateTime.utc(2026, 10, 2);
+
+  setUp(() async {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    parties = PartyRepositoryImpl(db);
+    sales = SaleRepositoryImpl(db);
+    await db
+        .into(db.merchants)
+        .insert(
+          MerchantsCompanion.insert(
+            id: merchant,
+            merchantCode: 'M',
+            businessName: 'Shop',
+            businessPreset: 'general_trade',
+          ),
+        );
+    await db
+        .into(db.branches)
+        .insert(
+          BranchesCompanion.insert(
+            id: branch,
+            merchantId: merchant,
+            branchCode: 'MAIN',
+            name: 'Main branch',
+          ),
+        );
+    await db
+        .into(db.customers)
+        .insert(
+          CustomersCompanion.insert(
+            id: customer,
+            merchantId: merchant,
+            branchId: const Value(branch),
+            name: 'Customer',
+            currentBalance: const Value(22000),
+          ),
+        );
+    await db
+        .into(db.moneyAccounts)
+        .insert(
+          MoneyAccountsCompanion.insert(
+            id: account,
+            merchantId: merchant,
+            branchId: const Value(branch),
+            name: 'Bank',
+            type: 'bank',
+          ),
+        );
+    for (final (id, amount, date) in [
+      ('second', 12000, secondDate),
+      ('first', 10000, firstDate),
+    ]) {
+      await db
+          .into(db.sales)
+          .insert(
+            SalesCompanion.insert(
+              id: id,
+              merchantId: merchant,
+              branchId: branch,
+              invoiceNumber: id,
+              customerId: customer,
+              subtotal: amount,
+              totalAmount: amount,
+              remainingAmount: Value(amount),
+              paymentStatus: const Value('unpaid'),
+              createdAt: Value(date),
+            ),
+          );
+    }
+  });
+
+  tearDown(() => db.close());
+
+  PartyTransaction receipt(String id, int amount) => PartyTransaction(
+    id: id,
+    merchantId: merchant,
+    branchId: branch,
+    partyType: PartyType.customer,
+    partyId: customer,
+    transactionType: PartyTransactionType.paymentCollection,
+    amount: Money(amount),
+    direction: TransactionDirection.credit,
+    moneyAccountId: account,
+    createdAt: DateTime.utc(2026, 10, 3),
+  );
+
+  test(
+    'one 250 receipt settles two invoices and retains the 30 advance',
+    () async {
+      final voucher = receipt('collection', 25000);
+      await Future.wait([
+        parties.recordPartyTransaction(voucher),
+        parties.recordPartyTransaction(voucher),
+      ]);
+
+      expect(
+        (await sales.getSaleById('first'))!.remainingAmount,
+        const Money(0),
+      );
+      expect(
+        (await sales.getSaleById('second'))!.remainingAmount,
+        const Money(0),
+      );
+      expect(
+        (await parties.getCustomerById(
+          customer,
+          merchantId: merchant,
+          branchId: branch,
+        ))!.currentBalance,
+        const Money(-3000),
+      );
+      final movements = await db.select(db.moneyAccountMovements).get();
+      expect(
+        movements
+            .where((movement) => movement.transactionId == 'collection')
+            .single
+            .signedAmount,
+        25000,
+      );
+      expect(await db.select(db.partyTransactions).get(), hasLength(1));
+      final summary = (await parties.getPaymentAllocationSummary(
+        'collection',
+        merchantId: merchant,
+        branchId: branch,
+      ))!;
+      expect(summary.allocated, const Money(22000));
+      expect(summary.unallocated, const Money(3000));
+      expect(await db.select(db.paymentAllocations).get(), hasLength(2));
+      await expectLater(
+        parties.recordPartyTransaction(receipt('collection', 26000)),
+        throwsStateError,
+      );
+      expect(
+        (await parties.getMoneyAccountById(account))!.currentBalance,
+        const Money(25000),
+      );
+    },
+  );
+
+  test(
+    'oldest invoice is settled before the newer outstanding invoice',
+    () async {
+      await parties.recordPartyTransaction(receipt('first-in-line', 11000));
+
+      expect(
+        (await sales.getSaleById('first'))!.remainingAmount,
+        const Money(0),
+      );
+      expect(
+        (await sales.getSaleById('second'))!.remainingAmount,
+        const Money(11000),
+      );
+    },
+  );
+
+  test('manual partial installment keeps its original due date and assigns just 30', () async {
+    final due = DateTime.utc(2026, 11, 11);
+    await parties.createPaymentSchedule(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+      invoiceId: 'first',
+      installments: [
+        PaymentInstallmentDraft(amount: const Money(10000), dueDate: due),
+      ],
+    );
+    Future<PaymentTarget> installment() async =>
+        (await parties.getPaymentTargets(
+          merchantId: merchant,
+          branchId: branch,
+          partyType: PartyType.customer,
+          partyId: customer,
+        )).singleWhere((target) => target.invoiceId == 'first');
+    final item = await installment();
+    await parties.recordPartyTransaction(
+      receipt('part', 3000),
+      allocations: [
+        PaymentAllocationRequest(
+          invoiceId: 'first',
+          installmentId: item.installmentId,
+          amount: const Money(3000),
+        ),
+      ],
+    );
+
+    final remaining = await installment();
+    expect(remaining.installmentId, item.installmentId);
+    expect(remaining.dueDate.toUtc(), due);
+    expect(remaining.outstanding, const Money(7000));
+    expect(
+      (await sales.getSaleById('first'))!.remainingAmount,
+      const Money(7000),
+    );
+    expect(
+      (await sales.getSaleById('second'))!.remainingAmount,
+      const Money(12000),
+    );
+    expect(
+      (await db.select(db.paymentScheduleItems).getSingle()).amount,
+      10000,
+    );
+  });
+
+  test('foreign branch, party, and currency selections roll back the complete voucher', () async {
+    await db
+        .into(db.branches)
+        .insert(
+          BranchesCompanion.insert(
+            id: 'other-branch',
+            merchantId: merchant,
+            branchCode: 'OTHER',
+            name: 'Other branch',
+          ),
+        );
+    for (final (id, ownerBranch) in [
+      ('different-party', branch),
+      ('different-branch', 'other-branch'),
+    ]) {
+      await db
+          .into(db.customers)
+          .insert(
+            CustomersCompanion.insert(
+              id: id,
+              merchantId: merchant,
+              branchId: Value(ownerBranch),
+              name: id,
+            ),
+          );
+      await db
+          .into(db.sales)
+          .insert(
+            SalesCompanion.insert(
+              id: id,
+              merchantId: merchant,
+              branchId: ownerBranch,
+              invoiceNumber: id,
+              customerId: id,
+              subtotal: 9000,
+              totalAmount: 9000,
+              remainingAmount: const Value(9000),
+              paymentStatus: const Value('unpaid'),
+            ),
+          );
+    }
+    for (final request in [
+      const PaymentAllocationRequest(
+        invoiceId: 'different-party',
+        amount: Money(1000),
+      ),
+      const PaymentAllocationRequest(
+        invoiceId: 'different-branch',
+        amount: Money(1000),
+      ),
+      const PaymentAllocationRequest(
+        invoiceId: 'first',
+        amount: Money(1000, currency: Currency.usd),
+      ),
+    ]) {
+      await expectLater(
+        parties.recordPartyTransaction(
+          receipt('invalid', 4000),
+          allocations: [
+            const PaymentAllocationRequest(
+              invoiceId: 'second',
+              amount: Money(1000),
+            ),
+            request,
+          ],
+        ),
+        throwsStateError,
+      );
+    }
+
+    expect(await db.select(db.partyTransactions).get(), isEmpty);
+    expect(await db.select(db.paymentAllocations).get(), isEmpty);
+    expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+    expect(
+      (await parties.getCustomerById(
+        customer,
+        merchantId: merchant,
+        branchId: branch,
+      ))!.currentBalance,
+      const Money(22000),
+    );
+  });
+
+  test(
+    'older unlinked vouchers do not cause inferred assignments to invoices',
+    () async {
+      await db
+          .into(db.partyTransactions)
+          .insert(
+            PartyTransactionsCompanion.insert(
+              id: 'legacy',
+              merchantId: merchant,
+              branchId: branch,
+              partyType: 'customer',
+              partyId: customer,
+              transactionType: 'payment_collection',
+              amount: 8000,
+              direction: 'credit',
+              referenceId: const Value('first'),
+              createdAt: Value(secondDate),
+            ),
+          );
+      await parties.recordPartyTransaction(receipt('unassigned', 1000));
+
+      expect(
+        (await sales.getSaleById('first'))!.remainingAmount,
+        const Money(10000),
+      );
+      expect(await db.select(db.paymentAllocations).get(), isEmpty);
+      expect(
+        await parties.getPaymentAllocationSummary(
+          'legacy',
+          merchantId: merchant,
+          branchId: branch,
+        ),
+        isNull,
+      );
+      final reviewTargets = await parties.getPaymentTargets(
+        merchantId: merchant,
+        branchId: branch,
+        partyType: PartyType.customer,
+        partyId: customer,
+      );
+      expect(reviewTargets, hasLength(2));
+      expect(reviewTargets.every((target) => target.needsReview), isTrue);
+    },
+  );
+
+  test('cancelling an allocated invoice releases its voucher amount without a bank refund', () async {
+    await parties.recordPartyTransaction(receipt('collection', 25000));
+    await ReturnRepositoryImpl(db, sales).cancelSaleInvoice(
+      saleId: 'first',
+      merchantId: merchant,
+      branchId: branch,
+      reason: 'Cancelled',
+    );
+
+    final summary = (await parties.getPaymentAllocationSummary(
+      'collection',
+      merchantId: merchant,
+      branchId: branch,
+    ))!;
+    expect(summary.unallocated, const Money(13000));
+    expect((await sales.getSaleById('first'))!.remainingAmount, const Money(0));
+    expect(
+      (await parties.getCustomerById(
+        customer,
+        merchantId: merchant,
+        branchId: branch,
+      ))!.currentBalance,
+      const Money(-13000),
+    );
+    expect(
+      (await parties.getMoneyAccountById(account))!.currentBalance,
+      const Money(25000),
+    );
+    final rows = await db.select(db.paymentAllocations).get();
+    final release = rows.singleWhere((entry) => entry.signedAmount.isNegative);
+    expect(
+      release.reversesAllocationId,
+      rows
+          .singleWhere(
+            (entry) => entry.invoiceId == 'first' && entry.signedAmount > 0,
+          )
+          .id,
+    );
+  });
+
+  test(
+    'a balance return releases only excess allocation from its voucher',
+    () async {
+      await db
+          .into(db.units)
+          .insert(
+            UnitsCompanion.insert(
+              id: 'unit',
+              merchantId: merchant,
+              branchId: const Value(branch),
+              name: 'Piece',
+              symbol: 'ea',
+            ),
+          );
+      await db
+          .into(db.products)
+          .insert(
+            ProductsCompanion.insert(
+              id: 'product',
+              merchantId: merchant,
+              branchId: const Value(branch),
+              name: 'Product',
+              baseUnitId: 'unit',
+              defaultSellingPrice: 1000,
+              purchaseCost: 0,
+              trackStock: const Value(false),
+            ),
+          );
+      await db
+          .into(db.saleItems)
+          .insert(
+            SaleItemsCompanion.insert(
+              id: 'line',
+              saleId: 'first',
+              productId: 'product',
+              productName: 'Product',
+              unitId: 'unit',
+              unitName: 'Piece',
+              quantityValue: 10,
+              quantityScale: 1,
+              unitPrice: 1000,
+              totalPrice: 10000,
+            ),
+          );
+      await parties.recordPartyTransaction(receipt('collection', 9000));
+      await ReturnRepositoryImpl(db, sales).processSaleReturn(
+        returnRecord: ReturnRecord(
+          id: 'return',
+          merchantId: merchant,
+          branchId: branch,
+          returnNumber: 'RET',
+          returnType: ReturnType.saleReturn,
+          subtotal: const Money(3000),
+          totalAmount: const Money(3000),
+          refundMethod: RefundMethod.customerBalance,
+          createdAt: DateTime.utc(2026, 10, 4),
+        ),
+        sourceSaleId: 'first',
+        items: [
+          ReturnItemRecord(
+            id: 'returned-line',
+            returnId: 'return',
+            productId: 'product',
+            productName: 'Product',
+            sourceInvoiceItemId: 'line',
+            unitId: 'unit',
+            unitName: 'Piece',
+            quantity: const Quantity(3),
+            unitCost: const Money(0),
+            unitPrice: const Money(1000),
+            totalAmount: const Money(3000),
+          ),
+        ],
+      );
+
+      final summary = (await parties.getPaymentAllocationSummary(
+        'collection',
+        merchantId: merchant,
+        branchId: branch,
+      ))!;
+      expect(summary.allocated, const Money(7000));
+      expect(summary.unallocated, const Money(2000));
+      final invoice = (await sales.getSaleById('first'))!;
+      expect(invoice.paidAmount, const Money(7000));
+      expect(invoice.remainingAmount, const Money(0));
+      expect(
+        (await parties.getMoneyAccountById(account))!.currentBalance,
+        const Money(9000),
+      );
+    },
+  );
+
+  test('supplier voucher respects the purchase due date rather than creation order', () async {
+    await db
+        .into(db.suppliers)
+        .insert(
+          SuppliersCompanion.insert(
+            id: 'supplier',
+            merchantId: merchant,
+            branchId: const Value(branch),
+            name: 'Supplier',
+            currentBalance: const Value(200),
+          ),
+        );
+    for (final (id, date, due) in [
+      ('later-due', firstDate, secondDate),
+      ('earlier-due', secondDate, firstDate),
+    ]) {
+      await db
+          .into(db.purchases)
+          .insert(
+            PurchasesCompanion.insert(
+              id: id,
+              merchantId: merchant,
+              branchId: branch,
+              invoiceNumber: id,
+              supplierId: 'supplier',
+              subtotal: 100,
+              totalAmount: 100,
+              remainingAmount: const Value(100),
+              paymentStatus: const Value('unpaid'),
+              createdAt: Value(date),
+              dueDate: Value(due),
+            ),
+          );
+    }
+    await parties.recordPartyTransaction(
+      PartyTransaction(
+        id: 'supplier-voucher',
+        merchantId: merchant,
+        branchId: branch,
+        partyType: PartyType.supplier,
+        partyId: 'supplier',
+        transactionType: PartyTransactionType.paymentSettlement,
+        amount: const Money(100),
+        direction: TransactionDirection.debit,
+        moneyAccountId: account,
+      ),
+    );
+
+    final purchases = PurchaseRepositoryImpl(db);
+    expect(
+      (await purchases.getPurchaseById('later-due'))!.remainingAmount,
+      const Money(100),
+    );
+    expect(
+      (await purchases.getPurchaseById('earlier-due'))!.remainingAmount,
+      const Money(0),
+    );
+    expect(
+      (await parties.getMoneyAccountById(account))!.currentBalance,
+      const Money(-100),
+    );
+  });
+}

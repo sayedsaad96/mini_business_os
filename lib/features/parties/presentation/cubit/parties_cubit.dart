@@ -1,7 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/money/currency.dart';
 
 import '../../../../core/money/money.dart';
 import '../../domain/models/customer.dart';
+import '../../domain/models/payment_allocation.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/money_account.dart';
 import '../../domain/models/party_transaction.dart';
@@ -49,23 +51,25 @@ class PartiesCubit extends Cubit<PartiesState> {
 
       customers.addAll(
         (await _partyRepo.getCustomers(
-        merchantId: merchantId,
-        searchQuery: query,
-        onlyWithBalance: onlyWithBalance,
-      )).where((c) => c.branchId == null),
+          merchantId: merchantId,
+          searchQuery: query,
+          onlyWithBalance: onlyWithBalance,
+        )).where((c) => c.branchId == null),
       );
       suppliers.addAll(
         (await _partyRepo.getSuppliers(
-        merchantId: merchantId,
-        searchQuery: query,
-        onlyWithBalance: onlyWithBalance,
-      )).where((s) => s.branchId == null),
+          merchantId: merchantId,
+          searchQuery: query,
+          onlyWithBalance: onlyWithBalance,
+        )).where((s) => s.branchId == null),
       );
       final accounts = await _partyRepo.getMoneyAccounts(
         merchantId: merchantId,
         branchId: branchId,
       );
-      final unassignedAccounts = (await _partyRepo.getMoneyAccounts(merchantId: merchantId)).where((account) => account.branchId == null).toList();
+      final unassignedAccounts = (await _partyRepo.getMoneyAccounts(
+        merchantId: merchantId,
+      )).where((account) => account.branchId == null).toList();
 
       final receivables = await _partyRepo.getTotalReceivables(
         merchantId: merchantId,
@@ -76,17 +80,19 @@ class PartiesCubit extends Cubit<PartiesState> {
         branchId: branchId,
       );
 
-      emit(PartiesLoaded(
-        customers: customers,
-        suppliers: suppliers,
-        moneyAccounts: accounts,
-        unassignedMoneyAccounts: unassignedAccounts,
-        totalReceivables: receivables,
-        totalPayables: payables,
-        searchQuery: query ?? '',
-        filterOnlyWithBalance: onlyWithBalance ?? false,
-        activeTab: activeTab ?? 0,
-      ));
+      emit(
+        PartiesLoaded(
+          customers: customers,
+          suppliers: suppliers,
+          moneyAccounts: accounts,
+          unassignedMoneyAccounts: unassignedAccounts,
+          totalReceivables: receivables,
+          totalPayables: payables,
+          searchQuery: query ?? '',
+          filterOnlyWithBalance: onlyWithBalance ?? false,
+          activeTab: activeTab ?? 0,
+        ),
+      );
     } catch (e) {
       emit(PartiesError('فشل تحميل بيانات الأطراف والحسابات: $e'));
     }
@@ -118,7 +124,10 @@ class PartiesCubit extends Cubit<PartiesState> {
     }
   }
 
-  Future<void> toggleBalanceFilter(bool onlyWithBalance, {String? merchantId}) async {
+  Future<void> toggleBalanceFilter(
+    bool onlyWithBalance, {
+    String? merchantId,
+  }) async {
     final s = state;
     if (s is PartiesLoaded) {
       await loadParties(
@@ -178,7 +187,10 @@ class PartiesCubit extends Cubit<PartiesState> {
   Future<void> saveMoneyAccount(MoneyAccount account) async {
     try {
       await _partyRepo.saveMoneyAccount(account);
-      await loadParties(merchantId: account.merchantId, branchId: account.branchId);
+      await loadParties(
+        merchantId: account.merchantId,
+        branchId: account.branchId,
+      );
     } catch (e) {
       emit(PartiesError('فشل حفظ بيانات الحساب النقدي: $e'));
     }
@@ -188,15 +200,53 @@ class PartiesCubit extends Cubit<PartiesState> {
     PartyTransaction transaction, {
     String? merchantId,
     String? branchId,
+    List<PaymentAllocationRequest>? allocations,
   }) async {
     try {
-      await _partyRepo.recordPartyTransaction(transaction);
-      await loadParties(merchantId: merchantId ?? transaction.merchantId, branchId: branchId ?? transaction.branchId);
+      await _partyRepo.recordPartyTransaction(
+        transaction,
+        allocations: allocations,
+      );
+      await loadParties(
+        merchantId: merchantId ?? transaction.merchantId,
+        branchId: branchId ?? transaction.branchId,
+      );
       await loadPartyTransactions(transaction.partyId, transaction.partyType);
     } catch (e) {
       emit(PartiesError('فشل تسجيل الحركة المالية: $e'));
+      rethrow;
     }
   }
+
+  Future<List<PaymentTarget>> getPaymentTargets({
+    required String merchantId,
+    required String branchId,
+    required PartyType partyType,
+    required String partyId,
+  }) => _partyRepo.getPaymentTargets(
+    merchantId: merchantId,
+    branchId: branchId,
+    partyType: partyType,
+    partyId: partyId,
+  );
+
+  Future<Currency> getPaymentCurrency(String merchantId) => _partyRepo.getPaymentCurrency(merchantId);
+
+  Future<void> createPaymentSchedule({
+    required String merchantId,
+    required String branchId,
+    required PartyType partyType,
+    required String partyId,
+    required String invoiceId,
+    required List<PaymentInstallmentDraft> installments,
+  }) => _partyRepo.createPaymentSchedule(
+    merchantId: merchantId,
+    branchId: branchId,
+    partyType: partyType,
+    partyId: partyId,
+    invoiceId: invoiceId,
+    installments: installments,
+  );
 
   Future<void> loadPartyTransactions(
     String partyId,
@@ -213,14 +263,16 @@ class PartiesCubit extends Cubit<PartiesState> {
       if (s is PartiesLoaded) {
         emit(s.copyWith(selectedPartyTransactions: txs));
       } else {
-        emit(PartiesLoaded(
-          customers: const [],
-          suppliers: const [],
-          moneyAccounts: const [],
-          totalReceivables: Money.zero(),
-          totalPayables: Money.zero(),
-          selectedPartyTransactions: txs,
-        ));
+        emit(
+          PartiesLoaded(
+            customers: const [],
+            suppliers: const [],
+            moneyAccounts: const [],
+            totalReceivables: Money.zero(),
+            totalPayables: Money.zero(),
+            selectedPartyTransactions: txs,
+          ),
+        );
       }
     } catch (e) {
       emit(PartiesError('فشل تحميل كشف الحساب: $e'));

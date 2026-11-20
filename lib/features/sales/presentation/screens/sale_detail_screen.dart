@@ -302,7 +302,7 @@ class _SaleDetailScreenView extends StatelessWidget {
               const SizedBox(height: 12),
               _buildDashedLine(),
               const SizedBox(height: 8),
-              const Text('طرق التحصيل:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.slateSecondary)),
+              const Text('التحصيل عند إصدار الفاتورة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.slateSecondary)),
               const SizedBox(height: 4),
               ...payments.map((p) {
                 return Padding(

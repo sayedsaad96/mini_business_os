@@ -30,12 +30,23 @@ class BackupDeserializer {
     if (package.manifest.schemaVersion >= 7 && !data.containsKey('moneyAccountMovements')) {
       throw StateError('Money account movement data is incomplete.');
     }
+    if (package.manifest.schemaVersion >= 10 &&
+        !{
+          'paymentSchedules',
+          'paymentScheduleItems',
+          'paymentAllocations',
+        }.every(data.containsKey)) {
+      throw StateError('Payment allocation data is incomplete.');
+    }
     const stockSerializer = BackupValueSerializer();
     final legacyCatalog = package.manifest.schemaVersion < 9;
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
       // Step A: Clear all tables in child-to-parent order
+      await _db.delete(_db.paymentAllocations).go();
+      await _db.delete(_db.paymentScheduleItems).go();
+      await _db.delete(_db.paymentSchedules).go();
       await _db.delete(_db.moneyAccountMovements).go();
       await _db.delete(_db.returnItems).go();
       await _db.delete(_db.returns).go();
@@ -234,9 +245,48 @@ class BackupDeserializer {
           batch.insertAll(_db.cashShifts, rows);
         }
         if (data.containsKey('partyTransactions')) {
-          final rows = data['partyTransactions']!
-              .map((r) => PartyTransactionEntry.fromJson(r));
+          final rows = data['partyTransactions']!.map(
+            (r) => PartyTransactionEntry.fromJson(
+              package.manifest.schemaVersion < 10
+                  ? {...r, 'paymentRequestHash': null}
+                  : r,
+            ),
+          );
           batch.insertAll(_db.partyTransactions, rows);
+        }
+        if (package.manifest.schemaVersion >= 10 &&
+            data.containsKey('paymentSchedules')) {
+          batch.insertAll(
+            _db.paymentSchedules,
+            data['paymentSchedules']!.map(
+              (r) => PaymentScheduleEntry.fromJson(r),
+            ),
+          );
+        }
+        if (package.manifest.schemaVersion >= 10 &&
+            data.containsKey('paymentScheduleItems')) {
+          batch.insertAll(
+            _db.paymentScheduleItems,
+            data['paymentScheduleItems']!.map(
+              (r) => PaymentScheduleItemEntry.fromJson(r),
+            ),
+          );
+        }
+        if (package.manifest.schemaVersion >= 10 &&
+            data.containsKey('paymentAllocations')) {
+          final rows = data['paymentAllocations']!;
+          batch.insertAll(
+            _db.paymentAllocations,
+            rows
+                .where((r) => r['reversesAllocationId'] == null)
+                .map((r) => PaymentAllocationEntry.fromJson(r)),
+          );
+          batch.insertAll(
+            _db.paymentAllocations,
+            rows
+                .where((r) => r['reversesAllocationId'] != null)
+                .map((r) => PaymentAllocationEntry.fromJson(r)),
+          );
         }
 
         // Returns
@@ -272,6 +322,9 @@ class BackupDeserializer {
       if (legacyCatalog) {
         await _db.inferLegacyCatalogBranches();
       }
+      if (package.manifest.schemaVersion >= 10) {
+        await _validatePaymentAllocations();
+      }
       if (package.manifest.schemaVersion >= 6) {
         final invalid = await _db.customSelect('''
           SELECT 1 FROM stock_counts c
@@ -293,5 +346,47 @@ class BackupDeserializer {
         if (invalid.isNotEmpty) throw StateError('Invalid stock count locks.');
       }
     });
+  }
+
+  Future<void> _validatePaymentAllocations() async {
+    final invalid = await _db.customSelect('''
+      WITH invoices AS (
+        SELECT id, merchant_id, branch_id, customer_id AS party_id, 'customer' AS party_type FROM sales
+        UNION ALL
+        SELECT id, merchant_id, branch_id, supplier_id, 'supplier' FROM purchases
+      )
+      SELECT 1 FROM payment_schedules s
+      LEFT JOIN invoices i ON i.id = s.invoice_id AND i.merchant_id = s.merchant_id AND i.branch_id = s.branch_id
+        AND i.party_id = s.party_id AND i.party_type = s.party_type
+      LEFT JOIN merchants m ON m.id = s.merchant_id AND m.currency = s.currency
+      WHERE i.id IS NULL OR m.id IS NULL OR NOT EXISTS (SELECT 1 FROM payment_schedule_items item WHERE item.schedule_id = s.id)
+      UNION ALL
+      SELECT 1 FROM payment_schedule_items item LEFT JOIN payment_schedules s ON s.id = item.schedule_id WHERE s.id IS NULL
+      UNION ALL
+      SELECT 1 FROM payment_allocations a
+      LEFT JOIN invoices i ON i.id = a.invoice_id AND i.merchant_id = a.merchant_id AND i.branch_id = a.branch_id
+        AND i.party_id = a.party_id AND i.party_type = a.party_type
+      LEFT JOIN merchants m ON m.id = a.merchant_id AND m.currency = a.currency
+      LEFT JOIN party_transactions t ON t.id = a.payment_id AND t.merchant_id = a.merchant_id AND t.branch_id = a.branch_id
+        AND t.party_id = a.party_id AND t.party_type = a.party_type AND t.payment_request_hash IS NOT NULL
+        AND ((a.party_type = 'customer' AND t.transaction_type = 'payment_collection' AND t.direction = 'credit')
+          OR (a.party_type = 'supplier' AND t.transaction_type = 'payment_settlement' AND t.direction = 'debit'))
+      LEFT JOIN payment_schedule_items item ON item.id = a.installment_id
+      LEFT JOIN payment_schedules s ON s.id = item.schedule_id AND s.invoice_id = a.invoice_id
+        AND s.merchant_id = a.merchant_id AND s.branch_id = a.branch_id AND s.party_id = a.party_id
+        AND s.party_type = a.party_type AND s.currency = a.currency
+      LEFT JOIN payment_allocations prior ON prior.id = a.reverses_allocation_id AND prior.payment_id = a.payment_id
+        AND prior.invoice_id = a.invoice_id AND prior.merchant_id = a.merchant_id AND prior.branch_id = a.branch_id
+        AND prior.party_type = a.party_type AND prior.party_id = a.party_id AND prior.currency = a.currency
+        AND prior.installment_id IS a.installment_id AND prior.signed_amount > 0 AND prior.signed_amount = -a.signed_amount
+      WHERE i.id IS NULL OR m.id IS NULL OR t.id IS NULL OR (a.installment_id IS NOT NULL AND s.id IS NULL)
+        OR (a.signed_amount < 0 AND prior.id IS NULL) OR (a.signed_amount > 0 AND a.reverses_allocation_id IS NOT NULL)
+      UNION ALL
+      SELECT 1 FROM payment_allocations a JOIN party_transactions t ON t.id = a.payment_id
+      WHERE a.signed_amount > 0 AND NOT EXISTS (SELECT 1 FROM payment_allocations release WHERE release.reverses_allocation_id = a.id)
+      GROUP BY a.payment_id HAVING SUM(a.signed_amount) > MAX(t.amount)
+      LIMIT 1
+    ''').getSingleOrNull();
+    if (invalid != null) throw StateError('سجلات تخصيص الدفعات في النسخة الاحتياطية غير متطابقة');
   }
 }

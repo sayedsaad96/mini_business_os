@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+import '../../../parties/data/services/payment_allocator.dart';
+import '../../../parties/domain/models/party_transaction.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
@@ -283,10 +285,14 @@ class SaleRepositoryImpl implements SaleRepository {
     query.orderBy([OrderingTerm.desc(_db.sales.createdAt)]);
 
     final rows = await query.get();
+    final settlements = await PaymentAllocator(_db).invoiceSettlements(
+      PartyType.customer, rows.map((row) => row.readTable(_db.sales).id),
+    );
     return rows.map((row) {
       final saleEntry = row.readTable(_db.sales);
       final customerEntry = row.readTableOrNull(_db.customers);
-      return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name);
+      return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name,
+          settlement: settlements[saleEntry.id]);
     }).toList();
   }
 
@@ -302,7 +308,9 @@ class SaleRepositoryImpl implements SaleRepository {
 
     final saleEntry = row.readTable(_db.sales);
     final customerEntry = row.readTableOrNull(_db.customers);
-    return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name);
+    final settlements = await PaymentAllocator(_db).invoiceSettlements(PartyType.customer, [saleId]);
+    return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name,
+      settlement: settlements[saleEntry.id]);
   }
 
   @override
@@ -346,7 +354,10 @@ class SaleRepositoryImpl implements SaleRepository {
     return 'INV-${nextSeq.toString().padLeft(4, '0')}';
   }
 
-  SaleInvoice _mapSaleEntryToDomain(SaleEntry entry, {String? customerName}) {
+  SaleInvoice _mapSaleEntryToDomain(SaleEntry entry, {String? customerName, InvoiceSettlement? settlement}) {
+    final active = entry.status == 'completed' || entry.status == 'partially_returned';
+    final remaining = active ? settlement?.outstanding(entry.remainingAmount) ?? entry.remainingAmount : 0;
+    final paid = settlement?.paid(entry.paidAmount) ?? entry.paidAmount;
     return SaleInvoice(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -360,12 +371,11 @@ class SaleRepositoryImpl implements SaleRepository {
       discountAmount: Money(entry.discountAmount),
       taxAmount: Money(entry.taxAmount),
       totalAmount: Money(entry.totalAmount),
-      paidAmount: Money(entry.paidAmount),
-      remainingAmount: Money(entry.remainingAmount),
-      paymentStatus: PaymentStatus.values.firstWhere(
-        (e) => e.name == entry.paymentStatus,
-        orElse: () => PaymentStatus.paid,
-      ),
+      paidAmount: Money(paid),
+      remainingAmount: Money(remaining),
+      paymentStatus: !active || settlement == null
+          ? PaymentStatus.fromString(entry.paymentStatus)
+          : remaining == 0 ? PaymentStatus.paid : paid > 0 ? PaymentStatus.partiallyPaid : PaymentStatus.unpaid,
       status: SaleStatus.values.firstWhere(
         (e) => e.name == entry.status,
         orElse: () => SaleStatus.completed,

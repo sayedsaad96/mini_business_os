@@ -8748,6 +8748,17 @@ class $PartyTransactionsTable extends PartyTransactions
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _paymentRequestHashMeta =
+      const VerificationMeta('paymentRequestHash');
+  @override
+  late final GeneratedColumn<String> paymentRequestHash =
+      GeneratedColumn<String>(
+        'payment_request_hash',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _notesMeta = const VerificationMeta('notes');
   @override
   late final GeneratedColumn<String> notes = GeneratedColumn<String>(
@@ -8781,6 +8792,7 @@ class $PartyTransactionsTable extends PartyTransactions
     direction,
     moneyAccountId,
     referenceId,
+    paymentRequestHash,
     notes,
     createdAt,
   ];
@@ -8878,6 +8890,15 @@ class $PartyTransactionsTable extends PartyTransactions
         ),
       );
     }
+    if (data.containsKey('payment_request_hash')) {
+      context.handle(
+        _paymentRequestHashMeta,
+        paymentRequestHash.isAcceptableOrUnknown(
+          data['payment_request_hash']!,
+          _paymentRequestHashMeta,
+        ),
+      );
+    }
     if (data.containsKey('notes')) {
       context.handle(
         _notesMeta,
@@ -8939,6 +8960,10 @@ class $PartyTransactionsTable extends PartyTransactions
         DriftSqlType.string,
         data['${effectivePrefix}reference_id'],
       ),
+      paymentRequestHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_request_hash'],
+      ),
       notes: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
@@ -8968,6 +8993,7 @@ class PartyTransactionEntry extends DataClass
   final String direction;
   final String? moneyAccountId;
   final String? referenceId;
+  final String? paymentRequestHash;
   final String? notes;
   final DateTime createdAt;
   const PartyTransactionEntry({
@@ -8981,6 +9007,7 @@ class PartyTransactionEntry extends DataClass
     required this.direction,
     this.moneyAccountId,
     this.referenceId,
+    this.paymentRequestHash,
     this.notes,
     required this.createdAt,
   });
@@ -9000,6 +9027,9 @@ class PartyTransactionEntry extends DataClass
     }
     if (!nullToAbsent || referenceId != null) {
       map['reference_id'] = Variable<String>(referenceId);
+    }
+    if (!nullToAbsent || paymentRequestHash != null) {
+      map['payment_request_hash'] = Variable<String>(paymentRequestHash);
     }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
@@ -9024,6 +9054,9 @@ class PartyTransactionEntry extends DataClass
       referenceId: referenceId == null && nullToAbsent
           ? const Value.absent()
           : Value(referenceId),
+      paymentRequestHash: paymentRequestHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentRequestHash),
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
@@ -9047,6 +9080,9 @@ class PartyTransactionEntry extends DataClass
       direction: serializer.fromJson<String>(json['direction']),
       moneyAccountId: serializer.fromJson<String?>(json['moneyAccountId']),
       referenceId: serializer.fromJson<String?>(json['referenceId']),
+      paymentRequestHash: serializer.fromJson<String?>(
+        json['paymentRequestHash'],
+      ),
       notes: serializer.fromJson<String?>(json['notes']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -9065,6 +9101,7 @@ class PartyTransactionEntry extends DataClass
       'direction': serializer.toJson<String>(direction),
       'moneyAccountId': serializer.toJson<String?>(moneyAccountId),
       'referenceId': serializer.toJson<String?>(referenceId),
+      'paymentRequestHash': serializer.toJson<String?>(paymentRequestHash),
       'notes': serializer.toJson<String?>(notes),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -9081,6 +9118,7 @@ class PartyTransactionEntry extends DataClass
     String? direction,
     Value<String?> moneyAccountId = const Value.absent(),
     Value<String?> referenceId = const Value.absent(),
+    Value<String?> paymentRequestHash = const Value.absent(),
     Value<String?> notes = const Value.absent(),
     DateTime? createdAt,
   }) => PartyTransactionEntry(
@@ -9096,6 +9134,9 @@ class PartyTransactionEntry extends DataClass
         ? moneyAccountId.value
         : this.moneyAccountId,
     referenceId: referenceId.present ? referenceId.value : this.referenceId,
+    paymentRequestHash: paymentRequestHash.present
+        ? paymentRequestHash.value
+        : this.paymentRequestHash,
     notes: notes.present ? notes.value : this.notes,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -9119,6 +9160,9 @@ class PartyTransactionEntry extends DataClass
       referenceId: data.referenceId.present
           ? data.referenceId.value
           : this.referenceId,
+      paymentRequestHash: data.paymentRequestHash.present
+          ? data.paymentRequestHash.value
+          : this.paymentRequestHash,
       notes: data.notes.present ? data.notes.value : this.notes,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -9137,6 +9181,7 @@ class PartyTransactionEntry extends DataClass
           ..write('direction: $direction, ')
           ..write('moneyAccountId: $moneyAccountId, ')
           ..write('referenceId: $referenceId, ')
+          ..write('paymentRequestHash: $paymentRequestHash, ')
           ..write('notes: $notes, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -9155,6 +9200,7 @@ class PartyTransactionEntry extends DataClass
     direction,
     moneyAccountId,
     referenceId,
+    paymentRequestHash,
     notes,
     createdAt,
   );
@@ -9172,6 +9218,7 @@ class PartyTransactionEntry extends DataClass
           other.direction == this.direction &&
           other.moneyAccountId == this.moneyAccountId &&
           other.referenceId == this.referenceId &&
+          other.paymentRequestHash == this.paymentRequestHash &&
           other.notes == this.notes &&
           other.createdAt == this.createdAt);
 }
@@ -9188,6 +9235,7 @@ class PartyTransactionsCompanion
   final Value<String> direction;
   final Value<String?> moneyAccountId;
   final Value<String?> referenceId;
+  final Value<String?> paymentRequestHash;
   final Value<String?> notes;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -9202,6 +9250,7 @@ class PartyTransactionsCompanion
     this.direction = const Value.absent(),
     this.moneyAccountId = const Value.absent(),
     this.referenceId = const Value.absent(),
+    this.paymentRequestHash = const Value.absent(),
     this.notes = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -9217,6 +9266,7 @@ class PartyTransactionsCompanion
     required String direction,
     this.moneyAccountId = const Value.absent(),
     this.referenceId = const Value.absent(),
+    this.paymentRequestHash = const Value.absent(),
     this.notes = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -9239,6 +9289,7 @@ class PartyTransactionsCompanion
     Expression<String>? direction,
     Expression<String>? moneyAccountId,
     Expression<String>? referenceId,
+    Expression<String>? paymentRequestHash,
     Expression<String>? notes,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -9254,6 +9305,8 @@ class PartyTransactionsCompanion
       if (direction != null) 'direction': direction,
       if (moneyAccountId != null) 'money_account_id': moneyAccountId,
       if (referenceId != null) 'reference_id': referenceId,
+      if (paymentRequestHash != null)
+        'payment_request_hash': paymentRequestHash,
       if (notes != null) 'notes': notes,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -9271,6 +9324,7 @@ class PartyTransactionsCompanion
     Value<String>? direction,
     Value<String?>? moneyAccountId,
     Value<String?>? referenceId,
+    Value<String?>? paymentRequestHash,
     Value<String?>? notes,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -9286,6 +9340,7 @@ class PartyTransactionsCompanion
       direction: direction ?? this.direction,
       moneyAccountId: moneyAccountId ?? this.moneyAccountId,
       referenceId: referenceId ?? this.referenceId,
+      paymentRequestHash: paymentRequestHash ?? this.paymentRequestHash,
       notes: notes ?? this.notes,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -9325,6 +9380,9 @@ class PartyTransactionsCompanion
     if (referenceId.present) {
       map['reference_id'] = Variable<String>(referenceId.value);
     }
+    if (paymentRequestHash.present) {
+      map['payment_request_hash'] = Variable<String>(paymentRequestHash.value);
+    }
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
@@ -9350,6 +9408,7 @@ class PartyTransactionsCompanion
           ..write('direction: $direction, ')
           ..write('moneyAccountId: $moneyAccountId, ')
           ..write('referenceId: $referenceId, ')
+          ..write('paymentRequestHash: $paymentRequestHash, ')
           ..write('notes: $notes, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
@@ -25417,6 +25476,1592 @@ class MoneyAccountMovementsCompanion
   }
 }
 
+class $PaymentSchedulesTable extends PaymentSchedules
+    with TableInfo<$PaymentSchedulesTable, PaymentScheduleEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PaymentSchedulesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _partyTypeMeta = const VerificationMeta(
+    'partyType',
+  );
+  @override
+  late final GeneratedColumn<String> partyType = GeneratedColumn<String>(
+    'party_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _partyIdMeta = const VerificationMeta(
+    'partyId',
+  );
+  @override
+  late final GeneratedColumn<String> partyId = GeneratedColumn<String>(
+    'party_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _invoiceIdMeta = const VerificationMeta(
+    'invoiceId',
+  );
+  @override
+  late final GeneratedColumn<String> invoiceId = GeneratedColumn<String>(
+    'invoice_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    partyType,
+    partyId,
+    invoiceId,
+    currency,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'payment_schedules';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PaymentScheduleEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('party_type')) {
+      context.handle(
+        _partyTypeMeta,
+        partyType.isAcceptableOrUnknown(data['party_type']!, _partyTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_partyTypeMeta);
+    }
+    if (data.containsKey('party_id')) {
+      context.handle(
+        _partyIdMeta,
+        partyId.isAcceptableOrUnknown(data['party_id']!, _partyIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_partyIdMeta);
+    }
+    if (data.containsKey('invoice_id')) {
+      context.handle(
+        _invoiceIdMeta,
+        invoiceId.isAcceptableOrUnknown(data['invoice_id']!, _invoiceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_invoiceIdMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {merchantId, branchId, partyType, invoiceId},
+  ];
+  @override
+  PaymentScheduleEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PaymentScheduleEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      partyType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}party_type'],
+      )!,
+      partyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}party_id'],
+      )!,
+      invoiceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}invoice_id'],
+      )!,
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PaymentSchedulesTable createAlias(String alias) {
+    return $PaymentSchedulesTable(attachedDatabase, alias);
+  }
+}
+
+class PaymentScheduleEntry extends DataClass
+    implements Insertable<PaymentScheduleEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String partyType;
+  final String partyId;
+  final String invoiceId;
+  final String currency;
+  final DateTime createdAt;
+  const PaymentScheduleEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.partyType,
+    required this.partyId,
+    required this.invoiceId,
+    required this.currency,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['party_type'] = Variable<String>(partyType);
+    map['party_id'] = Variable<String>(partyId);
+    map['invoice_id'] = Variable<String>(invoiceId);
+    map['currency'] = Variable<String>(currency);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  PaymentSchedulesCompanion toCompanion(bool nullToAbsent) {
+    return PaymentSchedulesCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      partyType: Value(partyType),
+      partyId: Value(partyId),
+      invoiceId: Value(invoiceId),
+      currency: Value(currency),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PaymentScheduleEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PaymentScheduleEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      partyType: serializer.fromJson<String>(json['partyType']),
+      partyId: serializer.fromJson<String>(json['partyId']),
+      invoiceId: serializer.fromJson<String>(json['invoiceId']),
+      currency: serializer.fromJson<String>(json['currency']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'partyType': serializer.toJson<String>(partyType),
+      'partyId': serializer.toJson<String>(partyId),
+      'invoiceId': serializer.toJson<String>(invoiceId),
+      'currency': serializer.toJson<String>(currency),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  PaymentScheduleEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? partyType,
+    String? partyId,
+    String? invoiceId,
+    String? currency,
+    DateTime? createdAt,
+  }) => PaymentScheduleEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    partyType: partyType ?? this.partyType,
+    partyId: partyId ?? this.partyId,
+    invoiceId: invoiceId ?? this.invoiceId,
+    currency: currency ?? this.currency,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PaymentScheduleEntry copyWithCompanion(PaymentSchedulesCompanion data) {
+    return PaymentScheduleEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      partyType: data.partyType.present ? data.partyType.value : this.partyType,
+      partyId: data.partyId.present ? data.partyId.value : this.partyId,
+      invoiceId: data.invoiceId.present ? data.invoiceId.value : this.invoiceId,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentScheduleEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('partyType: $partyType, ')
+          ..write('partyId: $partyId, ')
+          ..write('invoiceId: $invoiceId, ')
+          ..write('currency: $currency, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    partyType,
+    partyId,
+    invoiceId,
+    currency,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PaymentScheduleEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.partyType == this.partyType &&
+          other.partyId == this.partyId &&
+          other.invoiceId == this.invoiceId &&
+          other.currency == this.currency &&
+          other.createdAt == this.createdAt);
+}
+
+class PaymentSchedulesCompanion extends UpdateCompanion<PaymentScheduleEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> partyType;
+  final Value<String> partyId;
+  final Value<String> invoiceId;
+  final Value<String> currency;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const PaymentSchedulesCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.partyType = const Value.absent(),
+    this.partyId = const Value.absent(),
+    this.invoiceId = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PaymentSchedulesCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String partyType,
+    required String partyId,
+    required String invoiceId,
+    required String currency,
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       partyType = Value(partyType),
+       partyId = Value(partyId),
+       invoiceId = Value(invoiceId),
+       currency = Value(currency);
+  static Insertable<PaymentScheduleEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? partyType,
+    Expression<String>? partyId,
+    Expression<String>? invoiceId,
+    Expression<String>? currency,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (partyType != null) 'party_type': partyType,
+      if (partyId != null) 'party_id': partyId,
+      if (invoiceId != null) 'invoice_id': invoiceId,
+      if (currency != null) 'currency': currency,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PaymentSchedulesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? partyType,
+    Value<String>? partyId,
+    Value<String>? invoiceId,
+    Value<String>? currency,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return PaymentSchedulesCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      partyType: partyType ?? this.partyType,
+      partyId: partyId ?? this.partyId,
+      invoiceId: invoiceId ?? this.invoiceId,
+      currency: currency ?? this.currency,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (partyType.present) {
+      map['party_type'] = Variable<String>(partyType.value);
+    }
+    if (partyId.present) {
+      map['party_id'] = Variable<String>(partyId.value);
+    }
+    if (invoiceId.present) {
+      map['invoice_id'] = Variable<String>(invoiceId.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentSchedulesCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('partyType: $partyType, ')
+          ..write('partyId: $partyId, ')
+          ..write('invoiceId: $invoiceId, ')
+          ..write('currency: $currency, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PaymentScheduleItemsTable extends PaymentScheduleItems
+    with TableInfo<$PaymentScheduleItemsTable, PaymentScheduleItemEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PaymentScheduleItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scheduleIdMeta = const VerificationMeta(
+    'scheduleId',
+  );
+  @override
+  late final GeneratedColumn<String> scheduleId = GeneratedColumn<String>(
+    'schedule_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES payment_schedules (id)',
+    ),
+  );
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<int> amount = GeneratedColumn<int>(
+    'amount',
+    aliasedName,
+    false,
+    check: () => ComparableExpr(amount).isBiggerThanValue(0),
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dueDate = GeneratedColumn<DateTime>(
+    'due_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, scheduleId, amount, dueDate];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'payment_schedule_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PaymentScheduleItemEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('schedule_id')) {
+      context.handle(
+        _scheduleIdMeta,
+        scheduleId.isAcceptableOrUnknown(data['schedule_id']!, _scheduleIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scheduleIdMeta);
+    }
+    if (data.containsKey('amount')) {
+      context.handle(
+        _amountMeta,
+        amount.isAcceptableOrUnknown(data['amount']!, _amountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMeta);
+    }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dueDateMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PaymentScheduleItemEntry map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PaymentScheduleItemEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      scheduleId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}schedule_id'],
+      )!,
+      amount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount'],
+      )!,
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}due_date'],
+      )!,
+    );
+  }
+
+  @override
+  $PaymentScheduleItemsTable createAlias(String alias) {
+    return $PaymentScheduleItemsTable(attachedDatabase, alias);
+  }
+}
+
+class PaymentScheduleItemEntry extends DataClass
+    implements Insertable<PaymentScheduleItemEntry> {
+  final String id;
+  final String scheduleId;
+  final int amount;
+  final DateTime dueDate;
+  const PaymentScheduleItemEntry({
+    required this.id,
+    required this.scheduleId,
+    required this.amount,
+    required this.dueDate,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['schedule_id'] = Variable<String>(scheduleId);
+    map['amount'] = Variable<int>(amount);
+    map['due_date'] = Variable<DateTime>(dueDate);
+    return map;
+  }
+
+  PaymentScheduleItemsCompanion toCompanion(bool nullToAbsent) {
+    return PaymentScheduleItemsCompanion(
+      id: Value(id),
+      scheduleId: Value(scheduleId),
+      amount: Value(amount),
+      dueDate: Value(dueDate),
+    );
+  }
+
+  factory PaymentScheduleItemEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PaymentScheduleItemEntry(
+      id: serializer.fromJson<String>(json['id']),
+      scheduleId: serializer.fromJson<String>(json['scheduleId']),
+      amount: serializer.fromJson<int>(json['amount']),
+      dueDate: serializer.fromJson<DateTime>(json['dueDate']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'scheduleId': serializer.toJson<String>(scheduleId),
+      'amount': serializer.toJson<int>(amount),
+      'dueDate': serializer.toJson<DateTime>(dueDate),
+    };
+  }
+
+  PaymentScheduleItemEntry copyWith({
+    String? id,
+    String? scheduleId,
+    int? amount,
+    DateTime? dueDate,
+  }) => PaymentScheduleItemEntry(
+    id: id ?? this.id,
+    scheduleId: scheduleId ?? this.scheduleId,
+    amount: amount ?? this.amount,
+    dueDate: dueDate ?? this.dueDate,
+  );
+  PaymentScheduleItemEntry copyWithCompanion(
+    PaymentScheduleItemsCompanion data,
+  ) {
+    return PaymentScheduleItemEntry(
+      id: data.id.present ? data.id.value : this.id,
+      scheduleId: data.scheduleId.present
+          ? data.scheduleId.value
+          : this.scheduleId,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentScheduleItemEntry(')
+          ..write('id: $id, ')
+          ..write('scheduleId: $scheduleId, ')
+          ..write('amount: $amount, ')
+          ..write('dueDate: $dueDate')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, scheduleId, amount, dueDate);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PaymentScheduleItemEntry &&
+          other.id == this.id &&
+          other.scheduleId == this.scheduleId &&
+          other.amount == this.amount &&
+          other.dueDate == this.dueDate);
+}
+
+class PaymentScheduleItemsCompanion
+    extends UpdateCompanion<PaymentScheduleItemEntry> {
+  final Value<String> id;
+  final Value<String> scheduleId;
+  final Value<int> amount;
+  final Value<DateTime> dueDate;
+  final Value<int> rowid;
+  const PaymentScheduleItemsCompanion({
+    this.id = const Value.absent(),
+    this.scheduleId = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PaymentScheduleItemsCompanion.insert({
+    required String id,
+    required String scheduleId,
+    required int amount,
+    required DateTime dueDate,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       scheduleId = Value(scheduleId),
+       amount = Value(amount),
+       dueDate = Value(dueDate);
+  static Insertable<PaymentScheduleItemEntry> custom({
+    Expression<String>? id,
+    Expression<String>? scheduleId,
+    Expression<int>? amount,
+    Expression<DateTime>? dueDate,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (scheduleId != null) 'schedule_id': scheduleId,
+      if (amount != null) 'amount': amount,
+      if (dueDate != null) 'due_date': dueDate,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PaymentScheduleItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? scheduleId,
+    Value<int>? amount,
+    Value<DateTime>? dueDate,
+    Value<int>? rowid,
+  }) {
+    return PaymentScheduleItemsCompanion(
+      id: id ?? this.id,
+      scheduleId: scheduleId ?? this.scheduleId,
+      amount: amount ?? this.amount,
+      dueDate: dueDate ?? this.dueDate,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (scheduleId.present) {
+      map['schedule_id'] = Variable<String>(scheduleId.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<int>(amount.value);
+    }
+    if (dueDate.present) {
+      map['due_date'] = Variable<DateTime>(dueDate.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentScheduleItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('scheduleId: $scheduleId, ')
+          ..write('amount: $amount, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PaymentAllocationsTable extends PaymentAllocations
+    with TableInfo<$PaymentAllocationsTable, PaymentAllocationEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PaymentAllocationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _partyTypeMeta = const VerificationMeta(
+    'partyType',
+  );
+  @override
+  late final GeneratedColumn<String> partyType = GeneratedColumn<String>(
+    'party_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _partyIdMeta = const VerificationMeta(
+    'partyId',
+  );
+  @override
+  late final GeneratedColumn<String> partyId = GeneratedColumn<String>(
+    'party_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _invoiceIdMeta = const VerificationMeta(
+    'invoiceId',
+  );
+  @override
+  late final GeneratedColumn<String> invoiceId = GeneratedColumn<String>(
+    'invoice_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _paymentIdMeta = const VerificationMeta(
+    'paymentId',
+  );
+  @override
+  late final GeneratedColumn<String> paymentId = GeneratedColumn<String>(
+    'payment_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES party_transactions (id)',
+    ),
+  );
+  static const VerificationMeta _installmentIdMeta = const VerificationMeta(
+    'installmentId',
+  );
+  @override
+  late final GeneratedColumn<String> installmentId = GeneratedColumn<String>(
+    'installment_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES payment_schedule_items (id)',
+    ),
+  );
+  static const VerificationMeta _signedAmountMeta = const VerificationMeta(
+    'signedAmount',
+  );
+  @override
+  late final GeneratedColumn<int> signedAmount = GeneratedColumn<int>(
+    'signed_amount',
+    aliasedName,
+    false,
+    check: () => signedAmount.isNotValue(0),
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reversesAllocationIdMeta =
+      const VerificationMeta('reversesAllocationId');
+  @override
+  late final GeneratedColumn<String> reversesAllocationId =
+      GeneratedColumn<String>(
+        'reverses_allocation_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'UNIQUE REFERENCES payment_allocations (id)',
+        ),
+      );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    partyType,
+    partyId,
+    invoiceId,
+    paymentId,
+    installmentId,
+    signedAmount,
+    currency,
+    reversesAllocationId,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'payment_allocations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PaymentAllocationEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('party_type')) {
+      context.handle(
+        _partyTypeMeta,
+        partyType.isAcceptableOrUnknown(data['party_type']!, _partyTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_partyTypeMeta);
+    }
+    if (data.containsKey('party_id')) {
+      context.handle(
+        _partyIdMeta,
+        partyId.isAcceptableOrUnknown(data['party_id']!, _partyIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_partyIdMeta);
+    }
+    if (data.containsKey('invoice_id')) {
+      context.handle(
+        _invoiceIdMeta,
+        invoiceId.isAcceptableOrUnknown(data['invoice_id']!, _invoiceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_invoiceIdMeta);
+    }
+    if (data.containsKey('payment_id')) {
+      context.handle(
+        _paymentIdMeta,
+        paymentId.isAcceptableOrUnknown(data['payment_id']!, _paymentIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_paymentIdMeta);
+    }
+    if (data.containsKey('installment_id')) {
+      context.handle(
+        _installmentIdMeta,
+        installmentId.isAcceptableOrUnknown(
+          data['installment_id']!,
+          _installmentIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('signed_amount')) {
+      context.handle(
+        _signedAmountMeta,
+        signedAmount.isAcceptableOrUnknown(
+          data['signed_amount']!,
+          _signedAmountMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_signedAmountMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    if (data.containsKey('reverses_allocation_id')) {
+      context.handle(
+        _reversesAllocationIdMeta,
+        reversesAllocationId.isAcceptableOrUnknown(
+          data['reverses_allocation_id']!,
+          _reversesAllocationIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PaymentAllocationEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PaymentAllocationEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      partyType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}party_type'],
+      )!,
+      partyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}party_id'],
+      )!,
+      invoiceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}invoice_id'],
+      )!,
+      paymentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_id'],
+      )!,
+      installmentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}installment_id'],
+      ),
+      signedAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}signed_amount'],
+      )!,
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+      reversesAllocationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reverses_allocation_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $PaymentAllocationsTable createAlias(String alias) {
+    return $PaymentAllocationsTable(attachedDatabase, alias);
+  }
+}
+
+class PaymentAllocationEntry extends DataClass
+    implements Insertable<PaymentAllocationEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String partyType;
+  final String partyId;
+  final String invoiceId;
+  final String paymentId;
+  final String? installmentId;
+  final int signedAmount;
+  final String currency;
+  final String? reversesAllocationId;
+  final DateTime createdAt;
+  const PaymentAllocationEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.partyType,
+    required this.partyId,
+    required this.invoiceId,
+    required this.paymentId,
+    this.installmentId,
+    required this.signedAmount,
+    required this.currency,
+    this.reversesAllocationId,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['party_type'] = Variable<String>(partyType);
+    map['party_id'] = Variable<String>(partyId);
+    map['invoice_id'] = Variable<String>(invoiceId);
+    map['payment_id'] = Variable<String>(paymentId);
+    if (!nullToAbsent || installmentId != null) {
+      map['installment_id'] = Variable<String>(installmentId);
+    }
+    map['signed_amount'] = Variable<int>(signedAmount);
+    map['currency'] = Variable<String>(currency);
+    if (!nullToAbsent || reversesAllocationId != null) {
+      map['reverses_allocation_id'] = Variable<String>(reversesAllocationId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  PaymentAllocationsCompanion toCompanion(bool nullToAbsent) {
+    return PaymentAllocationsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      partyType: Value(partyType),
+      partyId: Value(partyId),
+      invoiceId: Value(invoiceId),
+      paymentId: Value(paymentId),
+      installmentId: installmentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(installmentId),
+      signedAmount: Value(signedAmount),
+      currency: Value(currency),
+      reversesAllocationId: reversesAllocationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reversesAllocationId),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory PaymentAllocationEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PaymentAllocationEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      partyType: serializer.fromJson<String>(json['partyType']),
+      partyId: serializer.fromJson<String>(json['partyId']),
+      invoiceId: serializer.fromJson<String>(json['invoiceId']),
+      paymentId: serializer.fromJson<String>(json['paymentId']),
+      installmentId: serializer.fromJson<String?>(json['installmentId']),
+      signedAmount: serializer.fromJson<int>(json['signedAmount']),
+      currency: serializer.fromJson<String>(json['currency']),
+      reversesAllocationId: serializer.fromJson<String?>(
+        json['reversesAllocationId'],
+      ),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'partyType': serializer.toJson<String>(partyType),
+      'partyId': serializer.toJson<String>(partyId),
+      'invoiceId': serializer.toJson<String>(invoiceId),
+      'paymentId': serializer.toJson<String>(paymentId),
+      'installmentId': serializer.toJson<String?>(installmentId),
+      'signedAmount': serializer.toJson<int>(signedAmount),
+      'currency': serializer.toJson<String>(currency),
+      'reversesAllocationId': serializer.toJson<String?>(reversesAllocationId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  PaymentAllocationEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? partyType,
+    String? partyId,
+    String? invoiceId,
+    String? paymentId,
+    Value<String?> installmentId = const Value.absent(),
+    int? signedAmount,
+    String? currency,
+    Value<String?> reversesAllocationId = const Value.absent(),
+    DateTime? createdAt,
+  }) => PaymentAllocationEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    partyType: partyType ?? this.partyType,
+    partyId: partyId ?? this.partyId,
+    invoiceId: invoiceId ?? this.invoiceId,
+    paymentId: paymentId ?? this.paymentId,
+    installmentId: installmentId.present
+        ? installmentId.value
+        : this.installmentId,
+    signedAmount: signedAmount ?? this.signedAmount,
+    currency: currency ?? this.currency,
+    reversesAllocationId: reversesAllocationId.present
+        ? reversesAllocationId.value
+        : this.reversesAllocationId,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  PaymentAllocationEntry copyWithCompanion(PaymentAllocationsCompanion data) {
+    return PaymentAllocationEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      partyType: data.partyType.present ? data.partyType.value : this.partyType,
+      partyId: data.partyId.present ? data.partyId.value : this.partyId,
+      invoiceId: data.invoiceId.present ? data.invoiceId.value : this.invoiceId,
+      paymentId: data.paymentId.present ? data.paymentId.value : this.paymentId,
+      installmentId: data.installmentId.present
+          ? data.installmentId.value
+          : this.installmentId,
+      signedAmount: data.signedAmount.present
+          ? data.signedAmount.value
+          : this.signedAmount,
+      currency: data.currency.present ? data.currency.value : this.currency,
+      reversesAllocationId: data.reversesAllocationId.present
+          ? data.reversesAllocationId.value
+          : this.reversesAllocationId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentAllocationEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('partyType: $partyType, ')
+          ..write('partyId: $partyId, ')
+          ..write('invoiceId: $invoiceId, ')
+          ..write('paymentId: $paymentId, ')
+          ..write('installmentId: $installmentId, ')
+          ..write('signedAmount: $signedAmount, ')
+          ..write('currency: $currency, ')
+          ..write('reversesAllocationId: $reversesAllocationId, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    partyType,
+    partyId,
+    invoiceId,
+    paymentId,
+    installmentId,
+    signedAmount,
+    currency,
+    reversesAllocationId,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PaymentAllocationEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.partyType == this.partyType &&
+          other.partyId == this.partyId &&
+          other.invoiceId == this.invoiceId &&
+          other.paymentId == this.paymentId &&
+          other.installmentId == this.installmentId &&
+          other.signedAmount == this.signedAmount &&
+          other.currency == this.currency &&
+          other.reversesAllocationId == this.reversesAllocationId &&
+          other.createdAt == this.createdAt);
+}
+
+class PaymentAllocationsCompanion
+    extends UpdateCompanion<PaymentAllocationEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> partyType;
+  final Value<String> partyId;
+  final Value<String> invoiceId;
+  final Value<String> paymentId;
+  final Value<String?> installmentId;
+  final Value<int> signedAmount;
+  final Value<String> currency;
+  final Value<String?> reversesAllocationId;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const PaymentAllocationsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.partyType = const Value.absent(),
+    this.partyId = const Value.absent(),
+    this.invoiceId = const Value.absent(),
+    this.paymentId = const Value.absent(),
+    this.installmentId = const Value.absent(),
+    this.signedAmount = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.reversesAllocationId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PaymentAllocationsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String partyType,
+    required String partyId,
+    required String invoiceId,
+    required String paymentId,
+    this.installmentId = const Value.absent(),
+    required int signedAmount,
+    required String currency,
+    this.reversesAllocationId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       partyType = Value(partyType),
+       partyId = Value(partyId),
+       invoiceId = Value(invoiceId),
+       paymentId = Value(paymentId),
+       signedAmount = Value(signedAmount),
+       currency = Value(currency);
+  static Insertable<PaymentAllocationEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? partyType,
+    Expression<String>? partyId,
+    Expression<String>? invoiceId,
+    Expression<String>? paymentId,
+    Expression<String>? installmentId,
+    Expression<int>? signedAmount,
+    Expression<String>? currency,
+    Expression<String>? reversesAllocationId,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (partyType != null) 'party_type': partyType,
+      if (partyId != null) 'party_id': partyId,
+      if (invoiceId != null) 'invoice_id': invoiceId,
+      if (paymentId != null) 'payment_id': paymentId,
+      if (installmentId != null) 'installment_id': installmentId,
+      if (signedAmount != null) 'signed_amount': signedAmount,
+      if (currency != null) 'currency': currency,
+      if (reversesAllocationId != null)
+        'reverses_allocation_id': reversesAllocationId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PaymentAllocationsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? partyType,
+    Value<String>? partyId,
+    Value<String>? invoiceId,
+    Value<String>? paymentId,
+    Value<String?>? installmentId,
+    Value<int>? signedAmount,
+    Value<String>? currency,
+    Value<String?>? reversesAllocationId,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return PaymentAllocationsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      partyType: partyType ?? this.partyType,
+      partyId: partyId ?? this.partyId,
+      invoiceId: invoiceId ?? this.invoiceId,
+      paymentId: paymentId ?? this.paymentId,
+      installmentId: installmentId ?? this.installmentId,
+      signedAmount: signedAmount ?? this.signedAmount,
+      currency: currency ?? this.currency,
+      reversesAllocationId: reversesAllocationId ?? this.reversesAllocationId,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (partyType.present) {
+      map['party_type'] = Variable<String>(partyType.value);
+    }
+    if (partyId.present) {
+      map['party_id'] = Variable<String>(partyId.value);
+    }
+    if (invoiceId.present) {
+      map['invoice_id'] = Variable<String>(invoiceId.value);
+    }
+    if (paymentId.present) {
+      map['payment_id'] = Variable<String>(paymentId.value);
+    }
+    if (installmentId.present) {
+      map['installment_id'] = Variable<String>(installmentId.value);
+    }
+    if (signedAmount.present) {
+      map['signed_amount'] = Variable<int>(signedAmount.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (reversesAllocationId.present) {
+      map['reverses_allocation_id'] = Variable<String>(
+        reversesAllocationId.value,
+      );
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PaymentAllocationsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('partyType: $partyType, ')
+          ..write('partyId: $partyId, ')
+          ..write('invoiceId: $invoiceId, ')
+          ..write('paymentId: $paymentId, ')
+          ..write('installmentId: $installmentId, ')
+          ..write('signedAmount: $signedAmount, ')
+          ..write('currency: $currency, ')
+          ..write('reversesAllocationId: $reversesAllocationId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -25473,6 +27118,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $MoneyAccountMovementsTable moneyAccountMovements =
       $MoneyAccountMovementsTable(this);
+  late final $PaymentSchedulesTable paymentSchedules = $PaymentSchedulesTable(
+    this,
+  );
+  late final $PaymentScheduleItemsTable paymentScheduleItems =
+      $PaymentScheduleItemsTable(this);
+  late final $PaymentAllocationsTable paymentAllocations =
+      $PaymentAllocationsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -25515,6 +27167,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     stockCountItems,
     stockCountLocks,
     moneyAccountMovements,
+    paymentSchedules,
+    paymentScheduleItems,
+    paymentAllocations,
   ];
 }
 
@@ -26980,6 +28635,50 @@ final class $$BranchesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$PaymentSchedulesTable, List<PaymentScheduleEntry>>
+  _paymentSchedulesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.paymentSchedules,
+    aliasName: 'branches__id__payment_schedules__branch_id',
+  );
+
+  $$PaymentSchedulesTableProcessedTableManager get paymentSchedulesRefs {
+    final manager = $$PaymentSchedulesTableTableManager(
+      $_db,
+      $_db.paymentSchedules,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _paymentSchedulesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $PaymentAllocationsTable,
+    List<PaymentAllocationEntry>
+  >
+  _paymentAllocationsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.paymentAllocations,
+        aliasName: 'branches__id__payment_allocations__branch_id',
+      );
+
+  $$PaymentAllocationsTableProcessedTableManager get paymentAllocationsRefs {
+    final manager = $$PaymentAllocationsTableTableManager(
+      $_db,
+      $_db.paymentAllocations,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _paymentAllocationsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$BranchesTableFilterComposer
@@ -27454,6 +29153,56 @@ class $$BranchesTableFilterComposer
                     $removeJoinBuilderFromRootComposer,
               ),
         );
+    return f(composer);
+  }
+
+  Expression<bool> paymentSchedulesRefs(
+    Expression<bool> Function($$PaymentSchedulesTableFilterComposer f) f,
+  ) {
+    final $$PaymentSchedulesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.paymentSchedules,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentSchedulesTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentSchedules,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> paymentAllocationsRefs(
+    Expression<bool> Function($$PaymentAllocationsTableFilterComposer f) f,
+  ) {
+    final $$PaymentAllocationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.paymentAllocations,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentAllocationsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentAllocations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
     return f(composer);
   }
 }
@@ -27971,6 +29720,57 @@ class $$BranchesTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> paymentSchedulesRefs<T extends Object>(
+    Expression<T> Function($$PaymentSchedulesTableAnnotationComposer a) f,
+  ) {
+    final $$PaymentSchedulesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.paymentSchedules,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentSchedulesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.paymentSchedules,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> paymentAllocationsRefs<T extends Object>(
+    Expression<T> Function($$PaymentAllocationsTableAnnotationComposer a) f,
+  ) {
+    final $$PaymentAllocationsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.paymentAllocations,
+          getReferencedColumn: (t) => t.branchId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PaymentAllocationsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.paymentAllocations,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$BranchesTableTableManager
@@ -28004,6 +29804,8 @@ class $$BranchesTableTableManager
             bool stockCountsRefs,
             bool stockCountLocksRefs,
             bool moneyAccountMovementsRefs,
+            bool paymentSchedulesRefs,
+            bool paymentAllocationsRefs,
           })
         > {
   $$BranchesTableTableManager(_$AppDatabase db, $BranchesTable table)
@@ -28088,6 +29890,8 @@ class $$BranchesTableTableManager
                 stockCountsRefs = false,
                 stockCountLocksRefs = false,
                 moneyAccountMovementsRefs = false,
+                paymentSchedulesRefs = false,
+                paymentAllocationsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -28109,6 +29913,8 @@ class $$BranchesTableTableManager
                     if (stockCountsRefs) db.stockCounts,
                     if (stockCountLocksRefs) db.stockCountLocks,
                     if (moneyAccountMovementsRefs) db.moneyAccountMovements,
+                    if (paymentSchedulesRefs) db.paymentSchedules,
+                    if (paymentAllocationsRefs) db.paymentAllocations,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -28470,6 +30276,48 @@ class $$BranchesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (paymentSchedulesRefs)
+                        await $_getPrefetchedData<
+                          Branch,
+                          $BranchesTable,
+                          PaymentScheduleEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._paymentSchedulesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).paymentSchedulesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.branchId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (paymentAllocationsRefs)
+                        await $_getPrefetchedData<
+                          Branch,
+                          $BranchesTable,
+                          PaymentAllocationEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._paymentAllocationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).paymentAllocationsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.branchId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -28508,6 +30356,8 @@ typedef $$BranchesTableProcessedTableManager =
         bool stockCountsRefs,
         bool stockCountLocksRefs,
         bool moneyAccountMovementsRefs,
+        bool paymentSchedulesRefs,
+        bool paymentAllocationsRefs,
       })
     >;
 typedef $$DevicesTableCreateCompanionBuilder = DevicesCompanion Function({
@@ -35933,6 +37783,7 @@ typedef $$PartyTransactionsTableCreateCompanionBuilder =
       required String direction,
       Value<String?> moneyAccountId,
       Value<String?> referenceId,
+      Value<String?> paymentRequestHash,
       Value<String?> notes,
       Value<DateTime> createdAt,
       Value<int> rowid,
@@ -35949,6 +37800,7 @@ typedef $$PartyTransactionsTableUpdateCompanionBuilder =
       Value<String> direction,
       Value<String?> moneyAccountId,
       Value<String?> referenceId,
+      Value<String?> paymentRequestHash,
       Value<String?> notes,
       Value<DateTime> createdAt,
       Value<int> rowid,
@@ -36001,6 +37853,30 @@ final class $$PartyTransactionsTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<
+    $PaymentAllocationsTable,
+    List<PaymentAllocationEntry>
+  >
+  _paymentAllocationsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.paymentAllocations,
+        aliasName: 'party_transactions__id__payment_allocations__payment_id',
+      );
+
+  $$PaymentAllocationsTableProcessedTableManager get paymentAllocationsRefs {
+    final manager = $$PaymentAllocationsTableTableManager(
+      $_db,
+      $_db.paymentAllocations,
+    ).filter((f) => f.paymentId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _paymentAllocationsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$PartyTransactionsTableFilterComposer
@@ -36049,6 +37925,11 @@ class $$PartyTransactionsTableFilterComposer
 
   ColumnFilters<String> get referenceId => $composableBuilder(
     column: $table.referenceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paymentRequestHash => $composableBuilder(
+    column: $table.paymentRequestHash,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -36107,6 +37988,31 @@ class $$PartyTransactionsTableFilterComposer
     );
     return composer;
   }
+
+  Expression<bool> paymentAllocationsRefs(
+    Expression<bool> Function($$PaymentAllocationsTableFilterComposer f) f,
+  ) {
+    final $$PaymentAllocationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.paymentAllocations,
+      getReferencedColumn: (t) => t.paymentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentAllocationsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentAllocations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PartyTransactionsTableOrderingComposer
@@ -36155,6 +38061,11 @@ class $$PartyTransactionsTableOrderingComposer
 
   ColumnOrderings<String> get referenceId => $composableBuilder(
     column: $table.referenceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paymentRequestHash => $composableBuilder(
+    column: $table.paymentRequestHash,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -36254,6 +38165,11 @@ class $$PartyTransactionsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get paymentRequestHash => $composableBuilder(
+    column: $table.paymentRequestHash,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
 
@@ -36305,6 +38221,32 @@ class $$PartyTransactionsTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> paymentAllocationsRefs<T extends Object>(
+    Expression<T> Function($$PaymentAllocationsTableAnnotationComposer a) f,
+  ) {
+    final $$PaymentAllocationsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.paymentAllocations,
+          getReferencedColumn: (t) => t.paymentId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PaymentAllocationsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.paymentAllocations,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$PartyTransactionsTableTableManager
@@ -36320,7 +38262,11 @@ class $$PartyTransactionsTableTableManager
           $$PartyTransactionsTableUpdateCompanionBuilder,
           (PartyTransactionEntry, $$PartyTransactionsTableReferences),
           PartyTransactionEntry,
-          PrefetchHooks Function({bool branchId, bool moneyAccountId})
+          PrefetchHooks Function({
+            bool branchId,
+            bool moneyAccountId,
+            bool paymentAllocationsRefs,
+          })
         > {
   $$PartyTransactionsTableTableManager(
     _$AppDatabase db,
@@ -36350,6 +38296,7 @@ class $$PartyTransactionsTableTableManager
                 Value<String> direction = const Value.absent(),
                 Value<String?> moneyAccountId = const Value.absent(),
                 Value<String?> referenceId = const Value.absent(),
+                Value<String?> paymentRequestHash = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -36364,6 +38311,7 @@ class $$PartyTransactionsTableTableManager
                 direction: direction,
                 moneyAccountId: moneyAccountId,
                 referenceId: referenceId,
+                paymentRequestHash: paymentRequestHash,
                 notes: notes,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -36380,6 +38328,7 @@ class $$PartyTransactionsTableTableManager
                 required String direction,
                 Value<String?> moneyAccountId = const Value.absent(),
                 Value<String?> referenceId = const Value.absent(),
+                Value<String?> paymentRequestHash = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -36394,6 +38343,7 @@ class $$PartyTransactionsTableTableManager
                 direction: direction,
                 moneyAccountId: moneyAccountId,
                 referenceId: referenceId,
+                paymentRequestHash: paymentRequestHash,
                 notes: notes,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -36408,56 +38358,85 @@ class $$PartyTransactionsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({branchId = false, moneyAccountId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (branchId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.branchId,
-                        referencedTable: $$PartyTransactionsTableReferences
-                            ._branchIdTable(db),
-                        referencedColumn: $$PartyTransactionsTableReferences
-                            ._branchIdTable(db)
-                            .id,
-                      ) as T;
-                    }
-                    if (moneyAccountId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.moneyAccountId,
-                        referencedTable: $$PartyTransactionsTableReferences
-                            ._moneyAccountIdTable(db),
-                        referencedColumn: $$PartyTransactionsTableReferences
-                            ._moneyAccountIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                branchId = false,
+                moneyAccountId = false,
+                paymentAllocationsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (paymentAllocationsRefs) db.paymentAllocations,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$PartyTransactionsTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn: $$PartyTransactionsTableReferences
+                                ._branchIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (moneyAccountId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.moneyAccountId,
+                            referencedTable: $$PartyTransactionsTableReferences
+                                ._moneyAccountIdTable(db),
+                            referencedColumn: $$PartyTransactionsTableReferences
+                                ._moneyAccountIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (paymentAllocationsRefs)
+                        await $_getPrefetchedData<
+                          PartyTransactionEntry,
+                          $PartyTransactionsTable,
+                          PaymentAllocationEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PartyTransactionsTableReferences
+                              ._paymentAllocationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PartyTransactionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).paymentAllocationsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.paymentId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -36474,7 +38453,11 @@ typedef $$PartyTransactionsTableProcessedTableManager =
       $$PartyTransactionsTableUpdateCompanionBuilder,
       (PartyTransactionEntry, $$PartyTransactionsTableReferences),
       PartyTransactionEntry,
-      PrefetchHooks Function({bool branchId, bool moneyAccountId})
+      PrefetchHooks Function({
+        bool branchId,
+        bool moneyAccountId,
+        bool paymentAllocationsRefs,
+      })
     >;
 typedef $$SalesTableCreateCompanionBuilder = SalesCompanion Function({
   required String id,
@@ -49380,6 +51363,1667 @@ typedef $$MoneyAccountMovementsTableProcessedTableManager =
       MoneyAccountMovementEntry,
       PrefetchHooks Function({bool merchantId, bool branchId, bool accountId})
     >;
+typedef $$PaymentSchedulesTableCreateCompanionBuilder =
+    PaymentSchedulesCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String partyType,
+      required String partyId,
+      required String invoiceId,
+      required String currency,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+typedef $$PaymentSchedulesTableUpdateCompanionBuilder =
+    PaymentSchedulesCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> partyType,
+      Value<String> partyId,
+      Value<String> invoiceId,
+      Value<String> currency,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$PaymentSchedulesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $PaymentSchedulesTable,
+          PaymentScheduleEntry
+        > {
+  $$PaymentSchedulesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('payment_schedules__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $PaymentScheduleItemsTable,
+    List<PaymentScheduleItemEntry>
+  >
+  _paymentScheduleItemsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.paymentScheduleItems,
+        aliasName: 'payment_schedules__id__payment_schedule_items__schedule_id',
+      );
+
+  $$PaymentScheduleItemsTableProcessedTableManager
+  get paymentScheduleItemsRefs {
+    final manager = $$PaymentScheduleItemsTableTableManager(
+      $_db,
+      $_db.paymentScheduleItems,
+    ).filter((f) => f.scheduleId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _paymentScheduleItemsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$PaymentSchedulesTableFilterComposer
+    extends Composer<_$AppDatabase, $PaymentSchedulesTable> {
+  $$PaymentSchedulesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get partyType => $composableBuilder(
+    column: $table.partyType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get partyId => $composableBuilder(
+    column: $table.partyId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get invoiceId => $composableBuilder(
+    column: $table.invoiceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> paymentScheduleItemsRefs(
+    Expression<bool> Function($$PaymentScheduleItemsTableFilterComposer f) f,
+  ) {
+    final $$PaymentScheduleItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.paymentScheduleItems,
+      getReferencedColumn: (t) => t.scheduleId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentScheduleItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentScheduleItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PaymentSchedulesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PaymentSchedulesTable> {
+  $$PaymentSchedulesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get partyType => $composableBuilder(
+    column: $table.partyType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get partyId => $composableBuilder(
+    column: $table.partyId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get invoiceId => $composableBuilder(
+    column: $table.invoiceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PaymentSchedulesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PaymentSchedulesTable> {
+  $$PaymentSchedulesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get partyType =>
+      $composableBuilder(column: $table.partyType, builder: (column) => column);
+
+  GeneratedColumn<String> get partyId =>
+      $composableBuilder(column: $table.partyId, builder: (column) => column);
+
+  GeneratedColumn<String> get invoiceId =>
+      $composableBuilder(column: $table.invoiceId, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> paymentScheduleItemsRefs<T extends Object>(
+    Expression<T> Function($$PaymentScheduleItemsTableAnnotationComposer a) f,
+  ) {
+    final $$PaymentScheduleItemsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.paymentScheduleItems,
+          getReferencedColumn: (t) => t.scheduleId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PaymentScheduleItemsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.paymentScheduleItems,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$PaymentSchedulesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PaymentSchedulesTable,
+          PaymentScheduleEntry,
+          $$PaymentSchedulesTableFilterComposer,
+          $$PaymentSchedulesTableOrderingComposer,
+          $$PaymentSchedulesTableAnnotationComposer,
+          $$PaymentSchedulesTableCreateCompanionBuilder,
+          $$PaymentSchedulesTableUpdateCompanionBuilder,
+          (PaymentScheduleEntry, $$PaymentSchedulesTableReferences),
+          PaymentScheduleEntry,
+          PrefetchHooks Function({bool branchId, bool paymentScheduleItemsRefs})
+        > {
+  $$PaymentSchedulesTableTableManager(
+    _$AppDatabase db,
+    $PaymentSchedulesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PaymentSchedulesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PaymentSchedulesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PaymentSchedulesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> partyType = const Value.absent(),
+                Value<String> partyId = const Value.absent(),
+                Value<String> invoiceId = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PaymentSchedulesCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                partyType: partyType,
+                partyId: partyId,
+                invoiceId: invoiceId,
+                currency: currency,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String partyType,
+                required String partyId,
+                required String invoiceId,
+                required String currency,
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PaymentSchedulesCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                partyType: partyType,
+                partyId: partyId,
+                invoiceId: invoiceId,
+                currency: currency,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PaymentSchedulesTable, PaymentScheduleEntry>(
+                    table,
+                  ),
+                  $$PaymentSchedulesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({branchId = false, paymentScheduleItemsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (paymentScheduleItemsRefs) db.paymentScheduleItems,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$PaymentSchedulesTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn: $$PaymentSchedulesTableReferences
+                                ._branchIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (paymentScheduleItemsRefs)
+                        await $_getPrefetchedData<
+                          PaymentScheduleEntry,
+                          $PaymentSchedulesTable,
+                          PaymentScheduleItemEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PaymentSchedulesTableReferences
+                              ._paymentScheduleItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PaymentSchedulesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).paymentScheduleItemsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.scheduleId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$PaymentSchedulesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PaymentSchedulesTable,
+      PaymentScheduleEntry,
+      $$PaymentSchedulesTableFilterComposer,
+      $$PaymentSchedulesTableOrderingComposer,
+      $$PaymentSchedulesTableAnnotationComposer,
+      $$PaymentSchedulesTableCreateCompanionBuilder,
+      $$PaymentSchedulesTableUpdateCompanionBuilder,
+      (PaymentScheduleEntry, $$PaymentSchedulesTableReferences),
+      PaymentScheduleEntry,
+      PrefetchHooks Function({bool branchId, bool paymentScheduleItemsRefs})
+    >;
+typedef $$PaymentScheduleItemsTableCreateCompanionBuilder =
+    PaymentScheduleItemsCompanion Function({
+      required String id,
+      required String scheduleId,
+      required int amount,
+      required DateTime dueDate,
+      Value<int> rowid,
+    });
+typedef $$PaymentScheduleItemsTableUpdateCompanionBuilder =
+    PaymentScheduleItemsCompanion Function({
+      Value<String> id,
+      Value<String> scheduleId,
+      Value<int> amount,
+      Value<DateTime> dueDate,
+      Value<int> rowid,
+    });
+
+final class $$PaymentScheduleItemsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $PaymentScheduleItemsTable,
+          PaymentScheduleItemEntry
+        > {
+  $$PaymentScheduleItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $PaymentSchedulesTable _scheduleIdTable(_$AppDatabase db) =>
+      db.paymentSchedules.createAlias(
+        'payment_schedule_items__schedule_id__payment_schedules__id',
+      );
+
+  $$PaymentSchedulesTableProcessedTableManager get scheduleId {
+    final $_column = $_itemColumn<String>('schedule_id')!;
+
+    final manager = $$PaymentSchedulesTableTableManager(
+      $_db,
+      $_db.paymentSchedules,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_scheduleIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $PaymentAllocationsTable,
+    List<PaymentAllocationEntry>
+  >
+  _paymentAllocationsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.paymentAllocations,
+        aliasName:
+            'payment_schedule_items__id__payment_allocations__installment_id',
+      );
+
+  $$PaymentAllocationsTableProcessedTableManager get paymentAllocationsRefs {
+    final manager = $$PaymentAllocationsTableTableManager(
+      $_db,
+      $_db.paymentAllocations,
+    ).filter((f) => f.installmentId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _paymentAllocationsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$PaymentScheduleItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $PaymentScheduleItemsTable> {
+  $$PaymentScheduleItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PaymentSchedulesTableFilterComposer get scheduleId {
+    final $$PaymentSchedulesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.scheduleId,
+      referencedTable: $db.paymentSchedules,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentSchedulesTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentSchedules,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> paymentAllocationsRefs(
+    Expression<bool> Function($$PaymentAllocationsTableFilterComposer f) f,
+  ) {
+    final $$PaymentAllocationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.paymentAllocations,
+      getReferencedColumn: (t) => t.installmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentAllocationsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentAllocations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$PaymentScheduleItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PaymentScheduleItemsTable> {
+  $$PaymentScheduleItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PaymentSchedulesTableOrderingComposer get scheduleId {
+    final $$PaymentSchedulesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.scheduleId,
+      referencedTable: $db.paymentSchedules,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentSchedulesTableOrderingComposer(
+            $db: $db,
+            $table: $db.paymentSchedules,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PaymentScheduleItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PaymentScheduleItemsTable> {
+  $$PaymentScheduleItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
+
+  $$PaymentSchedulesTableAnnotationComposer get scheduleId {
+    final $$PaymentSchedulesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.scheduleId,
+      referencedTable: $db.paymentSchedules,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentSchedulesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.paymentSchedules,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> paymentAllocationsRefs<T extends Object>(
+    Expression<T> Function($$PaymentAllocationsTableAnnotationComposer a) f,
+  ) {
+    final $$PaymentAllocationsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.paymentAllocations,
+          getReferencedColumn: (t) => t.installmentId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PaymentAllocationsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.paymentAllocations,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$PaymentScheduleItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PaymentScheduleItemsTable,
+          PaymentScheduleItemEntry,
+          $$PaymentScheduleItemsTableFilterComposer,
+          $$PaymentScheduleItemsTableOrderingComposer,
+          $$PaymentScheduleItemsTableAnnotationComposer,
+          $$PaymentScheduleItemsTableCreateCompanionBuilder,
+          $$PaymentScheduleItemsTableUpdateCompanionBuilder,
+          (PaymentScheduleItemEntry, $$PaymentScheduleItemsTableReferences),
+          PaymentScheduleItemEntry,
+          PrefetchHooks Function({bool scheduleId, bool paymentAllocationsRefs})
+        > {
+  $$PaymentScheduleItemsTableTableManager(
+    _$AppDatabase db,
+    $PaymentScheduleItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PaymentScheduleItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PaymentScheduleItemsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$PaymentScheduleItemsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> scheduleId = const Value.absent(),
+                Value<int> amount = const Value.absent(),
+                Value<DateTime> dueDate = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PaymentScheduleItemsCompanion(
+                id: id,
+                scheduleId: scheduleId,
+                amount: amount,
+                dueDate: dueDate,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String scheduleId,
+                required int amount,
+                required DateTime dueDate,
+                Value<int> rowid = const Value.absent(),
+              }) => PaymentScheduleItemsCompanion.insert(
+                id: id,
+                scheduleId: scheduleId,
+                amount: amount,
+                dueDate: dueDate,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $PaymentScheduleItemsTable,
+                    PaymentScheduleItemEntry
+                  >(table),
+                  $$PaymentScheduleItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({scheduleId = false, paymentAllocationsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (paymentAllocationsRefs) db.paymentAllocations,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (scheduleId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.scheduleId,
+                            referencedTable:
+                                $$PaymentScheduleItemsTableReferences
+                                    ._scheduleIdTable(db),
+                            referencedColumn:
+                                $$PaymentScheduleItemsTableReferences
+                                    ._scheduleIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (paymentAllocationsRefs)
+                        await $_getPrefetchedData<
+                          PaymentScheduleItemEntry,
+                          $PaymentScheduleItemsTable,
+                          PaymentAllocationEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PaymentScheduleItemsTableReferences
+                              ._paymentAllocationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PaymentScheduleItemsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).paymentAllocationsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.installmentId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$PaymentScheduleItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PaymentScheduleItemsTable,
+      PaymentScheduleItemEntry,
+      $$PaymentScheduleItemsTableFilterComposer,
+      $$PaymentScheduleItemsTableOrderingComposer,
+      $$PaymentScheduleItemsTableAnnotationComposer,
+      $$PaymentScheduleItemsTableCreateCompanionBuilder,
+      $$PaymentScheduleItemsTableUpdateCompanionBuilder,
+      (PaymentScheduleItemEntry, $$PaymentScheduleItemsTableReferences),
+      PaymentScheduleItemEntry,
+      PrefetchHooks Function({bool scheduleId, bool paymentAllocationsRefs})
+    >;
+typedef $$PaymentAllocationsTableCreateCompanionBuilder =
+    PaymentAllocationsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String partyType,
+      required String partyId,
+      required String invoiceId,
+      required String paymentId,
+      Value<String?> installmentId,
+      required int signedAmount,
+      required String currency,
+      Value<String?> reversesAllocationId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+typedef $$PaymentAllocationsTableUpdateCompanionBuilder =
+    PaymentAllocationsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> partyType,
+      Value<String> partyId,
+      Value<String> invoiceId,
+      Value<String> paymentId,
+      Value<String?> installmentId,
+      Value<int> signedAmount,
+      Value<String> currency,
+      Value<String?> reversesAllocationId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$PaymentAllocationsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $PaymentAllocationsTable,
+          PaymentAllocationEntry
+        > {
+  $$PaymentAllocationsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('payment_allocations__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $PartyTransactionsTable _paymentIdTable(_$AppDatabase db) => db
+      .partyTransactions
+      .createAlias('payment_allocations__payment_id__party_transactions__id');
+
+  $$PartyTransactionsTableProcessedTableManager get paymentId {
+    final $_column = $_itemColumn<String>('payment_id')!;
+
+    final manager = $$PartyTransactionsTableTableManager(
+      $_db,
+      $_db.partyTransactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_paymentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $PaymentScheduleItemsTable _installmentIdTable(_$AppDatabase db) =>
+      db.paymentScheduleItems.createAlias(
+        'payment_allocations__installment_id__payment_schedule_items__id',
+      );
+
+  $$PaymentScheduleItemsTableProcessedTableManager? get installmentId {
+    final $_column = $_itemColumn<String>('installment_id');
+    if ($_column == null) return null;
+    final manager = $$PaymentScheduleItemsTableTableManager(
+      $_db,
+      $_db.paymentScheduleItems,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_installmentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $PaymentAllocationsTable _reversesAllocationIdTable(
+    _$AppDatabase db,
+  ) => db.paymentAllocations.createAlias(
+    'payment_allocations__reverses_allocation_id__payment_allocations__id',
+  );
+
+  $$PaymentAllocationsTableProcessedTableManager? get reversesAllocationId {
+    final $_column = $_itemColumn<String>('reverses_allocation_id');
+    if ($_column == null) return null;
+    final manager = $$PaymentAllocationsTableTableManager(
+      $_db,
+      $_db.paymentAllocations,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(
+      _reversesAllocationIdTable($_db),
+    );
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PaymentAllocationsTableFilterComposer
+    extends Composer<_$AppDatabase, $PaymentAllocationsTable> {
+  $$PaymentAllocationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get partyType => $composableBuilder(
+    column: $table.partyType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get partyId => $composableBuilder(
+    column: $table.partyId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get invoiceId => $composableBuilder(
+    column: $table.invoiceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get signedAmount => $composableBuilder(
+    column: $table.signedAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PartyTransactionsTableFilterComposer get paymentId {
+    final $$PartyTransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.paymentId,
+      referencedTable: $db.partyTransactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PartyTransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.partyTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PaymentScheduleItemsTableFilterComposer get installmentId {
+    final $$PaymentScheduleItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.installmentId,
+      referencedTable: $db.paymentScheduleItems,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentScheduleItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentScheduleItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PaymentAllocationsTableFilterComposer get reversesAllocationId {
+    final $$PaymentAllocationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.reversesAllocationId,
+      referencedTable: $db.paymentAllocations,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentAllocationsTableFilterComposer(
+            $db: $db,
+            $table: $db.paymentAllocations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PaymentAllocationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PaymentAllocationsTable> {
+  $$PaymentAllocationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get partyType => $composableBuilder(
+    column: $table.partyType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get partyId => $composableBuilder(
+    column: $table.partyId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get invoiceId => $composableBuilder(
+    column: $table.invoiceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get signedAmount => $composableBuilder(
+    column: $table.signedAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PartyTransactionsTableOrderingComposer get paymentId {
+    final $$PartyTransactionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.paymentId,
+      referencedTable: $db.partyTransactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PartyTransactionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.partyTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PaymentScheduleItemsTableOrderingComposer get installmentId {
+    final $$PaymentScheduleItemsTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.installmentId,
+          referencedTable: $db.paymentScheduleItems,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PaymentScheduleItemsTableOrderingComposer(
+                $db: $db,
+                $table: $db.paymentScheduleItems,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  $$PaymentAllocationsTableOrderingComposer get reversesAllocationId {
+    final $$PaymentAllocationsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.reversesAllocationId,
+      referencedTable: $db.paymentAllocations,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PaymentAllocationsTableOrderingComposer(
+            $db: $db,
+            $table: $db.paymentAllocations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PaymentAllocationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PaymentAllocationsTable> {
+  $$PaymentAllocationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get partyType =>
+      $composableBuilder(column: $table.partyType, builder: (column) => column);
+
+  GeneratedColumn<String> get partyId =>
+      $composableBuilder(column: $table.partyId, builder: (column) => column);
+
+  GeneratedColumn<String> get invoiceId =>
+      $composableBuilder(column: $table.invoiceId, builder: (column) => column);
+
+  GeneratedColumn<int> get signedAmount => $composableBuilder(
+    column: $table.signedAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$PartyTransactionsTableAnnotationComposer get paymentId {
+    final $$PartyTransactionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.paymentId,
+          referencedTable: $db.partyTransactions,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PartyTransactionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.partyTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  $$PaymentScheduleItemsTableAnnotationComposer get installmentId {
+    final $$PaymentScheduleItemsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.installmentId,
+          referencedTable: $db.paymentScheduleItems,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PaymentScheduleItemsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.paymentScheduleItems,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  $$PaymentAllocationsTableAnnotationComposer get reversesAllocationId {
+    final $$PaymentAllocationsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.reversesAllocationId,
+          referencedTable: $db.paymentAllocations,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$PaymentAllocationsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.paymentAllocations,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+}
+
+class $$PaymentAllocationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PaymentAllocationsTable,
+          PaymentAllocationEntry,
+          $$PaymentAllocationsTableFilterComposer,
+          $$PaymentAllocationsTableOrderingComposer,
+          $$PaymentAllocationsTableAnnotationComposer,
+          $$PaymentAllocationsTableCreateCompanionBuilder,
+          $$PaymentAllocationsTableUpdateCompanionBuilder,
+          (PaymentAllocationEntry, $$PaymentAllocationsTableReferences),
+          PaymentAllocationEntry,
+          PrefetchHooks Function({
+            bool branchId,
+            bool paymentId,
+            bool installmentId,
+            bool reversesAllocationId,
+          })
+        > {
+  $$PaymentAllocationsTableTableManager(
+    _$AppDatabase db,
+    $PaymentAllocationsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PaymentAllocationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PaymentAllocationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PaymentAllocationsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> partyType = const Value.absent(),
+                Value<String> partyId = const Value.absent(),
+                Value<String> invoiceId = const Value.absent(),
+                Value<String> paymentId = const Value.absent(),
+                Value<String?> installmentId = const Value.absent(),
+                Value<int> signedAmount = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<String?> reversesAllocationId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PaymentAllocationsCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                partyType: partyType,
+                partyId: partyId,
+                invoiceId: invoiceId,
+                paymentId: paymentId,
+                installmentId: installmentId,
+                signedAmount: signedAmount,
+                currency: currency,
+                reversesAllocationId: reversesAllocationId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String partyType,
+                required String partyId,
+                required String invoiceId,
+                required String paymentId,
+                Value<String?> installmentId = const Value.absent(),
+                required int signedAmount,
+                required String currency,
+                Value<String?> reversesAllocationId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PaymentAllocationsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                partyType: partyType,
+                partyId: partyId,
+                invoiceId: invoiceId,
+                paymentId: paymentId,
+                installmentId: installmentId,
+                signedAmount: signedAmount,
+                currency: currency,
+                reversesAllocationId: reversesAllocationId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PaymentAllocationsTable, PaymentAllocationEntry>(
+                    table,
+                  ),
+                  $$PaymentAllocationsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                branchId = false,
+                paymentId = false,
+                installmentId = false,
+                reversesAllocationId = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$PaymentAllocationsTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn:
+                                $$PaymentAllocationsTableReferences
+                                    ._branchIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (paymentId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.paymentId,
+                            referencedTable: $$PaymentAllocationsTableReferences
+                                ._paymentIdTable(db),
+                            referencedColumn:
+                                $$PaymentAllocationsTableReferences
+                                    ._paymentIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (installmentId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.installmentId,
+                            referencedTable: $$PaymentAllocationsTableReferences
+                                ._installmentIdTable(db),
+                            referencedColumn:
+                                $$PaymentAllocationsTableReferences
+                                    ._installmentIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (reversesAllocationId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.reversesAllocationId,
+                            referencedTable: $$PaymentAllocationsTableReferences
+                                ._reversesAllocationIdTable(db),
+                            referencedColumn:
+                                $$PaymentAllocationsTableReferences
+                                    ._reversesAllocationIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$PaymentAllocationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PaymentAllocationsTable,
+      PaymentAllocationEntry,
+      $$PaymentAllocationsTableFilterComposer,
+      $$PaymentAllocationsTableOrderingComposer,
+      $$PaymentAllocationsTableAnnotationComposer,
+      $$PaymentAllocationsTableCreateCompanionBuilder,
+      $$PaymentAllocationsTableUpdateCompanionBuilder,
+      (PaymentAllocationEntry, $$PaymentAllocationsTableReferences),
+      PaymentAllocationEntry,
+      PrefetchHooks Function({
+        bool branchId,
+        bool paymentId,
+        bool installmentId,
+        bool reversesAllocationId,
+      })
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -49461,4 +53105,10 @@ class $AppDatabaseManager {
       $$StockCountLocksTableTableManager(_db, _db.stockCountLocks);
   $$MoneyAccountMovementsTableTableManager get moneyAccountMovements =>
       $$MoneyAccountMovementsTableTableManager(_db, _db.moneyAccountMovements);
+  $$PaymentSchedulesTableTableManager get paymentSchedules =>
+      $$PaymentSchedulesTableTableManager(_db, _db.paymentSchedules);
+  $$PaymentScheduleItemsTableTableManager get paymentScheduleItems =>
+      $$PaymentScheduleItemsTableTableManager(_db, _db.paymentScheduleItems);
+  $$PaymentAllocationsTableTableManager get paymentAllocations =>
+      $$PaymentAllocationsTableTableManager(_db, _db.paymentAllocations);
 }

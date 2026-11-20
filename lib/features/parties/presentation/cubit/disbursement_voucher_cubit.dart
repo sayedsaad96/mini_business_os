@@ -88,15 +88,17 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
     required String merchantId,
     required String branchId,
   }) async {
-    if (state.selectedSupplier == null) {
+    final draft = state;
+    if (draft.isSubmitting) return false;
+    if (draft.selectedSupplier == null) {
       emit(state.copyWith(errorMessage: 'يرجى اختيار المورد أولاً'));
       return false;
     }
-    if (state.selectedAccount == null) {
+    if (draft.selectedAccount == null) {
       emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة أو طريقة الدفع'));
       return false;
     }
-    if (state.amount <= Money.zero()) {
+    if (!draft.amount.isPositive) {
       emit(state.copyWith(errorMessage: 'يرجى إدخال مبلغ صحيح أكبر من الصفر'));
       return false;
     }
@@ -104,19 +106,20 @@ class DisbursementVoucherCubit extends Cubit<DisbursementVoucherState> {
     emit(state.copyWith(isSubmitting: true, errorMessage: null));
 
     try {
+      final currency = await _partyRepo.getPaymentCurrency(merchantId);
       final tx = PartyTransaction(
         id: _uuid.v4(),
         merchantId: merchantId,
         branchId: branchId,
         partyType: PartyType.supplier,
-        partyId: state.selectedSupplier!.id,
+        partyId: draft.selectedSupplier!.id,
         transactionType: PartyTransactionType.paymentSettlement,
-        amount: state.amount,
+        amount: Money(draft.amount.minorUnits, currency: currency),
         direction: TransactionDirection.debit,
-        moneyAccountId: state.selectedAccount!.id,
-        moneyAccountName: state.selectedAccount!.name,
-        referenceId: state.referenceNumber.isEmpty ? null : state.referenceNumber,
-        notes: state.notes.isEmpty ? 'سند صرف وسداد مورد' : state.notes,
+        moneyAccountId: draft.selectedAccount!.id,
+        moneyAccountName: draft.selectedAccount!.name,
+        referenceId: draft.referenceNumber.isEmpty ? null : draft.referenceNumber,
+        notes: draft.notes.isEmpty ? 'سند صرف وسداد مورد' : draft.notes,
         createdAt: DateTime.now(),
       );
 

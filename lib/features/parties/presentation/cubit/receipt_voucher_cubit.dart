@@ -88,15 +88,17 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
     required String merchantId,
     required String branchId,
   }) async {
-    if (state.selectedCustomer == null) {
+    final draft = state;
+    if (draft.isSubmitting) return false;
+    if (draft.selectedCustomer == null) {
       emit(state.copyWith(errorMessage: 'يرجى اختيار العميل أولاً'));
       return false;
     }
-    if (state.selectedAccount == null) {
+    if (draft.selectedAccount == null) {
       emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة أو طريقة الدفع'));
       return false;
     }
-    if (state.amount <= Money.zero()) {
+    if (!draft.amount.isPositive) {
       emit(state.copyWith(errorMessage: 'يرجى إدخال مبلغ صحيح أكبر من الصفر'));
       return false;
     }
@@ -104,19 +106,20 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
     emit(state.copyWith(isSubmitting: true, errorMessage: null));
 
     try {
+      final currency = await _partyRepo.getPaymentCurrency(merchantId);
       final tx = PartyTransaction(
         id: _uuid.v4(),
         merchantId: merchantId,
         branchId: branchId,
         partyType: PartyType.customer,
-        partyId: state.selectedCustomer!.id,
+        partyId: draft.selectedCustomer!.id,
         transactionType: PartyTransactionType.paymentCollection,
-        amount: state.amount,
+        amount: Money(draft.amount.minorUnits, currency: currency),
         direction: TransactionDirection.credit,
-        moneyAccountId: state.selectedAccount!.id,
-        moneyAccountName: state.selectedAccount!.name,
-        referenceId: state.referenceNumber.isEmpty ? null : state.referenceNumber,
-        notes: state.notes.isEmpty ? 'سند قبض نقدية وتحصيل' : state.notes,
+        moneyAccountId: draft.selectedAccount!.id,
+        moneyAccountName: draft.selectedAccount!.name,
+        referenceId: draft.referenceNumber.isEmpty ? null : draft.referenceNumber,
+        notes: draft.notes.isEmpty ? 'سند قبض نقدية وتحصيل' : draft.notes,
         createdAt: DateTime.now(),
       );
 

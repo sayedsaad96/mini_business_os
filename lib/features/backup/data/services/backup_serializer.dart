@@ -9,7 +9,7 @@ class BackupSerializer {
 
   BackupSerializer(this._db);
 
-  /// Queries all 28 database tables and builds a verifiable BackupPackage
+  /// Collects merchant data and builds a verifiable backup.
   Future<BackupPackage> serialize({
     required String merchantId,
     String? branchId,
@@ -104,6 +104,29 @@ class BackupSerializer {
         _db.select(_db.moneyAccountMovements)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.partyTransactions, 'partyTransactions',
         _db.select(_db.partyTransactions)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(
+      _db.paymentSchedules,
+      'paymentSchedules',
+      _db.select(_db.paymentSchedules)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
+    await collect(
+      _db.paymentScheduleItems,
+      'paymentScheduleItems',
+      _db.select(_db.paymentScheduleItems)..where(
+        (t) => t.scheduleId.isInQuery(
+          _db.selectOnly(_db.paymentSchedules)
+            ..addColumns([_db.paymentSchedules.id])
+            ..where(_db.paymentSchedules.merchantId.equals(merchantId)),
+        ),
+      ),
+    );
+    await collect(
+      _db.paymentAllocations,
+      'paymentAllocations',
+      _db.select(_db.paymentAllocations)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
     await collect(_db.sales, 'sales',
         _db.select(_db.sales)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.saleItems, 'saleItems', _db.select(_db.saleItems));

@@ -32,7 +32,53 @@ void main() {
     'posting_device_sequences',
   ];
 
+  test('v9 upgrade preserves unassigned catalog and legacy voucher', () async {
+    final initial = AppDatabase.forTesting(NativeDatabase(file));
+    await initial.customSelect('SELECT 1').get();
+    await initial.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE payment_allocations');
+    raw.execute('DROP TABLE payment_schedule_items');
+    raw.execute('DROP TABLE payment_schedules');
+    raw.execute(
+      'ALTER TABLE party_transactions DROP COLUMN payment_request_hash',
+    );
+    raw.execute(
+      "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b','m1','B','Main')",
+    );
+    raw.execute(
+      "INSERT INTO units (id, merchant_id, name, symbol, scale) VALUES ('u','m1','Unit','ea',1)",
+    );
+    raw.execute(
+      "INSERT INTO products (id, merchant_id, name, base_unit_id, default_selling_price, purchase_cost) VALUES ('p','m1','Product','u',10,5)",
+    );
+    raw.execute(
+      "INSERT INTO stock_levels (id, merchant_id, branch_id, product_id, current_quantity_value, average_cost) VALUES ('s','m1','b','p',1,5)",
+    );
+    raw.execute(
+      "INSERT INTO party_transactions (id, merchant_id, branch_id, party_type, party_id, transaction_type, amount, direction) VALUES ('voucher','m1','b','customer','c','payment_collection',10,'credit')",
+    );
+    raw.execute('PRAGMA user_version = 9');
+    raw.close();
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    expect((await db.select(db.products).getSingle()).branchId, isNull);
+    expect(
+      (await db.select(db.partyTransactions).getSingle()).paymentRequestHash,
+      isNull,
+    );
+    expect(await db.select(db.paymentAllocations).get(), isEmpty);
+    expect(await db.select(db.paymentSchedules).get(), isEmpty);
+    expect(await db.select(db.paymentScheduleItems).get(), isEmpty);
+  });
+
   void restoreV8CatalogShape(sqlite.Database raw) {
+    raw.execute('DROP TABLE payment_allocations');
+    raw.execute('DROP TABLE payment_schedule_items');
+    raw.execute('DROP TABLE payment_schedules');
+    raw.execute(
+      'ALTER TABLE party_transactions DROP COLUMN payment_request_hash',
+    );
     raw.execute('DROP INDEX IF EXISTS products_catalog_scope');
     raw.execute('DROP INDEX IF EXISTS categories_catalog_scope');
     raw.execute('DROP INDEX IF EXISTS units_catalog_scope');
@@ -249,7 +295,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      9,
+      10,
     );
     expect(
       await db.customSelect('SELECT * FROM money_account_movements').get(),
@@ -315,7 +361,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      9,
+      10,
     );
     await db.close();
   });
@@ -436,7 +482,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 9);
+      expect(version.read<int>('user_version'), 10);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -631,7 +677,7 @@ void main() {
             .data
             .values
             .single,
-        9,
+        10,
       );
       await db.close();
     },
@@ -728,7 +774,7 @@ void main() {
     },
   );
 
-  for (final version in [0, 10]) {
+  for (final version in [0, 11]) {
     test('rejects existing version $version without altering data', () async {
       final raw = sqlite.sqlite3.open(file.path);
       raw.execute('PRAGMA user_version = $version');

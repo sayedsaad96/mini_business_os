@@ -20,6 +20,9 @@ import 'tables/suppliers_table.dart';
 import 'tables/money_accounts_table.dart';
 import 'tables/money_account_movements_table.dart';
 import 'tables/party_transactions_table.dart';
+import 'tables/payment_allocations_table.dart';
+import 'tables/payment_schedule_items_table.dart';
+import 'tables/payment_schedules_table.dart';
 import 'tables/sales_table.dart';
 import 'tables/sale_items_table.dart';
 import 'tables/payments_table.dart';
@@ -78,6 +81,9 @@ part 'app_database.g.dart';
     StockCountItems,
     StockCountLocks,
     MoneyAccountMovements,
+    PaymentSchedules,
+    PaymentScheduleItems,
+    PaymentAllocations,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -86,7 +92,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   String? _backupPath;
   String? _databasePath;
@@ -116,6 +122,7 @@ class AppDatabase extends _$AppDatabase {
       await _createV7Indexes();
       await _createV8Indexes();
       await _createV9Indexes();
+      await _createV10Indexes();
     },
     onUpgrade: (m, from, to) async {
       try {
@@ -124,7 +131,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 8 || to != 9) {
+          if (currentVersion != from || from < 1 || from > 9 || to != 10) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -189,18 +196,34 @@ class AppDatabase extends _$AppDatabase {
             await inferLegacyPartyBranches();
             await _createV8Indexes();
           }
-          if (legacyTables == null || legacyTables.contains('products')) {
+          if (from < 9 &&
+              (legacyTables == null || legacyTables.contains('products'))) {
             await m.addColumn(products, products.branchId);
           }
-          if (legacyTables == null || legacyTables.contains('units')) {
+          if (from < 9 &&
+              (legacyTables == null || legacyTables.contains('units'))) {
             await m.addColumn(units, units.branchId);
             await m.addColumn(units, units.legacySourceId);
           }
-          if (legacyTables == null || legacyTables.contains('categories')) {
+          if (from < 9 &&
+              (legacyTables == null || legacyTables.contains('categories'))) {
             await m.addColumn(categories, categories.branchId);
           }
-          await inferLegacyCatalogBranches();
-          await _createV9Indexes();
+          if (from < 9) {
+            await inferLegacyCatalogBranches();
+            await _createV9Indexes();
+          }
+          if (legacyTables == null ||
+              legacyTables.contains('party_transactions')) {
+            await m.addColumn(
+              partyTransactions,
+              partyTransactions.paymentRequestHash,
+            );
+          }
+          await m.createTable(paymentSchedules);
+          await m.createTable(paymentScheduleItems);
+          await m.createTable(paymentAllocations);
+          await _createV10Indexes();
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -209,7 +232,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 9');
+          await customStatement('PRAGMA user_version = 10');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -262,6 +285,21 @@ class AppDatabase extends _$AppDatabase {
     );
     await customStatement(
       'CREATE INDEX IF NOT EXISTS categories_catalog_scope ON categories (merchant_id, branch_id)',
+    );
+  }
+
+  Future<void> _createV10Indexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS payment_allocations_invoice ON payment_allocations (party_type, invoice_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS payment_allocations_payment ON payment_allocations (payment_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS payment_schedule_items_scope ON payment_schedule_items (schedule_id, due_date)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS party_transactions_party_scope ON party_transactions (merchant_id, branch_id, party_type, party_id, created_at)',
     );
   }
 
@@ -426,6 +464,9 @@ class AppDatabase extends _$AppDatabase {
     final tables = allTables
         .where(
           (t) => !{
+            'payment_allocations',
+            'payment_schedules',
+            'payment_schedule_items',
             if (version < 7) 'money_account_movements',
             if (version < 6) ...{
               'stock_counts',
@@ -444,6 +485,7 @@ class AppDatabase extends _$AppDatabase {
         table,
         includeV5: version >= 5,
         includeV8: version >= 8,
+        includeV9: version >= 9,
       );
     }
   }
@@ -523,13 +565,16 @@ class AppDatabase extends _$AppDatabase {
     int legacyMilestone = 28,
     bool includeV5 = false,
     bool includeV8 = false,
+    bool includeV9 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
       if (!includeV8 && name == 'customers') ...{'branch_id', 'is_walk_in'},
       if (!includeV8 && name == 'suppliers') 'branch_id',
-      if ({'products', 'categories', 'units'}.contains(name)) 'branch_id',
-      if (name == 'units') 'legacy_source_id',
+      if (!includeV9 && {'products', 'categories', 'units'}.contains(name))
+        'branch_id',
+      if (!includeV9 && name == 'units') 'legacy_source_id',
+      if (name == 'party_transactions') 'payment_request_hash',
       if (!includeV5) ...?_v5Columns[name],
       if (legacyMilestone < 28 && name == 'users') 'branch_id',
       if (legacyMilestone < 26 && (name == 'sales' || name == 'purchases')) ...{
