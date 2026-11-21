@@ -163,9 +163,13 @@ class ShiftRepositoryImpl implements ShiftRepository {
           cheques.clearingPaymentId.isNotNull());
 
     // 1. Cash Sales payments
+    final cashAccounts = _db.selectOnly(_db.moneyAccounts)
+      ..addColumns([_db.moneyAccounts.id])
+      ..where(_db.moneyAccounts.merchantId.equals(shiftEntry.merchantId) &
+          _db.moneyAccounts.branchId.equals(branchId) & _db.moneyAccounts.type.equals('cash'));
     final salesQuery = _db.selectOnly(_db.payments)
-      ..where(_db.payments.branchId.equals(branchId) &
-          _db.payments.paymentMethod.equals('cash') &
+      ..where(_db.payments.merchantId.equals(shiftEntry.merchantId) &
+          _db.payments.branchId.equals(branchId) & _db.payments.moneyAccountId.isInQuery(cashAccounts) &
           _db.payments.createdAt.isBiggerOrEqualValue(fromDate) &
           _db.payments.createdAt.isSmallerOrEqualValue(toDate));
     final salesSumCol = _db.payments.amount.sum();
@@ -210,6 +214,15 @@ class ShiftRepositoryImpl implements ShiftRepository {
     final expensesResult = await expensesQuery.getSingle();
     final cashExpensesTotal = expensesResult.read(expensesSumCol) ?? 0;
 
+    final movements = _db.moneyAccountMovements;
+    final refunded = movements.signedAmount.sum();
+    final refundsQuery = _db.selectOnly(movements)
+      ..addColumns([refunded])
+      ..where(movements.shiftId.equals(shiftId) & movements.merchantId.equals(shiftEntry.merchantId) &
+          movements.branchId.equals(branchId) & movements.kind.equals('customer_refund') &
+          movements.signedAmount.isSmallerThanValue(0));
+    final cashRefundsTotal = -((await refundsQuery.getSingle()).read(refunded) ?? 0);
+
     // 5. Cash Transfers (into / out of default cash drawer)
     final cashDrawer = await (_db.select(_db.moneyAccounts)
           ..where((m) => m.branchId.equals(branchId) & m.type.equals('cash'))
@@ -247,6 +260,7 @@ class ShiftRepositoryImpl implements ShiftRepository {
       cashCollections: Money(cashCollectionsTotal),
       cashDisbursements: Money(cashDisbursementsTotal),
       cashExpenses: Money(cashExpensesTotal),
+      cashRefunds: Money(cashRefundsTotal),
       cashTransfersIn: Money(transfersInTotal),
       cashTransfersOut: Money(transfersOutTotal),
     );

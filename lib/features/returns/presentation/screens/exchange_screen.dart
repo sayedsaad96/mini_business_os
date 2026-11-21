@@ -491,6 +491,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
     final netDiff = state.cart.netDifference; // replacementTotal - returnTotal
     final isCustomerPays = netDiff.minorUnits > 0;
     final isRefundToCustomer = netDiff.minorUnits < 0;
+    final hasSelectedAccount = state.moneyAccounts.any((account) => account.id == state.selectedMoneyAccountId);
 
     Color cardBg = const Color(0xFFF8FAFC);
     Color borderColor = const Color(0xFFCBD5E1);
@@ -544,6 +545,13 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                 ),
               ],
             ),
+            if (state.cart.sourceDebtApplied.minorUnits > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                'مبلغ مسدد من مديونية الفاتورة الأصلية: ${state.cart.sourceDebtApplied.formatted}',
+                style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+              ),
+            ],
             if (isCustomerPays) ...[
               const Divider(height: 20),
               const Text('طريقة دفع الفارق:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
@@ -573,7 +581,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
             if ((isCustomerPays || isRefundToCustomer) && state.moneyAccounts.isNotEmpty) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: state.selectedMoneyAccountId,
+                initialValue: hasSelectedAccount ? state.selectedMoneyAccountId : null,
                 decoration: InputDecoration(
                   labelText: isCustomerPays ? 'الخزينة المستلمة' : 'الخزينة المسحوب منها الرد',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -588,6 +596,10 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                 onChanged: (accId) => cubit.setPaymentAccount(accId),
               ),
             ],
+            if (!netDiff.isZero && !hasSelectedAccount) ...[
+              const SizedBox(height: 8),
+              const Text('يرجى اختيار خزينة لتسوية الفارق', style: TextStyle(color: AppTheme.roseDanger, fontSize: 12)),
+            ],
           ],
         ),
       ),
@@ -595,7 +607,10 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
   }
 
   Widget _buildSubmitButton(BuildContext context, ExchangeState state) {
-    final canSubmit = state.cart.returnedItems.isNotEmpty &&
+    final hasSettlementAccount = state.cart.netDifference.isZero ||
+        state.moneyAccounts.any((account) => account.id == state.selectedMoneyAccountId);
+    final canSubmit = hasSettlementAccount &&
+        state.cart.returnedItems.isNotEmpty &&
         state.cart.replacementItems.isNotEmpty &&
         !state.isSubmitting &&
         _merchantId != null &&

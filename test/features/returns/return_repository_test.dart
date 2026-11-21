@@ -660,6 +660,50 @@ void main() {
       expect(cust.currentBalance, 50000);
     });
 
+    test('a cheaper replacement pays the walk-in the net difference once', () async {
+      await (db.update(db.customers)..where((row) => row.id.equals('cust-1')))
+          .write(const CustomersCompanion(isWalkIn: Value(true), currentBalance: Value(0)));
+      final date = DateTime(2026, 11, 21);
+      Future<String> execute(String accountId) => returnRepo.processExchange(
+        returnRecord: ReturnRecord(
+          id: 'refund-exchange', merchantId: merchantId, branchId: branchId,
+          returnNumber: '', returnType: ReturnType.saleReturn,
+          subtotal: const Money(5000), totalAmount: const Money(5000),
+          refundMethod: RefundMethod.exchange, moneyAccountId: accountId, createdAt: date,
+        ),
+        returnItems: const [ReturnItemRecord(
+          id: 'exchange-return-line', returnId: 'refund-exchange', productId: 'prod-milk',
+          productName: 'Milk', quantity: Quantity(1), unitCost: Money(3200),
+          unitPrice: Money(5000), totalAmount: Money(5000),
+        )],
+        newSale: SaleInvoice(
+          id: 'replacement', merchantId: merchantId, branchId: branchId,
+          invoiceNumber: 'INV-0300', customerId: 'cust-1', subtotal: const Money(3000),
+          discountAmount: const Money(0), taxAmount: const Money(0),
+          totalAmount: const Money(3000), paidAmount: const Money(3000),
+          remainingAmount: const Money(0), paymentStatus: PaymentStatus.paid,
+          createdAt: date, updatedAt: date,
+        ),
+        newItems: [SaleItem(
+          id: 'replacement-line', saleId: 'replacement', productId: 'prod-milk',
+          productName: 'Milk', unitId: 'u-piece', unitName: 'Piece', quantity: const Quantity(1),
+          unitPrice: const Money(3000), totalPrice: const Money(3000), createdAt: date,
+        )],
+        payments: const [],
+      );
+      await expectLater(execute('missing-account'), throwsStateError);
+      expect(await db.select(db.returns).get(), isEmpty);
+      expect(await db.select(db.sales).get(), isEmpty);
+      expect(await db.select(db.stockMovements).get(), isEmpty);
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+      await execute('acc-drawer');
+      expect((await db.select(db.moneyAccounts).getSingle()).currentBalance, 98000);
+      expect(await db.select(db.payments).get(), isEmpty);
+      final movements = (await db.select(db.moneyAccountMovements).get())
+          .where((row) => row.kind != 'legacy_checkpoint').toList();
+      expect(movements.map((row) => row.signedAmount), [-2000]);
+    });
+
     test('a walk-in exchange links both documents and accepts the net cash difference', () async {
       await (db.update(db.customers)..where((row) => row.id.equals('cust-1')))
           .write(const CustomersCompanion(isWalkIn: Value(true), currentBalance: Value(0)));
@@ -756,6 +800,7 @@ void main() {
       );
 
       expect(newSaleId, 'sale-ex');
+      expect((await saleRepo.getSaleById(newSaleId))!.paidAmount, const Money(5000));
 
       // 1. Returned milk stock increased: 10 + 1 = 11 units (11000)
       final milkStock = await (db.select(db.stockLevels)..where((s) => s.productId.equals('prod-milk'))).getSingle();

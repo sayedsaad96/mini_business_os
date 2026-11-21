@@ -19,6 +19,7 @@ import '../../../sales/domain/models/sale_item.dart';
 import '../../../sales/domain/models/sale_payment.dart';
 import '../../../sales/domain/repositories/sale_repository.dart';
 import '../../domain/models/return_enums.dart';
+import '../../domain/models/exchange_settlement.dart';
 import '../../domain/models/return_item_record.dart';
 import '../../domain/models/return_record.dart';
 import '../../domain/repositories/return_repository.dart';
@@ -567,6 +568,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
     required List<SalePayment> payments,
     String? approvalId,
     String? replacementApprovalId,
+    Money? expectedNetDifference,
   }) async {
     final sessionId = _posting?.captureSession();
     final returned = List<ReturnItemRecord>.unmodifiable(returnItems);
@@ -583,62 +585,209 @@ class ReturnRepositoryImpl implements ReturnRepository {
       refundMethod: RefundMethod.exchange,
       exchangeInvoiceId: newSale.id,
     );
-    Future<void> write(PostingContext? posting) async {
-      await _writeSaleReturn(
-        returnRecord: linkedReturn,
-        items: returned,
-        posting: posting,
-      );
+    final settledSale = newSale.copyWith(
+      paidAmount: newSale.totalAmount,
+      remainingAmount: Money.zero(currency: newSale.totalAmount.currency),
+      paymentStatus: PaymentStatus.paid,
+    );
+    return _db.transaction(() async {
+      final settlement = await _quoteExchange(linkedReturn, settledSale);
+      final accountId =
+          linkedReturn.moneyAccountId ??
+          allocations.singleOrNull?.moneyAccountId;
+      final effects = <String, Object?>{
+        'source_debt_applied': settlement.sourceDebtApplied.minorUnits,
+        'replacement_credit': settlement.replacementCredit.minorUnits,
+        'net_amount': settlement.netDifference.minorUnits,
+        'currency': settlement.netDifference.currency.code,
+        if (!settlement.netDifference.isZero) 'account_id': accountId,
+        if (settlement.netDifference.isPositive)
+          'payment_id': allocations.singleOrNull?.id,
+      };
+      Future<void> write(PostingContext? posting) async {
+        _validateExchangeSettlement(
+          settlement,
+          settledSale,
+          allocations,
+          accountId,
+          expectedNetDifference,
+        );
+        await _writeSaleReturn(
+          returnRecord: linkedReturn,
+          items: returned,
+          posting: posting,
+        );
+        await _applyExchangeDebt(linkedReturn, settlement.sourceDebtApplied);
 
-      // 2. Process checkout of new replacement sale
-      await _saleRepository.checkoutSale(
-        sale: newSale,
-        items: replacements,
-        payments: allocations,
-        approvalId: replacementApprovalId,
-      );
-
-      // 3. Log exchange audit
-      await _db
-          .into(_db.auditLogs)
-          .insert(
-            AuditLogsCompanion.insert(
-              id: _uuid.v4(),
-              merchantId: returnRecord.merchantId,
-              branchId: Value(returnRecord.branchId),
-              userId: Value(posting?.actorId),
-              action: 'product_exchange_completed',
-              entityType: 'exchange',
-              entityId: newSale.id,
-              detailsJson: Value(
-                jsonEncode({
-                  'returnId': returnRecord.id,
-                  'saleId': newSale.id,
-                  'returnTotal': returnRecord.totalAmount.minorUnits,
-                  'saleTotal': newSale.totalAmount.minorUnits,
-                }),
-              ),
-            ),
+        // 2. Process checkout of new replacement sale
+        await _saleRepository.checkoutSale(
+          sale: settledSale,
+          items: replacements,
+          payments: allocations,
+          approvalId: replacementApprovalId,
+        );
+        final difference = settlement.netDifference;
+        if (difference.isNegative) {
+          await MoneyAccountLedger(_db).post(
+            merchantId: linkedReturn.merchantId,
+            branchId: linkedReturn.branchId,
+            accountId: accountId!,
+            transactionId: linkedReturn.id,
+            kind: 'customer_refund',
+            signedAmount: difference.minorUnits,
+            effectiveAt: linkedReturn.createdAt,
+            currency: difference.currency.code,
+            actorId: posting?.actorId,
+            deviceId: posting?.deviceId,
+            sessionId: posting?.sessionId,
           );
-    }
+        }
 
-    if (sessionId == null) {
-      await _db.transaction(() => write(null));
-    } else {
-      final replacement = await SalePostingRequest(_db)
-          .build(newSale, replacements, allocations, sessionId: sessionId);
-      await _postReturn(
-        linkedReturn,
-        returned,
-        sourceId: linkedReturn.sourceInvoiceId,
-        action: saleExchangeAction,
-        sessionId: sessionId,
-        approvalId: approvalId,
-        replacementHash: replacement.payloadHash,
-        apply: write,
-      );
+        // 3. Log exchange audit
+        await _db
+            .into(_db.auditLogs)
+            .insert(
+              AuditLogsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: returnRecord.merchantId,
+                branchId: Value(returnRecord.branchId),
+                userId: Value(posting?.actorId),
+                action: 'product_exchange_completed',
+                entityType: 'exchange',
+                entityId: newSale.id,
+                detailsJson: Value(
+                  jsonEncode({
+                    'returnId': returnRecord.id,
+                    'saleId': newSale.id,
+                    'returnTotal': returnRecord.totalAmount.minorUnits,
+                    'saleTotal': newSale.totalAmount.minorUnits,
+                    ...effects,
+                  }),
+                ),
+              ),
+            );
+      }
+
+      if (sessionId == null) {
+        await write(null);
+      } else {
+        final replacement = await SalePostingRequest(
+          _db,
+        ).build(settledSale, replacements, allocations, sessionId: sessionId);
+        await _postReturn(
+          linkedReturn,
+          returned,
+          sourceId: linkedReturn.sourceInvoiceId,
+          action: saleExchangeAction,
+          sessionId: sessionId,
+          approvalId: approvalId,
+          replacementHash: ReturnPosting.hash([
+            replacement.payloadHash,
+            expectedNetDifference?.minorUnits,
+            expectedNetDifference?.currency.code,
+          ]),
+          exchangeEffects: effects,
+          exchangeAccountId: settlement.netDifference.isZero ? null : accountId,
+          apply: write,
+        );
+      }
+      return newSale.id;
+    });
+  }
+
+  Future<ExchangeSettlement> _quoteExchange(
+    ReturnRecord record,
+    SaleInvoice replacement,
+  ) async {
+    final (_, source) = await _customerForReturn(
+      record,
+      record.sourceInvoiceId,
+    );
+    var outstanding = 0;
+    if (source != null) {
+      final settlements = await PaymentAllocator(_db)
+          .invoiceSettlements(PartyType.customer, [source.id]);
+      outstanding =
+          settlements[source.id]?.outstanding(source.remainingAmount) ??
+          source.remainingAmount;
     }
-    return newSale.id;
+    return ExchangeSettlement(
+      returnTotal: record.totalAmount,
+      replacementTotal: replacement.totalAmount,
+      sourceOutstanding: Money(
+        outstanding,
+        currency: record.totalAmount.currency,
+      ),
+    );
+  }
+
+  void _validateExchangeSettlement(
+    ExchangeSettlement settlement,
+    SaleInvoice replacement,
+    List<SalePayment> payments,
+    String? accountId,
+    Money? expectedNetDifference,
+  ) {
+    final difference = settlement.netDifference;
+    if (expectedNetDifference != null && expectedNetDifference != difference) {
+      throw StateError('تغيّر صافي الاستبدال. أعد تحميل الفاتورة الأصلية.');
+    }
+    if (!difference.isZero && (accountId == null || accountId.isEmpty)) {
+      throw StateError('اختر حساب تسوية فرق الاستبدال');
+    }
+    if (!difference.isPositive) {
+      if (payments.isNotEmpty) {
+        throw StateError('الاستبدال لا يتضمن دفعة واردة من العميل');
+      }
+      return;
+    }
+    final payment = payments.singleOrNull;
+    if (payment == null ||
+        payment.amount != difference ||
+        payment.moneyAccountId != accountId ||
+        payment.saleId != replacement.id ||
+        payment.merchantId != replacement.merchantId ||
+        payment.branchId != replacement.branchId) {
+      throw StateError('دفعة الاستبدال يجب أن تساوي صافي الفرق');
+    }
+  }
+
+  Future<void> _applyExchangeDebt(ReturnRecord record, Money applied) async {
+    if (!applied.isPositive) return;
+    final customer = await BranchParties(_db).customer(
+      record.merchantId,
+      record.branchId,
+      record.partyId!,
+      activeOnly: false,
+    );
+    final balance = MoneyAccountLedger.checkedMinorUnits(
+      BigInt.from(customer.currentBalance) - BigInt.from(applied.minorUnits),
+    );
+    await (_db.update(
+      _db.customers,
+    )..where((row) => row.id.equals(customer.id))).write(
+      CustomersCompanion(
+        currentBalance: Value(balance),
+        updatedAt: Value(record.createdAt),
+      ),
+    );
+    await _db
+        .into(_db.partyTransactions)
+        .insert(
+          PartyTransactionsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: record.merchantId,
+            branchId: record.branchId,
+            partyType: 'customer',
+            partyId: customer.id,
+            transactionType: 'return',
+            direction: 'credit',
+            amount: applied.minorUnits,
+            referenceId: Value(record.id),
+            notes: const Value('تسوية دين الفاتورة الأصلية من رصيد الاستبدال'),
+            createdAt: Value(record.createdAt),
+          ),
+        );
   }
 
   @override
@@ -663,6 +812,15 @@ class ReturnRepositoryImpl implements ReturnRepository {
       if (sale == null) {
         throw StateError('فاتورة المبيعات غير موجودة: $saleId');
       }
+      if (sale.status != 'cancelled') {
+        await _ensureCancellationAllowed(
+          merchantId,
+          branchId,
+          saleId,
+          sale.customerId,
+          ReturnType.saleReturn,
+        );
+      }
       final payments =
           await (_db.select(_db.payments)
                 ..where((row) => row.saleId.equals(saleId))
@@ -674,20 +832,6 @@ class ReturnRepositoryImpl implements ReturnRepository {
         }
         final customer = await BranchParties(_db)
             .customer(merchantId, branchId, sale.customerId, activeOnly: false);
-        await _ensureNoLinkedReturn(
-          merchantId,
-          branchId,
-          saleId,
-          ReturnType.saleReturn,
-        );
-
-        await PaymentAllocator(_db).releaseExcess((
-          merchantId: merchantId,
-          branchId: branchId,
-          partyType: PartyType.customer,
-          partyId: sale.customerId,
-        ), saleId);
-
         final now = DateTime.now();
 
         // 2. Mark sale cancelled
@@ -830,6 +974,15 @@ class ReturnRepositoryImpl implements ReturnRepository {
       if (purchase == null) {
         throw StateError('فاتورة المشتريات غير موجودة: $purchaseId');
       }
+      if (purchase.status != 'cancelled') {
+        await _ensureCancellationAllowed(
+          merchantId,
+          branchId,
+          purchaseId,
+          purchase.supplierId,
+          ReturnType.purchaseReturn,
+        );
+      }
       final payments =
           await (_db.select(_db.purchasePayments)
                 ..where((row) => row.purchaseId.equals(purchaseId))
@@ -847,20 +1000,6 @@ class ReturnRepositoryImpl implements ReturnRepository {
           purchase.supplierId,
           activeOnly: false,
         );
-        await _ensureNoLinkedReturn(
-          merchantId,
-          branchId,
-          purchaseId,
-          ReturnType.purchaseReturn,
-        );
-
-        await PaymentAllocator(_db).releaseExcess((
-          merchantId: merchantId,
-          branchId: branchId,
-          partyType: PartyType.supplier,
-          partyId: purchase.supplierId,
-        ), purchaseId);
-
         final now = DateTime.now();
 
         // 2. Mark purchase cancelled
@@ -1098,6 +1237,8 @@ class ReturnRepositoryImpl implements ReturnRepository {
     required String sessionId,
     required String? approvalId,
     String? replacementHash,
+    Map<String, Object?>? exchangeEffects,
+    String? exchangeAccountId,
     required Future<void> Function(PostingContext) apply,
   }) => _db.transaction(() async {
     final supplier = action == purchaseReturnAction;
@@ -1150,13 +1291,17 @@ class ReturnRepositoryImpl implements ReturnRepository {
             record.createdAt.microsecondsSinceEpoch,
             source,
             previous,
+            exchangeEffects,
           ]),
           amountMinor: record.totalAmount.minorUnits,
           currency: record.totalAmount.currency.code,
           description: '$target · ${record.refundMethod.displayName}',
         ),
       ),
-      accountIds: [if (paying) account!],
+      accountIds: [
+        if (paying) account!,
+        ?exchangeAccountId,
+      ],
       apply: (context) async {
         await apply(context);
         final row = await (_db.select(
@@ -1179,6 +1324,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 },
             ],
             'replacement_sale_id': ?record.exchangeInvoiceId,
+            'exchange_settlement': ?exchangeEffects,
           },
         );
       },
@@ -1460,18 +1606,65 @@ class ReturnRepositoryImpl implements ReturnRepository {
     return movement != null;
   }
 
-  Future<void> _ensureNoLinkedReturn(
-    String merchantId, String branchId, String invoiceId, ReturnType returnType,
+  Future<void> _ensureCancellationAllowed(
+    String merchantId,
+    String branchId,
+    String invoiceId,
+    String partyId,
+    ReturnType returnType,
   ) async {
-    final linkedReturn = await (_db.select(_db.returns)
-          ..where((r) => r.merchantId.equals(merchantId) &
-              r.branchId.equals(branchId) &
-              r.sourceInvoiceId.equals(invoiceId) &
-              r.returnType.equals(returnType.toDbString()))
-          ..limit(1))
-        .getSingleOrNull();
+    final isSale = returnType == ReturnType.saleReturn;
+    final linkedReturn =
+        await (_db.select(_db.returns)
+              ..where(
+                (r) =>
+                    r.merchantId.equals(merchantId) &
+                    r.branchId.equals(branchId) &
+                    (r.sourceInvoiceId.equals(invoiceId) |
+                        (isSale
+                            ? r.exchangeInvoiceId.equals(invoiceId)
+                            : const Constant(false))) &
+                    r.returnType.equals(returnType.toDbString()),
+              )
+              ..limit(1))
+            .getSingleOrNull();
     if (linkedReturn != null) {
-      throw StateError('لا يمكن إلغاء فاتورة لها مرتجع مسجل');
+      throw StateError('لا يمكن إلغاء فاتورة مرتبطة بمرتجع أو استبدال');
+    }
+    final partyType = isSale ? 'customer' : 'supplier';
+    final allocated =
+        await (_db.select(_db.paymentAllocations)
+              ..where(
+                (row) =>
+                    row.merchantId.equals(merchantId) &
+                    row.branchId.equals(branchId) &
+                    row.invoiceId.equals(invoiceId) &
+                    row.partyType.equals(partyType) &
+                    row.partyId.equals(partyId),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    final legacyVoucher =
+        await (_db.select(_db.partyTransactions)
+              ..where(
+                (row) =>
+                    row.merchantId.equals(merchantId) &
+                    row.branchId.equals(branchId) &
+                    row.referenceId.equals(invoiceId) &
+                    row.partyType.equals(partyType) &
+                    row.partyId.equals(partyId) &
+                    row.transactionType.isIn(
+                      isSale
+                          ? ['payment_collection', 'paymentCollection']
+                          : ['payment_settlement', 'paymentSettlement'],
+                    ),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    if (allocated != null || legacyVoucher != null) {
+      throw StateError(
+        'الفاتورة لها دفعة لاحقة. استخدم المرتجع أو التصحيح المرتبط.',
+      );
     }
   }
 

@@ -27,6 +27,7 @@ import 'package:mini_business_os/features/returns/domain/models/return_record.da
 import 'package:mini_business_os/features/returns/domain/repositories/return_repository.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
+import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
 import 'package:mini_business_os/features/sales/domain/repositories/sale_repository.dart';
 import 'package:mini_business_os/features/shifts/domain/repositories/shift_repository.dart';
 
@@ -375,6 +376,117 @@ void main() {
     expect(movement.deviceId, 'device');
     expect(movement.shiftId, shift.id);
     expect(movement.signedAmount, -1000);
+    final summary = await getIt<ShiftRepository>().calculateShiftSummary(
+      shift.id,
+    );
+    expect(summary.cashRefunds, const Money(1000));
+    expect(summary.expectedCash, const Money(-1000));
+  });
+
+  test('exchange first clears source debt and posts the same net collection only once', () async {
+    await seedExpenseAccount('drawer', type: 'cash');
+    await enter(await createStaff(UserRole.cashier));
+    await post();
+    await getIt<ShiftRepository>().openShift(
+      merchantId: 'merchant',
+      branchId: 'branch',
+      openingCash: const Money(0),
+    );
+    final date = DateTime.now();
+    final record = ReturnRecord(
+      id: 'exchange',
+      merchantId: 'merchant',
+      branchId: 'branch',
+      returnNumber: '',
+      sourceInvoiceId: 'sale',
+      returnType: ReturnType.saleReturn,
+      partyId: 'customer',
+      subtotal: const Money(2000),
+      totalAmount: const Money(2000),
+      refundMethod: RefundMethod.exchange,
+      moneyAccountId: 'drawer',
+      createdAt: date,
+    );
+    final replacement = SaleInvoice(
+      id: 'replacement',
+      merchantId: 'merchant',
+      branchId: 'branch',
+      invoiceNumber: 'INV-2',
+      customerId: 'customer',
+      subtotal: const Money(2000),
+      discountAmount: const Money(0),
+      taxAmount: const Money(0),
+      totalAmount: const Money(2000),
+      paidAmount: const Money(2000),
+      remainingAmount: const Money(0),
+      paymentStatus: PaymentStatus.paid,
+      createdAt: date,
+      updatedAt: date,
+    );
+    Future<String> apply(Money quote) =>
+        getIt<ReturnRepository>().processExchange(
+          returnRecord: record,
+          returnItems: const [
+            ReturnItemRecord(
+              id: 'return-line',
+              returnId: 'exchange',
+              sourceInvoiceItemId: 'line-sale',
+              productId: 'product',
+              productName: 'Product',
+              unitId: 'unit',
+              quantity: Quantity(1),
+              unitCost: Money(1000),
+              unitPrice: Money(2000),
+              totalAmount: Money(2000),
+            ),
+          ],
+          newSale: replacement,
+          newItems: [
+            SaleItem(
+              id: 'replacement-line',
+              saleId: 'replacement',
+              productId: 'product',
+              productName: 'Product',
+              unitId: 'unit',
+              unitName: 'Unit',
+              quantity: const Quantity(1),
+              unitPrice: const Money(2000),
+              totalPrice: const Money(2000),
+              createdAt: date,
+            ),
+          ],
+          payments: [
+            SalePayment(
+              id: 'net-payment',
+              merchantId: 'merchant',
+              branchId: 'branch',
+              saleId: 'replacement',
+              moneyAccountId: 'drawer',
+              paymentMethod: PaymentMethod.cash,
+              amount: const Money(2000),
+              createdAt: date,
+            ),
+          ],
+          expectedNetDifference: quote,
+        );
+    await expectLater(apply(const Money(0)), throwsStateError);
+    expect(await db.select(db.returns).get(), isEmpty);
+    expect(await apply(const Money(2000)), 'replacement');
+    expect(await apply(const Money(2000)), 'replacement');
+    final source = (await getIt<SaleRepository>().getSaleById('sale'))!;
+    expect(source.remainingAmount, const Money(0));
+    expect((await db.select(db.customers).getSingle()).currentBalance, 0);
+    expect((await db.select(db.payments).getSingle()).amount, 2000);
+    expect(await db.select(db.postingReceipts).get(), hasLength(1));
+    await expectLater(
+      getIt<ReturnRepository>().cancelSaleInvoice(
+        saleId: 'replacement',
+        merchantId: 'merchant',
+        branchId: 'branch',
+        reason: 'changed mind',
+      ),
+      throwsStateError,
+    );
   });
 
   test('cashier requires approval to void an invoice', () async {

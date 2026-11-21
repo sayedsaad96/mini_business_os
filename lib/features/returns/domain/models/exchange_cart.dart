@@ -1,5 +1,6 @@
 import '../../../../core/money/money.dart';
 import '../../../sales/domain/models/sale_item.dart';
+import 'exchange_settlement.dart';
 import 'return_item_record.dart';
 
 /// Calculation engine for product exchange ("استبدال صنف").
@@ -7,10 +8,12 @@ import 'return_item_record.dart';
 class ExchangeCart {
   final List<ReturnItemRecord> returnedItems;
   final List<SaleItem> replacementItems;
+  final Money sourceOutstanding;
 
   const ExchangeCart({
     this.returnedItems = const [],
     this.replacementItems = const [],
+    this.sourceOutstanding = const Money(0),
   });
 
   /// Total value of items being returned by customer
@@ -33,24 +36,26 @@ class ExchangeCart {
   /// Positive (+) => Customer owes difference to store.
   /// Negative (-) => Store refunds difference to customer.
   /// Zero (0)     => Exact even exchange.
-  Money get netDifference {
-    return replacementTotal - returnTotal;
-  }
+  ExchangeSettlement get _settlement => ExchangeSettlement(
+    returnTotal: returnTotal,
+    replacementTotal: replacementTotal,
+    sourceOutstanding: sourceOutstanding,
+  );
+
+  Money get sourceDebtApplied => _settlement.sourceDebtApplied;
+  Money get netDifference => _settlement.netDifference;
 
   /// Customer must pay the remaining delta
-  bool get customerPaysDifference => replacementTotal.minorUnits > returnTotal.minorUnits;
+  bool get customerPaysDifference => netDifference.isPositive;
 
   /// Store must refund the delta to customer
-  bool get storeRefundsDifference => replacementTotal.minorUnits < returnTotal.minorUnits;
+  bool get storeRefundsDifference => netDifference.isNegative;
 
   /// Even swap with 0 monetary variance
-  bool get isEvenExchange => replacementTotal.minorUnits == returnTotal.minorUnits;
+  bool get isEvenExchange => netDifference.isZero;
 
   /// Absolute value of difference to display
-  Money get absoluteDifference {
-    final diff = netDifference.minorUnits.abs();
-    return Money(diff);
-  }
+  Money get absoluteDifference => netDifference.abs();
 
   ExchangeCart copyWith({
     List<ReturnItemRecord>? returnedItems,
@@ -59,6 +64,7 @@ class ExchangeCart {
     return ExchangeCart(
       returnedItems: returnedItems ?? this.returnedItems,
       replacementItems: replacementItems ?? this.replacementItems,
+      sourceOutstanding: sourceOutstanding,
     );
   }
 }

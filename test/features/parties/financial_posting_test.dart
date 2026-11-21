@@ -280,22 +280,22 @@ void main() {
       expect(shift.cashCollections, const Money(0));
       expect(shift.expectedCash, const Money(700));
 
-      await ReturnRepositoryImpl.forTesting(db, sales).cancelSaleInvoice(
+      await expectLater(ReturnRepositoryImpl.forTesting(db, sales).cancelSaleInvoice(
         saleId: 'first',
         merchantId: merchant,
         branchId: branch,
         reason: 'Cancelled',
-      );
+      ), throwsStateError);
       await (db.update(db.moneyAccounts)
             ..where((row) => row.id.equals(account)))
           .write(const MoneyAccountsCompanion(isActive: Value(false)));
       await Future.wait([reverse(), reverse()]);
       await expectLater(clear(), throwsStateError);
 
-      expect(await balance(), 12000);
+      expect(await balance(), 22000);
       expect(
         (await sales.getSaleById('first'))!.remainingAmount,
-        const Money(0),
+        const Money(10000),
       );
       expect(
         (await sales.getSaleById('second'))!.remainingAmount,
@@ -679,21 +679,21 @@ void main() {
     },
   );
 
-  test('cancelling an allocated invoice releases its voucher amount without a bank refund', () async {
+  test('a later voucher allocation prevents invoice cancellation', () async {
     await parties.recordPartyTransaction(receipt('collection', 25000));
-    await ReturnRepositoryImpl.forTesting(db, sales).cancelSaleInvoice(
+    await expectLater(ReturnRepositoryImpl.forTesting(db, sales).cancelSaleInvoice(
       saleId: 'first',
       merchantId: merchant,
       branchId: branch,
       reason: 'Cancelled',
-    );
+    ), throwsStateError);
 
     final summary = (await parties.getPaymentAllocationSummary(
       'collection',
       merchantId: merchant,
       branchId: branch,
     ))!;
-    expect(summary.unallocated, const Money(13000));
+    expect(summary.unallocated, const Money(3000));
     expect((await sales.getSaleById('first'))!.remainingAmount, const Money(0));
     expect(
       (await parties.getCustomerById(
@@ -701,22 +701,15 @@ void main() {
         merchantId: merchant,
         branchId: branch,
       ))!.currentBalance,
-      const Money(-13000),
+      const Money(-3000),
     );
     expect(
       (await parties.getMoneyAccountById(account))!.currentBalance,
       const Money(25000),
     );
     final rows = await db.select(db.paymentAllocations).get();
-    final release = rows.singleWhere((entry) => entry.signedAmount.isNegative);
-    expect(
-      release.reversesAllocationId,
-      rows
-          .singleWhere(
-            (entry) => entry.invoiceId == 'first' && entry.signedAmount > 0,
-          )
-          .id,
-    );
+    expect(rows, hasLength(2));
+    expect(rows.every((entry) => entry.reversesAllocationId == null), isTrue);
   });
 
   test(

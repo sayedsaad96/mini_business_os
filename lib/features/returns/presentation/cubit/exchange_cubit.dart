@@ -50,6 +50,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
           (accounts.isNotEmpty ? accounts.first : null);
 
       List<ReturnItemRecord> prefilledReturns = [];
+      var sourceOutstanding = const Money(0);
       String? customerId;
       String? customerName;
 
@@ -60,6 +61,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         }
         customerId = sale.customerId;
         customerName = sale.customerName;
+        sourceOutstanding = sale.remainingAmount;
         final saleItems = await _saleRepo.getSaleItems(sourceSaleId);
         prefilledReturns = saleItems.map((si) {
           return ReturnItemRecord(
@@ -87,7 +89,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
 
       emit(state.copyWith(
         isLoading: false,
-        cart: ExchangeCart(returnedItems: prefilledReturns),
+        cart: ExchangeCart(returnedItems: prefilledReturns, sourceOutstanding: sourceOutstanding),
         sourceSaleId: sourceSaleId,
         customerId: customerId,
         customerName: customerName,
@@ -209,6 +211,16 @@ class ExchangeCubit extends Cubit<ExchangeState> {
       return;
     }
 
+    final cart = state.cart;
+    final netDiff = cart.netDifference;
+    final accountId = state.selectedMoneyAccountId;
+    if (!netDiff.isZero && !state.moneyAccounts.any((account) => account.id == accountId)) {
+      emit(state.copyWith(errorMessage: 'يرجى اختيار خزينة لتسوية الفارق'));
+      return;
+    }
+    final customerName = state.customerName;
+    final sourceSaleId = state.sourceSaleId;
+    final paymentMethod = state.paymentMethod;
     final effectiveCustomerId = (customerId != null && customerId.isNotEmpty)
         ? customerId
         : (state.customerId ?? 'walkin-customer');
@@ -222,56 +234,44 @@ class ExchangeCubit extends Cubit<ExchangeState> {
 
       // Return Record
       final returnRecord = ReturnRecord(
-        sourceInvoiceId: state.sourceSaleId,
+        sourceInvoiceId: sourceSaleId,
         id: returnId,
         merchantId: merchantId,
         branchId: branchId,
         returnNumber: '',
         returnType: ReturnType.saleReturn,
         partyId: effectiveCustomerId,
-        partyName: state.customerName,
-        subtotal: state.cart.returnTotal,
-        totalAmount: state.cart.returnTotal,
+        partyName: customerName,
+        subtotal: cart.returnTotal,
+        totalAmount: cart.returnTotal,
         refundMethod: RefundMethod.exchange,
-        moneyAccountId: state.selectedMoneyAccountId,
+        moneyAccountId: netDiff.isZero ? null : accountId,
         notes: 'استبدال أصناف مع فاتورة $newSaleId',
         createdAt: now,
       );
 
-      final itemsWithReturnId = state.cart.returnedItems.map((i) => i.copyWith(returnId: returnId)).toList();
+      final itemsWithReturnId = cart.returnedItems.map((i) => i.copyWith(returnId: returnId)).toList();
 
       // New Sale Invoice
       final newInvoiceNum = await _saleRepo.generateNextInvoiceNumber(merchantId, branchId);
       if (isClosed) return;
-      final netDiff = state.cart.netDifference; // replacementTotal - returnTotal
-
-      Money paidAmount = const Money(0);
-      Money remainingAmount = const Money(0);
-      List<SalePayment> payments = [];
+      final payments = <SalePayment>[];
 
       if (netDiff.minorUnits > 0) {
         // Customer pays difference
-        paidAmount = netDiff;
         payments.add(
           SalePayment(
             id: _uuid.v4(),
             merchantId: merchantId,
             branchId: branchId,
             saleId: newSaleId,
-            moneyAccountId: state.selectedMoneyAccountId ?? '',
+            moneyAccountId: accountId!,
             amount: netDiff,
-            paymentMethod: state.paymentMethod,
+            paymentMethod: paymentMethod,
             notes: 'سداد فارق استبدال',
             createdAt: now,
           ),
         );
-      } else if (netDiff.minorUnits < 0) {
-        // Store refunds difference to customer from drawer
-        paidAmount = state.cart.replacementTotal;
-        remainingAmount = const Money(0);
-      } else {
-        // Even exchange
-        paidAmount = state.cart.replacementTotal;
       }
 
       final saleInvoice = SaleInvoice(
@@ -280,20 +280,20 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         branchId: branchId,
         invoiceNumber: newInvoiceNum,
         customerId: effectiveCustomerId,
-        customerName: state.customerName,
-        subtotal: state.cart.replacementTotal,
+        customerName: customerName,
+        subtotal: cart.replacementTotal,
         discountAmount: const Money(0),
         taxAmount: const Money(0),
-        totalAmount: state.cart.replacementTotal,
-        paidAmount: paidAmount,
-        remainingAmount: remainingAmount,
-        paymentStatus: remainingAmount.isZero ? PaymentStatus.paid : PaymentStatus.partiallyPaid,
+        totalAmount: cart.replacementTotal,
+        paidAmount: cart.replacementTotal,
+        remainingAmount: const Money(0),
+        paymentStatus: PaymentStatus.paid,
         notes: 'فاتورة بديلة لعملية استبدال $returnId',
         createdAt: now,
         updatedAt: now,
       );
 
-      final saleItemsWithSaleId = state.cart.replacementItems.map((si) {
+      final saleItemsWithSaleId = cart.replacementItems.map((si) {
         return SaleItem(
           id: si.id,
           saleId: newSaleId,
@@ -324,6 +324,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
             newSale: saleInvoice,
             newItems: saleItemsWithSaleId,
             payments: payments,
+            expectedNetDifference: netDiff,
             approvalId: approvalId,
             replacementApprovalId: replacementApprovalId,
           );

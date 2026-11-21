@@ -1,3 +1,4 @@
+import '../../../../core/money/money.dart';
 import '../../../sales/domain/models/sale_invoice.dart';
 import '../../../sales/domain/models/sale_item.dart';
 import '../../../sales/domain/models/sale_payment.dart';
@@ -37,6 +38,7 @@ abstract class ReturnRepository {
     required List<SalePayment> payments,
     String? approvalId,
     String? replacementApprovalId,
+    Money? expectedNetDifference,
   });
 
   /// Cancels / Voids a posted sale invoice without hard delete ("إلغاء الفاتورة").

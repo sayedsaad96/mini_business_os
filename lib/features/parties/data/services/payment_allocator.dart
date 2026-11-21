@@ -372,8 +372,8 @@ class PaymentAllocator {
     final kind = _InvoiceKind(partyType);
     final ids = invoiceIds.toSet().toList();
     final totals = <String, InvoiceSettlement>{};
-    for (var start = 0; start < ids.length; start += 350) {
-      final chunk = ids.skip(start).take(350).toList();
+    for (var start = 0; start < ids.length; start += 300) {
+      final chunk = ids.skip(start).take(300).toList();
       final placeholders = List.filled(chunk.length, '?').join(',');
       final rows = await _db
           .customSelect(
@@ -389,16 +389,28 @@ class PaymentAllocator {
         WHERE r.source_invoice_id IN ($placeholders) AND r.return_type = ? AND r.refund_method = 'customer_balance'
           AND r.total_amount > 0
           AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
+        UNION ALL
+        SELECT r.source_invoice_id AS id, 0, t.amount
+        FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
+        JOIN party_transactions t ON t.reference_id = r.id AND t.merchant_id = r.merchant_id
+          AND t.branch_id = r.branch_id AND t.party_id = r.party_id
+        WHERE r.source_invoice_id IN ($placeholders) AND r.return_type = ? AND r.refund_method = 'exchange'
+          AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
+          AND t.party_type = 'customer' AND t.transaction_type = 'return' AND t.direction = 'credit'
+          AND t.amount > 0
         ''',
             variables: [
               Variable(partyType.toDbString()),
               ...chunk.map(Variable.new),
               ...chunk.map(Variable.new),
               Variable(kind.returnType),
+              ...chunk.map(Variable.new),
+              Variable(kind.returnType),
             ],
             readsFrom: {
               _db.paymentAllocations,
               _db.returns,
+              _db.partyTransactions,
               _db.sales,
               _db.purchases,
               _db.merchants,
@@ -421,7 +433,7 @@ class PaymentAllocator {
     return totals;
   }
 
-  /// Releases assigned amounts when an invoice is cancelled or credited to the party.
+  /// Releases excess assigned amounts when an invoice is credited to the party.
   /// The original voucher and bank movement stay posted.
   Future<void> releaseExcess(
     PaymentScope scope,

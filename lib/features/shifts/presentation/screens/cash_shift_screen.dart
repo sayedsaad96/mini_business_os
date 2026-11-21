@@ -262,6 +262,8 @@ class _CashShiftContentState extends State<_CashShiftContent> {
               _buildMetricCard('مقبوضات (قبضت)', summary.cashCollections.formatArabic(), Icons.arrow_downward, const Color(0xFF0D9488)),
               _buildMetricCard('مدفوعات (دفعت)', summary.cashDisbursements.formatArabic(), Icons.arrow_upward, AppTheme.amberWarning),
               _buildMetricCard('مصروفات (صرفت)', summary.cashExpenses.formatArabic(), Icons.receipt_long, AppTheme.roseDanger),
+              if (summary.cashRefunds.isPositive)
+                _buildMetricCard('ردّ نقدي للعملاء', summary.cashRefunds.formatArabic(), Icons.reply, AppTheme.roseDanger),
               _buildMetricCard(
                 'صافي المتوقع بالدرج',
                 summary.expectedCash.formatArabic(),
