@@ -19,8 +19,16 @@ typedef PaymentScope = ({
 class InvoiceSettlement {
   final BigInt allocated;
   final BigInt credited;
+  final BigInt priceCredit;
+  final BigInt taxCredit;
 
-  InvoiceSettlement({required this.allocated, required this.credited});
+  InvoiceSettlement({
+    required this.allocated,
+    required this.credited,
+    BigInt? priceCredit,
+    BigInt? taxCredit,
+  }) : priceCredit = priceCredit ?? BigInt.zero,
+       taxCredit = taxCredit ?? BigInt.zero;
 
   int outstanding(int original) {
     final remaining = BigInt.from(original) - allocated - credited;
@@ -372,25 +380,26 @@ class PaymentAllocator {
     final kind = _InvoiceKind(partyType);
     final ids = invoiceIds.toSet().toList();
     final totals = <String, InvoiceSettlement>{};
-    for (var start = 0; start < ids.length; start += 300) {
-      final chunk = ids.skip(start).take(300).toList();
+    const chunkSize = 240;
+    for (var start = 0; start < ids.length; start += chunkSize) {
+      final chunk = ids.skip(start).take(chunkSize).toList();
       final placeholders = List.filled(chunk.length, '?').join(',');
       final rows = await _db
           .customSelect(
             '''
-        SELECT a.invoice_id AS id, a.signed_amount AS allocated, 0 AS credited
+        SELECT a.invoice_id AS id, a.signed_amount AS allocated, 0 AS credited, 0 AS price_credit, 0 AS tax_credit
         FROM payment_allocations a JOIN ${kind.table} i ON i.id = a.invoice_id
         JOIN merchants m ON m.id = i.merchant_id AND m.currency = a.currency
         WHERE a.party_type = ? AND a.invoice_id IN ($placeholders)
           AND a.merchant_id = i.merchant_id AND a.branch_id = i.branch_id AND a.party_id = i.${kind.partyColumn}
         UNION ALL
-        SELECT r.source_invoice_id AS id, 0, r.total_amount
+        SELECT r.source_invoice_id AS id, 0, r.total_amount, 0, 0
         FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
         WHERE r.source_invoice_id IN ($placeholders) AND r.return_type = ? AND r.refund_method = 'customer_balance'
           AND r.total_amount > 0
           AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
         UNION ALL
-        SELECT r.source_invoice_id AS id, 0, t.amount
+        SELECT r.source_invoice_id AS id, 0, t.amount, 0, 0
         FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
         JOIN party_transactions t ON t.reference_id = r.id AND t.merchant_id = r.merchant_id
           AND t.branch_id = r.branch_id AND t.party_id = r.party_id
@@ -398,6 +407,14 @@ class PaymentAllocator {
           AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
           AND t.party_type = 'customer' AND t.transaction_type = 'return' AND t.direction = 'credit'
           AND t.amount > 0
+        ${partyType == PartyType.customer ? '''
+        UNION ALL
+        SELECT v.invoice_id AS id, 0, v.credit_amount, v.credit_amount, v.tax_credit_amount
+        FROM invoice_revisions v JOIN sales s ON s.id = v.invoice_id
+        WHERE v.invoice_id IN ($placeholders) AND v.invoice_kind = 'sale'
+          AND v.merchant_id = s.merchant_id AND v.branch_id = s.branch_id
+          AND v.credit_amount > 0 AND v.tax_credit_amount IS NOT NULL
+        ''' : ''}
         ''',
             variables: [
               Variable(partyType.toDbString()),
@@ -406,6 +423,7 @@ class PaymentAllocator {
               Variable(kind.returnType),
               ...chunk.map(Variable.new),
               Variable(kind.returnType),
+              if (partyType == PartyType.customer) ...chunk.map(Variable.new),
             ],
             readsFrom: {
               _db.paymentAllocations,
@@ -414,6 +432,7 @@ class PaymentAllocator {
               _db.sales,
               _db.purchases,
               _db.merchants,
+              _db.invoiceRevisions,
             },
           )
           .get();
@@ -427,6 +446,10 @@ class PaymentAllocator {
           credited:
               (previous?.credited ?? BigInt.zero) +
               BigInt.from(row.read<int>('credited')),
+          priceCredit: (previous?.priceCredit ?? BigInt.zero) +
+              BigInt.from(row.read<int>('price_credit')),
+          taxCredit: (previous?.taxCredit ?? BigInt.zero) +
+              BigInt.from(row.read<int>('tax_credit')),
         );
       }
     }

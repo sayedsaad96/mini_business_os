@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../core/database/app_database.dart';
 import '../core/database/migrations/database_migration_exception.dart';
+import '../core/database/sale_price_revision.dart';
 import '../core/di/injection.dart';
 import '../features/activation/domain/repositories/activation_repository.dart';
 import '../features/activation/presentation/screens/activation_screen.dart';
@@ -872,7 +873,13 @@ class MerchantHomeScreen extends StatelessWidget {
       final salesSum = db.sales.totalAmount.sum();
       salesQuery.addColumns([salesSum]);
       final salesRow = await salesQuery.getSingle();
-      final salesTotal = Money(salesRow.read(salesSum) ?? 0);
+      final saleCredits = await salePriceCreditsInRange(
+        db,
+        merchantId: merchantId,
+        start: startOfDay,
+        end: endOfDay,
+      );
+      final salesTotal = Money((salesRow.read(salesSum) ?? 0) - saleCredits);
 
       // Today's Collections (payments from sales + customer collection party transactions)
       final paymentsQuery = db.selectOnly(db.payments)

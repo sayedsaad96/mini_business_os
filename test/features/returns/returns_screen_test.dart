@@ -228,5 +228,59 @@ void main() {
       expect(find.text('استبدال'), findsOneWidget);
       expect(find.text('إلغاء الفاتورة بالكامل (Void)'), findsOneWidget);
     });
+
+    testWidgets('owner previews and confirms a lower price from the invoice', (tester) async {
+      const creditSaleId = 'sale-price-correction-screen';
+      final repository = getIt<SaleRepository>();
+      await tester.runAsync(() async {
+        final original = (await repository.getSaleById(saleId))!;
+        await repository.checkoutSale(
+          sale: original.copyWith(
+            id: creditSaleId,
+            invoiceNumber: 'INV-2026-002',
+            subtotal: const Money(5500),
+            totalAmount: const Money(5500),
+            paidAmount: const Money(0),
+            remainingAmount: const Money(5500),
+            paymentStatus: PaymentStatus.unpaid,
+          ),
+          items: [
+            SaleItem(
+              id: 'line-credit-sale',
+              saleId: creditSaleId,
+              productId: 'p-item-1',
+              productName: 'زيت عباد الشمس 1 لتر',
+              unitId: 'u-bottle',
+              unitName: 'زجاجة',
+              quantity: const Quantity(1),
+              unitPrice: const Money(5500),
+              totalPrice: const Money(5500),
+              createdAt: DateTime.now(),
+            ),
+          ],
+          payments: [],
+        );
+      });
+      await tester.pumpWidget(const MaterialApp(
+        home: SaleDetailScreen(saleId: creditSaleId),
+      ));
+      await tester.pumpAndSettle();
+
+      final correction = find.text('تخفيض سعر الوحدة');
+      await tester.ensureVisible(correction);
+      await tester.tap(correction);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'سعر الوحدة الجديد'), '٥٠');
+      await tester.enterText(find.widgetWithText(TextField, 'سبب التخفيض (مطلوب)'), 'السعر المتفق عليه');
+      await tester.tap(find.text('معاينة التخفيض'));
+      await tester.pumpAndSettle();
+      expect(find.text('المتبقي بعد التخفيض'), findsOneWidget);
+
+      await tester.tap(find.text('تأكيد التخفيض'));
+      await tester.pumpAndSettle();
+      expect(find.text('تأكيد التخفيض'), findsNothing);
+      final updated = await tester.runAsync(() => repository.getSaleById(creditSaleId));
+      expect(updated?.remainingAmount, const Money(5000));
+    });
   });
 }

@@ -154,6 +154,7 @@ class LocalPostingApprovals {
               approvedByUserId: Value(approver.id),
               actionType: switch (terms) {
                 ExpenseApprovalTerms() => 'expense',
+                ReturnApprovalTerms() when request.action == salePriceCreditAction => 'priceOverride',
                 ReturnApprovalTerms() =>
                   _isVoid(request.action) ? 'cancellation' : 'refund',
                 CheckoutApprovalTerms(:final discountMinor)
@@ -192,7 +193,8 @@ class LocalPostingApprovals {
       purchaseReturnAction ||
       saleExchangeAction ||
       saleVoidAction ||
-      purchaseVoidAction => request.returnTerms,
+      purchaseVoidAction ||
+      salePriceCreditAction => request.returnTerms,
       _ => null,
     };
     if (request.transactionId.isEmpty ||
@@ -204,6 +206,7 @@ class LocalPostingApprovals {
                 terms.discountMinor < 0 ||
                 terms.catalogGrossMinor < 0)) ||
         (terms is ExpenseApprovalTerms && terms.amountMinor == 0) ||
+        (request.action == salePriceCreditAction && terms.amountMinor == 0) ||
         terms.currency.isEmpty ||
         terms.documentRevision.isEmpty ||
         (request.merchantId != null &&
@@ -245,6 +248,18 @@ class LocalPostingApprovals {
     UserRole? role,
   ) async {
     if (role == UserRole.owner) return null;
+    if (request.action == salePriceCreditAction) {
+      if (role != UserRole.manager) {
+        throw StateError('لا يملك الموظف صلاحية تصحيح سعر الفاتورة');
+      }
+      return PostingApprovalRequired(
+        'تخفيض سعر الفاتورة يحتاج موافقة المالك',
+        request: request,
+        context: context,
+        requiredRole: UserRole.owner,
+        policyRevision: 'sale-price-credit-owner-v1',
+      );
+    }
     if (role == null ||
         role == UserRole.viewer ||
         (role == UserRole.accountant && request.action == saleExchangeAction)) {

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/sale_price_revision.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../domain/models/return_enums.dart';
@@ -241,15 +242,13 @@ class SourceReturnPricingLoader {
             ))
             .getSingleOrNull();
     if (sale == null) throw StateError('فاتورة البيع الأصلية غير متاحة');
-    final rows = await (_db.select(
-      _db.saleItems,
-    )..where((row) => row.saleId.equals(invoiceId))).get();
+    final effective = await loadEffectiveSalePrices(_db, sale);
     return (
       discount: sale.discountAmount,
-      tax: sale.taxAmount,
-      total: sale.totalAmount,
+      tax: effective.sale.taxAmount,
+      total: effective.sale.totalAmount,
       lines: [
-        for (final row in rows)
+        for (final row in effective.items)
           (
             id: row.id,
             productId: row.productId,

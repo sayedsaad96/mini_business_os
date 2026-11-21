@@ -18,6 +18,8 @@ class InvoiceRevisions extends Table {
   TextColumn get actorId => text()();
   TextColumn get deviceId => text()();
   TextColumn get approvalId => text().nullable()();
+  IntColumn get creditAmount => integer().nullable()();
+  IntColumn get taxCreditAmount => integer().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   TextColumn get businessTransactionId => text()();
 

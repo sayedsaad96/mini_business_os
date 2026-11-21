@@ -39,10 +39,12 @@ class InvoiceRevision {
     required this.reason,
     required this.actorId,
     required this.createdAt,
+    this.creditAmountMinor,
   });
 
   final String id, reason, actorId;
   final int revisionNumber;
+  final int? creditAmountMinor;
   final String? previousRevisionId, notesBefore, notesAfter;
   final DateTime createdAt;
 }

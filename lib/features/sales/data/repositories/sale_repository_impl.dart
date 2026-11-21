@@ -11,6 +11,7 @@ import '../../../parties/domain/models/party_transaction.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
+import '../../../../core/database/sale_price_revision.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/invoice_tax.dart';
@@ -354,8 +355,10 @@ class SaleRepositoryImpl implements SaleRepository {
 
   @override
   Future<List<SaleItem>> getSaleItems(String saleId) async {
-    final rows = await (_db.select(_db.saleItems)..where((s) => s.saleId.equals(saleId))).get();
-    return rows.map(_mapSaleItemEntryToDomain).toList();
+    final sale = await (_db.select(_db.sales)..where((row) => row.id.equals(saleId))).getSingleOrNull();
+    if (sale == null) return [];
+    final prices = await loadEffectiveSalePrices(_db, sale);
+    return prices.items.map(_mapSaleItemEntryToDomain).toList();
   }
 
   @override
@@ -397,6 +400,8 @@ class SaleRepositoryImpl implements SaleRepository {
     final active = entry.status == 'completed' || entry.status == 'partially_returned';
     final remaining = active ? settlement?.outstanding(entry.remainingAmount) ?? entry.remainingAmount : 0;
     final paid = settlement?.paid(entry.paidAmount) ?? entry.paidAmount;
+    final credit = MoneyAccountLedger.checkedMinorUnits(settlement?.priceCredit ?? BigInt.zero);
+    final taxCredit = MoneyAccountLedger.checkedMinorUnits(settlement?.taxCredit ?? BigInt.zero);
     return SaleInvoice(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -406,10 +411,10 @@ class SaleRepositoryImpl implements SaleRepository {
       invoiceNumber: entry.invoiceNumber,
       customerId: entry.customerId,
       customerName: customerName,
-      subtotal: Money(entry.subtotal),
+      subtotal: Money(entry.subtotal - credit + taxCredit),
       discountAmount: Money(entry.discountAmount),
-      taxAmount: Money(entry.taxAmount),
-      totalAmount: Money(entry.totalAmount),
+      taxAmount: Money(entry.taxAmount - taxCredit),
+      totalAmount: Money(entry.totalAmount - credit),
       paidAmount: Money(paid),
       remainingAmount: Money(remaining),
       paymentStatus: !active || settlement == null

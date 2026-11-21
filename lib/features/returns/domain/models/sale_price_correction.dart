@@ -1,0 +1,41 @@
+import '../../../../core/money/money.dart';
+import 'invoice_revision.dart';
+
+class SalePriceCorrection {
+  const SalePriceCorrection({
+    required this.id,
+    required this.target,
+    required this.itemId,
+    required this.unitPrice,
+    required this.previousRevisionId,
+    required this.previewId,
+    required this.reason,
+  });
+
+  final String id, itemId, previewId, reason;
+  final InvoiceRevisionTarget target;
+  final Money unitPrice;
+  final String? previousRevisionId;
+}
+
+class SalePriceCorrectionQuote {
+  const SalePriceCorrectionQuote({
+    required this.previousRevisionId,
+    required this.previewId,
+    required this.originalUnitPrice,
+    required this.newUnitPrice,
+    required this.netCredit,
+    required this.taxCredit,
+    required this.creditAmount,
+    required this.remainingAfter,
+  });
+
+  final String? previousRevisionId;
+  final String previewId;
+  final Money originalUnitPrice,
+      newUnitPrice,
+      netCredit,
+      taxCredit,
+      creditAmount,
+      remainingAfter;
+}

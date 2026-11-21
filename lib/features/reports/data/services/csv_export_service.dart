@@ -37,10 +37,13 @@ class CsvExportService {
     buffer.write(_toCsvLine(['البند', 'القيمة']));
     buffer.write(_toCsvLine(['إجمالي المبيعات (Gross)', s.grossSales.formatted]));
     buffer.write(_toCsvLine(['إجمالي الخصومات', s.totalDiscounts.formatted]));
+    if (s.salePriceCredits.isPositive) {
+      buffer.write(_toCsvLine(['تصحيحات أسعار البيع', s.salePriceCredits.formatted]));
+    }
     buffer.write(_toCsvLine(['صافي المبيعات (Net)', s.netSales.formatted]));
     buffer.write(_toCsvLine(['إجمالي المرتجعات', s.totalRefunds.formatted]));
     buffer.write(_toCsvLine(['عدد فواتير البيع', s.salesCount]));
-    buffer.write(_toCsvLine(['متوسط قيمة الفاتورة', s.averageInvoiceValue.formatted]));
+    buffer.write(_toCsvLine(['متوسط قيمة الفاتورة عند الإصدار', s.averageInvoiceValue.formatted]));
     buffer.write(_toCsvLine([]));
 
     buffer.write(_toCsvLine(['تفصيل المقبوضات حسب وسيلة الدفع', 'المبلغ']));
@@ -84,10 +87,13 @@ class CsvExportService {
     buffer.write(_toCsvLine(['المؤشر', 'القيمة']));
     buffer.write(_toCsvLine(['إجمالي المبيعات', report.grossSales.formatted]));
     buffer.write(_toCsvLine(['إجمالي الخصومات', report.totalDiscounts.formatted]));
+    if (report.salePriceCredits.isPositive) {
+      buffer.write(_toCsvLine(['تصحيحات أسعار البيع', report.salePriceCredits.formatted]));
+    }
     buffer.write(_toCsvLine(['صافي المبيعات', report.netSales.formatted]));
     buffer.write(_toCsvLine(['إجمالي المرتجعات', report.totalRefunds.formatted]));
     buffer.write(_toCsvLine(['عدد الفواتير', report.invoicesCount]));
-    buffer.write(_toCsvLine(['متوسط الفاتورة', report.averageInvoiceValue.formatted]));
+    buffer.write(_toCsvLine(['متوسط الفاتورة عند الإصدار', report.averageInvoiceValue.formatted]));
     buffer.write(_toCsvLine([]));
 
     buffer.write(_toCsvLine(['المنتجات الأكثر مبيعاً']));

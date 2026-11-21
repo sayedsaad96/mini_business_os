@@ -100,7 +100,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 17;
+  int get schemaVersion => 18;
 
   String? _backupPath;
   String? _databasePath;
@@ -139,7 +139,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 16 || to != 17) {
+          if (currentVersion != from || from < 1 || from > 17 || to != 18) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -244,6 +244,10 @@ class AppDatabase extends _$AppDatabase {
             }
           }
           if (from < 14) await m.createTable(invoiceRevisions);
+          if (from >= 14) {
+            await m.addColumn(invoiceRevisions, invoiceRevisions.creditAmount);
+            await m.addColumn(invoiceRevisions, invoiceRevisions.taxCreditAmount);
+          }
           if (from < 15 &&
               (legacyTables == null || legacyTables.contains('sale_items'))) {
             await m.addColumn(saleItems, saleItems.invoiceDiscountShare);
@@ -257,13 +261,13 @@ class AppDatabase extends _$AppDatabase {
           if (from < 16 && (legacyTables == null || legacyTables.contains('return_items'))) {
             await m.addColumn(returnItems, returnItems.lineTaxAmount);
           }
-          if (legacyTables == null || legacyTables.contains('sale_items')) {
+          if (from < 17 && (legacyTables == null || legacyTables.contains('sale_items'))) {
             for (final column in [saleItems.taxMode, saleItems.taxRateBasisPoints,
                 saleItems.unitNetPrice, saleItems.unitGrossPrice, saleItems.lineNetAmount]) {
               await m.addColumn(saleItems, column);
             }
           }
-          if (legacyTables == null || legacyTables.contains('purchase_items')) {
+          if (from < 17 && (legacyTables == null || legacyTables.contains('purchase_items'))) {
             for (final column in [purchaseItems.taxMode, purchaseItems.taxRateBasisPoints,
                 purchaseItems.unitNetPrice, purchaseItems.unitGrossPrice, purchaseItems.lineNetAmount]) {
               await m.addColumn(purchaseItems, column);
@@ -277,7 +281,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 17');
+          await customStatement('PRAGMA user_version = 18');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -541,6 +545,7 @@ class AppDatabase extends _$AppDatabase {
         includeV13: version >= 13,
         includeV15: version >= 15,
         includeV16: version >= 16,
+        includeV17: version >= 17,
       );
     }
   }
@@ -625,6 +630,7 @@ class AppDatabase extends _$AppDatabase {
     bool includeV13 = false,
     bool includeV15 = false,
     bool includeV16 = false,
+    bool includeV17 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
@@ -634,9 +640,10 @@ class AppDatabase extends _$AppDatabase {
         'line_tax_amount',
       },
       if (!includeV16 && name == 'return_items') 'line_tax_amount',
-      if (name == 'sale_items' || name == 'purchase_items') ...{
+      if (!includeV17 && (name == 'sale_items' || name == 'purchase_items')) ...{
         'tax_mode', 'tax_rate_basis_points', 'unit_net_price', 'unit_gross_price', 'line_net_amount',
       },
+      if (name == 'invoice_revisions') ...{'credit_amount', 'tax_credit_amount'},
       if (!includeV8 && name == 'customers') ...{'branch_id', 'is_walk_in'},
       if (!includeV8 && name == 'suppliers') 'branch_id',
       if (!includeV9 && {'products', 'categories', 'units'}.contains(name))

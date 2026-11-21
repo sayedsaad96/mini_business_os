@@ -9,6 +9,7 @@ const saleExchangeAction = 'sale.exchange';
 const saleVoidAction = 'sale.void';
 const purchaseVoidAction = 'purchase.void';
 const invoiceNotesCorrectionAction = 'invoice.notes.correct';
+const salePriceCreditAction = 'sale.price.credit';
 
 typedef DocumentAllocator = Future<String> Function(
   String documentType,

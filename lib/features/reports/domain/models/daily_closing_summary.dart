@@ -11,6 +11,7 @@ class DailyClosingSummary extends Equatable {
   final Money grossSales;
   final Money netSales;
   final Money totalDiscounts;
+  final Money salePriceCredits;
   final Money totalRefunds;
   final int salesCount;
   final int returnsCount;
@@ -45,6 +46,7 @@ class DailyClosingSummary extends Equatable {
     required this.grossSales,
     required this.netSales,
     required this.totalDiscounts,
+    this.salePriceCredits = const Money(0),
     required this.totalRefunds,
     required this.salesCount,
     required this.returnsCount,
@@ -106,6 +108,7 @@ class DailyClosingSummary extends Equatable {
         grossSales,
         netSales,
         totalDiscounts,
+        salePriceCredits,
         totalRefunds,
         salesCount,
         returnsCount,

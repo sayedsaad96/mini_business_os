@@ -73,6 +73,7 @@ class SalesReport extends Equatable {
   final Money grossSales;
   final Money netSales;
   final Money totalDiscounts;
+  final Money salePriceCredits;
   final Money totalRefunds;
   final int invoicesCount;
   final Money averageInvoiceValue;
@@ -87,6 +88,7 @@ class SalesReport extends Equatable {
     required this.grossSales,
     required this.netSales,
     required this.totalDiscounts,
+    this.salePriceCredits = const Money(0),
     required this.totalRefunds,
     required this.invoicesCount,
     required this.averageInvoiceValue,
@@ -123,6 +125,7 @@ class SalesReport extends Equatable {
         grossSales,
         netSales,
         totalDiscounts,
+        salePriceCredits,
         totalRefunds,
         invoicesCount,
         averageInvoiceValue,

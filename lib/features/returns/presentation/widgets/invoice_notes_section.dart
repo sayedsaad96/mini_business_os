@@ -190,7 +190,9 @@ class _InvoiceNotesSectionState extends State<InvoiceNotesSection> {
                     (revision) => ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        revision.notesAfter ?? 'تم حذف الملاحظة',
+                        revision.creditAmountMinor != null
+                            ? 'تخفيض سعر بند في الفاتورة'
+                            : revision.notesAfter ?? 'تم حذف الملاحظة',
                         style: const TextStyle(fontSize: 13),
                       ),
                       subtitle: Text(

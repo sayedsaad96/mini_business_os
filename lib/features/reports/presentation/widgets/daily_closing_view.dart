@@ -36,7 +36,7 @@ class DailyClosingView extends StatelessWidget {
               ReportKpiCard(
                 title: 'عدد فواتير البيع',
                 value: '${summary.salesCount} فاتورة',
-                subtitle: 'متوسط الفاتورة: ${summary.averageInvoiceValue.formatted}',
+                subtitle: 'المتوسط عند الإصدار: ${summary.averageInvoiceValue.formatted}',
                 icon: Icons.receipt_long_rounded,
                 accentColor: AppTheme.slatePrimary,
               ),
@@ -56,6 +56,11 @@ class DailyClosingView extends StatelessWidget {
               ),
             ],
           ),
+          if (summary.salePriceCredits.isPositive)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text('تخفيضات أسعار البيع: ${summary.salePriceCredits.formatted}'),
+            ),
           const SizedBox(height: 16),
 
           // 2. Payments Breakdown Card

@@ -50,12 +50,17 @@ class SalesProfitView extends StatelessWidget {
               ReportKpiCard(
                 title: 'متوسط الفاتورة',
                 value: report.averageInvoiceValue.formatted,
-                subtitle: 'للفاتورة الواحدة',
+                subtitle: 'عند الإصدار',
                 icon: Icons.analytics_rounded,
                 accentColor: AppTheme.slatePrimary,
               ),
             ],
           ),
+          if (report.salePriceCredits.isPositive)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text('تخفيضات أسعار البيع: ${report.salePriceCredits.formatted}'),
+            ),
           const SizedBox(height: 16),
 
           // 2. Top Selling Products

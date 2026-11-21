@@ -18,6 +18,7 @@ import '../../domain/models/sale_item.dart';
 import '../../domain/models/sale_payment.dart';
 import '../cubit/sales_cubit.dart';
 import '../cubit/sales_state.dart';
+import '../widgets/sale_price_correction_dialog.dart';
 
 class SaleDetailScreen extends StatelessWidget {
   final String saleId;
@@ -42,6 +43,8 @@ class _SaleDetailScreenView extends StatefulWidget {
 
 class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
   bool _cancelInProgress = false;
+  bool _correctingPrice = false;
+  int _notesVersion = 0;
   ModalRoute<dynamic>? _approvalRoute;
 
   @override
@@ -91,6 +94,17 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
 
   @override
   Widget build(BuildContext context) {
+    if (getIt.isRegistered<StaffAuthCubit>()) {
+      return BlocListener<StaffAuthCubit, StaffAuthState>(
+        bloc: getIt<StaffAuthCubit>(),
+        listener: (_, _) => setState(() {}),
+        child: _buildSale(),
+      );
+    }
+    return _buildSale();
+  }
+
+  Widget _buildSale() {
     return BlocBuilder<SalesCubit, SalesState>(
       builder: (context, state) {
         final sale = state.selectedSale;
@@ -278,6 +292,11 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                         children: [
                           Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                           Text('${item.unitPrice.formatArabic()} × ${item.unitName}', style: const TextStyle(color: AppTheme.slateSecondary, fontSize: 11)),
+                          if (item.unitPrice.isPositive && _canCorrectPrice(sale))
+                            TextButton(
+                              onPressed: () => _correctPrice(sale, item),
+                              child: const Text('تخفيض سعر الوحدة'),
+                            ),
                         ],
                       ),
                     ),
@@ -397,7 +416,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
             const SizedBox(height: 12),
 
             InvoiceNotesSection(
-              key: ValueKey('sale-notes-${sale.id}'),
+              key: ValueKey('sale-notes-${sale.id}-$_notesVersion'),
               target: InvoiceRevisionTarget(
                 kind: InvoiceKind.sale,
                 invoiceId: sale.id,
@@ -487,6 +506,54 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
         ),
       ),
     );
+  }
+
+  bool _canCorrectPrice(SaleInvoice sale) {
+    if (sale.status != SaleStatus.completed ||
+        !sale.remainingAmount.isPositive ||
+        !getIt.isRegistered<StaffAuthService>()) {
+      return false;
+    }
+    final auth = getIt<StaffAuthService>();
+    final session = auth.activeSession;
+    final user = auth.activeUser;
+    return !auth.isLocked &&
+        session != null &&
+        user != null &&
+        user.isActive &&
+        (user.isOwner || user.isManager) &&
+        session.userId == user.id &&
+        session.merchantId == sale.merchantId &&
+        session.branchId == sale.branchId &&
+        user.merchantId == sale.merchantId &&
+        (user.isAllBranches || user.branchId == sale.branchId);
+  }
+
+  Future<void> _correctPrice(SaleInvoice sale, SaleItem item) async {
+    if (_correctingPrice || !_canCorrectPrice(sale)) return;
+    _correctingPrice = true;
+    final sessionId = getIt<StaffAuthService>().activeSession!.id;
+    try {
+      final changed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => SalePriceCorrectionDialog(
+          sale: sale,
+          item: item,
+          requestApproval: _requestApproval,
+          canSubmit: () =>
+              mounted &&
+              _canCorrectPrice(sale) &&
+              getIt<StaffAuthService>().activeSession?.id == sessionId,
+        ),
+      );
+      if (changed == true && mounted) {
+        setState(() => _notesVersion++);
+        await context.read<SalesCubit>().loadSaleDetails(sale.id);
+      }
+    } finally {
+      _correctingPrice = false;
+    }
   }
 
   void _confirmCancelSale(BuildContext context, SaleInvoice sale) {
