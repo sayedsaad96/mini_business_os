@@ -577,6 +577,80 @@ void main() {
       expect(restoredCustomers.first.name, equals('أحمد محمود'));
     });
 
+    test('backups retain scoped invoice line amounts and restore v14 amounts as unknown', () async {
+      await db.into(db.merchants).insert(MerchantsCompanion.insert(
+        id: 'm-2', merchantCode: 'M-2', businessName: 'Other shop', businessPreset: 'clothing',
+      ));
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'b-2', merchantId: 'm-2', branchCode: '2', name: 'Other branch',
+      ));
+      await db.into(db.customers).insert(CustomersCompanion.insert(
+        id: 'cust-2', merchantId: 'm-2', branchId: const Value('b-2'), name: 'Other customer',
+      ));
+      await db.into(db.units).insert(UnitsCompanion.insert(
+        id: 'unit-2', merchantId: 'm-2', branchId: const Value('b-2'), name: 'Other unit', symbol: 'u',
+      ));
+      await db.into(db.products).insert(ProductsCompanion.insert(
+        id: 'prod-2', merchantId: 'm-2', branchId: const Value('b-2'),
+        name: 'Other item', baseUnitId: 'unit-2', defaultSellingPrice: 100, purchaseCost: 80,
+      ));
+      for (final (sale, merchant, branch, customer, product, unit) in [
+        ('sale-1', 'm-1', 'b-1', 'cust-1', 'prod-1', 'unit-piece'),
+        ('sale-2', 'm-2', 'b-2', 'cust-2', 'prod-2', 'unit-2'),
+      ]) {
+        await db.into(db.sales).insert(SalesCompanion.insert(
+          id: sale, merchantId: merchant, branchId: branch, invoiceNumber: sale,
+          customerId: customer, subtotal: 100, discountAmount: const Value(10),
+          taxAmount: const Value(7), totalAmount: 97,
+        ));
+        await db.into(db.saleItems).insert(SaleItemsCompanion.insert(
+          id: '$sale-line', saleId: sale, productId: product, productName: 'Product',
+          unitId: unit, unitName: 'Unit', quantityValue: 1, quantityScale: 1, unitPrice: 100,
+          totalPrice: 100, invoiceDiscountShare: const Value(10), lineTaxAmount: const Value(7),
+        ));
+      }
+
+      final backup = await serializer.serialize(merchantId: 'm-1');
+      expect(backup.manifest.schemaVersion, 15);
+      final backedUpLine = backup.data['saleItems']!.single;
+      expect(backedUpLine['id'], 'sale-1-line');
+      expect(backedUpLine['invoiceDiscountShare'], 10);
+      expect(backedUpLine['lineTaxAmount'], 7);
+      await deserializer.restore(BackupPackage.fromJson(jsonDecode(backup.serialize()) as Map<String, dynamic>));
+      final restored = await db.select(db.saleItems).getSingle();
+      expect(restored.invoiceDiscountShare, 10);
+      expect(restored.lineTaxAmount, 7);
+
+      final corrupted = {
+        ...backup.data,
+        'saleItems': [{...backedUpLine, 'invoiceDiscountShare': 11}],
+      };
+      await expectLater(deserializer.restore(BackupPackage(
+        manifest: BackupManifest.fromJson({
+          ...backup.manifest.toJson(), 'checksum': BackupPackage.computeChecksum(corrupted),
+        }),
+        data: corrupted,
+      )), throwsStateError);
+      expect((await db.select(db.saleItems).getSingle()).invoiceDiscountShare, 10);
+
+      final legacyLine = {...backedUpLine}
+        ..remove('invoiceDiscountShare')
+        ..remove('lineTaxAmount');
+      final legacyData = {...backup.data, 'saleItems': [legacyLine]};
+      await deserializer.restore(BackupPackage(
+        manifest: BackupManifest.fromJson({
+          ...backup.manifest.toJson(), 'schemaVersion': 14,
+          'checksum': BackupPackage.computeChecksum(legacyData),
+        }),
+        data: legacyData,
+      ));
+      final legacy = await db.select(db.saleItems).getSingle();
+      expect(legacy.invoiceDiscountShare, isNull);
+      expect(legacy.lineTaxAmount, isNull);
+      expect(legacy.totalPrice, 100);
+      expect((await db.select(db.sales).getSingle()).taxAmount, 7);
+    });
+
     test('round trips movements and clears them for a v6 backup', () async {
       await db.into(db.moneyAccounts).insert(MoneyAccountsCompanion.insert(
         id: 'account', merchantId: 'm-1', name: 'Cash', type: 'cash',

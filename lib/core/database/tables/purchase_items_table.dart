@@ -17,6 +17,8 @@ class PurchaseItems extends Table {
   IntColumn get unitCost => integer()(); // minor units snapshot
   IntColumn get discountAmount => integer().withDefault(const Constant(0))(); // minor units
   IntColumn get totalCost => integer()(); // minor units (quantity * unitCost - discount)
+  IntColumn get invoiceDiscountShare => integer().nullable()();
+  IntColumn get lineTaxAmount => integer().nullable()();
   IntColumn get previousAverageCost => integer().withDefault(const Constant(0))(); // minor units snapshot
   IntColumn get newAverageCost => integer().withDefault(const Constant(0))(); // minor units snapshot
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();

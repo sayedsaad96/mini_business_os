@@ -126,6 +126,35 @@ void main() {
   });
 
   group('PurchaseRepositoryImpl Integration Tests', () {
+    test('stores discount shares and unknown allocation for manual header tax', () async {
+      final now = DateTime.now();
+      final purchase = PurchaseInvoice(
+        id: 'purchase-evidence', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'PUR-EVIDENCE', supplierId: 'supp-1',
+        subtotal: const Money(300), discountAmount: const Money(1),
+        taxAmount: const Money(7), totalAmount: const Money(306),
+        paidAmount: Money.zero(), remainingAmount: const Money(306),
+        paymentStatus: PurchasePaymentStatus.unpaid, createdAt: now, updatedAt: now,
+      );
+      final items = [for (final id in ['z', 'a', 'm']) PurchaseItem(
+        id: id, purchaseId: purchase.id, productId: 'prod-oil', productName: 'Oil',
+        unitId: 'unit-piece', unitName: 'Piece', quantity: const Quantity(1),
+        unitCost: const Money(100), totalCost: const Money(100), createdAt: now,
+      )];
+
+      await repository.receivePurchase(purchase: purchase, items: items, payments: []);
+
+      final savedItems = await repository.getPurchaseItems(purchase.id);
+      expect({for (final item in savedItems) item.id: item.invoiceDiscountShare}, {
+        'z': const Money(0), 'a': const Money(1), 'm': const Money(0),
+      });
+      expect(savedItems.map((item) => item.lineTaxAmount), everyElement(isNull));
+      expect(savedItems.map((item) => item.totalCost), everyElement(const Money(100)));
+      final savedPurchase = await repository.getPurchaseById(purchase.id);
+      expect(savedPurchase!.totalAmount, const Money(306));
+      expect(savedPurchase.taxAmount, const Money(7));
+    });
+
     test('rejects a fully paid purchase for a supplier from another branch', () async {
       await db.into(db.branches).insert(BranchesCompanion.insert(
         id: 'other', merchantId: merchantId, branchCode: 'B2', name: 'Other',
@@ -207,6 +236,9 @@ void main() {
         payments: [],
       );
       final inventory = InventoryRepositoryImpl(db);
+      final postedLine = (await repository.getPurchaseItems('pack')).single;
+      expect(postedLine.invoiceDiscountShare, const Money(1));
+      expect(postedLine.lineTaxAmount, const Money(7));
       expect(await inventory.getTotalInventoryValuation(branchId), const Money(50));
       expect((await db.select(db.stockLevels).getSingle()).inventoryValue, BigInt.from(5000));
       final report = await ReportRepositoryImpl(db).getInventoryValuationReport(

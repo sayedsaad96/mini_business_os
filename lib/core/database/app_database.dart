@@ -100,7 +100,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   String? _backupPath;
   String? _databasePath;
@@ -139,7 +139,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 13 || to != 14) {
+          if (currentVersion != from || from < 1 || from > 14 || to != 15) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -243,7 +243,15 @@ class AppDatabase extends _$AppDatabase {
               await m.addColumn(policyLimits, policyLimits.revision);
             }
           }
-          await m.createTable(invoiceRevisions);
+          if (from < 14) await m.createTable(invoiceRevisions);
+          if (legacyTables == null || legacyTables.contains('sale_items')) {
+            await m.addColumn(saleItems, saleItems.invoiceDiscountShare);
+            await m.addColumn(saleItems, saleItems.lineTaxAmount);
+          }
+          if (legacyTables == null || legacyTables.contains('purchase_items')) {
+            await m.addColumn(purchaseItems, purchaseItems.invoiceDiscountShare);
+            await m.addColumn(purchaseItems, purchaseItems.lineTaxAmount);
+          }
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -252,7 +260,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 14');
+          await customStatement('PRAGMA user_version = 15');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -484,7 +492,7 @@ class AppDatabase extends _$AppDatabase {
     final tables = allTables
         .where(
           (t) => !{
-            'invoice_revisions',
+            if (version < 14) 'invoice_revisions',
             if (version < 13) 'posting_approvals',
             if (version < 12) 'staff_pin_attempts',
             if (version < 11) 'payment_cheques',
@@ -600,6 +608,10 @@ class AppDatabase extends _$AppDatabase {
     final name = table.actualTableName;
     final omitted = {
       if (!includeV13 && name == 'policy_limits') 'revision',
+      if (name == 'sale_items' || name == 'purchase_items') ...{
+        'invoice_discount_share',
+        'line_tax_amount',
+      },
       if (!includeV8 && name == 'customers') ...{'branch_id', 'is_walk_in'},
       if (!includeV8 && name == 'suppliers') 'branch_id',
       if (!includeV9 && {'products', 'categories', 'units'}.contains(name))

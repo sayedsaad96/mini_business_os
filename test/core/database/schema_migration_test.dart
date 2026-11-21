@@ -32,7 +32,19 @@ void main() {
     'posting_device_sequences',
   ];
 
+  void restoreV14InvoiceLineShape(sqlite.Database raw) {
+    for (final table in ['sale_items', 'purchase_items']) {
+      final columns = raw.select('PRAGMA table_info($table)');
+      for (final column in ['invoice_discount_share', 'line_tax_amount']) {
+        if (columns.any((row) => row['name'] == column)) {
+          raw.execute('ALTER TABLE $table DROP COLUMN $column');
+        }
+      }
+    }
+  }
+
   void restoreV12ApprovalShape(sqlite.Database raw) {
+    restoreV14InvoiceLineShape(raw);
     raw.execute('DROP TABLE IF EXISTS invoice_revisions');
     raw.execute('DROP TABLE IF EXISTS posting_approvals');
     if (raw.select('PRAGMA table_info(policy_limits)').any((row) => row['name'] == 'revision')) {
@@ -40,11 +52,54 @@ void main() {
     }
   }
 
+  test('v14 preserves historical invoice lines without guessing tax or discount', () async {
+    final initial = AppDatabase.forTesting(NativeDatabase(file));
+    await initial.customSelect('SELECT 1').get();
+    await initial.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    restoreV14InvoiceLineShape(raw);
+    raw.execute('PRAGMA user_version = 14');
+    raw.execute('''
+      INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b','m1','B','Main');
+      INSERT INTO customers (id, merchant_id, branch_id, name) VALUES ('c','m1','b','Customer');
+      INSERT INTO suppliers (id, merchant_id, branch_id, name) VALUES ('s','m1','b','Supplier');
+      INSERT INTO units (id, merchant_id, branch_id, name, symbol) VALUES ('u','m1','b','Unit','ea');
+      INSERT INTO products (id, merchant_id, branch_id, name, base_unit_id, default_selling_price, purchase_cost)
+        VALUES ('p','m1','b','Product','u',110,90);
+      INSERT INTO sales (id, merchant_id, branch_id, invoice_number, customer_id, subtotal, discount_amount, tax_amount, total_amount)
+        VALUES ('sale','m1','b','S-1','c',105,5,14,114);
+      INSERT INTO purchases (id, merchant_id, branch_id, invoice_number, supplier_id, subtotal, discount_amount, tax_amount, total_amount)
+        VALUES ('purchase','m1','b','P-1','s',87,2,12,97);
+      INSERT INTO sale_items (id, sale_id, product_id, product_name, unit_id, unit_name, quantity_value, quantity_scale, unit_price, discount_amount, total_price)
+        VALUES ('sold','sale','p','Product','u','Unit',1,1,110,5,105);
+      INSERT INTO purchase_items (id, purchase_id, product_id, product_name, unit_id, unit_name, quantity_value, quantity_scale, unit_cost, discount_amount, total_cost)
+        VALUES ('bought','purchase','p','Product','u','Unit',1,1,90,3,87);
+    ''');
+    raw.close();
+
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.read<int>('user_version'), 15);
+    for (final (table, valueColumn, originalTotal) in [
+      ('sale_items', 'total_price', 105),
+      ('purchase_items', 'total_cost', 87),
+    ]) {
+      final line = await db.customSelect('SELECT invoice_discount_share, line_tax_amount, $valueColumn FROM $table').getSingle();
+      expect(line.data['invoice_discount_share'], isNull);
+      expect(line.data['line_tax_amount'], isNull);
+      expect(line.data[valueColumn], originalTotal);
+    }
+    expect((await db.select(db.sales).getSingle()).taxAmount, 14);
+    expect((await db.select(db.purchases).getSingle()).taxAmount, 12);
+  });
+
   test('v13 adds invoice revision history without replacing the approval schema', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
     final raw = sqlite.sqlite3.open(file.path);
+    restoreV14InvoiceLineShape(raw);
     raw.execute('DROP TABLE IF EXISTS invoice_revisions');
     raw.execute('PRAGMA user_version = 13');
     raw.execute("INSERT INTO policy_limits (id, merchant_id, role, revision) VALUES ('p', 'm1', 'cashier', 'policy-1')");
@@ -52,7 +107,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 14);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 15);
     expect(await db.customSelect('SELECT * FROM invoice_revisions').get(), isEmpty);
     expect((await db.select(db.policyLimits).getSingle()).revision, 'policy-1');
     expect(await db.select(db.postingApprovals).get(), isEmpty);
@@ -76,7 +131,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 14);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 15);
     expect((await db.select(db.staffPinAttempts).getSingle()).failures, 5);
     expect((await db.select(db.policyLimits).getSingle()).revision, isNull);
     expect((await db.select(db.approvalRequests).getSingle()).id, 'legacy');
@@ -103,7 +158,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 14);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 15);
     expect(await db.customSelect('SELECT * FROM staff_pin_attempts').get(), isEmpty);
     expect((await db.select(db.paymentCheques).getSingle()).amount, 300);
     expect((await db.select(db.users).getSingle()).pinHash, 'legacy-verifier');
@@ -122,7 +177,7 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
     expect(await db.customSelect('SELECT * FROM payment_cheques').get(), isEmpty);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 14);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 15);
   });
   test('v9 upgrade preserves unassigned catalog and legacy voucher', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
@@ -396,7 +451,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      14,
+      15,
     );
     expect(
       await db.customSelect('SELECT * FROM money_account_movements').get(),
@@ -462,7 +517,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      14,
+      15,
     );
     await db.close();
   });
@@ -583,7 +638,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 14);
+      expect(version.read<int>('user_version'), 15);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -778,7 +833,7 @@ void main() {
             .data
             .values
             .single,
-        14,
+        15,
       );
       await db.close();
     },

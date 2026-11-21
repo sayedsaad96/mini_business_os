@@ -4,6 +4,7 @@ import '../../../auth/domain/models/staff_session.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import 'backup_local_access.dart';
+import 'backup_invoice_line_amounts.dart';
 import 'backup_invoice_revisions.dart';
 import 'backup_value_serializer.dart';
 
@@ -66,6 +67,7 @@ class BackupDeserializer {
       throw StateError('Payment cheque data is incomplete.');
     }
     final invoiceRevisions = readBackupInvoiceRevisions(package);
+    validateBackupInvoiceLineAmounts(package);
     const stockSerializer = BackupValueSerializer();
     final legacyCatalog = package.manifest.schemaVersion < 9;
 
@@ -232,7 +234,10 @@ class BackupDeserializer {
           batch.insertAll(_db.sales, rows);
         }
         if (data.containsKey('saleItems')) {
-          final rows = data['saleItems']!.map((r) => SaleItemEntry.fromJson(r, serializer: stockSerializer));
+          final rows = data['saleItems']!.map((r) => SaleItemEntry.fromJson(
+            backupInvoiceLine(r, package.manifest.schemaVersion),
+            serializer: stockSerializer,
+          ));
           batch.insertAll(_db.saleItems, rows);
         }
         if (data.containsKey('payments')) {
@@ -246,8 +251,9 @@ class BackupDeserializer {
           batch.insertAll(_db.purchases, rows);
         }
         if (data.containsKey('purchaseItems')) {
-          final rows =
-              data['purchaseItems']!.map((r) => PurchaseItemEntry.fromJson(r));
+          final rows = data['purchaseItems']!.map((r) => PurchaseItemEntry.fromJson(
+            backupInvoiceLine(r, package.manifest.schemaVersion),
+          ));
           batch.insertAll(_db.purchaseItems, rows);
         }
         if (data.containsKey('purchasePayments')) {

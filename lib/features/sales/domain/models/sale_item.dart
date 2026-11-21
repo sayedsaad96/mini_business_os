@@ -15,6 +15,12 @@ class SaleItem {
   final Money costPriceSnapshot;
   final Money discountAmount;
   final Money totalPrice;
+
+  /// Null for invoices posted before invoice discounts were stored per line.
+  final Money? invoiceDiscountShare;
+
+  /// Null when the original invoice has no reliable tax allocation for this line.
+  final Money? lineTaxAmount;
   final DateTime createdAt;
 
   const SaleItem({
@@ -31,6 +37,8 @@ class SaleItem {
     this.costPriceSnapshot = const Money(0),
     this.discountAmount = const Money(0),
     required this.totalPrice,
+    this.invoiceDiscountShare,
+    this.lineTaxAmount,
     required this.createdAt,
   });
 

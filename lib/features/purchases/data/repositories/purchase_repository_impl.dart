@@ -8,6 +8,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -29,7 +30,14 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required List<PurchaseItem> items,
     required List<PurchasePayment> payments,
   }) async {
-    final lineCosts = _capitalizedLineCosts(items, purchase.discountAmount);
+    final purchaseItems = List<PurchaseItem>.unmodifiable(items);
+    final lineAmounts = calculateInvoiceLineAmounts(
+      lineSubtotals: purchaseItems
+          .map((item) => item.totalCost.minorUnits)
+          .toList(),
+      invoiceDiscount: purchase.discountAmount.minorUnits,
+      invoiceTax: purchase.taxAmount.minorUnits,
+    );
     return await _db.transaction(() async {
       final supplier = await BranchParties(_db).supplier(
         purchase.merchantId, purchase.branchId, purchase.supplierId,
@@ -65,7 +73,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           );
 
       // 3. Process line items: MWA recalculation, stock inflow, snapshot insertion
-      for (final (index, item) in items.indexed) {
+      for (final (index, item) in purchaseItems.indexed) {
+        final amounts = lineAmounts[index];
+        final lineCost = Money(
+          item.totalCost.minorUnits - amounts.discountShare,
+          currency: item.totalCost.currency,
+        );
         // Query existing stock level and product
         final stock = await StockQuantity.load(_db, merchantId: purchase.merchantId,
             branchId: purchase.branchId, productId: item.productId);
@@ -84,7 +97,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             : Money(stock.product.purchaseCost);
 
         final receiptValue = StockValuation.checkedInt64(
-          StockValuation.fromMinorUnits(lineCosts[index].minorUnits),
+          StockValuation.fromMinorUnits(lineCost.minorUnits),
         );
         final change = stock.product.trackStock
             ? stock.valueChange(baseQuantity, valueDelta: receiptValue)
@@ -100,7 +113,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 existingQuantity: existingStock,
                 existingAverageCost: existingAverageCost,
                 incomingBaseQuantity: baseQuantity,
-                capitalizedCost: lineCosts[index],
+                capitalizedCost: lineCost,
               );
 
         // Insert PurchaseItem entry
@@ -118,6 +131,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 unitCost: item.unitCost.minorUnits,
                 discountAmount: Value(item.discountAmount.minorUnits),
                 totalCost: item.totalCost.minorUnits,
+                invoiceDiscountShare: Value(amounts.discountShare),
+                lineTaxAmount: Value(amounts.taxAmount),
                 previousAverageCost: Value(existingAverageCost.minorUnits),
                 newAverageCost: Value(recalculatedMwa.minorUnits),
                 createdAt: Value(purchase.createdAt),
@@ -224,7 +239,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
               entityType: 'purchase',
               entityId: purchase.id,
               detailsJson: Value(
-                '{"invoiceNumber":"$invoiceNum","total":${purchase.totalAmount.minorUnits},"paid":${purchase.paidAmount.minorUnits},"remaining":${purchase.remainingAmount.minorUnits},"items":${items.length}}',
+                '{"invoiceNumber":"$invoiceNum","total":${purchase.totalAmount.minorUnits},"paid":${purchase.paidAmount.minorUnits},"remaining":${purchase.remainingAmount.minorUnits},"items":${purchaseItems.length}}',
               ),
               createdAt: Value(purchase.createdAt),
             ),
@@ -327,32 +342,6 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     }).toList();
   }
 
-  List<Money> _capitalizedLineCosts(List<PurchaseItem> items, Money discount) {
-    final totals = items.map((item) => item.totalCost).toList();
-    if (discount.isNegative || totals.any((total) => total.isNegative)) {
-      throw ArgumentError('Purchase costs and discount must be nonnegative');
-    }
-    if (discount.isZero) return totals;
-
-    final total = totals.fold(BigInt.zero,
-        (sum, line) => sum + BigInt.from(line.minorUnits));
-    final discountMinor = BigInt.from(discount.minorUnits);
-    if (discountMinor > total) {
-      throw ArgumentError('Purchase discount exceeds line costs');
-    }
-    var cumulativeCost = BigInt.zero;
-    var allocatedDiscount = BigInt.zero;
-    return totals.map((line) {
-      cumulativeCost += BigInt.from(line.minorUnits);
-      final cumulativeDiscount = StockValuation.roundRatio(
-        discountMinor * cumulativeCost, total,
-      );
-      final lineDiscount = (cumulativeDiscount - allocatedDiscount).toInt();
-      allocatedDiscount = cumulativeDiscount;
-      return Money(line.minorUnits - lineDiscount, currency: line.currency);
-    }).toList();
-  }
-
   @override
   Future<String> generateNextInvoiceNumber(String merchantId, String branchId) async {
     final lastPurchase = await (_db.select(_db.purchases)
@@ -430,6 +419,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       unitCost: Money(entry.unitCost),
       discountAmount: Money(entry.discountAmount),
       totalCost: Money(entry.totalCost),
+      invoiceDiscountShare: entry.invoiceDiscountShare == null
+          ? null
+          : Money(entry.invoiceDiscountShare!),
+      lineTaxAmount: entry.lineTaxAmount == null
+          ? null
+          : Money(entry.lineTaxAmount!),
       previousAverageCost: Money(entry.previousAverageCost),
       newAverageCost: Money(entry.newAverageCost),
       createdAt: entry.createdAt,

@@ -129,6 +129,35 @@ void main() {
   });
 
   group('SaleRepositoryImpl Integration Tests', () {
+    test('stores exact invoice discount shares and zero line tax at checkout', () async {
+      final now = DateTime.now();
+      final sale = SaleInvoice(
+        id: 'sale-evidence', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'SALE-EVIDENCE', customerId: 'cust-1',
+        subtotal: const Money(300), discountAmount: const Money(1),
+        taxAmount: Money.zero(), totalAmount: const Money(299),
+        paidAmount: Money.zero(), remainingAmount: const Money(299),
+        paymentStatus: PaymentStatus.unpaid, createdAt: now, updatedAt: now,
+      );
+      final items = [for (final id in ['z', 'a', 'm']) SaleItem(
+        id: id, saleId: sale.id, productId: 'prod-1', productName: 'Fabric',
+        unitId: 'unit-meter', unitName: 'Meter', quantity: const Quantity(1),
+        unitPrice: const Money(100), totalPrice: const Money(100), createdAt: now,
+      )];
+
+      await repository.checkoutSale(sale: sale, items: items, payments: []);
+
+      final savedItems = await repository.getSaleItems(sale.id);
+      expect({for (final item in savedItems) item.id: item.invoiceDiscountShare}, {
+        'z': const Money(0), 'a': const Money(1), 'm': const Money(0),
+      });
+      expect(savedItems.map((item) => item.lineTaxAmount), everyElement(Money.zero()));
+      expect(savedItems.map((item) => item.totalPrice), everyElement(const Money(100)));
+      final savedSale = await repository.getSaleById(sale.id);
+      expect(savedSale!.totalAmount, const Money(299));
+      expect(savedSale.taxAmount, Money.zero());
+    });
+
     test('rejects a fully paid sale for a customer from another branch', () async {
       await db.into(db.branches).insert(BranchesCompanion.insert(
         id: 'other', merchantId: merchantId, branchCode: 'B2', name: 'Other',

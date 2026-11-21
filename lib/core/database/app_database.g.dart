@@ -10997,6 +10997,27 @@ class $SaleItemsTable extends SaleItems
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _invoiceDiscountShareMeta =
+      const VerificationMeta('invoiceDiscountShare');
+  @override
+  late final GeneratedColumn<int> invoiceDiscountShare = GeneratedColumn<int>(
+    'invoice_discount_share',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lineTaxAmountMeta = const VerificationMeta(
+    'lineTaxAmount',
+  );
+  @override
+  late final GeneratedColumn<int> lineTaxAmount = GeneratedColumn<int>(
+    'line_tax_amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -11026,6 +11047,8 @@ class $SaleItemsTable extends SaleItems
     costPriceSnapshot,
     discountAmount,
     totalPrice,
+    invoiceDiscountShare,
+    lineTaxAmount,
     createdAt,
   ];
   @override
@@ -11171,6 +11194,24 @@ class $SaleItemsTable extends SaleItems
     } else if (isInserting) {
       context.missing(_totalPriceMeta);
     }
+    if (data.containsKey('invoice_discount_share')) {
+      context.handle(
+        _invoiceDiscountShareMeta,
+        invoiceDiscountShare.isAcceptableOrUnknown(
+          data['invoice_discount_share']!,
+          _invoiceDiscountShareMeta,
+        ),
+      );
+    }
+    if (data.containsKey('line_tax_amount')) {
+      context.handle(
+        _lineTaxAmountMeta,
+        lineTaxAmount.isAcceptableOrUnknown(
+          data['line_tax_amount']!,
+          _lineTaxAmountMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -11246,6 +11287,14 @@ class $SaleItemsTable extends SaleItems
         DriftSqlType.int,
         data['${effectivePrefix}total_price'],
       )!,
+      invoiceDiscountShare: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}invoice_discount_share'],
+      ),
+      lineTaxAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}line_tax_amount'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -11275,6 +11324,8 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
   final int costPriceSnapshot;
   final int discountAmount;
   final int totalPrice;
+  final int? invoiceDiscountShare;
+  final int? lineTaxAmount;
   final DateTime createdAt;
   const SaleItemEntry({
     required this.id,
@@ -11292,6 +11343,8 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     required this.costPriceSnapshot,
     required this.discountAmount,
     required this.totalPrice,
+    this.invoiceDiscountShare,
+    this.lineTaxAmount,
     required this.createdAt,
   });
   @override
@@ -11316,6 +11369,12 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     map['cost_price_snapshot'] = Variable<int>(costPriceSnapshot);
     map['discount_amount'] = Variable<int>(discountAmount);
     map['total_price'] = Variable<int>(totalPrice);
+    if (!nullToAbsent || invoiceDiscountShare != null) {
+      map['invoice_discount_share'] = Variable<int>(invoiceDiscountShare);
+    }
+    if (!nullToAbsent || lineTaxAmount != null) {
+      map['line_tax_amount'] = Variable<int>(lineTaxAmount);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -11341,6 +11400,12 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
       costPriceSnapshot: Value(costPriceSnapshot),
       discountAmount: Value(discountAmount),
       totalPrice: Value(totalPrice),
+      invoiceDiscountShare: invoiceDiscountShare == null && nullToAbsent
+          ? const Value.absent()
+          : Value(invoiceDiscountShare),
+      lineTaxAmount: lineTaxAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lineTaxAmount),
       createdAt: Value(createdAt),
     );
   }
@@ -11368,6 +11433,10 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
       costPriceSnapshot: serializer.fromJson<int>(json['costPriceSnapshot']),
       discountAmount: serializer.fromJson<int>(json['discountAmount']),
       totalPrice: serializer.fromJson<int>(json['totalPrice']),
+      invoiceDiscountShare: serializer.fromJson<int?>(
+        json['invoiceDiscountShare'],
+      ),
+      lineTaxAmount: serializer.fromJson<int?>(json['lineTaxAmount']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -11390,6 +11459,8 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
       'costPriceSnapshot': serializer.toJson<int>(costPriceSnapshot),
       'discountAmount': serializer.toJson<int>(discountAmount),
       'totalPrice': serializer.toJson<int>(totalPrice),
+      'invoiceDiscountShare': serializer.toJson<int?>(invoiceDiscountShare),
+      'lineTaxAmount': serializer.toJson<int?>(lineTaxAmount),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -11410,6 +11481,8 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     int? costPriceSnapshot,
     int? discountAmount,
     int? totalPrice,
+    Value<int?> invoiceDiscountShare = const Value.absent(),
+    Value<int?> lineTaxAmount = const Value.absent(),
     DateTime? createdAt,
   }) => SaleItemEntry(
     id: id ?? this.id,
@@ -11431,6 +11504,12 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     costPriceSnapshot: costPriceSnapshot ?? this.costPriceSnapshot,
     discountAmount: discountAmount ?? this.discountAmount,
     totalPrice: totalPrice ?? this.totalPrice,
+    invoiceDiscountShare: invoiceDiscountShare.present
+        ? invoiceDiscountShare.value
+        : this.invoiceDiscountShare,
+    lineTaxAmount: lineTaxAmount.present
+        ? lineTaxAmount.value
+        : this.lineTaxAmount,
     createdAt: createdAt ?? this.createdAt,
   );
   SaleItemEntry copyWithCompanion(SaleItemsCompanion data) {
@@ -11468,6 +11547,12 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
       totalPrice: data.totalPrice.present
           ? data.totalPrice.value
           : this.totalPrice,
+      invoiceDiscountShare: data.invoiceDiscountShare.present
+          ? data.invoiceDiscountShare.value
+          : this.invoiceDiscountShare,
+      lineTaxAmount: data.lineTaxAmount.present
+          ? data.lineTaxAmount.value
+          : this.lineTaxAmount,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -11490,6 +11575,8 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
           ..write('costPriceSnapshot: $costPriceSnapshot, ')
           ..write('discountAmount: $discountAmount, ')
           ..write('totalPrice: $totalPrice, ')
+          ..write('invoiceDiscountShare: $invoiceDiscountShare, ')
+          ..write('lineTaxAmount: $lineTaxAmount, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -11512,6 +11599,8 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
     costPriceSnapshot,
     discountAmount,
     totalPrice,
+    invoiceDiscountShare,
+    lineTaxAmount,
     createdAt,
   );
   @override
@@ -11533,6 +11622,8 @@ class SaleItemEntry extends DataClass implements Insertable<SaleItemEntry> {
           other.costPriceSnapshot == this.costPriceSnapshot &&
           other.discountAmount == this.discountAmount &&
           other.totalPrice == this.totalPrice &&
+          other.invoiceDiscountShare == this.invoiceDiscountShare &&
+          other.lineTaxAmount == this.lineTaxAmount &&
           other.createdAt == this.createdAt);
 }
 
@@ -11552,6 +11643,8 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
   final Value<int> costPriceSnapshot;
   final Value<int> discountAmount;
   final Value<int> totalPrice;
+  final Value<int?> invoiceDiscountShare;
+  final Value<int?> lineTaxAmount;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const SaleItemsCompanion({
@@ -11570,6 +11663,8 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     this.costPriceSnapshot = const Value.absent(),
     this.discountAmount = const Value.absent(),
     this.totalPrice = const Value.absent(),
+    this.invoiceDiscountShare = const Value.absent(),
+    this.lineTaxAmount = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -11589,6 +11684,8 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     this.costPriceSnapshot = const Value.absent(),
     this.discountAmount = const Value.absent(),
     required int totalPrice,
+    this.invoiceDiscountShare = const Value.absent(),
+    this.lineTaxAmount = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -11617,6 +11714,8 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     Expression<int>? costPriceSnapshot,
     Expression<int>? discountAmount,
     Expression<int>? totalPrice,
+    Expression<int>? invoiceDiscountShare,
+    Expression<int>? lineTaxAmount,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -11638,6 +11737,9 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
       if (costPriceSnapshot != null) 'cost_price_snapshot': costPriceSnapshot,
       if (discountAmount != null) 'discount_amount': discountAmount,
       if (totalPrice != null) 'total_price': totalPrice,
+      if (invoiceDiscountShare != null)
+        'invoice_discount_share': invoiceDiscountShare,
+      if (lineTaxAmount != null) 'line_tax_amount': lineTaxAmount,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -11659,6 +11761,8 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     Value<int>? costPriceSnapshot,
     Value<int>? discountAmount,
     Value<int>? totalPrice,
+    Value<int?>? invoiceDiscountShare,
+    Value<int?>? lineTaxAmount,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -11678,6 +11782,8 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
       costPriceSnapshot: costPriceSnapshot ?? this.costPriceSnapshot,
       discountAmount: discountAmount ?? this.discountAmount,
       totalPrice: totalPrice ?? this.totalPrice,
+      invoiceDiscountShare: invoiceDiscountShare ?? this.invoiceDiscountShare,
+      lineTaxAmount: lineTaxAmount ?? this.lineTaxAmount,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -11733,6 +11839,12 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
     if (totalPrice.present) {
       map['total_price'] = Variable<int>(totalPrice.value);
     }
+    if (invoiceDiscountShare.present) {
+      map['invoice_discount_share'] = Variable<int>(invoiceDiscountShare.value);
+    }
+    if (lineTaxAmount.present) {
+      map['line_tax_amount'] = Variable<int>(lineTaxAmount.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -11760,6 +11872,8 @@ class SaleItemsCompanion extends UpdateCompanion<SaleItemEntry> {
           ..write('costPriceSnapshot: $costPriceSnapshot, ')
           ..write('discountAmount: $discountAmount, ')
           ..write('totalPrice: $totalPrice, ')
+          ..write('invoiceDiscountShare: $invoiceDiscountShare, ')
+          ..write('lineTaxAmount: $lineTaxAmount, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -13737,6 +13851,27 @@ class $PurchaseItemsTable extends PurchaseItems
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _invoiceDiscountShareMeta =
+      const VerificationMeta('invoiceDiscountShare');
+  @override
+  late final GeneratedColumn<int> invoiceDiscountShare = GeneratedColumn<int>(
+    'invoice_discount_share',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lineTaxAmountMeta = const VerificationMeta(
+    'lineTaxAmount',
+  );
+  @override
+  late final GeneratedColumn<int> lineTaxAmount = GeneratedColumn<int>(
+    'line_tax_amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _previousAverageCostMeta =
       const VerificationMeta('previousAverageCost');
   @override
@@ -13786,6 +13921,8 @@ class $PurchaseItemsTable extends PurchaseItems
     unitCost,
     discountAmount,
     totalCost,
+    invoiceDiscountShare,
+    lineTaxAmount,
     previousAverageCost,
     newAverageCost,
     createdAt,
@@ -13906,6 +14043,24 @@ class $PurchaseItemsTable extends PurchaseItems
     } else if (isInserting) {
       context.missing(_totalCostMeta);
     }
+    if (data.containsKey('invoice_discount_share')) {
+      context.handle(
+        _invoiceDiscountShareMeta,
+        invoiceDiscountShare.isAcceptableOrUnknown(
+          data['invoice_discount_share']!,
+          _invoiceDiscountShareMeta,
+        ),
+      );
+    }
+    if (data.containsKey('line_tax_amount')) {
+      context.handle(
+        _lineTaxAmountMeta,
+        lineTaxAmount.isAcceptableOrUnknown(
+          data['line_tax_amount']!,
+          _lineTaxAmountMeta,
+        ),
+      );
+    }
     if (data.containsKey('previous_average_cost')) {
       context.handle(
         _previousAverageCostMeta,
@@ -13987,6 +14142,14 @@ class $PurchaseItemsTable extends PurchaseItems
         DriftSqlType.int,
         data['${effectivePrefix}total_cost'],
       )!,
+      invoiceDiscountShare: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}invoice_discount_share'],
+      ),
+      lineTaxAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}line_tax_amount'],
+      ),
       previousAverageCost: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}previous_average_cost'],
@@ -14022,6 +14185,8 @@ class PurchaseItemEntry extends DataClass
   final int unitCost;
   final int discountAmount;
   final int totalCost;
+  final int? invoiceDiscountShare;
+  final int? lineTaxAmount;
   final int previousAverageCost;
   final int newAverageCost;
   final DateTime createdAt;
@@ -14038,6 +14203,8 @@ class PurchaseItemEntry extends DataClass
     required this.unitCost,
     required this.discountAmount,
     required this.totalCost,
+    this.invoiceDiscountShare,
+    this.lineTaxAmount,
     required this.previousAverageCost,
     required this.newAverageCost,
     required this.createdAt,
@@ -14057,6 +14224,12 @@ class PurchaseItemEntry extends DataClass
     map['unit_cost'] = Variable<int>(unitCost);
     map['discount_amount'] = Variable<int>(discountAmount);
     map['total_cost'] = Variable<int>(totalCost);
+    if (!nullToAbsent || invoiceDiscountShare != null) {
+      map['invoice_discount_share'] = Variable<int>(invoiceDiscountShare);
+    }
+    if (!nullToAbsent || lineTaxAmount != null) {
+      map['line_tax_amount'] = Variable<int>(lineTaxAmount);
+    }
     map['previous_average_cost'] = Variable<int>(previousAverageCost);
     map['new_average_cost'] = Variable<int>(newAverageCost);
     map['created_at'] = Variable<DateTime>(createdAt);
@@ -14077,6 +14250,12 @@ class PurchaseItemEntry extends DataClass
       unitCost: Value(unitCost),
       discountAmount: Value(discountAmount),
       totalCost: Value(totalCost),
+      invoiceDiscountShare: invoiceDiscountShare == null && nullToAbsent
+          ? const Value.absent()
+          : Value(invoiceDiscountShare),
+      lineTaxAmount: lineTaxAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lineTaxAmount),
       previousAverageCost: Value(previousAverageCost),
       newAverageCost: Value(newAverageCost),
       createdAt: Value(createdAt),
@@ -14101,6 +14280,10 @@ class PurchaseItemEntry extends DataClass
       unitCost: serializer.fromJson<int>(json['unitCost']),
       discountAmount: serializer.fromJson<int>(json['discountAmount']),
       totalCost: serializer.fromJson<int>(json['totalCost']),
+      invoiceDiscountShare: serializer.fromJson<int?>(
+        json['invoiceDiscountShare'],
+      ),
+      lineTaxAmount: serializer.fromJson<int?>(json['lineTaxAmount']),
       previousAverageCost: serializer.fromJson<int>(
         json['previousAverageCost'],
       ),
@@ -14124,6 +14307,8 @@ class PurchaseItemEntry extends DataClass
       'unitCost': serializer.toJson<int>(unitCost),
       'discountAmount': serializer.toJson<int>(discountAmount),
       'totalCost': serializer.toJson<int>(totalCost),
+      'invoiceDiscountShare': serializer.toJson<int?>(invoiceDiscountShare),
+      'lineTaxAmount': serializer.toJson<int?>(lineTaxAmount),
       'previousAverageCost': serializer.toJson<int>(previousAverageCost),
       'newAverageCost': serializer.toJson<int>(newAverageCost),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -14143,6 +14328,8 @@ class PurchaseItemEntry extends DataClass
     int? unitCost,
     int? discountAmount,
     int? totalCost,
+    Value<int?> invoiceDiscountShare = const Value.absent(),
+    Value<int?> lineTaxAmount = const Value.absent(),
     int? previousAverageCost,
     int? newAverageCost,
     DateTime? createdAt,
@@ -14159,6 +14346,12 @@ class PurchaseItemEntry extends DataClass
     unitCost: unitCost ?? this.unitCost,
     discountAmount: discountAmount ?? this.discountAmount,
     totalCost: totalCost ?? this.totalCost,
+    invoiceDiscountShare: invoiceDiscountShare.present
+        ? invoiceDiscountShare.value
+        : this.invoiceDiscountShare,
+    lineTaxAmount: lineTaxAmount.present
+        ? lineTaxAmount.value
+        : this.lineTaxAmount,
     previousAverageCost: previousAverageCost ?? this.previousAverageCost,
     newAverageCost: newAverageCost ?? this.newAverageCost,
     createdAt: createdAt ?? this.createdAt,
@@ -14189,6 +14382,12 @@ class PurchaseItemEntry extends DataClass
           ? data.discountAmount.value
           : this.discountAmount,
       totalCost: data.totalCost.present ? data.totalCost.value : this.totalCost,
+      invoiceDiscountShare: data.invoiceDiscountShare.present
+          ? data.invoiceDiscountShare.value
+          : this.invoiceDiscountShare,
+      lineTaxAmount: data.lineTaxAmount.present
+          ? data.lineTaxAmount.value
+          : this.lineTaxAmount,
       previousAverageCost: data.previousAverageCost.present
           ? data.previousAverageCost.value
           : this.previousAverageCost,
@@ -14214,6 +14413,8 @@ class PurchaseItemEntry extends DataClass
           ..write('unitCost: $unitCost, ')
           ..write('discountAmount: $discountAmount, ')
           ..write('totalCost: $totalCost, ')
+          ..write('invoiceDiscountShare: $invoiceDiscountShare, ')
+          ..write('lineTaxAmount: $lineTaxAmount, ')
           ..write('previousAverageCost: $previousAverageCost, ')
           ..write('newAverageCost: $newAverageCost, ')
           ..write('createdAt: $createdAt')
@@ -14235,6 +14436,8 @@ class PurchaseItemEntry extends DataClass
     unitCost,
     discountAmount,
     totalCost,
+    invoiceDiscountShare,
+    lineTaxAmount,
     previousAverageCost,
     newAverageCost,
     createdAt,
@@ -14255,6 +14458,8 @@ class PurchaseItemEntry extends DataClass
           other.unitCost == this.unitCost &&
           other.discountAmount == this.discountAmount &&
           other.totalCost == this.totalCost &&
+          other.invoiceDiscountShare == this.invoiceDiscountShare &&
+          other.lineTaxAmount == this.lineTaxAmount &&
           other.previousAverageCost == this.previousAverageCost &&
           other.newAverageCost == this.newAverageCost &&
           other.createdAt == this.createdAt);
@@ -14273,6 +14478,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
   final Value<int> unitCost;
   final Value<int> discountAmount;
   final Value<int> totalCost;
+  final Value<int?> invoiceDiscountShare;
+  final Value<int?> lineTaxAmount;
   final Value<int> previousAverageCost;
   final Value<int> newAverageCost;
   final Value<DateTime> createdAt;
@@ -14290,6 +14497,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
     this.unitCost = const Value.absent(),
     this.discountAmount = const Value.absent(),
     this.totalCost = const Value.absent(),
+    this.invoiceDiscountShare = const Value.absent(),
+    this.lineTaxAmount = const Value.absent(),
     this.previousAverageCost = const Value.absent(),
     this.newAverageCost = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -14308,6 +14517,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
     required int unitCost,
     this.discountAmount = const Value.absent(),
     required int totalCost,
+    this.invoiceDiscountShare = const Value.absent(),
+    this.lineTaxAmount = const Value.absent(),
     this.previousAverageCost = const Value.absent(),
     this.newAverageCost = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -14335,6 +14546,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
     Expression<int>? unitCost,
     Expression<int>? discountAmount,
     Expression<int>? totalCost,
+    Expression<int>? invoiceDiscountShare,
+    Expression<int>? lineTaxAmount,
     Expression<int>? previousAverageCost,
     Expression<int>? newAverageCost,
     Expression<DateTime>? createdAt,
@@ -14354,6 +14567,9 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
       if (unitCost != null) 'unit_cost': unitCost,
       if (discountAmount != null) 'discount_amount': discountAmount,
       if (totalCost != null) 'total_cost': totalCost,
+      if (invoiceDiscountShare != null)
+        'invoice_discount_share': invoiceDiscountShare,
+      if (lineTaxAmount != null) 'line_tax_amount': lineTaxAmount,
       if (previousAverageCost != null)
         'previous_average_cost': previousAverageCost,
       if (newAverageCost != null) 'new_average_cost': newAverageCost,
@@ -14375,6 +14591,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
     Value<int>? unitCost,
     Value<int>? discountAmount,
     Value<int>? totalCost,
+    Value<int?>? invoiceDiscountShare,
+    Value<int?>? lineTaxAmount,
     Value<int>? previousAverageCost,
     Value<int>? newAverageCost,
     Value<DateTime>? createdAt,
@@ -14393,6 +14611,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
       unitCost: unitCost ?? this.unitCost,
       discountAmount: discountAmount ?? this.discountAmount,
       totalCost: totalCost ?? this.totalCost,
+      invoiceDiscountShare: invoiceDiscountShare ?? this.invoiceDiscountShare,
+      lineTaxAmount: lineTaxAmount ?? this.lineTaxAmount,
       previousAverageCost: previousAverageCost ?? this.previousAverageCost,
       newAverageCost: newAverageCost ?? this.newAverageCost,
       createdAt: createdAt ?? this.createdAt,
@@ -14439,6 +14659,12 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
     if (totalCost.present) {
       map['total_cost'] = Variable<int>(totalCost.value);
     }
+    if (invoiceDiscountShare.present) {
+      map['invoice_discount_share'] = Variable<int>(invoiceDiscountShare.value);
+    }
+    if (lineTaxAmount.present) {
+      map['line_tax_amount'] = Variable<int>(lineTaxAmount.value);
+    }
     if (previousAverageCost.present) {
       map['previous_average_cost'] = Variable<int>(previousAverageCost.value);
     }
@@ -14469,6 +14695,8 @@ class PurchaseItemsCompanion extends UpdateCompanion<PurchaseItemEntry> {
           ..write('unitCost: $unitCost, ')
           ..write('discountAmount: $discountAmount, ')
           ..write('totalCost: $totalCost, ')
+          ..write('invoiceDiscountShare: $invoiceDiscountShare, ')
+          ..write('lineTaxAmount: $lineTaxAmount, ')
           ..write('previousAverageCost: $previousAverageCost, ')
           ..write('newAverageCost: $newAverageCost, ')
           ..write('createdAt: $createdAt, ')
@@ -43499,6 +43727,8 @@ typedef $$SaleItemsTableCreateCompanionBuilder = SaleItemsCompanion Function({
   Value<int> costPriceSnapshot,
   Value<int> discountAmount,
   required int totalPrice,
+  Value<int?> invoiceDiscountShare,
+  Value<int?> lineTaxAmount,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -43518,6 +43748,8 @@ typedef $$SaleItemsTableUpdateCompanionBuilder = SaleItemsCompanion Function({
   Value<int> costPriceSnapshot,
   Value<int> discountAmount,
   Value<int> totalPrice,
+  Value<int?> invoiceDiscountShare,
+  Value<int?> lineTaxAmount,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -43644,6 +43876,16 @@ class $$SaleItemsTableFilterComposer
 
   ColumnFilters<int> get totalPrice => $composableBuilder(
     column: $table.totalPrice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get invoiceDiscountShare => $composableBuilder(
+    column: $table.invoiceDiscountShare,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -43791,6 +44033,16 @@ class $$SaleItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get invoiceDiscountShare => $composableBuilder(
+    column: $table.invoiceDiscountShare,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -43929,6 +44181,16 @@ class $$SaleItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get invoiceDiscountShare => $composableBuilder(
+    column: $table.invoiceDiscountShare,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -44045,6 +44307,8 @@ class $$SaleItemsTableTableManager
                 Value<int> costPriceSnapshot = const Value.absent(),
                 Value<int> discountAmount = const Value.absent(),
                 Value<int> totalPrice = const Value.absent(),
+                Value<int?> invoiceDiscountShare = const Value.absent(),
+                Value<int?> lineTaxAmount = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SaleItemsCompanion(
@@ -44063,6 +44327,8 @@ class $$SaleItemsTableTableManager
                 costPriceSnapshot: costPriceSnapshot,
                 discountAmount: discountAmount,
                 totalPrice: totalPrice,
+                invoiceDiscountShare: invoiceDiscountShare,
+                lineTaxAmount: lineTaxAmount,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -44083,6 +44349,8 @@ class $$SaleItemsTableTableManager
                 Value<int> costPriceSnapshot = const Value.absent(),
                 Value<int> discountAmount = const Value.absent(),
                 required int totalPrice,
+                Value<int?> invoiceDiscountShare = const Value.absent(),
+                Value<int?> lineTaxAmount = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SaleItemsCompanion.insert(
@@ -44101,6 +44369,8 @@ class $$SaleItemsTableTableManager
                 costPriceSnapshot: costPriceSnapshot,
                 discountAmount: discountAmount,
                 totalPrice: totalPrice,
+                invoiceDiscountShare: invoiceDiscountShare,
+                lineTaxAmount: lineTaxAmount,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -45895,6 +46165,8 @@ typedef $$PurchaseItemsTableCreateCompanionBuilder =
       required int unitCost,
       Value<int> discountAmount,
       required int totalCost,
+      Value<int?> invoiceDiscountShare,
+      Value<int?> lineTaxAmount,
       Value<int> previousAverageCost,
       Value<int> newAverageCost,
       Value<DateTime> createdAt,
@@ -45914,6 +46186,8 @@ typedef $$PurchaseItemsTableUpdateCompanionBuilder =
       Value<int> unitCost,
       Value<int> discountAmount,
       Value<int> totalCost,
+      Value<int?> invoiceDiscountShare,
+      Value<int?> lineTaxAmount,
       Value<int> previousAverageCost,
       Value<int> newAverageCost,
       Value<DateTime> createdAt,
@@ -46032,6 +46306,16 @@ class $$PurchaseItemsTableFilterComposer
 
   ColumnFilters<int> get totalCost => $composableBuilder(
     column: $table.totalCost,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get invoiceDiscountShare => $composableBuilder(
+    column: $table.invoiceDiscountShare,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -46174,6 +46458,16 @@ class $$PurchaseItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get invoiceDiscountShare => $composableBuilder(
+    column: $table.invoiceDiscountShare,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get previousAverageCost => $composableBuilder(
     column: $table.previousAverageCost,
     builder: (column) => ColumnOrderings(column),
@@ -46305,6 +46599,16 @@ class $$PurchaseItemsTableAnnotationComposer
   GeneratedColumn<int> get totalCost =>
       $composableBuilder(column: $table.totalCost, builder: (column) => column);
 
+  GeneratedColumn<int> get invoiceDiscountShare => $composableBuilder(
+    column: $table.invoiceDiscountShare,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get previousAverageCost => $composableBuilder(
     column: $table.previousAverageCost,
     builder: (column) => column,
@@ -46428,6 +46732,8 @@ class $$PurchaseItemsTableTableManager
                 Value<int> unitCost = const Value.absent(),
                 Value<int> discountAmount = const Value.absent(),
                 Value<int> totalCost = const Value.absent(),
+                Value<int?> invoiceDiscountShare = const Value.absent(),
+                Value<int?> lineTaxAmount = const Value.absent(),
                 Value<int> previousAverageCost = const Value.absent(),
                 Value<int> newAverageCost = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -46445,6 +46751,8 @@ class $$PurchaseItemsTableTableManager
                 unitCost: unitCost,
                 discountAmount: discountAmount,
                 totalCost: totalCost,
+                invoiceDiscountShare: invoiceDiscountShare,
+                lineTaxAmount: lineTaxAmount,
                 previousAverageCost: previousAverageCost,
                 newAverageCost: newAverageCost,
                 createdAt: createdAt,
@@ -46464,6 +46772,8 @@ class $$PurchaseItemsTableTableManager
                 required int unitCost,
                 Value<int> discountAmount = const Value.absent(),
                 required int totalCost,
+                Value<int?> invoiceDiscountShare = const Value.absent(),
+                Value<int?> lineTaxAmount = const Value.absent(),
                 Value<int> previousAverageCost = const Value.absent(),
                 Value<int> newAverageCost = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -46481,6 +46791,8 @@ class $$PurchaseItemsTableTableManager
                 unitCost: unitCost,
                 discountAmount: discountAmount,
                 totalCost: totalCost,
+                invoiceDiscountShare: invoiceDiscountShare,
+                lineTaxAmount: lineTaxAmount,
                 previousAverageCost: previousAverageCost,
                 newAverageCost: newAverageCost,
                 createdAt: createdAt,

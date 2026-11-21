@@ -134,12 +134,24 @@ class BackupSerializer {
     );
     await collect(_db.sales, 'sales',
         _db.select(_db.sales)..where((t) => t.merchantId.equals(merchantId)));
-    await collect(_db.saleItems, 'saleItems', _db.select(_db.saleItems));
+    await collect(_db.saleItems, 'saleItems',
+      _db.select(_db.saleItems)..where((row) => row.saleId.isInQuery(
+        _db.selectOnly(_db.sales)
+          ..addColumns([_db.sales.id])
+          ..where(_db.sales.merchantId.equals(merchantId)),
+      )),
+    );
     await collect(_db.payments, 'payments',
         _db.select(_db.payments)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.purchases, 'purchases',
         _db.select(_db.purchases)..where((t) => t.merchantId.equals(merchantId)));
-    await collect(_db.purchaseItems, 'purchaseItems', _db.select(_db.purchaseItems));
+    await collect(_db.purchaseItems, 'purchaseItems',
+      _db.select(_db.purchaseItems)..where((row) => row.purchaseId.isInQuery(
+        _db.selectOnly(_db.purchases)
+          ..addColumns([_db.purchases.id])
+          ..where(_db.purchases.merchantId.equals(merchantId)),
+      )),
+    );
     await collect(_db.purchasePayments, 'purchasePayments',
         _db.select(_db.purchasePayments)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.expenses, 'expenses',

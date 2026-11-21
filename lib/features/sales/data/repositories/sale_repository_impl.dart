@@ -12,6 +12,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../domain/models/sale_invoice.dart';
@@ -53,6 +54,13 @@ class SaleRepositoryImpl implements SaleRepository {
         _authorization.verifyCurrentSession(posting);
         return sale.id;
       }
+      final lineAmounts = calculateInvoiceLineAmounts(
+        lineSubtotals: checkoutItems
+            .map((item) => item.totalPrice.minorUnits)
+            .toList(),
+        invoiceDiscount: sale.discountAmount.minorUnits,
+        invoiceTax: sale.taxAmount.minorUnits,
+      );
       final customer = await BranchParties(_db).customer(
         sale.merchantId, sale.branchId, sale.customerId,
       );
@@ -103,7 +111,7 @@ class SaleRepositoryImpl implements SaleRepository {
           );
 
       // 3. Process each line item: snapshot cost, insert item, update stock
-      for (final item in checkoutItems) {
+      for (final (index, item) in checkoutItems.indexed) {
         // Query product and existing stock level to snapshot MWA cost
         final stock = await StockQuantity.load(_db, merchantId: sale.merchantId,
             branchId: sale.branchId, productId: item.productId);
@@ -139,6 +147,8 @@ class SaleRepositoryImpl implements SaleRepository {
                 issuedInventoryValue: Value(valueDelta == null ? null : -valueDelta),
                 discountAmount: Value(item.discountAmount.minorUnits),
                 totalPrice: item.totalPrice.minorUnits,
+                invoiceDiscountShare: Value(lineAmounts[index].discountShare),
+                lineTaxAmount: Value(lineAmounts[index].taxAmount),
                 createdAt: Value(sale.createdAt),
               ),
             );
@@ -425,6 +435,12 @@ class SaleRepositoryImpl implements SaleRepository {
       costPriceSnapshot: Money(entry.costPriceSnapshot),
       discountAmount: Money(entry.discountAmount),
       totalPrice: Money(entry.totalPrice),
+      invoiceDiscountShare: entry.invoiceDiscountShare == null
+          ? null
+          : Money(entry.invoiceDiscountShare!),
+      lineTaxAmount: entry.lineTaxAmount == null
+          ? null
+          : Money(entry.lineTaxAmount!),
       createdAt: entry.createdAt,
     );
   }

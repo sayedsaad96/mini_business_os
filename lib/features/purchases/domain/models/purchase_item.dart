@@ -14,6 +14,12 @@ class PurchaseItem extends Equatable {
   final Money unitCost;
   final Money discountAmount;
   final Money totalCost;
+
+  /// Null for invoices posted before invoice discounts were stored per line.
+  final Money? invoiceDiscountShare;
+
+  /// Null when the original invoice has no reliable tax allocation for this line.
+  final Money? lineTaxAmount;
   final Money previousAverageCost;
   final Money newAverageCost;
   final DateTime createdAt;
@@ -30,6 +36,8 @@ class PurchaseItem extends Equatable {
     required this.unitCost,
     this.discountAmount = const Money(0),
     required this.totalCost,
+    this.invoiceDiscountShare,
+    this.lineTaxAmount,
     this.previousAverageCost = const Money(0),
     this.newAverageCost = const Money(0),
     required this.createdAt,
@@ -82,6 +90,8 @@ class PurchaseItem extends Equatable {
         unitCost,
         discountAmount,
         totalCost,
+        invoiceDiscountShare,
+        lineTaxAmount,
         previousAverageCost,
         newAverageCost,
         createdAt,
