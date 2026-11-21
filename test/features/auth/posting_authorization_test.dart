@@ -46,6 +46,7 @@ import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart'
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
 import 'package:mini_business_os/features/sales/domain/repositories/sale_repository.dart';
+import 'package:mini_business_os/features/sales/presentation/screens/sale_detail_screen.dart';
 import 'package:mini_business_os/features/shifts/domain/repositories/shift_repository.dart';
 
 import '../../support/staff_pin_fixture.dart';
@@ -176,6 +177,8 @@ void main() {
         remainingAmount: total - Money(paid),
         paymentStatus: paid == 0
             ? PaymentStatus.unpaid
+            : paid == total.minorUnits
+            ? PaymentStatus.paid
             : PaymentStatus.partiallyPaid,
         createdAt: now,
         updatedAt: now,
@@ -1158,6 +1161,224 @@ void main() {
     await expectLater(getIt<BackupDeserializer>().restore(tampered), throwsStateError);
     expect((await getIt<SaleRepository>().getSaleById('sale'))!.remainingAmount,
       const Money(650));
+  });
+
+  test('a verified sale paid at checkout can be credited once to a named customer', () async {
+    await seedExpenseAccount('bank');
+    await enter(await createStaff(UserRole.owner));
+    await post(
+      paid: 2200,
+      tax: 200,
+      taxRule: const InvoiceTaxRule(
+        mode: InvoiceTaxMode.exclusive,
+        rateBasisPoints: 1000,
+      ),
+    );
+    final repository = getIt<InvoiceRevisionRepository>();
+    Future<InvoicePriceCorrectionQuote> preview({bool creditCustomerBalance = false}) =>
+        repository.previewSalePriceCorrection(
+          target: saleTarget,
+          itemId: 'line-sale',
+          unitPrice: const Money(1500),
+          creditCustomerBalance: creditCustomerBalance,
+        );
+    await expectLater(preview(), throwsStateError);
+    final quote = await preview(creditCustomerBalance: true);
+    expect(quote.creditAmount, const Money(550));
+    expect(quote.customerBalanceCredit, const Money(550));
+    expect(quote.remainingAfter, Money.zero());
+    final correction = InvoicePriceCorrection(
+      id: 'paid-sale-credit',
+      target: saleTarget,
+      itemId: 'line-sale',
+      unitPrice: quote.newUnitPrice,
+      previousRevisionId: quote.previousRevisionId,
+      previewId: quote.previewId,
+      reason: 'Correction after the customer paid',
+      creditCustomerBalance: true,
+    );
+    final originalPayments = await db.select(db.payments).get();
+    final originalMoney = await db.select(db.moneyAccountMovements).get();
+    final originalSale = await db.select(db.sales).getSingle();
+    await repository.correctSalePrice(correction);
+    await repository.correctSalePrice(correction);
+    expect(await db.select(db.sales).getSingle(), originalSale);
+    expect(await db.select(db.payments).get(), originalPayments);
+    expect(await db.select(db.moneyAccountMovements).get(), originalMoney);
+    expect(await db.select(db.paymentAllocations).get(), isEmpty);
+    expect((await db.select(db.customers).getSingle()).currentBalance, -550);
+    expect((await repository.history(saleTarget)).single.customerBalanceCreditMinor, 550);
+    final sale = (await getIt<SaleRepository>().getSaleById('sale'))!;
+    expect(sale.totalAmount, const Money(1650));
+    expect(sale.paidAmount, const Money(2200));
+    expect(sale.remainingAmount, Money.zero());
+    expect(sale.customerBalanceCredit, const Money(550));
+    final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
+    final restorer = getIt<BackupDeserializer>();
+    await restorer.restore(backup);
+    expect((await repository.history(saleTarget)).single.customerBalanceCreditMinor, 550);
+    final data = {
+      ...backup.data,
+      'invoiceRevisions': [
+        for (final revision in backup.data['invoiceRevisions']!)
+          if (revision['id'] == correction.id)
+            {...revision, 'customerBalanceCreditAmount': 551}
+          else
+            revision,
+      ],
+    };
+    final damaged = BackupPackage.fromJson({
+      'manifest': {
+        ...backup.manifest.toJson(),
+        'checksum': BackupPackage.computeChecksum(data),
+      },
+      'data': data,
+    });
+    await expectLater(restorer.restore(damaged), throwsStateError);
+    expect((await db.select(db.customers).getSingle()).currentBalance, -550);
+  });
+
+  test('sale correction applies to debt first and releases only excess voucher allocations', () async {
+    await seedExpenseAccount('bank');
+    final owner = await createStaff(UserRole.owner, pin: '9062');
+    await enter(await createStaff(UserRole.manager));
+    await post(
+      paid: 500,
+      tax: 200,
+      taxRule: const InvoiceTaxRule(
+        mode: InvoiceTaxMode.exclusive,
+        rateBasisPoints: 1000,
+      ),
+    );
+    final parties = getIt<PartyRepository>();
+    await parties.recordPartyTransaction(
+      PartyTransaction(
+        id: 'settling-voucher',
+        merchantId: 'merchant',
+        branchId: 'branch',
+        partyType: PartyType.customer,
+        partyId: 'customer',
+        transactionType: PartyTransactionType.paymentCollection,
+        amount: const Money(1500),
+        direction: TransactionDirection.credit,
+        moneyAccountId: 'bank',
+      ),
+      allocations: const [
+        PaymentAllocationRequest(invoiceId: 'sale', amount: Money(1500)),
+      ],
+    );
+    final original = await db.select(db.paymentAllocations).getSingle();
+    final cash = await db.select(db.moneyAccountMovements).get();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    final quote = await revisions.previewSalePriceCorrection(
+      target: saleTarget,
+      itemId: 'line-sale',
+      unitPrice: const Money(1500),
+      creditCustomerBalance: true,
+    );
+    expect(quote.creditAmount, const Money(550));
+    expect(quote.customerBalanceCredit, const Money(350));
+    expect(quote.remainingAfter, Money.zero());
+    final command = InvoicePriceCorrection(
+      id: 'release-excess',
+      target: saleTarget,
+      itemId: 'line-sale',
+      unitPrice: quote.newUnitPrice,
+      previousRevisionId: quote.previousRevisionId,
+      previewId: quote.previewId,
+      reason: 'Credit the customer for the price difference',
+      creditCustomerBalance: true,
+    );
+    final review = await _postingReview(() async {
+      await revisions.correctSalePrice(command);
+    });
+    expect(review.requiredRole, UserRole.owner);
+    expect(review.request.returnTerms!.description, contains(const Money(350).formatArabic()));
+    final approval = await approve(review);
+    await revisions.correctSalePrice(command, approvalId: approval);
+    await revisions.correctSalePrice(command, approvalId: approval);
+    final allocations = await db.select(db.paymentAllocations).get();
+    expect(allocations, hasLength(3));
+    expect(allocations, contains(original));
+    expect(allocations.singleWhere((entry) => entry.reversesAllocationId == original.id).signedAmount, -1500);
+    final summary = (await parties.getPaymentAllocationSummary(
+      'settling-voucher', merchantId: 'merchant', branchId: 'branch',
+    ))!;
+    expect(summary.amount, const Money(1500));
+    expect(summary.allocated, const Money(1150));
+    expect(summary.unallocated, const Money(350));
+    expect(await db.select(db.moneyAccountMovements).get(), cash);
+    expect((await db.select(db.customers).getSingle()).currentBalance, -350);
+    final receipt = await (db.select(db.postingReceipts)
+      ..where((entry) => entry.action.equals(salePriceCreditAction))).getSingle();
+    final event = await (db.select(db.syncOutbox)
+      ..where((entry) => entry.id.equals(receipt.eventId))).getSingle();
+    final effects = (jsonDecode(event.payload) as Map)['effects'] as Map;
+    expect(effects['payment_allocations'], hasLength(2));
+
+    final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
+    await enter(owner, pin: '9062');
+    await getIt<BackupDeserializer>().restore(backup);
+    final restored = (await parties.getPaymentAllocationSummary(
+      'settling-voucher', merchantId: 'merchant', branchId: 'branch',
+    ))!;
+    expect(restored.allocated, const Money(1150));
+    expect(restored.unallocated, const Money(350));
+    expect((await revisions.history(saleTarget)).single.customerBalanceCreditMinor, 350);
+  });
+
+  test('a paid invoice header alone cannot justify customer balance credit', () async {
+    await seedExpenseAccount('bank');
+    await enter(await createStaff(UserRole.owner));
+    await post(paid: 2000);
+    await db.delete(db.payments).go();
+
+    await expectLater(
+      getIt<InvoiceRevisionRepository>().previewSalePriceCorrection(
+        target: saleTarget,
+        itemId: 'line-sale',
+        unitPrice: const Money(1500),
+        creditCustomerBalance: true,
+      ),
+      throwsA(isA<StateError>().having(
+        (error) => error.message, 'reason', contains('المدفوعات عند إصدار الفاتورة'),
+      )),
+    );
+    expect(await db.select(db.invoiceRevisions).get(), isEmpty);
+    expect((await db.select(db.customers).getSingle()).currentBalance, 0);
+  });
+
+  testWidgets('owner explicitly adds a fully paid sale reduction to the customer account', (tester) async {
+    await tester.runAsync(() async {
+      await seedExpenseAccount('bank');
+      await enter(await createStaff(UserRole.owner));
+      await post(paid: 2000);
+    });
+    await tester.pumpWidget(const MaterialApp(
+      home: SaleDetailScreen(saleId: 'sale'),
+    ));
+    await tester.pumpAndSettle();
+    final action = find.text('تخفيض سعر الوحدة');
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    final settle = find.text('إضافة الفرق إلى حساب العميل');
+    expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isFalse);
+    await tester.enterText(find.widgetWithText(TextField, 'سعر الوحدة الجديد'), '١٥');
+    await tester.enterText(find.widgetWithText(TextField, 'سبب التخفيض (مطلوب)'), 'خصم بعد الدفع');
+    await tester.ensureVisible(settle);
+    await tester.tap(settle);
+    final preview = find.text('معاينة التخفيض');
+    await tester.ensureVisible(preview);
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(find.text('المضاف إلى حساب العميل'), findsOneWidget);
+    await tester.tap(find.text('تأكيد التخفيض'));
+    await tester.pumpAndSettle();
+    final updated = await tester.runAsync(
+      () => getIt<SaleRepository>().getSaleById('sale'),
+    );
+    expect(updated?.customerBalanceCredit, const Money(500));
   });
 
   test('manager credit requires owner approval for the current outstanding balance', () async {

@@ -41,6 +41,7 @@ class _InvoicePriceCorrectionDialogState
   InvoicePriceCorrection? _pending;
   String? _approvalId;
   bool _busy = false;
+  bool _creditCustomerBalance = false;
   String? _error;
 
   @override
@@ -80,6 +81,7 @@ class _InvoicePriceCorrectionDialogState
               target: widget.target,
               itemId: widget.itemId,
               unitPrice: price,
+              creditCustomerBalance: _creditCustomerBalance,
             )
           : await repo.previewPurchasePriceCorrection(
               target: widget.target,
@@ -110,6 +112,7 @@ class _InvoicePriceCorrectionDialogState
       previousRevisionId: quote.previousRevisionId,
       previewId: quote.previewId,
       reason: reason,
+      creditCustomerBalance: _creditCustomerBalance,
     );
     setState(() {
       _busy = true;
@@ -184,6 +187,21 @@ class _InvoicePriceCorrectionDialogState
                     _approvalId = null;
                   },
                 ),
+                if (widget.target.kind == InvoiceKind.sale)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('إضافة الفرق إلى حساب العميل'),
+                    value: _creditCustomerBalance,
+                    onChanged: _busy
+                        ? null
+                        : (value) => setState(() {
+                            _creditCustomerBalance = value ?? false;
+                            _quote = null;
+                            _pending = null;
+                            _approvalId = null;
+                            _error = null;
+                          }),
+                  ),
                 TextButton(
                   onPressed: _busy ? null : _preview,
                   child: const Text('معاينة التخفيض'),
@@ -194,6 +212,17 @@ class _InvoicePriceCorrectionDialogState
                   _amount('تخفيض الصافي', quote.netCredit),
                   _amount('تخفيض الضريبة', quote.taxCredit),
                   _amount('إجمالي التخفيض', quote.creditAmount),
+                  if (widget.target.kind == InvoiceKind.sale) ...[
+                    _amount(
+                      'تخفيض المبلغ المتبقي',
+                      quote.creditAmount - quote.customerBalanceCredit,
+                    ),
+                    if (quote.customerBalanceCredit.isPositive)
+                      _amount(
+                        'المضاف إلى حساب العميل',
+                        quote.customerBalanceCredit,
+                      ),
+                  ],
                   _amount('المتبقي بعد التخفيض', quote.remainingAfter),
                 ],
                 if (_error != null)

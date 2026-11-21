@@ -10,12 +10,14 @@ class InvoicePriceCorrection {
     required this.previousRevisionId,
     required this.previewId,
     required this.reason,
+    this.creditCustomerBalance = false,
   });
 
   final String id, itemId, previewId, reason;
   final InvoiceRevisionTarget target;
   final Money unitPrice;
   final String? previousRevisionId;
+  final bool creditCustomerBalance;
 }
 
 class InvoicePriceCorrectionQuote {
@@ -28,6 +30,7 @@ class InvoicePriceCorrectionQuote {
     required this.taxCredit,
     required this.creditAmount,
     required this.remainingAfter,
+    required this.customerBalanceCredit,
   });
 
   final String? previousRevisionId;
@@ -37,5 +40,6 @@ class InvoicePriceCorrectionQuote {
       netCredit,
       taxCredit,
       creditAmount,
-      remainingAfter;
+      remainingAfter,
+      customerBalanceCredit;
 }

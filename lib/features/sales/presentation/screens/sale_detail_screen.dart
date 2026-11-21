@@ -372,10 +372,25 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('المبلغ المدفوع:', style: TextStyle(color: AppTheme.emeraldAction, fontWeight: FontWeight.bold, fontSize: 14)),
+                Text(
+                  sale.customerBalanceCredit.isPositive && sale.paidAmount > sale.totalAmount
+                      ? 'المدفوع قبل التخفيض:'
+                      : 'المبلغ المدفوع:',
+                  style: const TextStyle(color: AppTheme.emeraldAction, fontWeight: FontWeight.bold, fontSize: 14),
+                ),
                 Text(sale.paidAmount.formatArabic(), style: const TextStyle(color: AppTheme.emeraldAction, fontWeight: FontWeight.bold, fontSize: 14)),
               ],
             ),
+            if (sale.customerBalanceCredit.isPositive) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('المضاف إلى حساب العميل:', style: TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
+                  Text(sale.customerBalanceCredit.formatArabic(), style: const TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
+                ],
+              ),
+            ],
             if (sale.remainingAmount.isPositive) ...[
               const SizedBox(height: 4),
               Row(
@@ -510,7 +525,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
 
   bool _canCorrectPrice(SaleInvoice sale) {
     if (sale.status != SaleStatus.completed ||
-        !sale.remainingAmount.isPositive ||
+        sale.customerIsWalkIn ||
         !getIt.isRegistered<StaffAuthService>()) {
       return false;
     }

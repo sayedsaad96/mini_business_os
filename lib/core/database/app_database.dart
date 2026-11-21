@@ -100,7 +100,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   String? _backupPath;
   String? _databasePath;
@@ -139,7 +139,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 18 || to != 19) {
+          if (currentVersion != from || from < 1 || from > 19 || to != 20) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -248,6 +248,12 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(invoiceRevisions, invoiceRevisions.creditAmount);
             await m.addColumn(invoiceRevisions, invoiceRevisions.taxCreditAmount);
           }
+          if (from >= 14) {
+            await m.addColumn(
+              invoiceRevisions,
+              invoiceRevisions.customerBalanceCreditAmount,
+            );
+          }
           if (from < 15 &&
               (legacyTables == null || legacyTables.contains('sale_items'))) {
             await m.addColumn(saleItems, saleItems.invoiceDiscountShare);
@@ -281,9 +287,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          // Version 19 protects purchase credits and value-only stock movements
-          // from being interpreted by releases that only understand sale credits.
-          await customStatement('PRAGMA user_version = 19');
+          await customStatement('PRAGMA user_version = 20');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -648,6 +652,7 @@ class AppDatabase extends _$AppDatabase {
         'tax_mode', 'tax_rate_basis_points', 'unit_net_price', 'unit_gross_price', 'line_net_amount',
       },
       if (!includeV18 && name == 'invoice_revisions') ...{'credit_amount', 'tax_credit_amount'},
+      if (name == 'invoice_revisions') 'customer_balance_credit_amount',
       if (!includeV8 && name == 'customers') ...{'branch_id', 'is_walk_in'},
       if (!includeV8 && name == 'suppliers') 'branch_id',
       if (!includeV9 && {'products', 'categories', 'units'}.contains(name))

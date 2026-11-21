@@ -12,6 +12,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     throw StateError('Invoice revision data is incomplete.');
   }
   final hasPriceCredits = package.manifest.schemaVersion >= 18;
+  final hasCustomerBalanceCredits = package.manifest.schemaVersion >= 20;
   final credits = {
     if (hasPriceCredits)
       for (final entry in data['partyTransactions'] ?? const [])
@@ -39,20 +40,29 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     for (final row in data['branches'] ?? const [])
       row['id']: row['merchantId'],
   };
-  final rows =
-      revisions
-          .map(
-            (row) => InvoiceRevisionEntry.fromJson(
-              hasPriceCredits
-                  ? row
-                  : {...row, 'creditAmount': null, 'taxCreditAmount': null},
-            ),
-          )
-          .toList()
-        ..sort((a, b) => a.revisionNumber.compareTo(b.revisionNumber));
+  final rows = revisions.map((row) {
+    if (!hasCustomerBalanceCredits &&
+        row['customerBalanceCreditAmount'] != null) {
+      throw StateError('Customer balance credit requires backup version 20.');
+    }
+    return InvoiceRevisionEntry.fromJson({
+      ...row,
+      if (!hasPriceCredits) ...{'creditAmount': null, 'taxCreditAmount': null},
+    });
+  }).toList()..sort((a, b) => a.revisionNumber.compareTo(b.revisionNumber));
   final heads = <(String, String), (InvoiceRevisionEntry, String?)>{};
   final priceHeads = <(String, String), InvoiceRevisionSnapshot>{};
   final originalLines = <(String, Object?), List<Map<String, Object?>>>{};
+  final customers = {
+    for (final customer in data['customers'] ?? const [])
+      customer['id']: customer,
+  };
+  final salePayments = <Object?, List<Map<String, dynamic>>>{};
+  if (hasCustomerBalanceCredits) {
+    for (final payment in data['payments'] ?? const []) {
+      (salePayments[payment['saleId']] ??= []).add(payment);
+    }
+  }
   for (final line in data['saleItems'] ?? const []) {
     (originalLines[('sale', line['saleId'])] ??= []).add(line);
   }
@@ -99,7 +109,9 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
         row.businessTransactionId != 'invoice-revision/${row.id}') {
       throw StateError('Invalid invoice revision history.');
     }
-    if (row.creditAmount == null && row.taxCreditAmount == null) {
+    if (row.creditAmount == null &&
+        row.taxCreditAmount == null &&
+        row.customerBalanceCreditAmount == null) {
       if (before.notes == after.notes ||
           before.encode(notes: after.notes) !=
               after.encode(notes: after.notes)) {
@@ -116,6 +128,15 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
         initialLines,
         credits.remove(row.businessTransactionId),
       );
+      if (row.customerBalanceCreditAmount != null) {
+        _validateCustomerBalanceCredit(
+          row,
+          before,
+          source,
+          customers[source['customerId']],
+          salePayments[row.invoiceId] ?? const [],
+        );
+      }
       if (row.invoiceKind == 'purchase') {
         if (package.manifest.schemaVersion < 19) {
           throw StateError(
@@ -150,6 +171,53 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     );
   }
   return rows;
+}
+
+void _validateCustomerBalanceCredit(
+  InvoiceRevisionEntry row,
+  InvoiceRevisionSnapshot before,
+  Map<String, dynamic> source,
+  Map<String, dynamic>? customer,
+  List<Map<String, dynamic>> payments,
+) {
+  final accountCredit = BigInt.from(row.customerBalanceCreditAmount!);
+  final credit = BigInt.from(row.creditAmount!);
+  final issuedOutstanding = BigInt.from(source['remainingAmount'] as int);
+  final issuedTotal = BigInt.from(source['totalAmount'] as int);
+  final priorCredits =
+      issuedTotal - BigInt.from(before.invoice['totalAmount'] as int);
+  final remainingAtIssue = issuedOutstanding - priorCredits;
+  final invoiceCredit = credit - accountCredit;
+  if (row.invoiceKind != 'sale' ||
+      accountCredit <= BigInt.zero ||
+      accountCredit > credit ||
+      invoiceCredit >
+          (remainingAtIssue.isNegative ? BigInt.zero : remainingAtIssue) ||
+      customer == null ||
+      customer['id'] == 'cust-general-cash' ||
+      customer['merchantId'] != row.merchantId ||
+      customer['branchId'] != row.branchId ||
+      customer['isWalkIn'] != false) {
+    throw StateError('Invalid customer balance credit on price revision.');
+  }
+  var paidAtIssue = BigInt.zero;
+  for (final payment in payments) {
+    final amount = payment['amount'];
+    if (payment['merchantId'] != row.merchantId ||
+        payment['branchId'] != row.branchId ||
+        amount is! int ||
+        amount <= 0) {
+      throw StateError('Invalid source payment for customer balance credit.');
+    }
+    paidAtIssue += BigInt.from(amount);
+  }
+  if (issuedOutstanding.isNegative ||
+      paidAtIssue != BigInt.from(source['paidAmount'] as int) ||
+      paidAtIssue + issuedOutstanding != issuedTotal) {
+    throw StateError(
+      'Customer balance credit does not have verified original payments.',
+    );
+  }
 }
 
 Map<String, Object?> _validatePriceCredit(

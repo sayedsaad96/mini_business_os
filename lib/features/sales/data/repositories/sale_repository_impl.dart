@@ -332,6 +332,7 @@ class SaleRepositoryImpl implements SaleRepository {
       final saleEntry = row.readTable(_db.sales);
       final customerEntry = row.readTableOrNull(_db.customers);
       return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name,
+          customerIsWalkIn: customerEntry?.isWalkIn ?? true,
           settlement: settlements[saleEntry.id]);
     }).toList();
   }
@@ -350,6 +351,7 @@ class SaleRepositoryImpl implements SaleRepository {
     final customerEntry = row.readTableOrNull(_db.customers);
     final settlements = await PaymentAllocator(_db).invoiceSettlements(PartyType.customer, [saleId]);
     return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name,
+      customerIsWalkIn: customerEntry?.isWalkIn ?? true,
       settlement: settlements[saleEntry.id]);
   }
 
@@ -396,12 +398,15 @@ class SaleRepositoryImpl implements SaleRepository {
     return 'INV-${nextSeq.toString().padLeft(4, '0')}';
   }
 
-  SaleInvoice _mapSaleEntryToDomain(SaleEntry entry, {String? customerName, InvoiceSettlement? settlement}) {
+  SaleInvoice _mapSaleEntryToDomain(SaleEntry entry, {
+    String? customerName, required bool customerIsWalkIn, InvoiceSettlement? settlement,
+  }) {
     final active = entry.status == 'completed' || entry.status == 'partially_returned';
     final remaining = active ? settlement?.outstanding(entry.remainingAmount) ?? entry.remainingAmount : 0;
     final paid = settlement?.paid(entry.paidAmount) ?? entry.paidAmount;
     final credit = MoneyAccountLedger.checkedMinorUnits(settlement?.priceCredit ?? BigInt.zero);
     final taxCredit = MoneyAccountLedger.checkedMinorUnits(settlement?.taxCredit ?? BigInt.zero);
+    final balanceCredit = MoneyAccountLedger.checkedMinorUnits(settlement?.customerBalanceCredit ?? BigInt.zero);
     return SaleInvoice(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -411,12 +416,14 @@ class SaleRepositoryImpl implements SaleRepository {
       invoiceNumber: entry.invoiceNumber,
       customerId: entry.customerId,
       customerName: customerName,
+      customerIsWalkIn: customerIsWalkIn,
       subtotal: Money(entry.subtotal - credit + taxCredit),
       discountAmount: Money(entry.discountAmount),
       taxAmount: Money(entry.taxAmount - taxCredit),
       totalAmount: Money(entry.totalAmount - credit),
       paidAmount: Money(paid),
       remainingAmount: Money(remaining),
+      customerBalanceCredit: Money(balanceCredit),
       paymentStatus: !active || settlement == null
           ? PaymentStatus.fromString(entry.paymentStatus)
           : remaining == 0 ? PaymentStatus.paid : paid > 0 ? PaymentStatus.partiallyPaid : PaymentStatus.unpaid,

@@ -25260,6 +25260,17 @@ class $InvoiceRevisionsTable extends InvoiceRevisions
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _customerBalanceCreditAmountMeta =
+      const VerificationMeta('customerBalanceCreditAmount');
+  @override
+  late final GeneratedColumn<int> customerBalanceCreditAmount =
+      GeneratedColumn<int>(
+        'customer_balance_credit_amount',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -25299,6 +25310,7 @@ class $InvoiceRevisionsTable extends InvoiceRevisions
     approvalId,
     creditAmount,
     taxCreditAmount,
+    customerBalanceCreditAmount,
     createdAt,
     businessTransactionId,
   ];
@@ -25444,6 +25456,15 @@ class $InvoiceRevisionsTable extends InvoiceRevisions
         ),
       );
     }
+    if (data.containsKey('customer_balance_credit_amount')) {
+      context.handle(
+        _customerBalanceCreditAmountMeta,
+        customerBalanceCreditAmount.isAcceptableOrUnknown(
+          data['customer_balance_credit_amount']!,
+          _customerBalanceCreditAmountMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -25537,6 +25558,10 @@ class $InvoiceRevisionsTable extends InvoiceRevisions
         DriftSqlType.int,
         data['${effectivePrefix}tax_credit_amount'],
       ),
+      customerBalanceCreditAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}customer_balance_credit_amount'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -25571,6 +25596,7 @@ class InvoiceRevisionEntry extends DataClass
   final String? approvalId;
   final int? creditAmount;
   final int? taxCreditAmount;
+  final int? customerBalanceCreditAmount;
   final DateTime createdAt;
   final String businessTransactionId;
   const InvoiceRevisionEntry({
@@ -25589,6 +25615,7 @@ class InvoiceRevisionEntry extends DataClass
     this.approvalId,
     this.creditAmount,
     this.taxCreditAmount,
+    this.customerBalanceCreditAmount,
     required this.createdAt,
     required this.businessTransactionId,
   });
@@ -25617,6 +25644,11 @@ class InvoiceRevisionEntry extends DataClass
     }
     if (!nullToAbsent || taxCreditAmount != null) {
       map['tax_credit_amount'] = Variable<int>(taxCreditAmount);
+    }
+    if (!nullToAbsent || customerBalanceCreditAmount != null) {
+      map['customer_balance_credit_amount'] = Variable<int>(
+        customerBalanceCreditAmount,
+      );
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['business_transaction_id'] = Variable<String>(businessTransactionId);
@@ -25648,6 +25680,10 @@ class InvoiceRevisionEntry extends DataClass
       taxCreditAmount: taxCreditAmount == null && nullToAbsent
           ? const Value.absent()
           : Value(taxCreditAmount),
+      customerBalanceCreditAmount:
+          customerBalanceCreditAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customerBalanceCreditAmount),
       createdAt: Value(createdAt),
       businessTransactionId: Value(businessTransactionId),
     );
@@ -25676,6 +25712,9 @@ class InvoiceRevisionEntry extends DataClass
       approvalId: serializer.fromJson<String?>(json['approvalId']),
       creditAmount: serializer.fromJson<int?>(json['creditAmount']),
       taxCreditAmount: serializer.fromJson<int?>(json['taxCreditAmount']),
+      customerBalanceCreditAmount: serializer.fromJson<int?>(
+        json['customerBalanceCreditAmount'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       businessTransactionId: serializer.fromJson<String>(
         json['businessTransactionId'],
@@ -25701,6 +25740,9 @@ class InvoiceRevisionEntry extends DataClass
       'approvalId': serializer.toJson<String?>(approvalId),
       'creditAmount': serializer.toJson<int?>(creditAmount),
       'taxCreditAmount': serializer.toJson<int?>(taxCreditAmount),
+      'customerBalanceCreditAmount': serializer.toJson<int?>(
+        customerBalanceCreditAmount,
+      ),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'businessTransactionId': serializer.toJson<String>(businessTransactionId),
     };
@@ -25722,6 +25764,7 @@ class InvoiceRevisionEntry extends DataClass
     Value<String?> approvalId = const Value.absent(),
     Value<int?> creditAmount = const Value.absent(),
     Value<int?> taxCreditAmount = const Value.absent(),
+    Value<int?> customerBalanceCreditAmount = const Value.absent(),
     DateTime? createdAt,
     String? businessTransactionId,
   }) => InvoiceRevisionEntry(
@@ -25744,6 +25787,9 @@ class InvoiceRevisionEntry extends DataClass
     taxCreditAmount: taxCreditAmount.present
         ? taxCreditAmount.value
         : this.taxCreditAmount,
+    customerBalanceCreditAmount: customerBalanceCreditAmount.present
+        ? customerBalanceCreditAmount.value
+        : this.customerBalanceCreditAmount,
     createdAt: createdAt ?? this.createdAt,
     businessTransactionId: businessTransactionId ?? this.businessTransactionId,
   );
@@ -25782,6 +25828,9 @@ class InvoiceRevisionEntry extends DataClass
       taxCreditAmount: data.taxCreditAmount.present
           ? data.taxCreditAmount.value
           : this.taxCreditAmount,
+      customerBalanceCreditAmount: data.customerBalanceCreditAmount.present
+          ? data.customerBalanceCreditAmount.value
+          : this.customerBalanceCreditAmount,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       businessTransactionId: data.businessTransactionId.present
           ? data.businessTransactionId.value
@@ -25807,6 +25856,7 @@ class InvoiceRevisionEntry extends DataClass
           ..write('approvalId: $approvalId, ')
           ..write('creditAmount: $creditAmount, ')
           ..write('taxCreditAmount: $taxCreditAmount, ')
+          ..write('customerBalanceCreditAmount: $customerBalanceCreditAmount, ')
           ..write('createdAt: $createdAt, ')
           ..write('businessTransactionId: $businessTransactionId')
           ..write(')'))
@@ -25830,6 +25880,7 @@ class InvoiceRevisionEntry extends DataClass
     approvalId,
     creditAmount,
     taxCreditAmount,
+    customerBalanceCreditAmount,
     createdAt,
     businessTransactionId,
   );
@@ -25852,6 +25903,8 @@ class InvoiceRevisionEntry extends DataClass
           other.approvalId == this.approvalId &&
           other.creditAmount == this.creditAmount &&
           other.taxCreditAmount == this.taxCreditAmount &&
+          other.customerBalanceCreditAmount ==
+              this.customerBalanceCreditAmount &&
           other.createdAt == this.createdAt &&
           other.businessTransactionId == this.businessTransactionId);
 }
@@ -25872,6 +25925,7 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
   final Value<String?> approvalId;
   final Value<int?> creditAmount;
   final Value<int?> taxCreditAmount;
+  final Value<int?> customerBalanceCreditAmount;
   final Value<DateTime> createdAt;
   final Value<String> businessTransactionId;
   final Value<int> rowid;
@@ -25891,6 +25945,7 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
     this.approvalId = const Value.absent(),
     this.creditAmount = const Value.absent(),
     this.taxCreditAmount = const Value.absent(),
+    this.customerBalanceCreditAmount = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.businessTransactionId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -25911,6 +25966,7 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
     this.approvalId = const Value.absent(),
     this.creditAmount = const Value.absent(),
     this.taxCreditAmount = const Value.absent(),
+    this.customerBalanceCreditAmount = const Value.absent(),
     required DateTime createdAt,
     required String businessTransactionId,
     this.rowid = const Value.absent(),
@@ -25943,6 +25999,7 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
     Expression<String>? approvalId,
     Expression<int>? creditAmount,
     Expression<int>? taxCreditAmount,
+    Expression<int>? customerBalanceCreditAmount,
     Expression<DateTime>? createdAt,
     Expression<String>? businessTransactionId,
     Expression<int>? rowid,
@@ -25964,6 +26021,8 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
       if (approvalId != null) 'approval_id': approvalId,
       if (creditAmount != null) 'credit_amount': creditAmount,
       if (taxCreditAmount != null) 'tax_credit_amount': taxCreditAmount,
+      if (customerBalanceCreditAmount != null)
+        'customer_balance_credit_amount': customerBalanceCreditAmount,
       if (createdAt != null) 'created_at': createdAt,
       if (businessTransactionId != null)
         'business_transaction_id': businessTransactionId,
@@ -25987,6 +26046,7 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
     Value<String?>? approvalId,
     Value<int?>? creditAmount,
     Value<int?>? taxCreditAmount,
+    Value<int?>? customerBalanceCreditAmount,
     Value<DateTime>? createdAt,
     Value<String>? businessTransactionId,
     Value<int>? rowid,
@@ -26007,6 +26067,8 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
       approvalId: approvalId ?? this.approvalId,
       creditAmount: creditAmount ?? this.creditAmount,
       taxCreditAmount: taxCreditAmount ?? this.taxCreditAmount,
+      customerBalanceCreditAmount:
+          customerBalanceCreditAmount ?? this.customerBalanceCreditAmount,
       createdAt: createdAt ?? this.createdAt,
       businessTransactionId:
           businessTransactionId ?? this.businessTransactionId,
@@ -26062,6 +26124,11 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
     if (taxCreditAmount.present) {
       map['tax_credit_amount'] = Variable<int>(taxCreditAmount.value);
     }
+    if (customerBalanceCreditAmount.present) {
+      map['customer_balance_credit_amount'] = Variable<int>(
+        customerBalanceCreditAmount.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -26094,6 +26161,7 @@ class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
           ..write('approvalId: $approvalId, ')
           ..write('creditAmount: $creditAmount, ')
           ..write('taxCreditAmount: $taxCreditAmount, ')
+          ..write('customerBalanceCreditAmount: $customerBalanceCreditAmount, ')
           ..write('createdAt: $createdAt, ')
           ..write('businessTransactionId: $businessTransactionId, ')
           ..write('rowid: $rowid')
@@ -54541,6 +54609,7 @@ typedef $$InvoiceRevisionsTableCreateCompanionBuilder =
       Value<String?> approvalId,
       Value<int?> creditAmount,
       Value<int?> taxCreditAmount,
+      Value<int?> customerBalanceCreditAmount,
       required DateTime createdAt,
       required String businessTransactionId,
       Value<int> rowid,
@@ -54562,6 +54631,7 @@ typedef $$InvoiceRevisionsTableUpdateCompanionBuilder =
       Value<String?> approvalId,
       Value<int?> creditAmount,
       Value<int?> taxCreditAmount,
+      Value<int?> customerBalanceCreditAmount,
       Value<DateTime> createdAt,
       Value<String> businessTransactionId,
       Value<int> rowid,
@@ -54686,6 +54756,11 @@ class $$InvoiceRevisionsTableFilterComposer
 
   ColumnFilters<int> get taxCreditAmount => $composableBuilder(
     column: $table.taxCreditAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get customerBalanceCreditAmount => $composableBuilder(
+    column: $table.customerBalanceCreditAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -54820,6 +54895,11 @@ class $$InvoiceRevisionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get customerBalanceCreditAmount => $composableBuilder(
+    column: $table.customerBalanceCreditAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -54941,6 +55021,11 @@ class $$InvoiceRevisionsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get customerBalanceCreditAmount => $composableBuilder(
+    column: $table.customerBalanceCreditAmount,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -55041,6 +55126,7 @@ class $$InvoiceRevisionsTableTableManager
                 Value<String?> approvalId = const Value.absent(),
                 Value<int?> creditAmount = const Value.absent(),
                 Value<int?> taxCreditAmount = const Value.absent(),
+                Value<int?> customerBalanceCreditAmount = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<String> businessTransactionId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -55060,6 +55146,7 @@ class $$InvoiceRevisionsTableTableManager
                 approvalId: approvalId,
                 creditAmount: creditAmount,
                 taxCreditAmount: taxCreditAmount,
+                customerBalanceCreditAmount: customerBalanceCreditAmount,
                 createdAt: createdAt,
                 businessTransactionId: businessTransactionId,
                 rowid: rowid,
@@ -55081,6 +55168,7 @@ class $$InvoiceRevisionsTableTableManager
                 Value<String?> approvalId = const Value.absent(),
                 Value<int?> creditAmount = const Value.absent(),
                 Value<int?> taxCreditAmount = const Value.absent(),
+                Value<int?> customerBalanceCreditAmount = const Value.absent(),
                 required DateTime createdAt,
                 required String businessTransactionId,
                 Value<int> rowid = const Value.absent(),
@@ -55100,6 +55188,7 @@ class $$InvoiceRevisionsTableTableManager
                 approvalId: approvalId,
                 creditAmount: creditAmount,
                 taxCreditAmount: taxCreditAmount,
+                customerBalanceCreditAmount: customerBalanceCreditAmount,
                 createdAt: createdAt,
                 businessTransactionId: businessTransactionId,
                 rowid: rowid,

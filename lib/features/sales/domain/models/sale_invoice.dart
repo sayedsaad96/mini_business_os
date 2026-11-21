@@ -73,12 +73,14 @@ class SaleInvoice {
   final String invoiceNumber;
   final String customerId;
   final String? customerName;
+  final bool customerIsWalkIn;
   final Money subtotal;
   final Money discountAmount;
   final Money taxAmount;
   final Money totalAmount;
   final Money paidAmount;
   final Money remainingAmount;
+  final Money customerBalanceCredit;
   final PaymentStatus paymentStatus;
   final SaleStatus status;
   final String? cancellationReason;
@@ -96,12 +98,14 @@ class SaleInvoice {
     required this.invoiceNumber,
     required this.customerId,
     this.customerName,
+    this.customerIsWalkIn = false,
     required this.subtotal,
     required this.discountAmount,
     required this.taxAmount,
     required this.totalAmount,
     required this.paidAmount,
     required this.remainingAmount,
+    this.customerBalanceCredit = const Money(0),
     required this.paymentStatus,
     this.status = SaleStatus.completed,
     this.cancellationReason,
@@ -123,12 +127,14 @@ class SaleInvoice {
     String? invoiceNumber,
     String? customerId,
     String? customerName,
+    bool? customerIsWalkIn,
     Money? subtotal,
     Money? discountAmount,
     Money? taxAmount,
     Money? totalAmount,
     Money? paidAmount,
     Money? remainingAmount,
+    Money? customerBalanceCredit,
     PaymentStatus? paymentStatus,
     SaleStatus? status,
     String? cancellationReason,
@@ -146,12 +152,14 @@ class SaleInvoice {
       invoiceNumber: invoiceNumber ?? this.invoiceNumber,
       customerId: customerId ?? this.customerId,
       customerName: customerName ?? this.customerName,
+      customerIsWalkIn: customerIsWalkIn ?? this.customerIsWalkIn,
       subtotal: subtotal ?? this.subtotal,
       discountAmount: discountAmount ?? this.discountAmount,
       taxAmount: taxAmount ?? this.taxAmount,
       totalAmount: totalAmount ?? this.totalAmount,
       paidAmount: paidAmount ?? this.paidAmount,
       remainingAmount: remainingAmount ?? this.remainingAmount,
+      customerBalanceCredit: customerBalanceCredit ?? this.customerBalanceCredit,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       status: status ?? this.status,
       cancellationReason: cancellationReason ?? this.cancellationReason,

@@ -21,14 +21,17 @@ class InvoiceSettlement {
   final BigInt credited;
   final BigInt priceCredit;
   final BigInt taxCredit;
+  final BigInt customerBalanceCredit;
 
   InvoiceSettlement({
     required this.allocated,
     required this.credited,
     BigInt? priceCredit,
     BigInt? taxCredit,
+    BigInt? customerBalanceCredit,
   }) : priceCredit = priceCredit ?? BigInt.zero,
-       taxCredit = taxCredit ?? BigInt.zero;
+       taxCredit = taxCredit ?? BigInt.zero,
+       customerBalanceCredit = customerBalanceCredit ?? BigInt.zero;
 
   int outstanding(int original) {
     final remaining = BigInt.from(original) - allocated - credited;
@@ -82,11 +85,7 @@ class PaymentAllocator {
         return _targets(scope, currency, includeReview: true);
       });
 
-  Future<List<PaymentTarget>> _targets(
-    PaymentScope scope,
-    Currency currency, {
-    bool includeReview = false,
-  }) async {
+  Future<DateTime?> _legacyPaymentCutoff(PaymentScope scope) async {
     final kind = _InvoiceKind(scope.partyType);
     final oldVoucher =
         await (_db.select(_db.partyTransactions)
@@ -108,7 +107,63 @@ class PaymentAllocator {
               ..orderBy([(entry) => OrderingTerm.desc(entry.createdAt)])
               ..limit(1))
             .getSingleOrNull();
-    final cutoff = oldVoucher?.createdAt;
+    return oldVoucher?.createdAt;
+  }
+
+  /// Looks up an identified invoice even when ordinary allocation lists omit it.
+  Future<({
+    Money outstanding,
+    int issuedOutstanding,
+    int issuedPaid,
+    int issuedTotal,
+  })> invoiceDebtForCorrection(PaymentScope scope, String invoiceId) async {
+    await _requireParty(scope);
+    final kind = _InvoiceKind(scope.partyType);
+    final currency = await currencyFor(scope.merchantId);
+    final source = await _db.customSelect(
+      '''
+      SELECT created_at, remaining_amount, paid_amount, total_amount
+      FROM ${kind.table}
+      WHERE id = ? AND merchant_id = ? AND branch_id = ? AND ${kind.partyColumn} = ?
+        AND status = ?
+      ''',
+      variables: [
+        Variable(invoiceId),
+        Variable(scope.merchantId),
+        Variable(scope.branchId),
+        Variable(scope.partyId),
+        Variable(kind.openStatus),
+      ],
+      readsFrom: {_db.sales, _db.purchases},
+    ).getSingleOrNull();
+    if (source == null) throw StateError('الفاتورة غير متاحة للتحقق من التسوية');
+    final issuedOutstanding = source.read<int>('remaining_amount');
+    if (issuedOutstanding < 0) {
+      throw StateError('رصيد الفاتورة عند الإصدار يحتاج مراجعة');
+    }
+    if (issuedOutstanding > 0) {
+      final cutoff = await _legacyPaymentCutoff(scope);
+      if (cutoff != null && !source.read<DateTime>('created_at').isAfter(cutoff)) {
+        throw StateError('دفعات الفاتورة السابقة تحتاج مراجعة قبل التصحيح');
+      }
+    }
+    final settlements = await invoiceSettlements(scope.partyType, [invoiceId]);
+    final outstanding = settlements[invoiceId]?.outstanding(issuedOutstanding);
+    return (
+      outstanding: Money(outstanding ?? issuedOutstanding, currency: currency),
+      issuedOutstanding: issuedOutstanding,
+      issuedPaid: source.read<int>('paid_amount'),
+      issuedTotal: source.read<int>('total_amount'),
+    );
+  }
+
+  Future<List<PaymentTarget>> _targets(
+    PaymentScope scope,
+    Currency currency, {
+    bool includeReview = false,
+  }) async {
+    final kind = _InvoiceKind(scope.partyType);
+    final cutoff = await _legacyPaymentCutoff(scope);
     final invoices = await _db
         .customSelect(
           '''
@@ -387,19 +442,19 @@ class PaymentAllocator {
       final rows = await _db
           .customSelect(
             '''
-        SELECT a.invoice_id AS id, a.signed_amount AS allocated, 0 AS credited, 0 AS price_credit, 0 AS tax_credit
+        SELECT a.invoice_id AS id, a.signed_amount AS allocated, 0 AS credited, 0 AS price_credit, 0 AS tax_credit, 0 AS account_credit
         FROM payment_allocations a JOIN ${kind.table} i ON i.id = a.invoice_id
         JOIN merchants m ON m.id = i.merchant_id AND m.currency = a.currency
         WHERE a.party_type = ? AND a.invoice_id IN ($placeholders)
           AND a.merchant_id = i.merchant_id AND a.branch_id = i.branch_id AND a.party_id = i.${kind.partyColumn}
         UNION ALL
-        SELECT r.source_invoice_id AS id, 0, r.total_amount, 0, 0
+        SELECT r.source_invoice_id AS id, 0, r.total_amount, 0, 0, 0
         FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
         WHERE r.source_invoice_id IN ($placeholders) AND r.return_type = ? AND r.refund_method = 'customer_balance'
           AND r.total_amount > 0
           AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
         UNION ALL
-        SELECT r.source_invoice_id AS id, 0, t.amount, 0, 0
+        SELECT r.source_invoice_id AS id, 0, t.amount, 0, 0, 0
         FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
         JOIN party_transactions t ON t.reference_id = r.id AND t.merchant_id = r.merchant_id
           AND t.branch_id = r.branch_id AND t.party_id = r.party_id
@@ -408,7 +463,8 @@ class PaymentAllocator {
           AND t.party_type = 'customer' AND t.transaction_type = 'return' AND t.direction = 'credit'
           AND t.amount > 0
         UNION ALL
-        SELECT v.invoice_id AS id, 0, v.credit_amount, v.credit_amount, v.tax_credit_amount
+        SELECT v.invoice_id AS id, 0, v.credit_amount, v.credit_amount, v.tax_credit_amount,
+          COALESCE(v.customer_balance_credit_amount, 0)
         FROM invoice_revisions v JOIN ${kind.table} i ON i.id = v.invoice_id
         WHERE v.invoice_id IN ($placeholders) AND v.invoice_kind = ?
           AND v.merchant_id = i.merchant_id AND v.branch_id = i.branch_id
@@ -449,6 +505,8 @@ class PaymentAllocator {
               BigInt.from(row.read<int>('price_credit')),
           taxCredit: (previous?.taxCredit ?? BigInt.zero) +
               BigInt.from(row.read<int>('tax_credit')),
+          customerBalanceCredit: (previous?.customerBalanceCredit ?? BigInt.zero) +
+              BigInt.from(row.read<int>('account_credit')),
         );
       }
     }
@@ -457,12 +515,14 @@ class PaymentAllocator {
 
   /// Releases excess assigned amounts when an invoice is credited to the party.
   /// The original voucher and bank movement stay posted.
-  Future<void> releaseExcess(
+  Future<List<PaymentAllocationEntry>> releaseExcess(
     PaymentScope scope,
     String invoiceId, {
     int? originalOutstanding,
+    DateTime? effectiveAt,
   }) async {
     final allocations = _db.paymentAllocations;
+    final currency = await currencyFor(scope.merchantId);
     final rows =
         await (_db.select(allocations)
               ..where(
@@ -471,14 +531,15 @@ class PaymentAllocator {
                     a.branchId.equals(scope.branchId) &
                     a.partyType.equals(scope.partyType.toDbString()) &
                     a.partyId.equals(scope.partyId) &
-                    a.invoiceId.equals(invoiceId),
+                    a.invoiceId.equals(invoiceId) &
+                    a.currency.equals(currency.code),
               )
               ..orderBy([
                 (a) => OrderingTerm.desc(a.createdAt),
                 (a) => OrderingTerm.desc(a.id),
               ]))
             .get();
-    if (rows.isEmpty) return;
+    if (rows.isEmpty) return const [];
 
     var assignedLimit = BigInt.zero;
     if (originalOutstanding != null) {
@@ -496,10 +557,10 @@ class PaymentAllocator {
           (sum, entry) => sum + BigInt.from(entry.signedAmount),
         ) -
         assignedLimit;
-    if (release <= BigInt.zero) return;
+    if (release <= BigInt.zero) return const [];
 
-    final now = DateTime.now();
-    final corrections = <PaymentAllocationsCompanion>[];
+    final now = effectiveAt ?? DateTime.now();
+    final corrections = <PaymentAllocationEntry>[];
     for (final entry in _activeAllocations(rows)) {
       if (release == BigInt.zero) break;
       final assigned = BigInt.from(entry.signedAmount);
@@ -517,6 +578,7 @@ class PaymentAllocator {
       throw StateError('سجل تخصيص الفاتورة غير متوازن');
     }
     await _db.batch((batch) => batch.insertAll(allocations, corrections));
+    return corrections;
   }
 
   /// Compensates only assignments still effective on the voucher being reversed.
@@ -556,12 +618,12 @@ class PaymentAllocator {
     return rows.where((a) => a.signedAmount > 0 && !reversed.contains(a.id));
   }
 
-  PaymentAllocationsCompanion _copyAllocation(
+  PaymentAllocationEntry _copyAllocation(
     PaymentAllocationEntry from,
     int amount,
     DateTime date, {
     String? reverses,
-  }) => PaymentAllocationsCompanion.insert(
+  }) => PaymentAllocationEntry(
     id: _uuid.v4(),
     merchantId: from.merchantId,
     branchId: from.branchId,
@@ -569,11 +631,11 @@ class PaymentAllocator {
     partyId: from.partyId,
     invoiceId: from.invoiceId,
     paymentId: from.paymentId,
-    installmentId: Value(from.installmentId),
+    installmentId: from.installmentId,
     signedAmount: amount,
     currency: from.currency,
-    reversesAllocationId: Value(reverses),
-    createdAt: Value(date),
+    reversesAllocationId: reverses,
+    createdAt: date,
   );
 
   Future<PaymentAllocationSummary?> summary(
