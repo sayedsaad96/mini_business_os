@@ -13,6 +13,7 @@ abstract class ReturnRepository {
     required ReturnRecord returnRecord,
     required List<ReturnItemRecord> items,
     String? sourceSaleId,
+    String? approvalId,
   });
 
   /// Processes a purchase return to supplier ("مرتجع مشتريات").
@@ -22,6 +23,7 @@ abstract class ReturnRepository {
     required ReturnRecord returnRecord,
     required List<ReturnItemRecord> items,
     String? sourcePurchaseId,
+    String? approvalId,
   });
 
   /// Processes an item exchange ("استبدال").
@@ -33,6 +35,8 @@ abstract class ReturnRepository {
     required SaleInvoice newSale,
     required List<SaleItem> newItems,
     required List<SalePayment> payments,
+    String? approvalId,
+    String? replacementApprovalId,
   });
 
   /// Cancels / Voids a posted sale invoice without hard delete ("إلغاء الفاتورة").
@@ -44,6 +48,7 @@ abstract class ReturnRepository {
     required String merchantId,
     required String branchId,
     required String reason,
+    String? approvalId,
   });
 
   /// Cancels / Voids a posted purchase invoice without hard delete.
@@ -54,6 +59,7 @@ abstract class ReturnRepository {
     required String merchantId,
     required String branchId,
     required String reason,
+    String? approvalId,
   });
 
   /// Retrieves list of return transactions with optional filters.

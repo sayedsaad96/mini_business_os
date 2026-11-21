@@ -25,7 +25,7 @@ void main() {
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     saleRepo = SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db));
-    returnRepo = ReturnRepositoryImpl(db, saleRepo);
+    returnRepo = ReturnRepositoryImpl.forTesting(db, saleRepo);
 
     // 1. Setup Base Data
     await db.into(db.merchants).insert(

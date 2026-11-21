@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import '../../../purchases/domain/repositories/purchase_repository.dart';
@@ -168,6 +169,7 @@ class ReturnCubit extends Cubit<ReturnState> {
   }
 
   void updateItemQuantity(int index, Quantity newQty) {
+    if (state.isSubmitting || isClosed) return;
     if (index < 0 || index >= state.items.length) return;
     final updatedList = List<ReturnItemRecord>.from(state.items);
     final current = updatedList[index];
@@ -181,6 +183,7 @@ class ReturnCubit extends Cubit<ReturnState> {
   }
 
   void toggleItemCondition(int index, ReturnCondition condition) {
+    if (state.isSubmitting || isClosed) return;
     if (index < 0 || index >= state.items.length) return;
     final updatedList = List<ReturnItemRecord>.from(state.items);
     updatedList[index] = updatedList[index].copyWith(condition: condition);
@@ -188,32 +191,39 @@ class ReturnCubit extends Cubit<ReturnState> {
   }
 
   void removeItem(int index) {
+    if (state.isSubmitting || isClosed) return;
     if (index < 0 || index >= state.items.length) return;
     final updatedList = List<ReturnItemRecord>.from(state.items)..removeAt(index);
     emit(state.copyWith(items: updatedList));
   }
 
   void addItem(ReturnItemRecord item) {
+    if (state.isSubmitting || isClosed) return;
     final updatedList = List<ReturnItemRecord>.from(state.items)..add(item);
     emit(state.copyWith(items: updatedList));
   }
 
   void setRefundMethod(RefundMethod method) {
+    if (state.isSubmitting || isClosed) return;
     emit(state.copyWith(refundMethod: method));
   }
 
   void setMoneyAccount(String? accountId) {
+    if (state.isSubmitting || isClosed) return;
     emit(state.copyWith(selectedMoneyAccountId: accountId));
   }
 
   void setNotes(String? notes) {
+    if (state.isSubmitting || isClosed) return;
     emit(state.copyWith(notes: notes));
   }
 
   Future<void> submitReturn({
     required String merchantId,
     required String branchId,
+    Future<String?> Function(PostingApprovalRequired)? requestApproval,
   }) async {
+    if (state.isSubmitting || isClosed) return;
     if (state.items.isEmpty) {
       emit(state.copyWith(errorMessage: 'يرجى اختيار صنف واحد على الأقل للإرجاع'));
       return;
@@ -251,19 +261,35 @@ class ReturnCubit extends Cubit<ReturnState> {
 
       final itemsWithReturnId = state.items.map((i) => i.copyWith(returnId: returnId)).toList();
 
-      if (state.returnType == ReturnType.saleReturn) {
-        await _returnRepo.processSaleReturn(
+      Future<void> post([String? approvalId]) {
+        if (record.returnType == ReturnType.saleReturn) {
+          return _returnRepo.processSaleReturn(
           returnRecord: record,
           items: itemsWithReturnId,
-          sourceSaleId: state.sourceInvoiceId,
+          sourceSaleId: record.sourceInvoiceId,
+          approvalId: approvalId,
         );
-      } else {
-        await _returnRepo.processPurchaseReturn(
+        }
+        return _returnRepo.processPurchaseReturn(
           returnRecord: record,
           items: itemsWithReturnId,
-          sourcePurchaseId: state.sourceInvoiceId,
+          sourcePurchaseId: record.sourceInvoiceId,
+          approvalId: approvalId,
         );
       }
+      try {
+        await post();
+      } on PostingApprovalRequired catch (review) {
+        if (requestApproval == null) rethrow;
+        final approvalId = await requestApproval(review);
+        if (isClosed) return;
+        if (approvalId == null) {
+          emit(state.copyWith(isSubmitting: false));
+          return;
+        }
+        await post(approvalId);
+      }
+      if (isClosed) return;
 
       emit(state.copyWith(
         isSubmitting: false,
@@ -271,6 +297,7 @@ class ReturnCubit extends Cubit<ReturnState> {
         createdReturnId: returnId,
       ));
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل حفظ المرتجع: $e'));
     }
   }

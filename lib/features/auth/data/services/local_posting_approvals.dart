@@ -154,15 +154,19 @@ class LocalPostingApprovals {
               approvedByUserId: Value(approver.id),
               actionType: switch (terms) {
                 ExpenseApprovalTerms() => 'expense',
+                ReturnApprovalTerms() =>
+                  _isVoid(request.action) ? 'cancellation' : 'refund',
                 CheckoutApprovalTerms(:final discountMinor)
                     when discountMinor > 0 =>
                   'discount',
                 _ => 'priceOverride',
               },
               targetEntityId: request.transactionId,
-              targetEntityDescription: terms is ExpenseApprovalTerms
-                  ? terms.categoryName
-                  : 'فاتورة نقطة بيع',
+              targetEntityDescription: switch (terms) {
+                ExpenseApprovalTerms() => terms.categoryName,
+                ReturnApprovalTerms() => terms.description,
+                _ => 'فاتورة نقطة بيع',
+              },
               requestedValue: terms.amountMinor.toString(),
               policyLimit: current.requiredRole.arabicName,
               status: emergency ? 'emergencyOverride' : 'approvedLocally',
@@ -184,6 +188,11 @@ class LocalPostingApprovals {
     final terms = switch (request.action) {
       saleCheckoutAction => request.checkoutTerms,
       expenseRecordAction => request.expenseTerms,
+      saleReturnAction ||
+      purchaseReturnAction ||
+      saleExchangeAction ||
+      saleVoidAction ||
+      purchaseVoidAction => request.returnTerms,
       _ => null,
     };
     if (request.transactionId.isEmpty ||
@@ -215,6 +224,9 @@ class LocalPostingApprovals {
     if (terms is ExpenseApprovalTerms) {
       return _expenseRequirement(request, context, terms, role);
     }
+    if (terms is ReturnApprovalTerms) {
+      return _returnRequirement(request, context, terms, role);
+    }
     return _checkoutRequirement(
       request,
       context,
@@ -222,6 +234,67 @@ class LocalPostingApprovals {
       role,
     );
   }
+
+  bool _isVoid(String action) =>
+      action == saleVoidAction || action == purchaseVoidAction;
+
+  Future<PostingApprovalRequired?> _returnRequirement(
+    PostingRequest request,
+    PostingContext context,
+    ReturnApprovalTerms terms,
+    UserRole? role,
+  ) async {
+    if (role == UserRole.owner) return null;
+    if (role == null ||
+        role == UserRole.viewer ||
+        (role == UserRole.accountant && request.action == saleExchangeAction)) {
+      throw StateError('لا يملك الموظف صلاحية تنفيذ هذه العملية');
+    }
+    final cancelling = _isVoid(request.action);
+    bool allows(PolicyLimit policy) =>
+        terms.currency == policy.maxRefundAmount.currency.code &&
+        terms.amountMinor <= policy.maxRefundAmount.minorUnits &&
+        (!cancelling || policy.canCancelInvoice);
+    final actor = await _policies.getPolicyForRole(
+      merchantId: context.merchantId,
+      role: role,
+    );
+    if (terms.currency != actor.maxRefundAmount.currency.code) {
+      throw StateError('عملة العملية لا تطابق سياسة رد المبالغ');
+    }
+    if (allows(actor)) return null;
+    final manager = role == UserRole.cashier
+        ? await _policies.getPolicyForRole(
+            merchantId: context.merchantId,
+            role: UserRole.manager,
+          )
+        : null;
+    final reviewer = manager != null && allows(manager)
+        ? UserRole.manager
+        : UserRole.owner;
+    return PostingApprovalRequired(
+      'تتطلب هذه العملية موافقة ${reviewer.arabicName}',
+      request: request,
+      context: context,
+      requiredRole: reviewer,
+      policyRevision: _hash([
+        'return-policy-v1',
+        request.action,
+        _refundPolicySnapshot(actor),
+        if (manager != null) _refundPolicySnapshot(manager),
+        terms.shiftId,
+      ]),
+    );
+  }
+
+  List<Object?> _refundPolicySnapshot(PolicyLimit policy) => [
+    policy.id,
+    policy.role.name,
+    policy.revision,
+    policy.maxRefundAmount.minorUnits,
+    policy.maxRefundAmount.currency.code,
+    policy.canCancelInvoice,
+  ];
 
   Future<PostingApprovalRequired?> _expenseRequirement(
     PostingRequest request,
@@ -395,6 +468,15 @@ class LocalPostingApprovals {
   ) async {
     if (request.action == saleCheckoutAction) {
       return _saleExists(request.transactionId, context);
+    }
+    if (request.returnTerms != null) {
+      return await (_db.select(_db.postingReceipts)..where(
+                (row) =>
+                    row.transactionId.equals(request.transactionId) &
+                    row.merchantId.equals(context.merchantId),
+              ))
+              .getSingleOrNull() !=
+          null;
     }
     return await (_db.select(_db.expenses)..where(
               (row) =>

@@ -6,6 +6,12 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/models/checkout_approval_required.dart';
+import '../../../auth/domain/models/posting_approval_required.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
+import '../../../auth/presentation/cubit/staff_auth_state.dart';
+import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
 import '../../../products/domain/models/product.dart';
 import '../../../products/domain/repositories/product_repository.dart';
 import '../../../sales/domain/models/sale_payment.dart';
@@ -39,6 +45,45 @@ class _ExchangeScreenView extends StatefulWidget {
 class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
   String? _merchantId;
   String? _branchId;
+  ModalRoute<dynamic>? _approvalRoute;
+
+  @override
+  void dispose() {
+    final route = _approvalRoute;
+    if (route != null && route.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    super.dispose();
+  }
+
+  Future<String?> _requestApproval(PostingApprovalRequired review, {bool checkout = false}) async {
+    if (!mounted) return null;
+    final auth = getIt<StaffAuthService>();
+    final sessionId = review.context.sessionId;
+    if (auth.activeSession?.id != sessionId) return null;
+    try {
+      final result = await showDialog<String>(context: context, barrierDismissible: false, builder: (dialogContext) {
+        final route = ModalRoute.of(dialogContext);
+        _approvalRoute = route;
+        void dismiss() {
+          if (auth.activeSession?.id != sessionId && route != null && route.isActive) route.navigator?.removeRoute(route);
+        }
+        if (auth.activeSession?.id != sessionId) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+          return const SizedBox.shrink();
+        }
+        return BlocListener<StaffAuthCubit, StaffAuthState>(
+          bloc: getIt<StaffAuthCubit>(), listener: (_, _) => dismiss(),
+          child: checkout ? ManagerOverrideDialog.forCheckout(review as CheckoutApprovalRequired) : ManagerOverrideDialog.forReturn(review),
+        );
+      });
+      return mounted && auth.activeSession?.id == sessionId ? result : null;
+    } finally {
+      _approvalRoute = null;
+    }
+  }
 
   @override
   void initState() {
@@ -580,6 +625,8 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                 context.read<ExchangeCubit>().submitExchange(
                       merchantId: _merchantId!,
                       branchId: _branchId!,
+                      requestApproval: _requestApproval,
+                      requestCheckoutApproval: (review) => _requestApproval(review, checkout: true),
                     );
               }
             : null,

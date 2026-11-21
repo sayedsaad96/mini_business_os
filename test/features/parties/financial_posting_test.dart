@@ -280,7 +280,7 @@ void main() {
       expect(shift.cashCollections, const Money(0));
       expect(shift.expectedCash, const Money(700));
 
-      await ReturnRepositoryImpl(db, sales).cancelSaleInvoice(
+      await ReturnRepositoryImpl.forTesting(db, sales).cancelSaleInvoice(
         saleId: 'first',
         merchantId: merchant,
         branchId: branch,
@@ -681,7 +681,7 @@ void main() {
 
   test('cancelling an allocated invoice releases its voucher amount without a bank refund', () async {
     await parties.recordPartyTransaction(receipt('collection', 25000));
-    await ReturnRepositoryImpl(db, sales).cancelSaleInvoice(
+    await ReturnRepositoryImpl.forTesting(db, sales).cancelSaleInvoice(
       saleId: 'first',
       merchantId: merchant,
       branchId: branch,
@@ -764,7 +764,7 @@ void main() {
             ),
           );
       await parties.recordPartyTransaction(receipt('collection', 9000));
-      await ReturnRepositoryImpl(db, sales).processSaleReturn(
+      await ReturnRepositoryImpl.forTesting(db, sales).processSaleReturn(
         returnRecord: ReturnRecord(
           id: 'return',
           merchantId: merchant,

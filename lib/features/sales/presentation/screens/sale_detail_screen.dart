@@ -6,6 +6,11 @@ import 'package:intl/intl.dart' hide TextDirection;
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../returns/domain/repositories/return_repository.dart';
+import '../../../auth/domain/models/posting_approval_required.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
+import '../../../auth/presentation/cubit/staff_auth_state.dart';
+import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
 import '../../domain/models/sale_invoice.dart';
 import '../../domain/models/sale_item.dart';
 import '../../domain/models/sale_payment.dart';
@@ -26,8 +31,61 @@ class SaleDetailScreen extends StatelessWidget {
   }
 }
 
-class _SaleDetailScreenView extends StatelessWidget {
+class _SaleDetailScreenView extends StatefulWidget {
   const _SaleDetailScreenView();
+
+  @override
+  State<_SaleDetailScreenView> createState() => _SaleDetailScreenViewState();
+}
+
+class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
+  bool _cancelInProgress = false;
+  ModalRoute<dynamic>? _approvalRoute;
+
+  @override
+  void dispose() {
+    final route = _approvalRoute;
+    if (route != null && route.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    super.dispose();
+  }
+
+  Future<String?> _requestApproval(PostingApprovalRequired review) async {
+    if (!mounted) return null;
+    final auth = getIt<StaffAuthService>();
+    final sessionId = review.context.sessionId;
+    if (auth.activeSession?.id != sessionId) return null;
+    try {
+      final result = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          final route = ModalRoute.of(dialogContext);
+          _approvalRoute = route;
+          void dismissIfSessionChanged() {
+            if (auth.activeSession?.id != sessionId && route != null && route.isActive) {
+              route.navigator?.removeRoute(route);
+            }
+          }
+          if (auth.activeSession?.id != sessionId) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => dismissIfSessionChanged());
+            return const SizedBox.shrink();
+          }
+          return BlocListener<StaffAuthCubit, StaffAuthState>(
+            bloc: getIt<StaffAuthCubit>(),
+            listener: (_, _) => dismissIfSessionChanged(),
+            child: ManagerOverrideDialog.forReturn(review),
+          );
+        },
+      );
+      return mounted && auth.activeSession?.id == sessionId ? result : null;
+    } finally {
+      _approvalRoute = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -406,6 +464,7 @@ class _SaleDetailScreenView extends StatelessWidget {
   }
 
   void _confirmCancelSale(BuildContext context, SaleInvoice sale) {
+    if (_cancelInProgress) return;
     final reasonController = TextEditingController();
 
     showDialog(
@@ -446,6 +505,7 @@ class _SaleDetailScreenView extends StatelessWidget {
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () async {
+                  if (_cancelInProgress) return;
                   final reason = reasonController.text.trim();
                   if (reason.isEmpty) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -456,15 +516,24 @@ class _SaleDetailScreenView extends StatelessWidget {
                     );
                     return;
                   }
+                  _cancelInProgress = true;
                   Navigator.pop(dialogCtx);
                   try {
                     final returnRepo = getIt<ReturnRepository>();
-                    await returnRepo.cancelSaleInvoice(
+                    Future<void> post([String? approvalId]) => returnRepo.cancelSaleInvoice(
                       saleId: sale.id,
                       merchantId: sale.merchantId,
                       branchId: sale.branchId,
                       reason: reason,
+                      approvalId: approvalId,
                     );
+                    try {
+                      await post();
+                    } on PostingApprovalRequired catch (review) {
+                      final approvalId = await _requestApproval(review);
+                      if (!mounted || approvalId == null) return;
+                      await post(approvalId);
+                    }
                     if (context.mounted) {
                       context.read<SalesCubit>().loadSaleDetails(sale.id);
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -483,6 +552,8 @@ class _SaleDetailScreenView extends StatelessWidget {
                         ),
                       );
                     }
+                  } finally {
+                    _cancelInProgress = false;
                   }
                 },
                 child: const Text('تأكيد الإلغاء'),

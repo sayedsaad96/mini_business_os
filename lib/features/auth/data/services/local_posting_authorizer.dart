@@ -43,6 +43,7 @@ class LocalPostingAuthorizer
       branchId: request.branchId,
       sessionId: sessionId,
       action: request.action,
+      shiftId: request.returnTerms?.shiftId,
     );
   }
 
@@ -59,7 +60,8 @@ class LocalPostingAuthorizer
       action: request.action,
     );
     if (request.action == saleCheckoutAction ||
-        request.action == expenseRecordAction) {
+        request.action == expenseRecordAction ||
+        request.returnTerms != null) {
       await _approvals.authorize(request, context);
     }
   }
@@ -74,6 +76,11 @@ class LocalPostingAuthorizer
     final supported = switch (request.action) {
       saleCheckoutAction => request.checkoutTerms != null,
       expenseRecordAction => request.expenseTerms != null,
+      saleReturnAction ||
+      purchaseReturnAction ||
+      saleExchangeAction ||
+      saleVoidAction ||
+      purchaseVoidAction => request.returnTerms != null,
       expenseReverseAction || shiftOpenAction => request.approvalId == null,
       _ => false,
     };
@@ -87,6 +94,7 @@ class LocalPostingAuthorizer
     String? branchId,
     required String sessionId,
     String action = saleCheckoutAction,
+    String? shiftId,
     String? cashierId,
     String? deviceId,
   }) async {
@@ -119,7 +127,12 @@ class LocalPostingAuthorizer
         .getSingleOrNull();
     final allowedRoles = switch (action) {
       expenseReverseAction => const {UserRole.owner},
-      expenseRecordAction || shiftOpenAction => const {
+      expenseRecordAction ||
+      shiftOpenAction ||
+      saleReturnAction ||
+      purchaseReturnAction ||
+      saleVoidAction ||
+      purchaseVoidAction => const {
         UserRole.owner,
         UserRole.manager,
         UserRole.cashier,
@@ -142,6 +155,7 @@ class LocalPostingAuthorizer
       writerEpoch: 1,
       actorId: session.userId,
       sessionId: session.id,
+      shiftId: shiftId,
     );
     verifyCurrentSession(context);
     return context;

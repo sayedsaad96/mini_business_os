@@ -180,15 +180,21 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
       ),
       GoRoute(
         path: '/returns/new',
-        builder: (context, state) => ReturnFormScreen(
-          saleId: state.uri.queryParameters['saleId'],
-          purchaseId: state.uri.queryParameters['purchaseId'],
+        builder: (context, state) => _StaffAccessScreen(
+          roles: const {UserRole.owner, UserRole.manager, UserRole.cashier, UserRole.accountant},
+          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل المرتجعات',
+          builder: (_) => ReturnFormScreen(
+            saleId: state.uri.queryParameters['saleId'],
+            purchaseId: state.uri.queryParameters['purchaseId'],
+          ),
         ),
       ),
       GoRoute(
         path: '/exchanges/new',
-        builder: (context, state) => ExchangeScreen(
-          saleId: state.uri.queryParameters['saleId'],
+        builder: (context, state) => _StaffAccessScreen(
+          roles: const {UserRole.owner, UserRole.manager, UserRole.cashier},
+          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل الاستبدال',
+          builder: (_) => ExchangeScreen(saleId: state.uri.queryParameters['saleId']),
         ),
       ),
       GoRoute(

@@ -21,12 +21,27 @@ import 'package:mini_business_os/features/backup/data/services/backup_deserializ
 import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
 import 'package:mini_business_os/features/expenses/domain/models/expense.dart';
 import 'package:mini_business_os/features/expenses/domain/repositories/expense_repository.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_enums.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_record.dart';
+import 'package:mini_business_os/features/returns/domain/repositories/return_repository.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/repositories/sale_repository.dart';
 import 'package:mini_business_os/features/shifts/domain/repositories/shift_repository.dart';
 
 import '../../support/staff_pin_fixture.dart';
+
+Future<PostingApprovalRequired> _postingReview(
+  Future<void> Function() attempt,
+) async {
+  try {
+    await attempt();
+    throw TestFailure('Expected an approval review');
+  } on PostingApprovalRequired catch (review) {
+    return review;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -254,6 +269,145 @@ void main() {
       expect(await db.select(db.syncOutbox).get(), isEmpty);
     },
   );
+
+  test('a cashier cannot credit a customer return above the refund limit without approval', () async {
+    await createStaff(UserRole.manager, pin: '9062');
+    await enter(await createStaff(UserRole.cashier));
+    final date = DateTime(2026, 11, 21);
+    const amount = Money(50001);
+    final record = ReturnRecord(
+      id: 'return',
+      merchantId: 'merchant',
+      branchId: 'branch',
+      returnNumber: '',
+      returnType: ReturnType.saleReturn,
+      partyId: 'customer',
+      subtotal: amount,
+      totalAmount: amount,
+      refundMethod: RefundMethod.customerBalance,
+      createdAt: date,
+    );
+    const line = ReturnItemRecord(
+      id: 'return-line',
+      returnId: 'return',
+      productId: 'product',
+      productName: 'Product',
+      unitId: 'unit',
+      quantity: Quantity(1),
+      unitCost: Money(0),
+      unitPrice: amount,
+      totalAmount: amount,
+    );
+    final save = getIt<ReturnRepository>().processSaleReturn;
+    final review = await _postingReview(
+      () => save(returnRecord: record, items: [line]),
+    );
+    expect(review.requiredRole, UserRole.manager);
+    expect(await db.select(db.returns).get(), isEmpty);
+    expect(await db.select(db.partyTransactions).get(), isEmpty);
+
+    final approvalId = await approve(review);
+    await expectLater(
+      save(
+        returnRecord: record,
+        items: [line.copyWith(condition: ReturnCondition.damaged)],
+        approvalId: approvalId,
+      ),
+      throwsStateError,
+    );
+    expect(
+      await save(returnRecord: record, items: [line], approvalId: approvalId),
+      record.id,
+    );
+    expect(
+      await save(returnRecord: record, items: [line], approvalId: approvalId),
+      record.id,
+    );
+    expect((await db.select(db.customers).getSingle()).currentBalance, -50001);
+    expect(await db.select(db.returns).get(), hasLength(1));
+    expect(
+      (await db.select(db.postingReceipts).getSingle()).action,
+      saleReturnAction,
+    );
+  });
+
+  test('a cash refund requires the operator shift and records the ledger attribution', () async {
+    await seedExpenseAccount('drawer', type: 'cash');
+    final cashier = await createStaff(UserRole.cashier);
+    await enter(cashier);
+    final record = ReturnRecord(
+      id: 'drawer-return',
+      merchantId: 'merchant',
+      branchId: 'branch',
+      returnNumber: '',
+      returnType: ReturnType.saleReturn,
+      subtotal: const Money(1000),
+      totalAmount: const Money(1000),
+      refundMethod: RefundMethod.cash,
+      moneyAccountId: 'drawer',
+      createdAt: DateTime(2026, 11, 21),
+    );
+    const line = ReturnItemRecord(
+      id: 'drawer-line',
+      returnId: 'drawer-return',
+      productId: 'product',
+      productName: 'Product',
+      quantity: Quantity(1),
+      unitCost: Money(0),
+      unitPrice: Money(1000),
+      totalAmount: Money(1000),
+    );
+    Future<String> refund() => getIt<ReturnRepository>().processSaleReturn(
+      returnRecord: record,
+      items: [line],
+    );
+    await expectLater(refund(), throwsStateError);
+    expect(await db.select(db.returns).get(), isEmpty);
+    final shift = await getIt<ShiftRepository>().openShift(
+      merchantId: 'merchant',
+      branchId: 'branch',
+      openingCash: const Money(0),
+    );
+    expect(await refund(), record.id);
+    final movement = (await db.select(db.moneyAccountMovements).get())
+        .singleWhere((row) => row.kind == 'customer_refund');
+    expect(movement.actorId, cashier);
+    expect(movement.deviceId, 'device');
+    expect(movement.shiftId, shift.id);
+    expect(movement.signedAmount, -1000);
+  });
+
+  test('cashier requires approval to void an invoice', () async {
+    await createStaff(UserRole.manager, pin: '9062');
+    await enter(await createStaff(UserRole.cashier));
+    final saleId = await post();
+    Future<void> cancel({
+      String reason = 'Customer changed order',
+      String? approvalId,
+    }) => getIt<ReturnRepository>().cancelSaleInvoice(
+      saleId: saleId,
+      merchantId: 'merchant',
+      branchId: 'branch',
+      reason: reason,
+      approvalId: approvalId,
+    );
+    final review = await _postingReview(cancel);
+    expect(review.requiredRole, UserRole.manager);
+    expect((await db.select(db.sales).getSingle()).status, 'completed');
+    final approvalId = await approve(review);
+    await expectLater(
+      cancel(approvalId: approvalId, reason: 'Different reason'),
+      throwsStateError,
+    );
+    await cancel(approvalId: approvalId);
+    await cancel(approvalId: approvalId);
+    expect((await db.select(db.sales).getSingle()).status, 'cancelled');
+    expect(
+      (await db.select(db.postingReceipts).getSingle()).action,
+      saleVoidAction,
+    );
+    expect((await db.select(db.customers).getSingle()).currentBalance, 0);
+  });
 
   test(
     'expense above cashier limit leaves the expense and ledger untouched',

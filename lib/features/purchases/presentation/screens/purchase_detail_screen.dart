@@ -7,6 +7,11 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../returns/domain/repositories/return_repository.dart';
+import '../../../auth/domain/models/posting_approval_required.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
+import '../../../auth/presentation/cubit/staff_auth_state.dart';
+import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
 import '../../domain/models/purchase_invoice.dart';
 import '../../domain/models/purchase_item.dart';
 import '../../domain/models/purchase_payment.dart';
@@ -27,10 +32,63 @@ class PurchaseDetailScreen extends StatelessWidget {
   }
 }
 
-class _PurchaseDetailScreenView extends StatelessWidget {
+class _PurchaseDetailScreenView extends StatefulWidget {
   final String purchaseId;
 
   const _PurchaseDetailScreenView({required this.purchaseId});
+
+  @override
+  State<_PurchaseDetailScreenView> createState() => _PurchaseDetailScreenViewState();
+}
+
+class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
+  String get purchaseId => widget.purchaseId;
+  bool _cancelInProgress = false;
+  ModalRoute<dynamic>? _approvalRoute;
+
+  @override
+  void dispose() {
+    final route = _approvalRoute;
+    if (route != null && route.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    super.dispose();
+  }
+
+  Future<String?> _requestApproval(PostingApprovalRequired review) async {
+    if (!mounted) return null;
+    final auth = getIt<StaffAuthService>();
+    final sessionId = review.context.sessionId;
+    if (auth.activeSession?.id != sessionId) return null;
+    try {
+      final result = await showDialog<String>(
+        context: context, barrierDismissible: false,
+        builder: (dialogContext) {
+          final route = ModalRoute.of(dialogContext);
+          _approvalRoute = route;
+          void dismissIfSessionChanged() {
+            if (auth.activeSession?.id != sessionId && route != null && route.isActive) {
+              route.navigator?.removeRoute(route);
+            }
+          }
+          if (auth.activeSession?.id != sessionId) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => dismissIfSessionChanged());
+            return const SizedBox.shrink();
+          }
+          return BlocListener<StaffAuthCubit, StaffAuthState>(
+            bloc: getIt<StaffAuthCubit>(),
+            listener: (_, _) => dismissIfSessionChanged(),
+            child: ManagerOverrideDialog.forReturn(review),
+          );
+        },
+      );
+      return mounted && auth.activeSession?.id == sessionId ? result : null;
+    } finally {
+      _approvalRoute = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -428,6 +486,7 @@ class _PurchaseDetailScreenView extends StatelessWidget {
   }
 
   void _confirmCancelPurchase(BuildContext context, PurchaseInvoice purchase) {
+    if (_cancelInProgress) return;
     final reasonController = TextEditingController();
 
     showDialog(
@@ -468,6 +527,7 @@ class _PurchaseDetailScreenView extends StatelessWidget {
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () async {
+                  if (_cancelInProgress) return;
                   final reason = reasonController.text.trim();
                   if (reason.isEmpty) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -478,15 +538,24 @@ class _PurchaseDetailScreenView extends StatelessWidget {
                     );
                     return;
                   }
+                  _cancelInProgress = true;
                   Navigator.pop(dialogCtx);
                   try {
                     final returnRepo = getIt<ReturnRepository>();
-                    await returnRepo.cancelPurchaseInvoice(
+                    Future<void> post([String? approvalId]) => returnRepo.cancelPurchaseInvoice(
                       purchaseId: purchase.id,
                       merchantId: purchase.merchantId,
                       branchId: purchase.branchId,
                       reason: reason,
+                      approvalId: approvalId,
                     );
+                    try {
+                      await post();
+                    } on PostingApprovalRequired catch (review) {
+                      final approvalId = await _requestApproval(review);
+                      if (!mounted || approvalId == null) return;
+                      await post(approvalId);
+                    }
                     if (context.mounted) {
                       context.read<PurchasesCubit>().loadPurchaseDetails(purchase.id);
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -505,6 +574,8 @@ class _PurchaseDetailScreenView extends StatelessWidget {
                         ),
                       );
                     }
+                  } finally {
+                    _cancelInProgress = false;
                   }
                 },
                 child: const Text('تأكيد الإلغاء'),

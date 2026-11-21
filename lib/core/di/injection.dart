@@ -353,7 +353,7 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Returns, Exchanges & Cancellations
   getIt.registerLazySingleton<ReturnRepository>(
-    () => ReturnRepositoryImpl(getIt<AppDatabase>(), getIt<SaleRepository>()),
+    () => ReturnRepositoryImpl(getIt<AppDatabase>(), getIt<SaleRepository>(), getIt<LocalPostingAuthorizer>()),
   );
   getIt.registerFactory<ReturnCubit>(
     () => ReturnCubit(

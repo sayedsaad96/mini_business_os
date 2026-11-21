@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/money_account_ledger.dart';
+import '../../../../core/database/posting_accounts.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/expense.dart';
@@ -50,7 +51,7 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
         _authority.verifyCurrentSession(posting);
         return;
       }
-      final shiftId = await _requireAccount(posting, expense.moneyAccountId);
+      final shiftId = await PostingAccounts(_db).requireOpenDrawerShift(posting, [expense.moneyAccountId]);
       await _authority.authorize(request(shiftId), posting);
       await _db
           .into(_db.expenses)
@@ -169,41 +170,6 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
       throw StateError('معرّف المصروف مرتبط بعملية مختلفة');
     }
     return true;
-  }
-
-  Future<String?> _requireAccount(
-    PostingContext posting,
-    String accountId,
-  ) async {
-    final account =
-        await (_db.select(_db.moneyAccounts)..where(
-              (row) =>
-                  row.id.equals(accountId) &
-                  row.merchantId.equals(posting.merchantId) &
-                  row.branchId.equals(posting.branchId) &
-                  row.isActive.equals(true),
-            ))
-            .getSingleOrNull();
-    if (account == null) {
-      throw StateError('خزينة المصروف غير متاحة في هذا الفرع');
-    }
-    if (account.type != 'cash') return null;
-    final shift =
-        await (_db.select(_db.cashShifts)..where(
-              (row) =>
-                  row.merchantId.equals(posting.merchantId) &
-                  row.branchId.equals(posting.branchId) &
-                  row.status.isIn(['open', 'close_pending_approval']),
-            ))
-            .get();
-    final open = shift.singleOrNull;
-    if (open == null ||
-        open.status != 'open' ||
-        open.userId != posting.actorId ||
-        open.deviceId != posting.deviceId) {
-      throw StateError('يلزم وجود وردية نقدية مفتوحة للموظف على هذا الجهاز');
-    }
-    return open.id;
   }
 
   Future<void> _postMovement(
@@ -385,7 +351,7 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
               ))
               .getSingleOrNull();
       if (expense == null) return;
-      final shiftId = await _requireAccount(posting, expense.moneyAccountId);
+      final shiftId = await PostingAccounts(_db).requireOpenDrawerShift(posting, [expense.moneyAccountId]);
       final now = DateTime.now();
       await _postMovement(
         posting,

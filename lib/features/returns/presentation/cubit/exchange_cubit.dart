@@ -3,6 +3,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../auth/domain/models/checkout_approval_required.dart';
+import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import '../../../products/domain/models/product.dart';
@@ -98,17 +100,20 @@ class ExchangeCubit extends Cubit<ExchangeState> {
   }
 
   void addReturnedItem(ReturnItemRecord item) {
+    if (state.isSubmitting || isClosed) return;
     final updated = List<ReturnItemRecord>.from(state.cart.returnedItems)..add(item);
     emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
   }
 
   void removeReturnedItem(int index) {
+    if (state.isSubmitting || isClosed) return;
     if (index < 0 || index >= state.cart.returnedItems.length) return;
     final updated = List<ReturnItemRecord>.from(state.cart.returnedItems)..removeAt(index);
     emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
   }
 
   void toggleReturnedItemCondition(int index, ReturnCondition condition) {
+    if (state.isSubmitting || isClosed) return;
     if (index < 0 || index >= state.cart.returnedItems.length) return;
     final updated = List<ReturnItemRecord>.from(state.cart.returnedItems);
     updated[index] = updated[index].copyWith(condition: condition);
@@ -120,6 +125,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
     Quantity quantity = const Quantity(1000),
     Money? price,
   }) {
+    if (state.isSubmitting || isClosed) return;
     final effectivePrice = price ?? product.defaultSellingPrice;
     final totalPrice = Money((effectivePrice.minorUnits * quantity.toDouble()).round());
 
@@ -143,6 +149,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
   }
 
   void updateReplacementQuantity(int index, Quantity quantity) {
+    if (state.isSubmitting || isClosed) return;
     if (index < 0 || index >= state.cart.replacementItems.length) return;
     final updated = List<SaleItem>.from(state.cart.replacementItems);
     final current = updated[index];
@@ -169,16 +176,19 @@ class ExchangeCubit extends Cubit<ExchangeState> {
   }
 
   void removeReplacementItem(int index) {
+    if (state.isSubmitting || isClosed) return;
     if (index < 0 || index >= state.cart.replacementItems.length) return;
     final updated = List<SaleItem>.from(state.cart.replacementItems)..removeAt(index);
     emit(state.copyWith(cart: state.cart.copyWith(replacementItems: updated)));
   }
 
   void setPaymentAccount(String? accountId) {
+    if (state.isSubmitting || isClosed) return;
     emit(state.copyWith(selectedMoneyAccountId: accountId));
   }
 
   void setPaymentMethod(PaymentMethod method) {
+    if (state.isSubmitting || isClosed) return;
     emit(state.copyWith(paymentMethod: method));
   }
 
@@ -186,7 +196,10 @@ class ExchangeCubit extends Cubit<ExchangeState> {
     required String merchantId,
     required String branchId,
     String? customerId,
+    Future<String?> Function(PostingApprovalRequired)? requestApproval,
+    Future<String?> Function(CheckoutApprovalRequired)? requestCheckoutApproval,
   }) async {
+    if (state.isSubmitting || isClosed) return;
     if (state.cart.returnedItems.isEmpty) {
       emit(state.copyWith(errorMessage: 'يرجى تحديد الأصناف المراد إرجاعها'));
       return;
@@ -229,6 +242,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
 
       // New Sale Invoice
       final newInvoiceNum = await _saleRepo.generateNextInvoiceNumber(merchantId, branchId);
+      if (isClosed) return;
       final netDiff = state.cart.netDifference; // replacementTotal - returnTotal
 
       Money paidAmount = const Money(0);
@@ -298,13 +312,43 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         );
       }).toList();
 
-      await _returnRepo.processExchange(
-        returnRecord: returnRecord,
-        returnItems: itemsWithReturnId,
-        newSale: saleInvoice,
-        newItems: saleItemsWithSaleId,
-        payments: payments,
-      );
+      String? approvalId;
+      String? replacementApprovalId;
+      var requestedReturn = false;
+      var requestedCheckout = false;
+      while (true) {
+        try {
+          await _returnRepo.processExchange(
+            returnRecord: returnRecord,
+            returnItems: itemsWithReturnId,
+            newSale: saleInvoice,
+            newItems: saleItemsWithSaleId,
+            payments: payments,
+            approvalId: approvalId,
+            replacementApprovalId: replacementApprovalId,
+          );
+          break;
+        } on CheckoutApprovalRequired catch (review) {
+          if (requestedCheckout || requestCheckoutApproval == null) rethrow;
+          requestedCheckout = true;
+          replacementApprovalId = await requestCheckoutApproval(review);
+          if (isClosed) return;
+          if (replacementApprovalId == null) {
+            emit(state.copyWith(isSubmitting: false));
+            return;
+          }
+        } on PostingApprovalRequired catch (review) {
+          if (requestedReturn || requestApproval == null) rethrow;
+          requestedReturn = true;
+          approvalId = await requestApproval(review);
+          if (isClosed) return;
+          if (approvalId == null) {
+            emit(state.copyWith(isSubmitting: false));
+            return;
+          }
+        }
+      }
+      if (isClosed) return;
 
       emit(state.copyWith(
         isSubmitting: false,
@@ -312,6 +356,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         createdSaleId: newSaleId,
       ));
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل تنفيذ عملية الاستبدال: $e'));
     }
   }

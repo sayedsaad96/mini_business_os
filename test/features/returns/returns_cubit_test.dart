@@ -33,7 +33,7 @@ void main() {
     saleRepo = SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db));
     purchaseRepo = PurchaseRepositoryImpl(db);
     partyRepo = PartyRepositoryImpl(db);
-    returnRepo = ReturnRepositoryImpl(db, saleRepo);
+    returnRepo = ReturnRepositoryImpl.forTesting(db, saleRepo);
 
     // Setup Merchant, Branch & Customer
     await db.into(db.merchants).insert(

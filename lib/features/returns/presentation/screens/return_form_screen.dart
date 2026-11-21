@@ -6,6 +6,11 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/models/posting_approval_required.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
+import '../../../auth/presentation/cubit/staff_auth_state.dart';
+import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
 import '../../domain/models/return_enums.dart';
 import '../cubit/return_cubit.dart';
 import '../cubit/return_state.dart';
@@ -49,6 +54,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
   final TextEditingController _notesController = TextEditingController();
   String? _merchantId;
   String? _branchId;
+  ModalRoute<dynamic>? _approvalRoute;
 
   @override
   void initState() {
@@ -80,8 +86,41 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
 
   @override
   void dispose() {
+    final route = _approvalRoute;
+    if (route != null && route.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
     _notesController.dispose();
     super.dispose();
+  }
+
+  Future<String?> _requestApproval(PostingApprovalRequired review) async {
+    if (!mounted) return null;
+    final auth = getIt<StaffAuthService>();
+    final sessionId = review.context.sessionId;
+    if (auth.activeSession?.id != sessionId) return null;
+    try {
+      final result = await showDialog<String>(context: context, barrierDismissible: false, builder: (dialogContext) {
+        final route = ModalRoute.of(dialogContext);
+        _approvalRoute = route;
+        void dismiss() {
+          if (auth.activeSession?.id != sessionId && route != null && route.isActive) route.navigator?.removeRoute(route);
+        }
+        if (auth.activeSession?.id != sessionId) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+          return const SizedBox.shrink();
+        }
+        return BlocListener<StaffAuthCubit, StaffAuthState>(
+          bloc: getIt<StaffAuthCubit>(), listener: (_, _) => dismiss(),
+          child: ManagerOverrideDialog.forReturn(review),
+        );
+      });
+      return mounted && auth.activeSession?.id == sessionId ? result : null;
+    } finally {
+      _approvalRoute = null;
+    }
   }
 
   @override
@@ -550,6 +589,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                 context.read<ReturnCubit>().submitReturn(
                       merchantId: _merchantId!,
                       branchId: _branchId!,
+                      requestApproval: _requestApproval,
                     );
               },
       ),

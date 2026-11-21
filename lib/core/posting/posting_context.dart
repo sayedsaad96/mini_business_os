@@ -3,6 +3,11 @@ const saleCheckoutAction = 'sale.checkout';
 const expenseRecordAction = 'expense.record';
 const expenseReverseAction = 'expense.reverse';
 const shiftOpenAction = 'shift.open';
+const saleReturnAction = 'sale.return';
+const purchaseReturnAction = 'purchase.return';
+const saleExchangeAction = 'sale.exchange';
+const saleVoidAction = 'sale.void';
+const purchaseVoidAction = 'purchase.void';
 
 typedef DocumentAllocator = Future<String> Function(
   String documentType,
@@ -60,12 +65,14 @@ class PostingRequest {
     this.sessionId,
     this.checkoutTerms,
     this.expenseTerms,
+    this.returnTerms,
   });
   final String transactionId, action, payloadHash;
   final String? approvalId;
   final String? merchantId, branchId, sessionId;
   final CheckoutApprovalTerms? checkoutTerms;
   final ExpenseApprovalTerms? expenseTerms;
+  final ReturnApprovalTerms? returnTerms;
 }
 
 class PostingApprovalTerms {
@@ -90,6 +97,19 @@ class ExpenseApprovalTerms extends PostingApprovalTerms {
   });
 
   final String categoryName;
+  final String? shiftId;
+}
+
+class ReturnApprovalTerms extends PostingApprovalTerms {
+  const ReturnApprovalTerms({
+    required super.documentRevision,
+    required super.amountMinor,
+    required super.currency,
+    required this.description,
+    this.shiftId,
+  });
+
+  final String description;
   final String? shiftId;
 }
 

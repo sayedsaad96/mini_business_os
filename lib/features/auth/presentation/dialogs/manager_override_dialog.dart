@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/posting/posting_context.dart';
 import '../../data/services/local_posting_approvals.dart';
 import '../../domain/models/approval_action.dart';
 import '../../domain/models/checkout_approval_required.dart';
@@ -65,6 +66,23 @@ class ManagerOverrideDialog extends StatefulWidget {
       policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
       requiredRole: review.requiredRole,
       postingApproval: review,
+    );
+  }
+
+  factory ManagerOverrideDialog.forReturn(PostingApprovalRequired review) {
+    final terms = review.request.returnTerms!;
+    final voiding = review.request.action == saleVoidAction || review.request.action == purchaseVoidAction;
+    return ManagerOverrideDialog(
+      merchantId: review.context.merchantId, branchId: review.context.branchId,
+      requestedByUserId: review.context.actorId,
+      action: ApprovalAction(
+        type: voiding ? ApprovalActionType.cancellation : ApprovalActionType.refund,
+        targetEntityId: review.request.transactionId,
+        targetEntityDescription: terms.description,
+        requestedAmount: Money(terms.amountMinor),
+      ),
+      policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
+      requiredRole: review.requiredRole, postingApproval: review,
     );
   }
 
