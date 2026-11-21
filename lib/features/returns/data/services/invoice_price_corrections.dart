@@ -445,11 +445,12 @@ class InvoicePriceCorrections {
       purchase: purchase,
     );
     final credit = Money(change.credit, currency: unitPrice.currency);
+    final debtCredit = credit > debt.outstanding ? debt.outstanding : credit;
     final schedule = await allocator.previewSchedulePriceCredit(
       scope,
       target.invoiceId,
       outstanding: debt.outstanding,
-      reduction: credit,
+      reduction: debtCredit,
       issuedOutstanding: debt.issuedOutstanding,
     );
     final excess = (credit - debt.outstanding).clampAtZero();
@@ -556,7 +557,7 @@ class InvoicePriceCorrections {
       netCredit: Money(change.netCredit, currency: unitPrice.currency),
       taxCredit: Money(change.taxCredit, currency: unitPrice.currency),
       creditAmount: credit,
-      remainingAfter: (debt.outstanding - credit).clampAtZero(),
+      remainingAfter: debt.outstanding - debtCredit,
       customerBalanceCredit: purchase ? zero : balanceCredit,
       supplierBalanceCredit: purchase ? balanceCredit : zero,
       refundAmount: refund?.amount ?? zero,

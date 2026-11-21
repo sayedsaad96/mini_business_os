@@ -1214,11 +1214,8 @@ void main() {
     await expectLater(
       revisions.previewSalePriceCorrection(
         target: saleTarget, itemId: 'line-sale', unitPrice: Money.zero(),
-        creditCustomerBalance: true,
       ),
-      throwsA(isA<StateError>().having(
-        (error) => error.message, 'reason', contains('فاتورة الأقساط'),
-      )),
+      throwsStateError,
     );
     expect(
       quote.installmentAdjustments.map((change) => (
@@ -1262,6 +1259,199 @@ void main() {
     expect(restored.dueDate, firstDue);
     expect(restored.outstanding, const Money(650));
     expect(await db.select(db.paymentAllocations).getSingle(), allocation);
+  });
+
+  test('bank refund on a scheduled sale closes the due installments and releases only paid excess', () async {
+    await seedExpenseAccount('bank');
+    await enter(await createStaff(UserRole.owner));
+    await post(paid: 500, tax: 200, taxRule: const InvoiceTaxRule(
+      mode: InvoiceTaxMode.exclusive, rateBasisPoints: 1000,
+    ));
+    final parties = getIt<PartyRepository>();
+    const merchant = 'merchant';
+    const branch = 'branch';
+    const party = 'customer';
+    await parties.createPaymentSchedule(
+      merchantId: merchant, branchId: branch, partyType: PartyType.customer,
+      partyId: party, invoiceId: 'sale',
+      installments: [
+        PaymentInstallmentDraft(dueDate: DateTime(2026, 12, 1), amount: const Money(800)),
+        PaymentInstallmentDraft(dueDate: DateTime(2026, 12, 15), amount: const Money(900)),
+      ],
+    );
+    Future<List<PaymentTarget>> targets() => parties.getPaymentTargets(
+      merchantId: merchant, branchId: branch, partyType: PartyType.customer, partyId: party,
+    );
+    final installments = await targets();
+    for (final (index, amount) in [800, 700].indexed) {
+      await parties.recordPartyTransaction(
+        PartyTransaction(
+          id: 'scheduled-voucher-$index', merchantId: merchant, branchId: branch,
+          partyType: PartyType.customer, partyId: party,
+          transactionType: PartyTransactionType.paymentCollection,
+          amount: Money(amount), direction: TransactionDirection.credit,
+          moneyAccountId: 'bank', createdAt: DateTime(2026, 11, 21, 9 + index),
+        ),
+        allocations: [
+          PaymentAllocationRequest(invoiceId: 'sale',
+            installmentId: installments[index].installmentId, amount: Money(amount)),
+        ],
+      );
+    }
+    final originalPayments = await db.select(db.payments).get();
+    final originalSchedule = await db.select(db.paymentScheduleItems).get();
+    final originalAllocations = await db.select(db.paymentAllocations).get();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    final quote = await revisions.previewSalePriceCorrection(
+      target: saleTarget, itemId: 'line-sale', unitPrice: const Money(1500),
+      refundAccountId: 'bank',
+    );
+    expect(quote.creditAmount, const Money(550));
+    expect(quote.refundAmount, const Money(350));
+    expect(quote.remainingAfter, Money.zero());
+    expect(quote.installmentAdjustments.single.installmentId, installments.last.installmentId);
+    expect(quote.installmentAdjustments.single.previousOutstanding, const Money(200));
+    expect(quote.installmentAdjustments.single.remainingAfter, Money.zero());
+    final command = InvoicePriceCorrection(
+      id: 'scheduled-bank-refund', target: saleTarget, itemId: 'line-sale',
+      unitPrice: quote.newUnitPrice, previousRevisionId: quote.previousRevisionId,
+      previewId: quote.previewId, reason: 'Return the excess from the last installment',
+      refundAccountId: 'bank',
+    );
+    await revisions.correctSalePrice(command);
+    await revisions.correctSalePrice(command);
+    expect(await targets(), isEmpty);
+    expect(await db.select(db.payments).get(), originalPayments);
+    expect(await db.select(db.paymentScheduleItems).get(), originalSchedule);
+    expect(await db.select(db.paymentAllocations).get(), containsAll(originalAllocations));
+    final refund = await (db.select(db.moneyAccountMovements)
+      ..where((row) => row.kind.equals('customer_refund'))).getSingle();
+    expect(refund.signedAmount, -350);
+    expect((await db.select(db.customers).getSingle()).currentBalance, 0);
+    final firstVoucher = (await parties.getPaymentAllocationSummary(
+      'scheduled-voucher-0', merchantId: merchant, branchId: branch,
+    ))!;
+    final lastVoucher = (await parties.getPaymentAllocationSummary(
+      'scheduled-voucher-1', merchantId: merchant, branchId: branch,
+    ))!;
+    expect(firstVoucher.allocated, const Money(800));
+    expect(lastVoucher.allocated, const Money(350));
+    expect(lastVoucher.refunded, const Money(350));
+    expect(lastVoucher.unallocated, Money.zero());
+    final backup = await BackupSerializer(db).serialize(merchantId: merchant);
+    final restore = getIt<BackupDeserializer>().restore;
+    await restore(backup);
+    expect(await targets(), isEmpty);
+    final restored = (await parties.getPaymentAllocationSummary(
+      'scheduled-voucher-1', merchantId: merchant, branchId: branch,
+    ))!;
+    expect(restored.refunded, const Money(350));
+    expect(restored.unallocated, Money.zero());
+
+    final olderFormat = BackupPackage.fromJson({
+      'manifest': {...backup.manifest.toJson(), 'schemaVersion': 23},
+      'data': backup.data,
+    });
+    await expectLater(restore(olderFormat), throwsStateError);
+    final backedUpAllocations = backup.data['paymentAllocations']!;
+    final kept = backedUpAllocations.singleWhere(
+      (row) => !originalAllocations.any((original) => original.id == row['id']) &&
+          (row['signedAmount'] as int) > 0,
+    );
+    BackupPackage withAllocations(List<Map<String, dynamic>> rows) {
+      final data = {...backup.data, 'paymentAllocations': rows};
+      return BackupPackage.fromJson({
+        'manifest': {
+          ...backup.manifest.toJson(),
+          'checksum': BackupPackage.computeChecksum(data),
+        },
+        'data': data,
+      });
+    }
+    await expectLater(
+      restore(withAllocations([
+        for (final row in backedUpAllocations)
+          if (row['id'] == kept['id'])
+            {...row, 'installmentId': installments.first.installmentId}
+          else
+            row,
+      ])),
+      throwsStateError,
+    );
+    final extraAssignment = {...kept, 'id': 'extra-voucher-allocation', 'signedAmount': 100};
+    await expectLater(
+      restore(withAllocations([...backedUpAllocations, extraAssignment])),
+      throwsStateError,
+    );
+    expect(await targets(), isEmpty);
+  });
+
+  test('a fully settled purchase schedule can carry the price difference to the supplier account', () async {
+    await enter(await createStaff(UserRole.owner));
+    await receiveTaxedPurchase();
+    final parties = getIt<PartyRepository>();
+    const merchant = 'merchant';
+    const branch = 'branch';
+    const supplier = 'supplier';
+    await parties.createPaymentSchedule(
+      merchantId: merchant, branchId: branch, partyType: PartyType.supplier,
+      partyId: supplier, invoiceId: 'purchase',
+      installments: [
+        PaymentInstallmentDraft(dueDate: DateTime(2026, 12, 4), amount: const Money(850)),
+        PaymentInstallmentDraft(dueDate: DateTime(2026, 12, 17), amount: const Money(850)),
+      ],
+    );
+    Future<List<PaymentTarget>> targets() => parties.getPaymentTargets(
+      merchantId: merchant, branchId: branch, partyType: PartyType.supplier, partyId: supplier,
+    );
+    final installments = await targets();
+    await parties.recordPartyTransaction(
+      PartyTransaction(
+        id: 'settled-purchase-schedule', merchantId: merchant, branchId: branch,
+        partyType: PartyType.supplier, partyId: supplier,
+        transactionType: PartyTransactionType.paymentSettlement,
+        amount: const Money(1700), direction: TransactionDirection.debit,
+        moneyAccountId: 'bank',
+      ),
+      allocations: [
+        for (final item in installments)
+          PaymentAllocationRequest(
+            invoiceId: 'purchase', installmentId: item.installmentId, amount: item.outstanding,
+          ),
+      ],
+    );
+    expect(await targets(), isEmpty);
+    final revisions = getIt<InvoiceRevisionRepository>();
+    final quote = await revisions.previewPurchasePriceCorrection(
+      target: purchaseTarget, itemId: 'purchase-line', unitPrice: const Money(750),
+      creditSupplierBalance: true,
+    );
+    expect(quote.creditAmount, const Money(550));
+    expect(quote.supplierBalanceCredit, const Money(550));
+    expect(quote.installmentAdjustments, isEmpty);
+    final command = InvoicePriceCorrection(
+      id: 'paid-purchase-schedule-credit', target: purchaseTarget, itemId: 'purchase-line',
+      unitPrice: quote.newUnitPrice, previousRevisionId: quote.previousRevisionId,
+      previewId: quote.previewId, reason: 'Credit the fully settled purchase schedule',
+      creditSupplierBalance: true,
+    );
+    final originalSchedule = await db.select(db.paymentScheduleItems).get();
+    final originalAllocations = await db.select(db.paymentAllocations).get();
+    final money = await db.select(db.moneyAccountMovements).get();
+    await revisions.correctPurchasePrice(command);
+    await revisions.correctPurchasePrice(command);
+    expect(await targets(), isEmpty);
+    expect(await db.select(db.paymentScheduleItems).get(), originalSchedule);
+    expect(await db.select(db.paymentAllocations).get(), containsAll(originalAllocations));
+    expect(await db.select(db.moneyAccountMovements).get(), money);
+    expect((await db.select(db.suppliers).getSingle()).currentBalance, -550);
+    expect((await db.select(db.stockLevels).getSingle()).inventoryValue, BigInt.from(150000));
+    final voucher = (await parties.getPaymentAllocationSummary(
+      'settled-purchase-schedule', merchantId: merchant, branchId: branch,
+    ))!;
+    expect(voucher.allocated, const Money(1150));
+    expect(voucher.refunded, Money.zero());
+    expect(voucher.unallocated, const Money(550));
   });
 
   test('purchase installment credit verifies the schedule and binds owner approval to its dates', () async {

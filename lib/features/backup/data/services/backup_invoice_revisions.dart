@@ -42,10 +42,17 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     }
   }
   final refundAllocations = <String, List<Map<String, dynamic>>>{};
-  for (final entry in data['paymentAllocations'] ?? const []) {
+  final paymentAllocations = data['paymentAllocations'] ?? const [];
+  for (final entry in paymentAllocations) {
     if (entry['id'] case final String id) {
       final revisionId = invoicePriceRefundRevisionForAllocation(id);
       if (revisionId != null) {
+        if (entry['installmentId'] != null &&
+            package.manifest.schemaVersion < 24) {
+          throw StateError(
+            'Installment refund allocations require backup version 24.',
+          );
+        }
         (refundAllocations[revisionId] ??= []).add(entry);
       }
     }
@@ -86,6 +93,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     });
   }).toList()..sort((a, b) => a.revisionNumber.compareTo(b.revisionNumber));
   final heads = <(String, String), (InvoiceRevisionEntry, String?)>{};
+  final refundedByVoucher = <String, BigInt>{};
   final priceHeads = <(String, String), InvoiceRevisionSnapshot>{};
   final originalLines = <(String, Object?), List<Map<String, Object?>>>{};
   final customers = {
@@ -242,6 +250,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
           source,
           refundAllocations.remove(row.id) ?? const [],
           merchants[row.merchantId]?['currency'],
+          refundedByVoucher,
         );
       }
       if (row.invoiceKind == 'purchase') {
@@ -281,6 +290,13 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
       'A price credit, refund, or stock revaluation has no invoice revision.',
     );
   }
+  if (refundedByVoucher.isNotEmpty) {
+    _validateRefundVoucherBalances(
+      paymentAllocations,
+      data['partyTransactions'] ?? const [],
+      refundedByVoucher,
+    );
+  }
   return rows;
 }
 
@@ -289,19 +305,22 @@ void _validateRefundAllocations(
   Map<String, dynamic> source,
   List<Map<String, dynamic>> allocations,
   Object? currency,
+  Map<String, BigInt> refundedByVoucher,
 ) {
   final date = revision.toJson()['createdAt'];
   final supplier = revision.invoiceKind == 'purchase';
-  final releasedByVoucher = <String, BigInt>{};
+  final releasedByInstallment = <(String, String?), BigInt>{};
   for (final entry in allocations) {
     final amount = entry['signedAmount'];
     final voucher = entry['paymentId'];
+    final installment = entry['installmentId'];
     if (entry['merchantId'] != revision.merchantId ||
         entry['branchId'] != revision.branchId ||
         entry['partyType'] != (supplier ? 'supplier' : 'customer') ||
         entry['partyId'] != source[supplier ? 'supplierId' : 'customerId'] ||
         entry['invoiceId'] != revision.invoiceId ||
-        entry['installmentId'] != null ||
+        (installment != null &&
+            (installment is! String || installment.isEmpty)) ||
         entry['currency'] != currency ||
         entry['createdAt'] != date ||
         amount is! int ||
@@ -313,19 +332,64 @@ void _validateRefundAllocations(
         'Refund allocation does not match the invoice and voucher.',
       );
     }
-    releasedByVoucher.update(
-      voucher,
+    releasedByInstallment.update(
+      (voucher, installment as String?),
       (released) => released - BigInt.from(amount),
       ifAbsent: () => -BigInt.from(amount),
     );
   }
-  final released = releasedByVoucher.values.fold(
+  final released = releasedByInstallment.values.fold(
     BigInt.zero,
     (sum, value) => sum + value,
   );
-  if (releasedByVoucher.values.any((value) => value <= BigInt.zero) ||
+  if (releasedByInstallment.values.any((value) => value <= BigInt.zero) ||
       released > BigInt.from(revision.refundAmount!)) {
     throw StateError('Refund allocation exceeds the recorded payment refund.');
+  }
+  for (final entry in releasedByInstallment.entries) {
+    refundedByVoucher.update(
+      entry.key.$1,
+      (total) => total + entry.value,
+      ifAbsent: () => entry.value,
+    );
+  }
+}
+
+void _validateRefundVoucherBalances(
+  List<Map<String, dynamic>> allocations,
+  List<Map<String, dynamic>> transactions,
+  Map<String, BigInt> refundedByVoucher,
+) {
+  final amountByVoucher = {
+    for (final entry in transactions)
+      if (refundedByVoucher.containsKey(entry['id']))
+        entry['id']: entry['amount'],
+  };
+  final assignedByVoucher = <String, BigInt>{};
+  for (final entry in allocations) {
+    final voucher = entry['paymentId'];
+    if (voucher is! String || !refundedByVoucher.containsKey(voucher)) continue;
+    final signedAmount = entry['signedAmount'];
+    if (signedAmount is! int) {
+      throw StateError('Invalid amount on refunded voucher.');
+    }
+    final value = BigInt.from(signedAmount);
+    assignedByVoucher.update(
+      voucher,
+      (sum) => sum + value,
+      ifAbsent: () => value,
+    );
+  }
+  for (final entry in refundedByVoucher.entries) {
+    final assigned = assignedByVoucher[entry.key] ?? BigInt.zero;
+    final amount = amountByVoucher[entry.key];
+    if (amount is! int ||
+        assigned.isNegative ||
+        assigned + entry.value > BigInt.from(amount)) {
+      throw StateError(
+        'Refunded and assigned amounts exceed the original voucher.',
+      );
+    }
   }
 }
 
