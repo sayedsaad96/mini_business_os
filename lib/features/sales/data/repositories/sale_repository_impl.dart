@@ -13,6 +13,7 @@ import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
+import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../domain/models/sale_invoice.dart';
@@ -47,20 +48,20 @@ class SaleRepositoryImpl implements SaleRepository {
         cashierId: sale.cashierId,
         deviceId: sale.deviceId,
       );
-      final postingRequest = await SalePostingRequest(_db).build(
+      final (request: postingRequest, :taxQuote) = await SalePostingRequest(_db).build(
         sale, checkoutItems, checkoutPayments, sessionId: sessionId, approvalId: approvalId,
       );
       if (await _authorization.authorizeCheckoutRequest(postingRequest, posting)) {
         _authorization.verifyCurrentSession(posting);
         return sale.id;
       }
-      final lineAmounts = calculateInvoiceLineAmounts(
+      final lineAmounts = taxQuote == null ? calculateInvoiceLineAmounts(
         lineSubtotals: checkoutItems
             .map((item) => item.totalPrice.minorUnits)
             .toList(),
         invoiceDiscount: sale.discountAmount.minorUnits,
         invoiceTax: sale.taxAmount.minorUnits,
-      );
+      ) : null;
       final customer = await BranchParties(_db).customer(
         sale.merchantId, sale.branchId, sale.customerId,
       );
@@ -112,6 +113,7 @@ class SaleRepositoryImpl implements SaleRepository {
 
       // 3. Process each line item: snapshot cost, insert item, update stock
       for (final (index, item) in checkoutItems.indexed) {
+        final tax = taxQuote?.lines[index];
         // Query product and existing stock level to snapshot MWA cost
         final stock = await StockQuantity.load(_db, merchantId: sale.merchantId,
             branchId: sale.branchId, productId: item.productId);
@@ -147,8 +149,13 @@ class SaleRepositoryImpl implements SaleRepository {
                 issuedInventoryValue: Value(valueDelta == null ? null : -valueDelta),
                 discountAmount: Value(item.discountAmount.minorUnits),
                 totalPrice: item.totalPrice.minorUnits,
-                invoiceDiscountShare: Value(lineAmounts[index].discountShare),
-                lineTaxAmount: Value(lineAmounts[index].taxAmount),
+                invoiceDiscountShare: Value(tax?.discountShare ?? lineAmounts![index].discountShare),
+                lineTaxAmount: Value(tax?.taxAmount ?? lineAmounts?[index].taxAmount),
+                taxMode: Value(tax?.rule.mode.name),
+                taxRateBasisPoints: Value(tax?.rule.rateBasisPoints),
+                unitNetPrice: Value(tax?.unitNetPrice),
+                unitGrossPrice: Value(tax?.unitGrossPrice),
+                lineNetAmount: Value(tax?.netAmount),
                 createdAt: Value(sale.createdAt),
               ),
             );
@@ -441,6 +448,8 @@ class SaleRepositoryImpl implements SaleRepository {
       lineTaxAmount: entry.lineTaxAmount == null
           ? null
           : Money(entry.lineTaxAmount!),
+      taxRule: InvoiceTaxRule.fromStorage(entry.taxMode, entry.taxRateBasisPoints),
+      lineNetAmount: entry.lineNetAmount == null ? null : Money(entry.lineNetAmount!),
       createdAt: entry.createdAt,
     );
   }

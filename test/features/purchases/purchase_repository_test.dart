@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/money/invoice_tax.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/inventory/data/repositories/inventory_repository_impl.dart';
@@ -126,6 +127,34 @@ void main() {
   });
 
   group('PurchaseRepositoryImpl Integration Tests', () {
+    test('mixed purchase capitalizes net line cost after discount and tax extraction', () async {
+      final now = DateTime.now();
+      final purchase = PurchaseInvoice(
+        id: 'purchase-tax', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'PUR-MIXED', supplierId: 'supp-1', subtotal: const Money(3200),
+        discountAmount: const Money(1), taxAmount: const Money(320), totalAmount: const Money(3519),
+        paidAmount: Money.zero(), remainingAmount: const Money(3519),
+        paymentStatus: PurchasePaymentStatus.unpaid, createdAt: now, updatedAt: now,
+      );
+      final items = [for (final (id, rule) in const [
+        ('included', InvoiceTaxRule(mode: InvoiceTaxMode.inclusive, rateBasisPoints: 1000)),
+        ('added', InvoiceTaxRule(mode: InvoiceTaxMode.exclusive, rateBasisPoints: 2000)),
+        ('exempt', InvoiceTaxRule.exempt),
+      ]) PurchaseItem(
+        id: id, purchaseId: purchase.id, productId: 'prod-oil', productName: 'Oil',
+        unitId: 'unit-piece', unitName: 'Piece', quantity: const Quantity(1),
+        unitCost: const Money(1100), totalCost: const Money(1100), taxRule: rule, createdAt: now,
+      )];
+      await repository.receivePurchase(purchase: purchase, items: items, payments: []);
+      final movements = await (db.select(db.stockMovements)..where((move) => move.referenceId.equals(purchase.id))).get();
+      expect(movements.fold(BigInt.zero, (total, move) => total + move.inventoryValueDelta!), BigInt.from(319900));
+      final posted = await repository.getPurchaseItems(purchase.id);
+      expect({for (final line in posted) line.id: line.lineTaxAmount}, {
+        'included': const Money(100), 'added': const Money(220), 'exempt': const Money(0),
+      });
+      expect((await repository.getPurchaseById(purchase.id))!.totalAmount, const Money(3519));
+    });
+
     test('stores discount shares and unknown allocation for manual header tax', () async {
       final now = DateTime.now();
       final purchase = PurchaseInvoice(

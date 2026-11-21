@@ -19,6 +19,11 @@ class PurchaseItems extends Table {
   IntColumn get totalCost => integer()(); // minor units (quantity * unitCost - discount)
   IntColumn get invoiceDiscountShare => integer().nullable()();
   IntColumn get lineTaxAmount => integer().nullable()();
+  TextColumn get taxMode => text().nullable()();
+  IntColumn get taxRateBasisPoints => integer().nullable()();
+  IntColumn get unitNetPrice => integer().nullable()();
+  IntColumn get unitGrossPrice => integer().nullable()();
+  IntColumn get lineNetAmount => integer().nullable()();
   IntColumn get previousAverageCost => integer().withDefault(const Constant(0))(); // minor units snapshot
   IntColumn get newAverageCost => integer().withDefault(const Constant(0))(); // minor units snapshot
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();

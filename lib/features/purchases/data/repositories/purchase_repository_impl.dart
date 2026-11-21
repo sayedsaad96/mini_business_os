@@ -9,6 +9,7 @@ import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
+import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -31,13 +32,22 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required List<PurchasePayment> payments,
   }) async {
     final purchaseItems = List<PurchaseItem>.unmodifiable(items);
-    final lineAmounts = calculateInvoiceLineAmounts(
+    final taxQuote = calculateInvoiceTax(
+      invoiceDiscount: purchase.discountAmount.minorUnits,
+      lines: [for (final item in purchaseItems) InvoiceTaxLine(
+        unitPrice: item.unitCost.minorUnits,
+        quotedSubtotal: item.totalCost.minorUnits,
+        rule: item.taxRule,
+      )],
+    );
+    if (taxQuote != null) _validateTaxQuote(purchase, purchaseItems, taxQuote);
+    final lineAmounts = taxQuote == null ? calculateInvoiceLineAmounts(
       lineSubtotals: purchaseItems
           .map((item) => item.totalCost.minorUnits)
           .toList(),
       invoiceDiscount: purchase.discountAmount.minorUnits,
       invoiceTax: purchase.taxAmount.minorUnits,
-    );
+    ) : null;
     return await _db.transaction(() async {
       final supplier = await BranchParties(_db).supplier(
         purchase.merchantId, purchase.branchId, purchase.supplierId,
@@ -74,9 +84,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
 
       // 3. Process line items: MWA recalculation, stock inflow, snapshot insertion
       for (final (index, item) in purchaseItems.indexed) {
-        final amounts = lineAmounts[index];
+        final tax = taxQuote?.lines[index];
+        final discountShare = tax?.discountShare ?? lineAmounts![index].discountShare;
         final lineCost = Money(
-          item.totalCost.minorUnits - amounts.discountShare,
+          tax?.netAmount ?? (item.totalCost.minorUnits - discountShare),
           currency: item.totalCost.currency,
         );
         // Query existing stock level and product
@@ -131,8 +142,13 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 unitCost: item.unitCost.minorUnits,
                 discountAmount: Value(item.discountAmount.minorUnits),
                 totalCost: item.totalCost.minorUnits,
-                invoiceDiscountShare: Value(amounts.discountShare),
-                lineTaxAmount: Value(amounts.taxAmount),
+                invoiceDiscountShare: Value(discountShare),
+                lineTaxAmount: Value(tax?.taxAmount ?? lineAmounts?[index].taxAmount),
+                taxMode: Value(tax?.rule.mode.name),
+                taxRateBasisPoints: Value(tax?.rule.rateBasisPoints),
+                unitNetPrice: Value(tax?.unitNetPrice),
+                unitGrossPrice: Value(tax?.unitGrossPrice),
+                lineNetAmount: Value(tax?.netAmount),
                 previousAverageCost: Value(existingAverageCost.minorUnits),
                 newAverageCost: Value(recalculatedMwa.minorUnits),
                 createdAt: Value(purchase.createdAt),
@@ -425,10 +441,32 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       lineTaxAmount: entry.lineTaxAmount == null
           ? null
           : Money(entry.lineTaxAmount!),
+      taxRule: InvoiceTaxRule.fromStorage(entry.taxMode, entry.taxRateBasisPoints),
+      lineNetAmount: entry.lineNetAmount == null ? null : Money(entry.lineNetAmount!),
       previousAverageCost: Money(entry.previousAverageCost),
       newAverageCost: Money(entry.newAverageCost),
       createdAt: entry.createdAt,
     );
+  }
+
+  void _validateTaxQuote(PurchaseInvoice invoice, List<PurchaseItem> items, InvoiceTaxQuote quote) {
+    final currency = invoice.totalAmount.currency;
+    if (!quote.matches(subtotal: invoice.subtotal.minorUnits,
+        taxAmount: invoice.taxAmount.minorUnits, total: invoice.totalAmount.minorUnits) ||
+        [invoice.subtotal, invoice.taxAmount, invoice.discountAmount].any((amount) => amount.currency != currency)) {
+      throw StateError('إجمالي الشراء أو ضريبته لا يطابق حساب البنود');
+    }
+    for (final item in items) {
+      if (!item.quantity.isPositive || item.quantity.scale <= 0 ||
+          [item.unitCost, item.discountAmount, item.totalCost].any((amount) => amount.isNegative || amount.currency != currency)) {
+        throw StateError('مبالغ أو كمية بند الشراء غير صالحة');
+      }
+      final extended = BigInt.from(item.unitCost.minorUnits) *
+          BigInt.from(item.quantity.rawValue) ~/ BigInt.from(item.quantity.scale);
+      if (extended - BigInt.from(item.discountAmount.minorUnits) != BigInt.from(item.totalCost.minorUnits)) {
+        throw StateError('سعر بند الشراء لا يطابق الكمية والخصم');
+      }
+    }
   }
 
   PurchasePayment _mapPurchasePaymentEntryToDomain(PurchasePaymentEntry entry, {String? moneyAccountName}) {

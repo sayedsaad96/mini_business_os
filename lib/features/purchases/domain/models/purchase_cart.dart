@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../products/domain/models/product.dart';
@@ -13,6 +14,7 @@ class PurchaseCartItem {
   final int baseUnitMultiplier;
   final Money unitCost;
   final Money lineDiscount;
+  final InvoiceTaxRule? taxRule;
 
   const PurchaseCartItem({
     required this.id,
@@ -22,6 +24,7 @@ class PurchaseCartItem {
     this.baseUnitMultiplier = 1,
     required this.unitCost,
     this.lineDiscount = const Money(0),
+    this.taxRule,
   });
 
   Money get subtotal {
@@ -48,6 +51,8 @@ class PurchaseCartItem {
     int? baseUnitMultiplier,
     Money? unitCost,
     Money? lineDiscount,
+    InvoiceTaxRule? taxRule,
+    bool clearTaxRule = false,
   }) {
     return PurchaseCartItem(
       id: id ?? this.id,
@@ -57,6 +62,7 @@ class PurchaseCartItem {
       baseUnitMultiplier: baseUnitMultiplier ?? this.baseUnitMultiplier,
       unitCost: unitCost ?? this.unitCost,
       lineDiscount: lineDiscount ?? this.lineDiscount,
+      taxRule: clearTaxRule ? null : taxRule ?? this.taxRule,
     );
   }
 }
@@ -69,7 +75,7 @@ class PurchaseCart {
   final DateTime? dueDate;
   final List<PurchaseCartItem> items;
   final Money invoiceDiscount;
-  final Money taxAmount;
+  final Money _manualTaxAmount;
 
   PurchaseCart({
     this.supplierId,
@@ -77,16 +83,35 @@ class PurchaseCart {
     this.supplierInvoiceNumber,
     this.paymentTerms = PurchasePaymentTerms.immediate,
     this.dueDate,
-    this.items = const [],
-    this.invoiceDiscount = const Money(0),
-    this.taxAmount = const Money(0),
-  });
+    List<PurchaseCartItem> items = const [],
+    Money invoiceDiscount = const Money(0),
+    Money taxAmount = const Money(0),
+  }) : items = List.unmodifiable(items),
+       invoiceDiscount = items.any((item) => item.taxRule != null)
+           ? limitInvoiceDiscount(invoiceDiscount, items.map((item) => item.netTotal))
+           : invoiceDiscount,
+       _manualTaxAmount = taxAmount;
 
   bool get isEmpty => items.isEmpty;
   bool get isNotEmpty => items.isNotEmpty;
   int get itemCount => items.length;
 
+  bool get usesLineTax => _taxQuote != null;
+
+  late final InvoiceTaxQuote? _taxQuote = calculateInvoiceTax(
+    invoiceDiscount: invoiceDiscount.minorUnits,
+    lines: [for (final item in items) InvoiceTaxLine(
+      unitPrice: item.unitCost.minorUnits,
+      quotedSubtotal: item.netTotal.minorUnits,
+      rule: item.taxRule,
+    )],
+  );
+
+  Money get taxAmount => _taxQuote == null
+      ? _manualTaxAmount : Money(_taxQuote.taxAmount, currency: invoiceDiscount.currency);
+
   Money get subtotal {
+    if (_taxQuote case final tax?) return Money(tax.subtotal, currency: invoiceDiscount.currency);
     return items.fold(Money.zero(), (sum, item) => sum + item.netTotal);
   }
 
@@ -155,6 +180,15 @@ class PurchaseCart {
     return copyWith(items: updatedItems);
   }
 
+  PurchaseCart setLineTax(String itemId, InvoiceTaxRule? rule) {
+    if (!items.any((item) => item.id == itemId)) return this;
+    return copyWith(
+      items: [for (final item in items)
+        item.id == itemId ? item.copyWith(taxRule: rule, clearTaxRule: rule == null) : item],
+      taxAmount: rule == null ? null : Money.zero(currency: _manualTaxAmount.currency),
+    );
+  }
+
   PurchaseCart removeItem(String itemId) {
     final updatedItems = items.where((i) => i.id != itemId).toList();
     return copyWith(items: updatedItems);
@@ -169,7 +203,7 @@ class PurchaseCart {
   }
 
   PurchaseCart setTaxAmount(Money tax) {
-    return copyWith(taxAmount: tax);
+    return usesLineTax ? this : copyWith(taxAmount: tax);
   }
 
   PurchaseCart setSupplier(String id, String name) {
@@ -202,7 +236,7 @@ class PurchaseCart {
       dueDate: dueDate ?? this.dueDate,
       items: items ?? this.items,
       invoiceDiscount: invoiceDiscount ?? this.invoiceDiscount,
-      taxAmount: taxAmount ?? this.taxAmount,
+      taxAmount: taxAmount ?? _manualTaxAmount,
     );
   }
 }

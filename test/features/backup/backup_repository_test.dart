@@ -607,11 +607,13 @@ void main() {
           id: '$sale-line', saleId: sale, productId: product, productName: 'Product',
           unitId: unit, unitName: 'Unit', quantityValue: 1, quantityScale: 1, unitPrice: 100,
           totalPrice: 100, invoiceDiscountShare: const Value(10), lineTaxAmount: const Value(7),
+          taxMode: const Value('exclusive'), taxRateBasisPoints: const Value(778),
+          unitNetPrice: const Value(100), unitGrossPrice: const Value(108), lineNetAmount: const Value(90),
         ));
       }
 
       final backup = await serializer.serialize(merchantId: 'm-1');
-      expect(backup.manifest.schemaVersion, 16);
+      expect(backup.manifest.schemaVersion, 17);
       final backedUpLine = backup.data['saleItems']!.single;
       expect(backedUpLine['id'], 'sale-1-line');
       expect(backedUpLine['invoiceDiscountShare'], 10);
@@ -620,10 +622,12 @@ void main() {
       final restored = await db.select(db.saleItems).getSingle();
       expect(restored.invoiceDiscountShare, 10);
       expect(restored.lineTaxAmount, 7);
+      expect(restored.lineNetAmount, 90);
+      expect(restored.taxRateBasisPoints, 778);
 
       final corrupted = {
         ...backup.data,
-        'saleItems': [{...backedUpLine, 'invoiceDiscountShare': 11}],
+        'saleItems': [{...backedUpLine, 'lineNetAmount': 89}],
       };
       await expectLater(deserializer.restore(BackupPackage(
         manifest: BackupManifest.fromJson({
@@ -647,6 +651,8 @@ void main() {
       final legacy = await db.select(db.saleItems).getSingle();
       expect(legacy.invoiceDiscountShare, isNull);
       expect(legacy.lineTaxAmount, isNull);
+      expect(legacy.taxMode, isNull);
+      expect(legacy.lineNetAmount, isNull);
       expect(legacy.totalPrice, 100);
       expect((await db.select(db.sales).getSingle()).taxAmount, 7);
     });

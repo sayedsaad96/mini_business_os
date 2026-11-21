@@ -327,6 +327,17 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                 ],
               ),
             ],
+            if (sale.taxAmount.isPositive) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(child: Text('الضريبة', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13))),
+                  const SizedBox(width: 8),
+                  Text(sale.taxAmount.formatArabic(), style: const TextStyle(fontSize: 13)),
+                ],
+              ),
+            ],
             const SizedBox(height: 6),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

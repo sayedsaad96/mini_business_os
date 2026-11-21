@@ -1,3 +1,4 @@
+import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 
@@ -21,6 +22,8 @@ class SaleItem {
 
   /// Null when the original invoice has no reliable tax allocation for this line.
   final Money? lineTaxAmount;
+  final InvoiceTaxRule? taxRule;
+  final Money? lineNetAmount;
   final DateTime createdAt;
 
   const SaleItem({
@@ -39,6 +42,8 @@ class SaleItem {
     required this.totalPrice,
     this.invoiceDiscountShare,
     this.lineTaxAmount,
+    this.taxRule,
+    this.lineNetAmount,
     required this.createdAt,
   });
 

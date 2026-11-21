@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/app_theme.dart';
+import '../../../../app/widgets/line_tax_button.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/quantity/quantity_input.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/models/supplier.dart';
 import '../../../products/domain/models/product.dart';
@@ -60,6 +62,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
       text: selectedProduct != null ? (selectedProduct.purchaseCost.minorUnits / 100).toStringAsFixed(2) : '0.00',
     );
     final discountController = TextEditingController(text: '0');
+    String? inputError;
 
     showDialog(
       context: context,
@@ -161,6 +164,8 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(labelText: 'خصم الصنف (ج.م)', isDense: true),
                       ),
+                      if (inputError != null)
+                        Text(inputError!, style: const TextStyle(color: AppTheme.roseDanger)),
                     ],
                   ),
                 ),
@@ -173,16 +178,29 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                     style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0284C7)),
                     onPressed: () {
                       if (selectedProduct == null || selectedUnit == null) return;
-                      final rawQty = double.tryParse(qtyController.text) ?? 1.0;
-                      final costAmount = double.tryParse(costController.text) ?? 0.0;
-                      final discAmount = double.tryParse(discountController.text) ?? 0.0;
-
-                      final qty = selectedUnit!.isFractional
-                          ? Quantity.fromDouble(rawQty, scale: selectedUnit!.scale)
-                          : Quantity.integer(rawQty.round());
-
-                      final cost = Money((costAmount * 100).round());
-                      final disc = Money((discAmount * 100).round());
+                      final currency = selectedProduct!.purchaseCost.currency;
+                      final Quantity qty;
+                      final Money cost;
+                      final Money disc;
+                      try {
+                        qty = parseQuantityInput(qtyController.text, scale: selectedUnit!.scale);
+                        cost = Money(
+                          parseQuantityInput(costController.text, scale: currency.scaleFactor).rawValue,
+                          currency: currency,
+                        );
+                        final discountText = discountController.text.trim();
+                        disc = Money(discountText.isEmpty ? 0 : parseQuantityInput(
+                          discountText, scale: currency.scaleFactor,
+                        ).rawValue, currency: currency);
+                        final extended = BigInt.from(cost.minorUnits) * BigInt.from(qty.rawValue) ~/ BigInt.from(qty.scale);
+                        if (!qty.isPositive || cost.isNegative || disc.isNegative ||
+                            BigInt.from(disc.minorUnits) > extended || !extended.isValidInt) {
+                          throw ArgumentError('Invalid purchase line');
+                        }
+                      } on ArgumentError {
+                        setDialogState(() => inputError = 'أدخل كمية صالحة وسعرًا وخصمًا متوافقين');
+                        return;
+                      }
 
                       cubit.addItem(
                         selectedProduct!,
@@ -216,6 +234,9 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
       textDirection: TextDirection.rtl,
       child: BlocConsumer<PurchaseFormCubit, PurchaseFormState>(
         listener: (context, state) {
+          if (state.cart.usesLineTax && _taxController.text.isNotEmpty) {
+            _taxController.clear();
+          }
           if (state.status == PurchaseFormStatus.success) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -477,6 +498,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                                 '${item.unit.name} • تكلفة الوحدة: ${item.unitCost.formatted}',
                                 style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
                               ),
+                              LineTaxButton(
+                                rule: item.taxRule,
+                                onChanged: (rule) => context.read<PurchaseFormCubit>().setLineTax(item.id, rule),
+                              ),
                             ],
                           ),
                         ),
@@ -556,7 +581,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Expanded(
+                if (!state.cart.usesLineTax) Expanded(
                   child: TextField(
                     controller: _taxController,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -569,6 +594,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                 ),
               ],
             ),
+            if (state.cart.usesLineTax) ...[
+              const SizedBox(height: 8),
+              _buildSummaryRow('ضريبة البنود المحسوبة:', state.cart.taxAmount.formatted),
+            ],
             const Divider(height: 24),
             _buildSummaryRow(
               'الصافي المطلوب للمورد:',

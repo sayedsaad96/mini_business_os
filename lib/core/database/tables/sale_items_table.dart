@@ -27,6 +27,11 @@ class SaleItems extends Table {
       integer()(); // minor units (quantity * unitPrice - discount)
   IntColumn get invoiceDiscountShare => integer().nullable()();
   IntColumn get lineTaxAmount => integer().nullable()();
+  TextColumn get taxMode => text().nullable()();
+  IntColumn get taxRateBasisPoints => integer().nullable()();
+  IntColumn get unitNetPrice => integer().nullable()();
+  IntColumn get unitGrossPrice => integer().nullable()();
+  IntColumn get lineNetAmount => integer().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   @override

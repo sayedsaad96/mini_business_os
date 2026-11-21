@@ -139,6 +139,25 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                         ],
                       ),
                     ),
+                    if (state.cart.taxAmount.isPositive) ...[
+                      const SizedBox(height: 8),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        const Expanded(child: Text('المجموع قبل الخصم والضريبة')),
+                        const SizedBox(width: 8),
+                        Text(state.cart.subtotal.formatArabic()),
+                      ]),
+                      if (state.cart.invoiceDiscount.isPositive)
+                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                          const Expanded(child: Text('خصم الفاتورة')),
+                          const SizedBox(width: 8),
+                          Text('- ${state.cart.invoiceDiscount.formatArabic()}'),
+                        ]),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        const Expanded(child: Text('الضريبة')),
+                        const SizedBox(width: 8),
+                        Text(state.cart.taxAmount.formatArabic()),
+                      ]),
+                    ],
                     const SizedBox(height: 12),
                     TextField(
                       controller: _discountController,
@@ -204,7 +223,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
     final whole = int.tryParse(parts.first) ?? 0;
     final fraction = parts.length == 1 ? 0 : int.tryParse(parts.last.padRight(precision, '0')) ?? 0;
     final discount = Money(whole * cart.subtotal.currency.scaleFactor + fraction, currency: cart.subtotal.currency);
-    if (discount > cart.subtotal) {
+    if (discount > cart.quotedSubtotal) {
       setState(() => _discountError = 'الخصم أكبر من إجمالي الأصناف');
       return;
     }

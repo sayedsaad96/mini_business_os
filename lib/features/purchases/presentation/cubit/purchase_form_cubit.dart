@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
@@ -150,6 +151,11 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     emit(state.copyWith(cart: updatedCart));
   }
 
+  void setLineTax(String itemId, InvoiceTaxRule? rule) {
+    if (isClosed || state.status == PurchaseFormStatus.submitting) return;
+    emit(state.copyWith(cart: state.cart.setLineTax(itemId, rule)));
+  }
+
   void removeItem(String itemId) {
     final updatedCart = state.cart.removeItem(itemId);
     emit(state.copyWith(cart: updatedCart));
@@ -284,6 +290,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
           unitCost: item.unitCost,
           discountAmount: item.lineDiscount,
           totalCost: item.netTotal,
+          taxRule: item.taxRule,
           createdAt: now,
         );
       }).toList();

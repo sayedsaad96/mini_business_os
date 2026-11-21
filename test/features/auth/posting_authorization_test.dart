@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/money/invoice_tax.dart';
 import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/posting/posting_context.dart';
@@ -144,6 +145,7 @@ void main() {
     String id = 'sale',
     int paid = 0,
     int tax = 0,
+    InvoiceTaxRule? taxRule,
   }) {
     final now = DateTime(2026, 11, 20);
     final subtotal = Money(2000 - priceCut);
@@ -181,6 +183,7 @@ void main() {
           quantity: const Quantity(1),
           unitPrice: subtotal,
           totalPrice: subtotal,
+          taxRule: taxRule,
           createdAt: now,
         ),
       ],
@@ -230,9 +233,10 @@ void main() {
   Future<CheckoutApprovalRequired> reviewFor({
     int discount = 180,
     int priceCut = 0,
+    InvoiceTaxRule? taxRule,
   }) async {
     try {
-      await post(discount: discount, priceCut: priceCut);
+      await post(discount: discount, priceCut: priceCut, taxRule: taxRule);
       throw TestFailure('Expected an approval prompt');
     } on CheckoutApprovalRequired catch (review) {
       return review;
@@ -804,6 +808,21 @@ void main() {
       expect((await db.select(db.approvalRequests).getSingle()).id, id);
     },
   );
+
+  test('an approval binds the explicit tax rate even when both rates round to zero', () async {
+    await createStaff(UserRole.manager, pin: '9062');
+    await enter(await createStaff(UserRole.cashier));
+    const reviewed = InvoiceTaxRule(mode: InvoiceTaxMode.exclusive, rateBasisPoints: 1);
+    const changed = InvoiceTaxRule(mode: InvoiceTaxMode.exclusive, rateBasisPoints: 2);
+    final approval = await approve(await reviewFor(taxRule: reviewed));
+    await expectLater(post(discount: 180, taxRule: changed, approvalId: approval), throwsStateError);
+    expect(await db.select(db.sales).get(), isEmpty);
+    expect(await post(discount: 180, taxRule: reviewed, approvalId: approval), 'sale');
+    expect(await post(discount: 180, taxRule: reviewed, approvalId: approval), 'sale');
+    final line = await db.select(db.saleItems).getSingle();
+    expect(line.taxRateBasisPoints, 1);
+    expect(line.lineTaxAmount, 0);
+  });
 
   test('lowering a catalog price cannot bypass the discount cap', () async {
     await enter(await createStaff(UserRole.cashier));

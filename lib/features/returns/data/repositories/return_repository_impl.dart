@@ -710,7 +710,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
           sessionId: sessionId,
           approvalId: approvalId,
           replacementHash: ReturnPosting.hash([
-            replacement.payloadHash,
+            replacement.request.payloadHash,
             expectedNetDifference?.minorUnits,
             expectedNetDifference?.currency.code,
           ]),

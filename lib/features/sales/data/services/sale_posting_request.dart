@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/sale_invoice.dart';
@@ -15,15 +16,26 @@ class SalePostingRequest {
 
   final AppDatabase _db;
 
-  Future<PostingRequest> build(
+  Future<({PostingRequest request, InvoiceTaxQuote? taxQuote})> build(
     SaleInvoice sale,
     List<SaleItem> items,
     List<SalePayment> payments, {
     required String sessionId,
     String? approvalId,
   }) async {
-    final terms = await _terms(sale, items);
-    return PostingRequest(
+    final taxQuote = calculateInvoiceTax(
+      invoiceDiscount: sale.discountAmount.minorUnits,
+      lines: [for (final item in items) InvoiceTaxLine(
+        unitPrice: item.unitPrice.minorUnits,
+        quotedSubtotal: item.totalPrice.minorUnits,
+        rule: item.taxRule,
+      )],
+    );
+    final terms = await _terms(sale, items, taxQuote);
+    if (taxQuote != null && !terms.amountsValid) {
+      throw StateError('إجمالي البيع أو ضريبته لا يطابق حساب البنود');
+    }
+    final request = PostingRequest(
       transactionId: sale.id,
       action: saleCheckoutAction,
       merchantId: sale.merchantId,
@@ -32,14 +44,16 @@ class SalePostingRequest {
       approvalId: approvalId,
       checkoutTerms: terms,
       payloadHash: sha256
-          .convert(utf8.encode(jsonEncode(_payload(sale, items, payments))))
+          .convert(utf8.encode(jsonEncode(_payload(sale, items, payments, taxQuote))))
           .toString(),
     );
+    return (request: request, taxQuote: taxQuote);
   }
 
   Future<CheckoutApprovalTerms> _terms(
     SaleInvoice sale,
     List<SaleItem> items,
+    InvoiceTaxQuote? taxQuote,
   ) async {
     final currency = sale.totalAmount.currency;
     final subtotal = BigInt.from(sale.subtotal.minorUnits);
@@ -96,7 +110,11 @@ class SalePostingRequest {
       if (listGross > quotedGross) discount += listGross - quotedGross;
     }
     valid &=
-        netLines == subtotal &&
+        (taxQuote?.matches(
+          subtotal: sale.subtotal.minorUnits,
+          taxAmount: sale.taxAmount.minorUnits,
+          total: sale.totalAmount.minorUnits,
+        ) ?? (netLines == subtotal)) &&
         catalogGross.isValidInt &&
         discount.isValidInt &&
         subtotal - invoiceDiscount + BigInt.from(sale.taxAmount.minorUnits) ==
@@ -172,8 +190,9 @@ class SalePostingRequest {
     SaleInvoice sale,
     List<SaleItem> items,
     List<SalePayment> payments,
+    InvoiceTaxQuote? taxQuote,
   ) => [
-    'sale-v1',
+    taxQuote == null ? 'sale-v1' : 'sale-v2',
     sale.id,
     sale.merchantId,
     sale.branchId,
@@ -190,7 +209,7 @@ class SalePostingRequest {
     sale.notes,
     sale.createdAt.microsecondsSinceEpoch,
     sale.updatedAt.microsecondsSinceEpoch,
-    for (final item in items)
+    for (final (index, item) in items.indexed)
       [
         item.id,
         item.productId,
@@ -205,6 +224,7 @@ class SalePostingRequest {
         _money(item.costPriceSnapshot),
         _money(item.discountAmount),
         _money(item.totalPrice),
+        if (taxQuote != null) _taxFields(taxQuote.lines[index]),
       ],
     [
       for (final payment in payments)
@@ -217,6 +237,11 @@ class SalePostingRequest {
           payment.notes,
         ],
     ],
+  ];
+
+  List<Object> _taxFields(InvoiceLineTax tax) => [
+    tax.rule.mode.name, tax.rule.rateBasisPoints, tax.discountShare,
+    tax.unitNetPrice, tax.unitGrossPrice, tax.netAmount, tax.taxAmount,
   ];
 
   List<Object> _money(Money value) => [value.minorUnits, value.currency.code];

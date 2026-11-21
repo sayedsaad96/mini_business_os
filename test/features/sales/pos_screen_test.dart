@@ -5,6 +5,7 @@ import 'package:mini_business_os/app/app.dart';
 import 'package:mini_business_os/app/app_router.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
+import 'package:mini_business_os/core/money/invoice_tax.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
@@ -101,6 +102,16 @@ void main() {
       await tester.tap(plusBtn);
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('ضريبة البند: غير محددة'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<InvoiceTaxMode?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('شاملة في السعر').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'نسبة الضريبة'), '10');
+      await tester.tap(find.widgetWithText(FilledButton, 'حفظ'));
+      await tester.pumpAndSettle();
+
       // 4. Open Checkout Dialog
       final checkoutBtn = find.text('دفع وإنهاء الفاتورة');
       await tester.tap(checkoutBtn);
@@ -110,6 +121,7 @@ void main() {
       expect(find.text('إتمام وإنهاء الفاتورة'), findsOneWidget);
       expect(find.text('المبلغ المستلم من العميل:'), findsOneWidget);
       expect(find.text('الباقي للعميل:'), findsOneWidget);
+      expect(find.text(const Money(636).formatArabic()), findsWidgets);
 
       // 5. Confirm Cash Checkout
       final confirmBtn = find.text('إتمام الدفع وتسجيل الفاتورة');
@@ -119,6 +131,10 @@ void main() {
 
       // 6. Verify Checkout Success Dialog
       expect(find.text('تم إتمام البيع بنجاح!'), findsOneWidget);
+      final sale = await db.select(db.sales).getSingle();
+      expect(sale.totalAmount, 7000);
+      expect(sale.taxAmount, 636);
+      expect((await db.select(db.saleItems).getSingle()).taxMode, 'inclusive');
 
       // Tap "فاتورة جديدة"
       final newSaleBtn = find.text('فاتورة جديدة');

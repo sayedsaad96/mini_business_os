@@ -18,6 +18,7 @@ typedef _SourceLine = ({
   int subtotal,
   int? discount,
   int? tax,
+  int? netAmount,
 });
 
 class SourceReturnPricingLoader {
@@ -119,6 +120,7 @@ class SourceReturnPricingLoader {
           discount < 0 ||
           tax < 0 ||
           discount > line.subtotal ||
+          (line.netAmount?.isNegative ?? false) ||
           !line.quantity.isPositive ||
           line.quantity.scale <= 0 ||
           line.multiplier <= 0) {
@@ -126,7 +128,7 @@ class SourceReturnPricingLoader {
       }
       invoiceDiscount += BigInt.from(discount);
       invoiceTax += BigInt.from(tax);
-      invoiceNet += BigInt.from(line.subtotal - discount);
+      invoiceNet += BigInt.from(line.netAmount ?? (line.subtotal - discount));
     }
     if (invoiceDiscount != BigInt.from(header.discount) ||
         invoiceTax != BigInt.from(header.tax) ||
@@ -205,7 +207,7 @@ class SourceReturnPricingLoader {
       final pricing = SourceReturnPricing(
         originalQuantity: source.quantity,
         returnedQuantity: Quantity(raw.toInt(), scale: source.quantity.scale),
-        originalSubtotal: Money(source.subtotal - (source.discount ?? 0)),
+        originalSubtotal: Money(source.netAmount ?? (source.subtotal - (source.discount ?? 0))),
         originalTax: Money(historical ? 0 : source.tax!),
       );
       if (prior != null) {
@@ -258,6 +260,7 @@ class SourceReturnPricingLoader {
             subtotal: row.totalPrice,
             discount: row.invoiceDiscountShare,
             tax: row.lineTaxAmount,
+            netAmount: row.lineNetAmount,
           ),
       ],
     );
@@ -294,6 +297,7 @@ class SourceReturnPricingLoader {
             subtotal: row.totalCost,
             discount: row.invoiceDiscountShare,
             tax: row.lineTaxAmount,
+            netAmount: row.lineNetAmount,
           ),
       ],
     );

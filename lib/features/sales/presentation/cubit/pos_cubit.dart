@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
@@ -174,6 +175,11 @@ class PosCubit extends Cubit<PosState> {
   void updateItemDiscount(String itemId, Money discount) {
     final updatedCart = state.cart.updateItemDiscount(itemId, discount);
     emit(state.copyWith(cart: updatedCart));
+  }
+
+  void setLineTax(String itemId, InvoiceTaxRule? rule) {
+    if (isClosed || state.status == PosStatus.checkingOut) return;
+    emit(state.copyWith(cart: state.cart.setLineTax(itemId, rule)));
   }
 
   void removeItem(String itemId) {
@@ -453,6 +459,7 @@ class PosCubit extends Cubit<PosState> {
         costPriceSnapshot: item.costPrice,
         discountAmount: item.lineDiscount,
         totalPrice: item.netTotal,
+        taxRule: item.taxRule,
         createdAt: createdAt,
       );
     }).toList();

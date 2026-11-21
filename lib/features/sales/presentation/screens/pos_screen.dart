@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/app_theme.dart';
+import '../../../../app/widgets/line_tax_button.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
@@ -469,6 +470,10 @@ class _PosScreenViewState extends State<_PosScreenView> {
                                   '${item.unitPrice.formatArabic()} / ${item.unit.name}',
                                   style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
                                 ),
+                                LineTaxButton(
+                                  rule: item.taxRule,
+                                  onChanged: (rule) => context.read<PosCubit>().setLineTax(item.id, rule),
+                                ),
                               ],
                             ),
                           ),
@@ -554,6 +559,16 @@ class _PosScreenViewState extends State<_PosScreenView> {
               children: [
                 const Text('خصم الفاتورة:', style: TextStyle(color: AppTheme.roseDanger, fontSize: 13)),
                 Text('- ${cart.invoiceDiscount.formatArabic()}', style: const TextStyle(color: AppTheme.roseDanger, fontSize: 13)),
+              ],
+            ),
+          ],
+          if (cart.taxAmount.isPositive) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('الضريبة:', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
+                Text(cart.taxAmount.formatArabic(), style: const TextStyle(fontSize: 13)),
               ],
             ),
           ],

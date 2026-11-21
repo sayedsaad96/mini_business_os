@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 
@@ -20,6 +21,8 @@ class PurchaseItem extends Equatable {
 
   /// Null when the original invoice has no reliable tax allocation for this line.
   final Money? lineTaxAmount;
+  final InvoiceTaxRule? taxRule;
+  final Money? lineNetAmount;
   final Money previousAverageCost;
   final Money newAverageCost;
   final DateTime createdAt;
@@ -38,6 +41,8 @@ class PurchaseItem extends Equatable {
     required this.totalCost,
     this.invoiceDiscountShare,
     this.lineTaxAmount,
+    this.taxRule,
+    this.lineNetAmount,
     this.previousAverageCost = const Money(0),
     this.newAverageCost = const Money(0),
     required this.createdAt,
@@ -92,6 +97,9 @@ class PurchaseItem extends Equatable {
         totalCost,
         invoiceDiscountShare,
         lineTaxAmount,
+        taxRule?.mode,
+        taxRule?.rateBasisPoints,
+        lineNetAmount,
         previousAverageCost,
         newAverageCost,
         createdAt,

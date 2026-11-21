@@ -271,6 +271,7 @@ class ReportRepositoryImpl implements ReportRepository {
 
       for (final it in itemsList) {
         final existing = productMap[it.productId];
+        final lineRevenue = it.lineNetAmount ?? it.totalPrice;
         final lineCost = it.costPriceSnapshot > 0 && it.quantityScale > 0
             ? (it.costPriceSnapshot * it.quantityValue) ~/ it.quantityScale
             : 0;
@@ -282,12 +283,12 @@ class ReportRepositoryImpl implements ReportRepository {
             unitName: it.unitName,
             quantityValue: it.quantityValue,
             quantityScale: it.quantityScale,
-            revenue: it.totalPrice,
+            revenue: lineRevenue,
             cost: lineCost,
           );
         } else {
           existing.quantityValue += it.quantityValue;
-          existing.revenue += it.totalPrice;
+          existing.revenue += lineRevenue;
           existing.cost += lineCost;
         }
       }

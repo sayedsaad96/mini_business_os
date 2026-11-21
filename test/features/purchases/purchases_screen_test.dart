@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/money/invoice_tax.dart';
 import 'package:mini_business_os/app/app.dart';
 import 'package:mini_business_os/app/app_router.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
@@ -139,8 +140,22 @@ void main() {
       expect(find.text('أصناف الفاتورة (1)'), findsOneWidget);
       expect(find.text('32.00 ج.م'), findsWidgets);
 
+      final lineTax = find.text('ضريبة البند: غير محددة');
+      await tester.ensureVisible(lineTax);
+      await tester.tap(lineTax);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<InvoiceTaxMode?>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مضافة إلى السعر').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'نسبة الضريبة'), '١٠');
+      await tester.tap(find.widgetWithText(FilledButton, 'حفظ'));
+      await tester.pumpAndSettle();
+      expect(find.text('35.20 ج.م'), findsWidgets);
+
       // Submit purchase
       final submitBtn = find.text('حفظ وتوريد الفاتورة');
+      await tester.ensureVisible(submitBtn);
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();
 
@@ -155,7 +170,11 @@ void main() {
       final payment = movements.singleWhere((row) => row.transactionId == invoice.id);
       expect(invoice.branchId, branch.id);
       expect(payment.branchId, branch.id);
-      expect(payment.signedAmount, -3200);
+      expect(payment.signedAmount, -3520);
+      expect(invoice.taxAmount, 320);
+      final line = await db.select(db.purchaseItems).getSingle();
+      expect(line.taxMode, 'exclusive');
+      expect(line.lineNetAmount, 3200);
     });
 
     testWidgets('tap invoice on purchases list opens PurchaseDetailScreen', (tester) async {

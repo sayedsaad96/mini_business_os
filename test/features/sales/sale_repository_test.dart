@@ -2,8 +2,11 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/money/invoice_tax.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/returns/data/repositories/return_repository_impl.dart';
+import 'package:mini_business_os/features/returns/domain/models/return_enums.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
 import '../../support/fixture_checkout_authorization.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
@@ -129,6 +132,43 @@ void main() {
   });
 
   group('SaleRepositoryImpl Integration Tests', () {
+    test('posts mixed tax snapshots and quotes only posted net and tax for a return', () async {
+      final now = DateTime.now();
+      final sale = SaleInvoice(
+        id: 'sale-mixed-tax', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'MIXED', customerId: 'cust-1',
+        subtotal: const Money(3200), discountAmount: const Money(1), taxAmount: const Money(320),
+        totalAmount: const Money(3519), paidAmount: Money.zero(), remainingAmount: const Money(3519),
+        paymentStatus: PaymentStatus.unpaid, createdAt: now, updatedAt: now,
+      );
+      final items = [for (final (id, rule) in const [
+        ('included', InvoiceTaxRule(mode: InvoiceTaxMode.inclusive, rateBasisPoints: 1000)),
+        ('added', InvoiceTaxRule(mode: InvoiceTaxMode.exclusive, rateBasisPoints: 2000)),
+        ('exempt', InvoiceTaxRule.exempt),
+      ]) SaleItem(
+        id: id, saleId: sale.id, productId: 'prod-1', productName: 'Fabric',
+        unitId: 'unit-meter', unitName: 'Meter', quantity: const Quantity(1),
+        unitPrice: const Money(1100), totalPrice: const Money(1100), taxRule: rule, createdAt: now,
+      )];
+      await expectLater(repository.checkoutSale(
+        sale: sale.copyWith(taxAmount: const Money(321), totalAmount: const Money(3520), remainingAmount: const Money(3520)),
+        items: items, payments: [],
+      ), throwsStateError);
+      expect(await db.select(db.sales).get(), isEmpty);
+      await repository.checkoutSale(sale: sale, items: items, payments: []);
+      final line = await (db.select(db.saleItems)..where((item) => item.id.equals('included'))).getSingle();
+      expect(line.unitPrice, 1100);
+      expect(line.unitNetPrice, 1000);
+      expect(line.unitGrossPrice, 1100);
+      expect(line.lineNetAmount, 1000);
+      expect(line.lineTaxAmount, 100);
+      final pricing = await ReturnRepositoryImpl.forTesting(db, repository).loadSourcePricing(
+        merchantId: merchantId, branchId: branchId, invoiceId: sale.id, type: ReturnType.saleReturn,
+      );
+      expect(pricing['included']!.quote(const Quantity(1)), (subtotal: const Money(1000), taxAmount: const Money(100)));
+      expect(pricing['added']!.quote(const Quantity(1)), (subtotal: const Money(1099), taxAmount: const Money(220)));
+    });
+
     test('stores exact invoice discount shares and zero line tax at checkout', () async {
       final now = DateTime.now();
       final sale = SaleInvoice(
