@@ -502,6 +502,132 @@ void main() {
     },
   );
 
+  test(
+    'reversing a cheque cleared before scheduling restores the invoice balance',
+    () async {
+      const chequeId = 'cheque-before-schedule';
+      final installmentDate = DateTime.utc(2026, 12, 1);
+      Future<List<PaymentTarget>> invoiceTargets() async =>
+          (await parties.getPaymentTargets(
+            merchantId: merchant,
+            branchId: branch,
+            partyType: PartyType.customer,
+            partyId: customer,
+          )).where((target) => target.invoiceId == 'first').toList();
+
+      await parties.registerCheque(
+        receipt(chequeId, 9000, chequeNumber: 'R-900'),
+      );
+      await parties.clearCheque(
+        merchantId: merchant,
+        branchId: branch,
+        chequeId: chequeId,
+      );
+      expect((await invoiceTargets()).single.outstanding, const Money(1000));
+
+      await parties.createPaymentSchedule(
+        merchantId: merchant,
+        branchId: branch,
+        partyType: PartyType.customer,
+        partyId: customer,
+        invoiceId: 'first',
+        installments: [
+          PaymentInstallmentDraft(
+            amount: const Money(1000),
+            dueDate: installmentDate,
+          ),
+        ],
+      );
+      final originalInstallment = (await invoiceTargets()).single;
+
+      await parties.reverseCheque(
+        merchantId: merchant,
+        branchId: branch,
+        chequeId: chequeId,
+      );
+
+      final targets = await invoiceTargets();
+      final reopened = targets.singleWhere(
+        (target) => target.installmentId == null,
+      );
+      final installment = targets.singleWhere(
+        (target) => target.installmentId != null,
+      );
+      expect(reopened.outstanding, const Money(9000));
+      expect(reopened.dueDate.toUtc(), firstDate);
+      expect(installment.installmentId, originalInstallment.installmentId);
+      expect(installment.dueDate.toUtc(), installmentDate);
+      expect(installment.outstanding, const Money(1000));
+
+      await parties.recordPartyTransaction(
+        receipt('collect-reopened', 9000),
+        allocations: [
+          PaymentAllocationRequest(
+            invoiceId: reopened.invoiceId,
+            amount: reopened.outstanding,
+          ),
+        ],
+      );
+
+      final unpaid = (await invoiceTargets()).single;
+      expect(unpaid.installmentId, originalInstallment.installmentId);
+      expect(unpaid.outstanding, const Money(1000));
+      expect(
+        (await sales.getSaleById('first'))!.remainingAmount,
+        const Money(1000),
+      );
+    },
+  );
+
+  test('a cheque reversed before scheduling cannot justify an incomplete schedule', () async {
+    const chequeId = 'cheque-reversed-before-schedule';
+    await parties.registerCheque(
+      receipt(chequeId, 9000, chequeNumber: 'R-901'),
+    );
+    await parties.clearCheque(
+      merchantId: merchant,
+      branchId: branch,
+      chequeId: chequeId,
+    );
+    await parties.reverseCheque(
+      merchantId: merchant,
+      branchId: branch,
+      chequeId: chequeId,
+    );
+    await parties.createPaymentSchedule(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+      invoiceId: 'first',
+      installments: [
+        PaymentInstallmentDraft(
+          amount: const Money(10000),
+          dueDate: DateTime.utc(2026, 12, 1),
+        ),
+      ],
+    );
+
+    // Reproduce a damaged schedule recorded in the same database second.
+    final cheque = await db.select(db.paymentCheques).getSingle();
+    await db.update(db.paymentSchedules).write(
+      PaymentSchedulesCompanion(createdAt: Value(cheque.reversedAt!)),
+    );
+    await db.update(db.paymentScheduleItems).write(
+      const PaymentScheduleItemsCompanion(amount: Value(1000)),
+    );
+
+    final targets = await parties.getPaymentTargets(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+    );
+    final remaining = targets.singleWhere((target) => target.invoiceId == 'first');
+    expect(remaining.installmentId, isNotNull);
+    expect(remaining.isReopenedBalance, isFalse);
+  });
+
   test('manual partial installment keeps its original due date and assigns just 30', () async {
     final due = DateTime.utc(2026, 11, 11);
     await parties.createPaymentSchedule(

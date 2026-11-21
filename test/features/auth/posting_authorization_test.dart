@@ -1454,6 +1454,126 @@ void main() {
     expect(voucher.unallocated, const Money(550));
   });
 
+  test('a supplier cheque reversal restores scheduled debt after a price credit and backup', () async {
+    await enter(await createStaff(UserRole.owner));
+    await receiveTaxedPurchase();
+    final parties = getIt<PartyRepository>();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    const merchant = 'merchant';
+    const branch = 'branch';
+    const supplier = 'supplier';
+    const chequeId = 'purchase-cheque-before-schedule';
+    final dueDate = DateTime(2026, 12, 4);
+    Future<List<PaymentTarget>> targets() => parties.getPaymentTargets(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.supplier,
+      partyId: supplier,
+    );
+
+    await parties.registerCheque(
+      PartyTransaction(
+        id: chequeId,
+        merchantId: merchant,
+        branchId: branch,
+        partyType: PartyType.supplier,
+        partyId: supplier,
+        transactionType: PartyTransactionType.paymentSettlement,
+        amount: const Money(1500),
+        direction: TransactionDirection.debit,
+        moneyAccountId: 'bank',
+        referenceId: 'PUR-101',
+      ),
+    );
+    await parties.clearCheque(
+      merchantId: merchant,
+      branchId: branch,
+      chequeId: chequeId,
+    );
+    await parties.createPaymentSchedule(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.supplier,
+      partyId: supplier,
+      invoiceId: 'purchase',
+      installments: [
+        PaymentInstallmentDraft(dueDate: dueDate, amount: const Money(200)),
+      ],
+    );
+    final originalInstallment = await db
+        .select(db.paymentScheduleItems)
+        .getSingle();
+    final firstCredit = await revisions.previewPurchasePriceCorrection(
+      target: purchaseTarget,
+      itemId: 'purchase-line',
+      unitPrice: const Money(750),
+      creditSupplierBalance: true,
+    );
+    expect(firstCredit.supplierBalanceCredit, const Money(350));
+    await revisions.correctPurchasePrice(
+      InvoicePriceCorrection(
+        id: 'price-credit-before-cheque-reversal',
+        target: purchaseTarget,
+        itemId: 'purchase-line',
+        unitPrice: firstCredit.newUnitPrice,
+        previousRevisionId: firstCredit.previousRevisionId,
+        previewId: firstCredit.previewId,
+        reason: 'Correct the purchase price before reversing the cheque',
+        creditSupplierBalance: true,
+      ),
+    );
+    expect(await targets(), isEmpty);
+
+    await parties.reverseCheque(
+      merchantId: merchant,
+      branchId: branch,
+      chequeId: chequeId,
+    );
+    final reopened = await targets();
+    expect(
+      reopened.singleWhere((item) => item.isReopenedBalance).outstanding,
+      const Money(950),
+    );
+    expect(
+      reopened.singleWhere((item) => !item.isReopenedBalance).outstanding,
+      const Money(200),
+    );
+    final secondCredit = await revisions.previewPurchasePriceCorrection(
+      target: purchaseTarget,
+      itemId: 'purchase-line',
+      unitPrice: const Money(700),
+    );
+    expect(secondCredit.remainingAfter, const Money(1040));
+    expect(secondCredit.installmentAdjustments, isEmpty);
+    await revisions.correctPurchasePrice(
+      InvoicePriceCorrection(
+        id: 'price-credit-after-cheque-reversal',
+        target: purchaseTarget,
+        itemId: 'purchase-line',
+        unitPrice: secondCredit.newUnitPrice,
+        previousRevisionId: secondCredit.previousRevisionId,
+        previewId: secondCredit.previewId,
+        reason: 'Correct the reopened purchase balance',
+      ),
+    );
+
+    final backup = await BackupSerializer(db).serialize(merchantId: merchant);
+    await getIt<BackupDeserializer>().restore(backup);
+    final restored = await targets();
+    expect(
+      restored.singleWhere((item) => item.isReopenedBalance).outstanding,
+      const Money(840),
+    );
+    expect(
+      restored.singleWhere((item) => !item.isReopenedBalance).dueDate,
+      dueDate,
+    );
+    expect(
+      await db.select(db.paymentScheduleItems).getSingle(),
+      originalInstallment,
+    );
+  });
+
   test('purchase installment credit verifies the schedule and binds owner approval to its dates', () async {
     await createStaff(UserRole.owner, pin: '9062');
     await enter(await createStaff(UserRole.manager));

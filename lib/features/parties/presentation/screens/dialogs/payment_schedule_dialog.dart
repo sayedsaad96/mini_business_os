@@ -52,7 +52,12 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
       if (mounted) {
         setState(() {
           targets = result
-              .where((t) => t.installmentId == null && !t.needsReview)
+              .where(
+                (t) =>
+                    t.installmentId == null &&
+                    !t.needsReview &&
+                    !t.isReopenedBalance,
+              )
               .toList();
           _hasReview = result.any((t) => t.needsReview);
           error = null;

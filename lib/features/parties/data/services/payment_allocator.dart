@@ -9,6 +9,7 @@ import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/party_transaction.dart';
 import '../../domain/models/payment_allocation.dart';
+import '../../domain/models/payment_cheque.dart';
 
 typedef PaymentScope = ({
   String merchantId,
@@ -56,6 +57,15 @@ class PaymentAllocator {
 
   final AppDatabase _db;
   static const _uuid = Uuid();
+  static const _chequeReversalPrefix = 'cheque-reversal/';
+
+  static String newChequeReversalId() => '$_chequeReversalPrefix${_uuid.v4()}';
+
+  String _scheduledChequeCompensationId(
+    String reversalPaymentId,
+    String scheduleId,
+    String allocationId,
+  ) => '$reversalPaymentId/$scheduleId/$allocationId';
 
   Future<Currency> currencyFor(String merchantId) async {
     final merchant = await (_db.select(
@@ -255,8 +265,15 @@ class PaymentAllocator {
       allocated,
       outstanding.minorUnits,
     );
-    if (before.fold(0, (sum, entry) => sum + entry.outstanding) !=
-        outstanding.minorUnits) {
+    final uncovered =
+        outstanding.minorUnits -
+        before.fold(0, (sum, entry) => sum + entry.outstanding);
+    final reopened = uncovered > 0
+        ? (await _preScheduleChequeReversals(scope, outstanding.currency, {
+            invoiceId: schedule,
+          }))[invoiceId]
+        : null;
+    if (BigInt.from(uncovered) > (reopened?.amount ?? BigInt.zero)) {
       throw StateError('الأقساط المتاحة لا تغطي المتبقي المؤكد على الفاتورة');
     }
     final after = {
@@ -288,6 +305,8 @@ class PaymentAllocator {
         schedule.toJson(),
         [for (final installment in installments) installment.toJson()],
         [for (final entry in allocationRows) entry.toJson()],
+        if (reopened != null)
+          [for (final cheque in reopened.cheques) cheque.toJson()],
       ],
     );
   }
@@ -309,6 +328,103 @@ class PaymentAllocator {
       yield (installment: item, outstanding: available);
       invoiceRemaining -= available;
     }
+  }
+
+  Future<Map<String, ({BigInt amount, Iterable<PaymentChequeEntry> cheques})>>
+  _preScheduleChequeReversals(
+    PaymentScope scope,
+    Currency currency,
+    Map<String, PaymentScheduleEntry> schedules,
+  ) async {
+    final reversal = _db.paymentAllocations;
+    final original = _db.alias(reversal, 'original_allocation');
+    final cheque = _db.paymentCheques;
+    final rows =
+        await (_db.select(reversal).join([
+                innerJoin(
+                  original,
+                  original.id.equalsExp(reversal.reversesAllocationId),
+                ),
+                innerJoin(
+                  cheque,
+                  cheque.clearingPaymentId.equalsExp(reversal.paymentId),
+                ),
+              ])
+              ..where(
+                reversal.merchantId.equals(scope.merchantId) &
+                    reversal.branchId.equals(scope.branchId) &
+                    reversal.partyType.equals(scope.partyType.toDbString()) &
+                    reversal.partyId.equals(scope.partyId) &
+                    reversal.currency.equals(currency.code) &
+                    reversal.installmentId.isNull() &
+                    reversal.signedAmount.isSmallerThanValue(0) &
+                    cheque.status.equals(PaymentChequeStatus.reversed.name) &
+                    cheque.reversalPaymentId.isNotNull() &
+                    reversal.createdAt.equalsExp(cheque.reversedAt),
+              )
+              ..orderBy([OrderingTerm.asc(cheque.id)]))
+            .get();
+    final byInvoice = <String, Map<PaymentChequeEntry, BigInt>>{};
+    for (final row in rows) {
+      final released = row.readTable(reversal);
+      final schedule = schedules[released.invoiceId];
+      final payment = row.readTable(cheque);
+      final applied = row.readTable(original);
+      final amount = -BigInt.from(released.signedAmount);
+      if (schedule == null ||
+          payment.clearedAt == null ||
+          payment.clearedAt!.isAfter(schedule.createdAt) ||
+          released.createdAt.isBefore(schedule.createdAt) ||
+          payment.merchantId != released.merchantId ||
+          payment.branchId != released.branchId ||
+          payment.partyType != released.partyType ||
+          payment.partyId != released.partyId ||
+          payment.currency != released.currency ||
+          applied.merchantId != released.merchantId ||
+          applied.branchId != released.branchId ||
+          applied.partyType != released.partyType ||
+          applied.partyId != released.partyId ||
+          applied.currency != released.currency ||
+          applied.invoiceId != released.invoiceId ||
+          applied.paymentId != released.paymentId ||
+          applied.installmentId != null ||
+          BigInt.from(applied.signedAmount) != amount) {
+        continue;
+      }
+      final reversalPaymentId = payment.reversalPaymentId!;
+      final linked = reversalPaymentId.startsWith(_chequeReversalPrefix);
+      if (linked &&
+          released.id !=
+              _scheduledChequeCompensationId(
+                reversalPaymentId,
+                schedule.id,
+                applied.id,
+              )) {
+        continue;
+      }
+      // Old cheques were allocated once per target. Same-second price credits
+      // can leave inverses of larger assignments alongside the final reversal.
+      byInvoice
+          .putIfAbsent(released.invoiceId, () => {})
+          .update(
+            payment,
+            (previous) => linked
+                ? previous + amount
+                : (amount < previous ? amount : previous),
+            ifAbsent: () => amount,
+          );
+    }
+    return {
+      for (final invoice in byInvoice.entries)
+        invoice.key: (
+          amount: invoice.value.entries.fold(BigInt.zero, (sum, entry) {
+            final chequeAmount = BigInt.from(entry.key.amount);
+            return sum +
+                (entry.value < chequeAmount ? entry.value : chequeAmount);
+          }),
+          cheques: invoice.value.keys,
+        ),
+    };
   }
 
   Future<List<PaymentTarget>> _targets(
@@ -365,9 +481,12 @@ class PaymentAllocator {
                 OrderingTerm.asc(_db.paymentScheduleItems.id),
               ]))
             .get();
+    final schedules = <String, PaymentScheduleEntry>{};
     final installmentsByInvoice = <String, List<PaymentScheduleItemEntry>>{};
     for (final row in scheduleRows) {
-      final invoiceId = row.readTable(_db.paymentSchedules).invoiceId;
+      final schedule = row.readTable(_db.paymentSchedules);
+      final invoiceId = schedule.invoiceId;
+      schedules[invoiceId] = schedule;
       final installments = installmentsByInvoice.putIfAbsent(
         invoiceId,
         () => [],
@@ -398,6 +517,7 @@ class PaymentAllocator {
     }
 
     final result = <PaymentTarget>[];
+    final uncovered = <PaymentTarget>[];
     for (final row in invoices) {
       final invoiceId = row.read<String>('id');
       final invoiceNumber = row.read<String>('invoice_number');
@@ -421,9 +541,13 @@ class PaymentAllocator {
         );
         continue;
       }
+      var unprojected = invoiceRemaining;
       for (final entry in _projectInstallments(
-        installments, allocatedByInstallment, invoiceRemaining,
+        installments,
+        allocatedByInstallment,
+        invoiceRemaining,
       )) {
+        unprojected -= entry.outstanding;
         result.add(
           PaymentTarget(
             invoiceId: invoiceId,
@@ -435,6 +559,31 @@ class PaymentAllocator {
           ),
         );
       }
+      if (unprojected > 0 && installments.isNotEmpty) {
+        uncovered.add(
+          PaymentTarget(
+            invoiceId: invoiceId,
+            invoiceNumber: invoiceNumber,
+            dueDate: row.read<DateTime>('due_at'),
+            outstanding: Money(unprojected, currency: currency),
+            needsReview: needsReview,
+            isReopenedBalance: true,
+          ),
+        );
+      }
+    }
+    if (uncovered.isNotEmpty) {
+      final reopened = await _preScheduleChequeReversals(scope, currency, {
+        for (final target in uncovered)
+          target.invoiceId: schedules[target.invoiceId]!,
+      });
+      result.addAll(
+        uncovered.where((target) {
+          final evidence = reopened[target.invoiceId];
+          return evidence != null &&
+              BigInt.from(target.outstanding.minorUnits) <= evidence.amount;
+        }),
+      );
     }
     return result..sort((a, b) {
       final due = a.dueDate.compareTo(b.dueDate);
@@ -745,8 +894,7 @@ class PaymentAllocator {
   Future<void> reversePayment(
     PaymentScope scope,
     String paymentId,
-    String currency,
-    DateTime effectiveAt,
+    PartyTransaction reversal,
   ) async {
     final allocations = _db.paymentAllocations;
     final rows =
@@ -757,17 +905,45 @@ class PaymentAllocator {
                   a.branchId.equals(scope.branchId) &
                   a.partyId.equals(scope.partyId) &
                   a.partyType.equals(scope.partyType.toDbString()) &
-                  a.currency.equals(currency),
+                  a.currency.equals(reversal.amount.currency.code),
             ))
             .get();
-    final compensation = _activeAllocations(rows).map(
-      (entry) => _copyAllocation(
+    final active = _activeAllocations(rows).toList();
+    final invoiceIds = active
+        .where((entry) => entry.installmentId == null)
+        .map((entry) => entry.invoiceId)
+        .toSet();
+    final schedules = <String, String>{};
+    if (invoiceIds.isNotEmpty) {
+      final matches =
+          await (_db.select(_db.paymentSchedules)..where(
+                (schedule) =>
+                    schedule.merchantId.equals(scope.merchantId) &
+                    schedule.branchId.equals(scope.branchId) &
+                    schedule.partyType.equals(scope.partyType.toDbString()) &
+                    schedule.partyId.equals(scope.partyId) &
+                    schedule.currency.equals(reversal.amount.currency.code) &
+                    schedule.invoiceId.isIn(invoiceIds),
+              ))
+              .get();
+      schedules.addEntries(
+        matches.map((schedule) => MapEntry(schedule.invoiceId, schedule.id)),
+      );
+    }
+    final compensation = active.map((entry) {
+      final scheduleId = entry.installmentId == null
+          ? schedules[entry.invoiceId]
+          : null;
+      return _copyAllocation(
         entry,
         -entry.signedAmount,
-        effectiveAt,
+        reversal.createdAt,
         reverses: entry.id,
-      ),
-    );
+        id: scheduleId == null
+            ? null
+            : _scheduledChequeCompensationId(reversal.id, scheduleId, entry.id),
+      );
+    });
     await _db.batch((batch) => batch.insertAll(allocations, compensation));
   }
 
@@ -784,10 +960,13 @@ class PaymentAllocator {
     DateTime date, {
     String? reverses,
     String? refundRevisionId,
+    String? id,
   }) => PaymentAllocationEntry(
-    id: refundRevisionId == null
-        ? _uuid.v4()
-        : invoicePriceRefundAllocationId(refundRevisionId, _uuid.v4()),
+    id:
+        id ??
+        (refundRevisionId == null
+            ? _uuid.v4()
+            : invoicePriceRefundAllocationId(refundRevisionId, _uuid.v4())),
     merchantId: from.merchantId,
     branchId: from.branchId,
     partyType: from.partyType,

@@ -914,8 +914,7 @@ class PartyRepositoryImpl implements PartyRepository {
         partyId: reversal.partyId,
       ),
       clearingPaymentId,
-      cheque.currency,
-      now,
+      reversal,
     );
     await _updateCheque(
       cheque,
@@ -1000,7 +999,7 @@ class PartyRepositoryImpl implements PartyRepository {
     final partyType = PartyType.fromString(cheque.partyType);
     final receipt = partyType == PartyType.customer;
     return PartyTransaction(
-      id: reverse ? _uuid.v4() : cheque.id,
+      id: reverse ? PaymentAllocator.newChequeReversalId() : cheque.id,
       merchantId: cheque.merchantId,
       branchId: cheque.branchId,
       partyId: cheque.partyId,

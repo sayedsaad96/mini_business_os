@@ -389,7 +389,7 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                             ),
                             decoration: InputDecoration(
                               labelText:
-                                  'فاتورة ${target.invoiceNumber}${target.installmentId == null ? '' : ' - قسط ${target.dueDate.year}/${target.dueDate.month}/${target.dueDate.day}'}',
+                                  'فاتورة ${target.invoiceNumber}${target.installmentId == null ? '' : ' - قسط ${target.dueDate.year}/${target.dueDate.month}/${target.dueDate.day}'}${target.isReopenedBalance ? ' - رصيد عاد بعد عكس الشيك' : ''}',
                               helperText: target.needsReview
                                   ? 'تحتاج مراجعة سندات قديمة غير مرتبطة'
                                   : 'المستحق: ${target.outstanding.formatArabic()}',

@@ -19,6 +19,7 @@ class PaymentTarget {
   final DateTime dueDate;
   final Money outstanding;
   final bool needsReview;
+  final bool isReopenedBalance;
 
   const PaymentTarget({
     required this.invoiceId,
@@ -27,6 +28,7 @@ class PaymentTarget {
     required this.dueDate,
     required this.outstanding,
     this.needsReview = false,
+    this.isReopenedBalance = false,
   });
 }
 
