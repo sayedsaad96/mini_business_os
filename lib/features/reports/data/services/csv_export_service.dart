@@ -40,6 +40,9 @@ class CsvExportService {
     if (s.salePriceCredits.isPositive) {
       buffer.write(_toCsvLine(['تصحيحات أسعار البيع', s.salePriceCredits.formatted]));
     }
+    if (s.salePriceRefunds.isPositive) {
+      buffer.write(_toCsvLine(['المبالغ المردودة من تصحيح الأسعار', s.salePriceRefunds.formatted]));
+    }
     buffer.write(_toCsvLine(['صافي المبيعات (Net)', s.netSales.formatted]));
     buffer.write(_toCsvLine(['إجمالي المرتجعات', s.totalRefunds.formatted]));
     buffer.write(_toCsvLine(['عدد فواتير البيع', s.salesCount]));

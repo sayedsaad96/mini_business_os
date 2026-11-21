@@ -5,9 +5,10 @@ import '../../../../core/quantity/stock_valuation.dart';
 import '../../domain/models/backup_package.dart';
 
 List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
-  if (package.manifest.schemaVersion < 14) return const [];
   final data = package.data;
-  final revisions = data['invoiceRevisions'];
+  final revisions = package.manifest.schemaVersion < 14
+      ? const <Map<String, dynamic>>[]
+      : data['invoiceRevisions'];
   if (revisions == null) {
     throw StateError('Invoice revision data is incomplete.');
   }
@@ -27,7 +28,34 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
             entry['referenceType'] == 'invoice_price_revision')
           entry['id']: entry,
   };
-  if (revisions.isEmpty && credits.isEmpty && revaluations.isEmpty) {
+  final refundDebits = {
+    for (final entry in data['partyTransactions'] ?? const [])
+      if (entry['id'] case final String id
+          when id.startsWith(invoicePriceRefundPrefix))
+        id: entry,
+  };
+  final refundMovements = <String, List<Map<String, dynamic>>>{};
+  for (final entry in data['moneyAccountMovements'] ?? const []) {
+    if (entry['transactionId'] case final String id
+        when id.startsWith(invoicePriceRefundPrefix)) {
+      (refundMovements[id] ??= []).add(entry);
+    }
+  }
+  final refundAllocations = <String, List<Map<String, dynamic>>>{};
+  for (final entry in data['paymentAllocations'] ?? const []) {
+    if (entry['id'] case final String id) {
+      final revisionId = invoicePriceRefundRevisionForAllocation(id);
+      if (revisionId != null) {
+        (refundAllocations[revisionId] ??= []).add(entry);
+      }
+    }
+  }
+  if (revisions.isEmpty &&
+      credits.isEmpty &&
+      revaluations.isEmpty &&
+      refundDebits.isEmpty &&
+      refundMovements.isEmpty &&
+      refundAllocations.isEmpty) {
     return const [];
   }
 
@@ -45,6 +73,9 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
         row['customerBalanceCreditAmount'] != null) {
       throw StateError('Customer balance credit requires backup version 20.');
     }
+    if (package.manifest.schemaVersion < 21 && row['refundAmount'] != null) {
+      throw StateError('Price refunds require backup version 21.');
+    }
     return InvoiceRevisionEntry.fromJson({
       ...row,
       if (!hasPriceCredits) ...{'creditAmount': null, 'taxCreditAmount': null},
@@ -56,6 +87,17 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
   final customers = {
     for (final customer in data['customers'] ?? const [])
       customer['id']: customer,
+  };
+  final accounts = {
+    for (final account in data['moneyAccounts'] ?? const [])
+      account['id']: account,
+  };
+  final shifts = {
+    for (final shift in data['cashShifts'] ?? const []) shift['id']: shift,
+  };
+  final merchants = {
+    for (final merchant in data['merchants'] ?? const [])
+      merchant['id']: merchant,
   };
   final salePayments = <Object?, List<Map<String, dynamic>>>{};
   if (hasCustomerBalanceCredits) {
@@ -111,7 +153,8 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     }
     if (row.creditAmount == null &&
         row.taxCreditAmount == null &&
-        row.customerBalanceCreditAmount == null) {
+        row.customerBalanceCreditAmount == null &&
+        row.refundAmount == null) {
       if (before.notes == after.notes ||
           before.encode(notes: after.notes) !=
               after.encode(notes: after.notes)) {
@@ -128,13 +171,44 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
         initialLines,
         credits.remove(row.businessTransactionId),
       );
-      if (row.customerBalanceCreditAmount != null) {
-        _validateCustomerBalanceCredit(
+      if (row.customerBalanceCreditAmount != null && row.refundAmount != null) {
+        throw StateError(
+          'A price revision cannot both refund and carry the same excess.',
+        );
+      }
+      final excess = row.customerBalanceCreditAmount ?? row.refundAmount;
+      if (excess != null) {
+        _validateExcessSettlement(
           row,
           before,
           source,
           customers[source['customerId']],
           salePayments[row.invoiceId] ?? const [],
+          excess,
+        );
+      }
+      if (row.refundAmount != null) {
+        final cashId = invoicePriceRefundId(row.id, 'cash');
+        final bankId = invoicePriceRefundId(row.id, 'bank');
+        final cash = refundDebits.containsKey(cashId);
+        final refundId = cash ? cashId : bankId;
+        final debit = refundDebits.remove(refundId);
+        final movement = refundMovements.remove(refundId)?.singleOrNull;
+        _validatePriceRefund(
+          row,
+          source,
+          debit,
+          movement,
+          accounts[debit?['moneyAccountId']],
+          shifts[movement?['shiftId']],
+          merchants[row.merchantId]?['currency'],
+          cash: cash,
+        );
+        _validateRefundAllocations(
+          row,
+          source,
+          refundAllocations.remove(row.id) ?? const [],
+          merchants[row.merchantId]?['currency'],
         );
       }
       if (row.invoiceKind == 'purchase') {
@@ -165,22 +239,71 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     }
     heads[key] = (row, after.notes);
   }
-  if (credits.isNotEmpty || revaluations.isNotEmpty) {
+  if (credits.isNotEmpty ||
+      revaluations.isNotEmpty ||
+      refundDebits.isNotEmpty ||
+      refundMovements.isNotEmpty ||
+      refundAllocations.isNotEmpty) {
     throw StateError(
-      'A price credit or stock revaluation has no invoice revision.',
+      'A price credit, refund, or stock revaluation has no invoice revision.',
     );
   }
   return rows;
 }
 
-void _validateCustomerBalanceCredit(
+void _validateRefundAllocations(
+  InvoiceRevisionEntry revision,
+  Map<String, dynamic> source,
+  List<Map<String, dynamic>> allocations,
+  Object? currency,
+) {
+  final date = revision.toJson()['createdAt'];
+  final releasedByVoucher = <String, BigInt>{};
+  for (final entry in allocations) {
+    final amount = entry['signedAmount'];
+    final voucher = entry['paymentId'];
+    if (entry['merchantId'] != revision.merchantId ||
+        entry['branchId'] != revision.branchId ||
+        entry['partyType'] != 'customer' ||
+        entry['partyId'] != source['customerId'] ||
+        entry['invoiceId'] != revision.invoiceId ||
+        entry['installmentId'] != null ||
+        entry['currency'] != currency ||
+        entry['createdAt'] != date ||
+        amount is! int ||
+        amount == 0 ||
+        voucher is! String ||
+        voucher.isEmpty ||
+        (amount < 0) != (entry['reversesAllocationId'] != null)) {
+      throw StateError(
+        'Refund allocation does not match the invoice and voucher.',
+      );
+    }
+    releasedByVoucher.update(
+      voucher,
+      (released) => released - BigInt.from(amount),
+      ifAbsent: () => -BigInt.from(amount),
+    );
+  }
+  final released = releasedByVoucher.values.fold(
+    BigInt.zero,
+    (sum, value) => sum + value,
+  );
+  if (releasedByVoucher.values.any((value) => value <= BigInt.zero) ||
+      released > BigInt.from(revision.refundAmount!)) {
+    throw StateError('Refund allocation exceeds the recorded payment refund.');
+  }
+}
+
+void _validateExcessSettlement(
   InvoiceRevisionEntry row,
   InvoiceRevisionSnapshot before,
   Map<String, dynamic> source,
   Map<String, dynamic>? customer,
   List<Map<String, dynamic>> payments,
+  int amount,
 ) {
-  final accountCredit = BigInt.from(row.customerBalanceCreditAmount!);
+  final accountCredit = BigInt.from(amount);
   final credit = BigInt.from(row.creditAmount!);
   final issuedOutstanding = BigInt.from(source['remainingAmount'] as int);
   final issuedTotal = BigInt.from(source['totalAmount'] as int);
@@ -198,7 +321,7 @@ void _validateCustomerBalanceCredit(
       customer['merchantId'] != row.merchantId ||
       customer['branchId'] != row.branchId ||
       customer['isWalkIn'] != false) {
-    throw StateError('Invalid customer balance credit on price revision.');
+    throw StateError('Invalid excess settlement on price revision.');
   }
   var paidAtIssue = BigInt.zero;
   for (final payment in payments) {
@@ -207,7 +330,7 @@ void _validateCustomerBalanceCredit(
         payment['branchId'] != row.branchId ||
         amount is! int ||
         amount <= 0) {
-      throw StateError('Invalid source payment for customer balance credit.');
+      throw StateError('Invalid source payment for price revision settlement.');
     }
     paidAtIssue += BigInt.from(amount);
   }
@@ -215,7 +338,55 @@ void _validateCustomerBalanceCredit(
       paidAtIssue != BigInt.from(source['paidAmount'] as int) ||
       paidAtIssue + issuedOutstanding != issuedTotal) {
     throw StateError(
-      'Customer balance credit does not have verified original payments.',
+      'Price revision settlement does not have verified original payments.',
+    );
+  }
+}
+
+void _validatePriceRefund(
+  InvoiceRevisionEntry row,
+  Map<String, dynamic> source,
+  Map<String, dynamic>? debit,
+  Map<String, dynamic>? movement,
+  Map<String, dynamic>? account,
+  Map<String, dynamic>? shift,
+  Object? currency, {
+  required bool cash,
+}) {
+  final date = row.toJson()['createdAt'];
+  if (debit == null ||
+      movement == null ||
+      account == null ||
+      currency == null ||
+      debit['merchantId'] != row.merchantId ||
+      debit['branchId'] != row.branchId ||
+      debit['partyType'] != 'customer' ||
+      debit['partyId'] != source['customerId'] ||
+      debit['transactionType'] != 'adjustment' ||
+      debit['direction'] != 'debit' ||
+      debit['referenceId'] != row.id ||
+      debit['amount'] != row.refundAmount ||
+      debit['createdAt'] != date ||
+      account['merchantId'] != row.merchantId ||
+      account['branchId'] != row.branchId ||
+      movement['merchantId'] != row.merchantId ||
+      movement['branchId'] != row.branchId ||
+      movement['accountId'] != debit['moneyAccountId'] ||
+      movement['kind'] != 'customer_refund' ||
+      movement['currency'] != currency ||
+      movement['signedAmount'] != -row.refundAmount! ||
+      movement['effectiveAt'] != date ||
+      movement['actorId'] != row.actorId ||
+      movement['deviceId'] != row.deviceId ||
+      (cash
+          ? shift == null ||
+                shift['merchantId'] != row.merchantId ||
+                shift['branchId'] != row.branchId ||
+                shift['userId'] != row.actorId ||
+                shift['deviceId'] != row.deviceId
+          : movement['shiftId'] != null)) {
+    throw StateError(
+      'Price refund does not match its customer debit, account, or shift.',
     );
   }
 }

@@ -6,6 +6,8 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity_input.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
+import '../../../parties/domain/models/money_account.dart';
+import '../../../parties/domain/repositories/party_repository.dart';
 import '../../domain/models/invoice_revision.dart';
 import '../../domain/models/invoice_price_correction.dart';
 import '../../domain/repositories/invoice_revision_repository.dart';
@@ -42,6 +44,10 @@ class _InvoicePriceCorrectionDialogState
   String? _approvalId;
   bool _busy = false;
   bool _creditCustomerBalance = false;
+  bool _refundExcess = false;
+  bool _loadingAccounts = false;
+  List<MoneyAccount> _accounts = [];
+  String? _refundAccountId;
   String? _error;
 
   @override
@@ -51,8 +57,49 @@ class _InvoicePriceCorrectionDialogState
     super.dispose();
   }
 
+  void _clearPreview() {
+    _quote = null;
+    _pending = null;
+    _approvalId = null;
+    _error = null;
+  }
+
+  Future<void> _loadAccounts() async {
+    setState(() => _loadingAccounts = true);
+    try {
+      final accounts = await getIt<PartyRepository>().getMoneyAccounts(
+        merchantId: widget.target.merchantId,
+        branchId: widget.target.branchId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _accounts = accounts
+            .where(
+              (account) =>
+                  account.isActive &&
+                  account.merchantId == widget.target.merchantId &&
+                  account.branchId == widget.target.branchId &&
+                  (account.type == MoneyAccountType.cash ||
+                      account.type == MoneyAccountType.bank),
+            )
+            .toList();
+        if (_accounts.isEmpty) {
+          _error = 'لا توجد حسابات نقدية أو بنكية نشطة لهذا الفرع';
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'تعذر تحميل الحسابات: $e');
+    } finally {
+      if (mounted) setState(() => _loadingAccounts = false);
+    }
+  }
+
   Future<void> _preview() async {
     if (_busy || !widget.canSubmit()) return;
+    if (_refundExcess && _refundAccountId == null) {
+      setState(() => _error = 'اختر حساباً لاسترداد الفرق');
+      return;
+    }
     late Money price;
     try {
       final currency = widget.unitPrice.currency;
@@ -82,6 +129,7 @@ class _InvoicePriceCorrectionDialogState
               itemId: widget.itemId,
               unitPrice: price,
               creditCustomerBalance: _creditCustomerBalance,
+              refundAccountId: _refundExcess ? _refundAccountId : null,
             )
           : await repo.previewPurchasePriceCorrection(
               target: widget.target,
@@ -113,6 +161,7 @@ class _InvoicePriceCorrectionDialogState
       previewId: quote.previewId,
       reason: reason,
       creditCustomerBalance: _creditCustomerBalance,
+      refundAccountId: _refundExcess ? _refundAccountId : null,
     );
     setState(() {
       _busy = true;
@@ -187,23 +236,73 @@ class _InvoicePriceCorrectionDialogState
                     _approvalId = null;
                   },
                 ),
-                if (widget.target.kind == InvoiceKind.sale)
+                if (widget.target.kind == InvoiceKind.sale) ...[
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('إضافة الفرق إلى حساب العميل'),
                     value: _creditCustomerBalance,
                     onChanged: _busy
                         ? null
-                        : (value) => setState(() {
-                            _creditCustomerBalance = value ?? false;
-                            _quote = null;
-                            _pending = null;
-                            _approvalId = null;
-                            _error = null;
-                          }),
+                        : (value) {
+                            setState(() {
+                              _creditCustomerBalance = value ?? false;
+                              if (_creditCustomerBalance) {
+                                _refundExcess = false;
+                                _refundAccountId = null;
+                              }
+                              _clearPreview();
+                            });
+                          },
                   ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('استرداد الفرق من حساب نقدي أو بنكي'),
+                    value: _refundExcess,
+                    onChanged: _busy || _loadingAccounts
+                        ? null
+                        : (value) async {
+                            setState(() {
+                              _refundExcess = value ?? false;
+                              if (_refundExcess) _creditCustomerBalance = false;
+                              if (!_refundExcess) _refundAccountId = null;
+                              _clearPreview();
+                            });
+                            if (_refundExcess) {
+                              await _loadAccounts();
+                            }
+                          },
+                  ),
+                  if (_refundExcess)
+                    _loadingAccounts
+                        ? const Center(child: CircularProgressIndicator())
+                        : DropdownButtonFormField<String>(
+                            initialValue: _refundAccountId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'حساب الاسترداد',
+                            ),
+                            items: _accounts
+                                .map(
+                                  (account) => DropdownMenuItem(
+                                    value: account.id,
+                                    child: Text(
+                                      '${account.name} (${account.type.arabicName})',
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: _busy
+                                ? null
+                                : (value) {
+                                    setState(() {
+                                      _refundAccountId = value;
+                                      _clearPreview();
+                                    });
+                                  },
+                          ),
+                ],
                 TextButton(
-                  onPressed: _busy ? null : _preview,
+                  onPressed: _busy || _loadingAccounts ? null : _preview,
                   child: const Text('معاينة التخفيض'),
                 ),
                 if (quote != null) ...[
@@ -215,8 +314,15 @@ class _InvoicePriceCorrectionDialogState
                   if (widget.target.kind == InvoiceKind.sale) ...[
                     _amount(
                       'تخفيض المبلغ المتبقي',
-                      quote.creditAmount - quote.customerBalanceCredit,
+                      quote.creditAmount -
+                          quote.customerBalanceCredit -
+                          quote.refundAmount,
                     ),
+                    if (_refundExcess)
+                      _amount(
+                        'المسترد من ${quote.refundAccountName ?? 'الحساب المختار'}',
+                        quote.refundAmount,
+                      ),
                     if (quote.customerBalanceCredit.isPositive)
                       _amount(
                         'المضاف إلى حساب العميل',

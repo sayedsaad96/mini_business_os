@@ -6,6 +6,24 @@ import 'invoice_revision_snapshot.dart';
 import 'money_account_ledger.dart';
 
 const purchasePriceRevaluationMovement = 'purchase_price_revaluation';
+const invoicePriceRefundPrefix = 'invoice-revision-refund/';
+const invoicePriceRefundAllocationPrefix = 'invoice-refund-allocation/';
+
+String invoicePriceRefundId(String revisionId, String accountType) =>
+    '$invoicePriceRefundPrefix$revisionId/$accountType';
+
+String invoicePriceRefundAllocationId(String revisionId, String allocationId) =>
+    '$invoicePriceRefundAllocationPrefix${Uri.encodeComponent(revisionId)}/$allocationId';
+
+String? invoicePriceRefundRevisionForAllocation(String id) {
+  if (!id.startsWith(invoicePriceRefundAllocationPrefix)) return null;
+  final suffix = id.substring(invoicePriceRefundAllocationPrefix.length);
+  final separator = suffix.indexOf('/');
+  if (separator <= 0 || separator == suffix.length - 1) {
+    throw const FormatException('Invalid refund allocation id');
+  }
+  return Uri.decodeComponent(suffix.substring(0, separator));
+}
 
 Future<int> salePriceCreditsInRange(
   AppDatabase db, {
@@ -13,12 +31,27 @@ Future<int> salePriceCreditsInRange(
   String? branchId,
   required DateTime start,
   required DateTime end,
+}) async => (await salePriceAdjustmentsInRange(
+  db,
+  merchantId: merchantId,
+  branchId: branchId,
+  start: start,
+  end: end,
+)).credits;
+
+Future<({int credits, int refunds})> salePriceAdjustmentsInRange(
+  AppDatabase db, {
+  required String merchantId,
+  String? branchId,
+  required DateTime start,
+  required DateTime end,
 }) async {
   final revisions = db.invoiceRevisions;
-  final sum = revisions.creditAmount.sum();
+  final credits = revisions.creditAmount.sum();
+  final refunds = revisions.refundAmount.sum();
   final row =
       await (db.selectOnly(revisions)
-            ..addColumns([sum])
+            ..addColumns([credits, refunds])
             ..where(
               revisions.merchantId.equals(merchantId) &
                   revisions.invoiceKind.equals('sale') &
@@ -28,7 +61,7 @@ Future<int> salePriceCreditsInRange(
                       : revisions.branchId.equals(branchId)),
             ))
           .getSingle();
-  return row.read(sum) ?? 0;
+  return (credits: row.read(credits) ?? 0, refunds: row.read(refunds) ?? 0);
 }
 
 Future<({SaleEntry sale, List<SaleItemEntry> items})> loadEffectiveSalePrices(

@@ -41,13 +41,17 @@ class PaymentAllocationSummary {
   final Money amount;
   final Money allocated;
   final bool reversed;
+  final int refundedMinorUnits;
 
   const PaymentAllocationSummary({
     required this.amount,
     required this.allocated,
     this.reversed = false,
+    this.refundedMinorUnits = 0,
   });
 
-  Money get unallocated =>
-      reversed ? Money.zero(currency: amount.currency) : amount - allocated;
+  Money get refunded => Money(refundedMinorUnits, currency: amount.currency);
+  Money get unallocated => reversed
+      ? Money.zero(currency: amount.currency)
+      : amount - allocated - refunded;
 }

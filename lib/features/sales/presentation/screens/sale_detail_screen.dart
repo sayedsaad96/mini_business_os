@@ -373,7 +373,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  sale.customerBalanceCredit.isPositive && sale.paidAmount > sale.totalAmount
+                  (sale.customerBalanceCredit.isPositive || sale.priceRefundAmount.isPositive) && sale.paidAmount > sale.totalAmount
                       ? 'المدفوع قبل التخفيض:'
                       : 'المبلغ المدفوع:',
                   style: const TextStyle(color: AppTheme.emeraldAction, fontWeight: FontWeight.bold, fontSize: 14),
@@ -388,6 +388,16 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                 children: [
                   const Text('المضاف إلى حساب العميل:', style: TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
                   Text(sale.customerBalanceCredit.formatArabic(), style: const TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
+                ],
+              ),
+            ],
+            if (sale.priceRefundAmount.isPositive) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('المسترد بعد تخفيض السعر:', style: TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
+                  Text(sale.priceRefundAmount.formatArabic(), style: const TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
                 ],
               ),
             ],

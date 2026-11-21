@@ -30,12 +30,14 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
     required String itemId,
     required Money unitPrice,
     bool creditCustomerBalance = false,
+    String? refundAccountId,
   }) => _previewPrice(
     InvoiceKind.sale,
     target,
     itemId,
     unitPrice,
     creditCustomerBalance: creditCustomerBalance,
+    refundAccountId: refundAccountId,
   );
 
   @override
@@ -57,6 +59,7 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
     String itemId,
     Money unitPrice, {
     bool creditCustomerBalance = false,
+    String? refundAccountId,
   }) async {
     if (target.kind != kind) throw StateError('نوع الفاتورة لا يطابق طلب التصحيح');
     return _priceCorrections.preview(
@@ -64,6 +67,7 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
       itemId,
       unitPrice,
       creditCustomerBalance: creditCustomerBalance,
+      refundAccountId: refundAccountId,
     );
   }
 
@@ -242,6 +246,7 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
     createdAt: row.createdAt,
     creditAmountMinor: row.creditAmount,
     customerBalanceCreditMinor: row.customerBalanceCreditAmount,
+    refundAmountMinor: row.refundAmount,
   );
 
   String? _normalizeNote(String? notes) {

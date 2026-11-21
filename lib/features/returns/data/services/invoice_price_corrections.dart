@@ -15,6 +15,7 @@ import '../../domain/models/invoice_revision.dart';
 import '../../domain/models/return_enums.dart';
 import 'purchase_price_revaluation.dart';
 import 'return_posting.dart';
+import 'sale_price_refund.dart';
 import 'source_return_pricing_loader.dart';
 
 typedef _PricePlan = ({
@@ -24,6 +25,7 @@ typedef _PricePlan = ({
   InvoicePriceRevisionChange change,
   InvoicePriceCorrectionQuote quote,
   PurchasePriceRevaluation? revaluation,
+  SalePriceRefund? refund,
   int issuedOutstanding,
 });
 
@@ -47,7 +49,9 @@ class InvoicePriceCorrections {
     String itemId,
     Money unitPrice, {
     bool creditCustomerBalance = false,
+    String? refundAccountId,
   }) async {
+    _validateSettlementChoice(target, creditCustomerBalance, refundAccountId);
     final sessionId = _authority.captureSession();
     return _db.transaction(() async {
       final context = await _authorizePreview(target, sessionId);
@@ -55,7 +59,9 @@ class InvoicePriceCorrections {
         target,
         itemId,
         unitPrice,
+        context,
         creditCustomerBalance: creditCustomerBalance,
+        refundAccountId: refundAccountId,
       );
       _authority.verifyCurrentSession(context);
       return plan.quote;
@@ -75,10 +81,13 @@ class InvoicePriceCorrections {
       throw ArgumentError('أدخل سبب التصحيح وراجع مبلغ التخفيض قبل الحفظ');
     }
     final target = correction.target;
+    final refundAccountId = correction.refundAccountId;
+    _validateSettlementChoice(
+      target,
+      correction.creditCustomerBalance,
+      refundAccountId,
+    );
     final purchase = target.kind == InvoiceKind.purchase;
-    if (purchase && correction.creditCustomerBalance) {
-      throw ArgumentError('رصيد العميل متاح لتصحيحات فواتير البيع');
-    }
     final kind = target.kind.name;
     final invoiceDescription = purchase ? 'فاتورة شراء' : 'فاتورة بيع';
     final partyType = purchase ? PartyType.supplier : PartyType.customer;
@@ -87,7 +96,7 @@ class InvoicePriceCorrections {
         : TransactionDirection.credit;
     final transactionId = 'invoice-revision/${correction.id}';
     return _db.transaction(() async {
-      await _authorizePreview(target, sessionId);
+      final previewContext = await _authorizePreview(target, sessionId);
       final existing =
           await (_history(target)..where(
                 (row) => row.businessTransactionId.equals(transactionId),
@@ -98,7 +107,9 @@ class InvoicePriceCorrections {
               target,
               correction.itemId,
               correction.unitPrice,
+              previewContext,
               creditCustomerBalance: correction.creditCustomerBalance,
+              refundAccountId: refundAccountId,
             )
           : null;
       if (plan != null &&
@@ -117,7 +128,19 @@ class InvoicePriceCorrections {
             currency: correction.unitPrice.currency,
           );
       final invoiceNumber = plan?.source.invoiceNumber ?? target.invoiceId;
-      final description = 'تخفيض سعر $invoiceDescription $invoiceNumber';
+      final refundAmount =
+          plan?.quote.refundAmount ??
+          Money(
+            existing?.refundAmount ?? 0,
+            currency: correction.unitPrice.currency,
+          );
+      final description = [
+        'تخفيض سعر $invoiceDescription $invoiceNumber',
+        if (accountCredit.isPositive)
+          'رصيد للعميل ${accountCredit.formatArabic()}',
+        if (refundAmount.isPositive)
+          'ردّ ${refundAmount.formatArabic()} من ${plan?.refund?.account.name ?? refundAccountId}',
+      ].join(' · ');
       final request = PostingRequest(
         transactionId: transactionId,
         action: purchase ? purchasePriceCreditAction : salePriceCreditAction,
@@ -133,6 +156,10 @@ class InvoicePriceCorrections {
           correction.unitPrice.minorUnits,
           reason,
           if (correction.creditCustomerBalance) 'credit-customer-balance-v1',
+          if (refundAccountId != null) ...[
+            'refund-sale-price-v1',
+            refundAccountId,
+          ],
         ]),
         approvalId: approvalId,
         merchantId: target.merchantId,
@@ -142,15 +169,13 @@ class InvoicePriceCorrections {
           documentRevision: correction.previewId,
           amountMinor: credit,
           currency: correction.unitPrice.currency.code,
-          description: accountCredit.isPositive
-              ? '$description · رصيد للعميل ${accountCredit.formatArabic()}'
-              : description,
+          description: description,
         ),
       );
       InvoiceRevisionEntry? saved;
       await _posting.post(
         draft: request,
-        accountIds: const [],
+        accountIds: [?refundAccountId],
         apply: (context) async {
           if (plan == null) throw StateError('إيصال ترحيل التصحيح غير متاح');
           final now = DateTime.now();
@@ -178,6 +203,9 @@ class InvoicePriceCorrections {
                   customerBalanceCreditAmount: Value(
                     accountCredit.isPositive ? accountCredit.minorUnits : null,
                   ),
+                  refundAmount: Value(
+                    refundAmount.isPositive ? refundAmount.minorUnits : null,
+                  ),
                   createdAt: now,
                   businessTransactionId: transactionId,
                 ),
@@ -202,7 +230,8 @@ class InvoicePriceCorrections {
                 ),
               );
           final balance = MoneyAccountLedger.checkedMinorUnits(
-            BigInt.from(plan.source.partyBalance) - BigInt.from(credit),
+            BigInt.from(plan.source.partyBalance) -
+                BigInt.from(credit - refundAmount.minorUnits),
           );
           if (purchase) {
             await (_db.update(
@@ -225,7 +254,8 @@ class InvoicePriceCorrections {
                   ),
                 );
           }
-          final allocationChanges = accountCredit.isPositive
+          final allocationChanges =
+              accountCredit.isPositive || refundAmount.isPositive
               ? await PaymentAllocator(_db).releaseExcess(
                   (
                     merchantId: context.merchantId,
@@ -236,9 +266,26 @@ class InvoicePriceCorrections {
                   target.invoiceId,
                   originalOutstanding: plan.issuedOutstanding,
                   effectiveAt: now,
+                  refundRevisionId: refundAmount.isPositive ? row.id : null,
                 )
               : const <PaymentAllocationEntry>[];
+          if (refundAmount.isPositive) {
+            final released = allocationChanges.fold(
+              BigInt.zero,
+              (sum, entry) => sum - BigInt.from(entry.signedAmount),
+            );
+            if (released > BigInt.from(refundAmount.minorUnits)) {
+              throw StateError('التخصيصات المحررة تتجاوز مبلغ الرد');
+            }
+          }
           final revaluation = await plan.revaluation?.post(_db, row, now);
+          final refund = await plan.refund?.post(
+            _db,
+            context,
+            row,
+            customerId: plan.source.partyId,
+            effectiveAt: now,
+          );
           saved = row;
           return PostingCommit(
             effectiveAt: now,
@@ -250,12 +297,28 @@ class InvoicePriceCorrections {
                   for (final entry in allocationChanges) entry.toJson(),
                 ],
               'stock_revaluation': ?revaluation,
+              'refund': ?refund,
             },
           );
         },
       );
       return saved ?? existing!;
     });
+  }
+
+  void _validateSettlementChoice(
+    InvoiceRevisionTarget target,
+    bool accountCredit,
+    String? refundAccountId,
+  ) {
+    if ((accountCredit || refundAccountId != null) &&
+        target.kind != InvoiceKind.sale) {
+      throw ArgumentError('تسوية فرق السعر بعد الدفع متاحة لفواتير البيع');
+    }
+    if (refundAccountId != null &&
+        (accountCredit || refundAccountId.trim().isEmpty)) {
+      throw ArgumentError('اختر طريقة واحدة لتسوية فرق السعر وحدد حساب الرد');
+    }
   }
 
   Future<PostingContext> _authorizePreview(
@@ -287,8 +350,10 @@ class InvoicePriceCorrections {
   Future<_PricePlan> _plan(
     InvoiceRevisionTarget target,
     String itemId,
-    Money unitPrice, {
+    Money unitPrice,
+    PostingContext context, {
     required bool creditCustomerBalance,
+    String? refundAccountId,
   }) async {
     final purchase = target.kind == InvoiceKind.purchase;
     final type = purchase ? ReturnType.purchaseReturn : ReturnType.saleReturn;
@@ -355,14 +420,15 @@ class InvoicePriceCorrections {
       purchase: purchase,
     );
     final credit = Money(change.credit, currency: unitPrice.currency);
-    final balanceCredit = (credit - debt.outstanding).clampAtZero();
+    final excess = (credit - debt.outstanding).clampAtZero();
+    final balanceCredit = creditCustomerBalance
+        ? excess
+        : Money.zero(currency: unitPrice.currency);
     List<Object?>? paymentEvidence;
-    if (balanceCredit.isPositive) {
-      if (purchase || !creditCustomerBalance) {
+    if (excess.isPositive) {
+      if (purchase || (!creditCustomerBalance && refundAccountId == null)) {
         throw StateError(
-          purchase
-              ? 'التخفيض يتجاوز المبلغ المتبقي على الفاتورة'
-              : 'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب العميل.',
+          purchase ? 'التخفيض يتجاوز المبلغ المتبقي على الفاتورة' : 'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب العميل أو ردّه.',
         );
       }
       final payments = await _verifyIssuedSalePayments(
@@ -380,6 +446,22 @@ class InvoicePriceCorrections {
           supplier: false,
         ),
       ];
+    }
+    SalePriceRefund? refund;
+    if (refundAccountId != null) {
+      if (!excess.isPositive) {
+        throw StateError(
+          'التخفيض يغطيه المتبقي. اختر تسوية المبلغ المتبقي فقط.',
+        );
+      }
+      refund = await SalePriceRefund.prepare(
+        _db,
+        context,
+        invoiceId: target.invoiceId,
+        customerId: source.partyId,
+        accountId: refundAccountId,
+        amount: excess,
+      );
     }
     final revaluation = purchase
         ? await PurchasePriceRevaluation.prepare(
@@ -414,6 +496,12 @@ class InvoicePriceCorrections {
           balanceCredit.minorUnits,
           paymentEvidence,
         ],
+        if (refund != null) ...[
+          'refund-sale-price-v1',
+          refund.evidence,
+          excess.minorUnits,
+          paymentEvidence,
+        ],
       ]),
       originalUnitPrice: Money(
         change.originalUnitPrice,
@@ -425,6 +513,8 @@ class InvoicePriceCorrections {
       creditAmount: credit,
       remainingAfter: (debt.outstanding - credit).clampAtZero(),
       customerBalanceCredit: balanceCredit,
+      refundAmount: refund?.amount ?? Money.zero(currency: unitPrice.currency),
+      refundAccountName: refund?.account.name,
     );
     return (
       source: source,
@@ -433,6 +523,7 @@ class InvoicePriceCorrections {
       change: change,
       quote: quote,
       revaluation: revaluation,
+      refund: refund,
       issuedOutstanding: debt.issuedOutstanding,
     );
   }

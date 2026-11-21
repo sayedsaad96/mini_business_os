@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
+import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
@@ -22,6 +23,7 @@ class InvoiceSettlement {
   final BigInt priceCredit;
   final BigInt taxCredit;
   final BigInt customerBalanceCredit;
+  final BigInt priceRefund;
 
   InvoiceSettlement({
     required this.allocated,
@@ -29,9 +31,11 @@ class InvoiceSettlement {
     BigInt? priceCredit,
     BigInt? taxCredit,
     BigInt? customerBalanceCredit,
+    BigInt? priceRefund,
   }) : priceCredit = priceCredit ?? BigInt.zero,
        taxCredit = taxCredit ?? BigInt.zero,
-       customerBalanceCredit = customerBalanceCredit ?? BigInt.zero;
+       customerBalanceCredit = customerBalanceCredit ?? BigInt.zero,
+       priceRefund = priceRefund ?? BigInt.zero;
 
   int outstanding(int original) {
     final remaining = BigInt.from(original) - allocated - credited;
@@ -442,19 +446,20 @@ class PaymentAllocator {
       final rows = await _db
           .customSelect(
             '''
-        SELECT a.invoice_id AS id, a.signed_amount AS allocated, 0 AS credited, 0 AS price_credit, 0 AS tax_credit, 0 AS account_credit
+        SELECT a.invoice_id AS id, a.signed_amount AS allocated, 0 AS credited, 0 AS price_credit,
+          0 AS tax_credit, 0 AS account_credit, 0 AS price_refund
         FROM payment_allocations a JOIN ${kind.table} i ON i.id = a.invoice_id
         JOIN merchants m ON m.id = i.merchant_id AND m.currency = a.currency
         WHERE a.party_type = ? AND a.invoice_id IN ($placeholders)
           AND a.merchant_id = i.merchant_id AND a.branch_id = i.branch_id AND a.party_id = i.${kind.partyColumn}
         UNION ALL
-        SELECT r.source_invoice_id AS id, 0, r.total_amount, 0, 0, 0
+        SELECT r.source_invoice_id AS id, 0, r.total_amount, 0, 0, 0, 0
         FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
         WHERE r.source_invoice_id IN ($placeholders) AND r.return_type = ? AND r.refund_method = 'customer_balance'
           AND r.total_amount > 0
           AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
         UNION ALL
-        SELECT r.source_invoice_id AS id, 0, t.amount, 0, 0, 0
+        SELECT r.source_invoice_id AS id, 0, t.amount, 0, 0, 0, 0
         FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
         JOIN party_transactions t ON t.reference_id = r.id AND t.merchant_id = r.merchant_id
           AND t.branch_id = r.branch_id AND t.party_id = r.party_id
@@ -464,7 +469,7 @@ class PaymentAllocator {
           AND t.amount > 0
         UNION ALL
         SELECT v.invoice_id AS id, 0, v.credit_amount, v.credit_amount, v.tax_credit_amount,
-          COALESCE(v.customer_balance_credit_amount, 0)
+          COALESCE(v.customer_balance_credit_amount, 0), COALESCE(v.refund_amount, 0)
         FROM invoice_revisions v JOIN ${kind.table} i ON i.id = v.invoice_id
         WHERE v.invoice_id IN ($placeholders) AND v.invoice_kind = ?
           AND v.merchant_id = i.merchant_id AND v.branch_id = i.branch_id
@@ -507,6 +512,8 @@ class PaymentAllocator {
               BigInt.from(row.read<int>('tax_credit')),
           customerBalanceCredit: (previous?.customerBalanceCredit ?? BigInt.zero) +
               BigInt.from(row.read<int>('account_credit')),
+          priceRefund: (previous?.priceRefund ?? BigInt.zero) +
+              BigInt.from(row.read<int>('price_refund')),
         );
       }
     }
@@ -520,6 +527,7 @@ class PaymentAllocator {
     String invoiceId, {
     int? originalOutstanding,
     DateTime? effectiveAt,
+    String? refundRevisionId,
   }) async {
     final allocations = _db.paymentAllocations;
     final currency = await currencyFor(scope.merchantId);
@@ -566,11 +574,16 @@ class PaymentAllocator {
       final assigned = BigInt.from(entry.signedAmount);
       final portion = release < assigned ? release : assigned;
       corrections.add(
-        _copyAllocation(entry, -entry.signedAmount, now, reverses: entry.id),
+        _copyAllocation(
+          entry, -entry.signedAmount, now,
+          reverses: entry.id, refundRevisionId: refundRevisionId,
+        ),
       );
       final kept = assigned - portion;
       if (kept > BigInt.zero) {
-        corrections.add(_copyAllocation(entry, kept.toInt(), now));
+        corrections.add(_copyAllocation(
+          entry, kept.toInt(), now, refundRevisionId: refundRevisionId,
+        ));
       }
       release -= portion;
     }
@@ -623,8 +636,11 @@ class PaymentAllocator {
     int amount,
     DateTime date, {
     String? reverses,
+    String? refundRevisionId,
   }) => PaymentAllocationEntry(
-    id: _uuid.v4(),
+    id: refundRevisionId == null
+        ? _uuid.v4()
+        : invoicePriceRefundAllocationId(refundRevisionId, _uuid.v4()),
     merchantId: from.merchantId,
     branchId: from.branchId,
     partyType: from.partyType,
@@ -667,6 +683,9 @@ class PaymentAllocator {
       BigInt.zero,
       (sum, entry) => sum + BigInt.from(entry.signedAmount),
     );
+    final refunded = entries
+        .where((entry) => invoicePriceRefundRevisionForAllocation(entry.id) != null)
+        .fold(BigInt.zero, (sum, entry) => sum - BigInt.from(entry.signedAmount));
     final reversedCheque =
         await (_db.select(_db.paymentCheques)..where(
               (cheque) =>
@@ -682,6 +701,7 @@ class PaymentAllocator {
         MoneyAccountLedger.checkedMinorUnits(allocated),
         currency: currency,
       ),
+      refundedMinorUnits: MoneyAccountLedger.checkedMinorUnits(refunded),
       reversed: reversedCheque != null,
     );
   });

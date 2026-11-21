@@ -21,6 +21,7 @@ class InvoiceRevisions extends Table {
   IntColumn get creditAmount => integer().nullable()();
   IntColumn get taxCreditAmount => integer().nullable()();
   IntColumn get customerBalanceCreditAmount => integer().nullable()();
+  IntColumn get refundAmount => integer().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   TextColumn get businessTransactionId => text()();
 

@@ -1,0 +1,135 @@
+import 'package:drift/drift.dart';
+
+import '../../../../core/database/app_database.dart';
+import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/database/money_account_ledger.dart';
+import '../../../../core/database/posting_accounts.dart';
+import '../../../../core/money/money.dart';
+import '../../../../core/posting/posting_context.dart';
+
+class SalePriceRefund {
+  const SalePriceRefund(this.account, this.amount, this.shiftId);
+
+  final MoneyAccountEntry account;
+  final Money amount;
+  final String? shiftId;
+
+  static Future<SalePriceRefund> prepare(
+    AppDatabase db,
+    PostingContext context, {
+    required String invoiceId,
+    required String customerId,
+    required String accountId,
+    required Money amount,
+  }) async {
+    final account =
+        await (db.select(db.moneyAccounts)..where(
+              (row) =>
+                  row.id.equals(accountId) &
+                  row.merchantId.equals(context.merchantId) &
+                  row.branchId.equals(context.branchId) &
+                  row.type.isIn(['cash', 'bank']) &
+                  row.isActive.equals(true),
+            ))
+            .getSingleOrNull();
+    if (account == null) {
+      throw StateError('اختر خزينة أو حسابًا بنكيًا نشطًا من هذا الفرع');
+    }
+    if (account.currentBalance < amount.minorUnits) {
+      throw StateError('رصيد الحساب لا يكفي لرد فرق السعر');
+    }
+    final allocations = db.paymentAllocations;
+    final cheques = db.paymentCheques;
+    final chequeAssignments =
+        await (db.select(allocations).join([
+              innerJoin(
+                cheques,
+                cheques.clearingPaymentId.equalsExp(allocations.paymentId) &
+                    cheques.merchantId.equalsExp(allocations.merchantId) &
+                    cheques.branchId.equalsExp(allocations.branchId),
+              ),
+            ])..where(
+              allocations.merchantId.equals(context.merchantId) &
+                  allocations.branchId.equals(context.branchId) &
+                  allocations.partyType.equals('customer') &
+                  allocations.partyId.equals(customerId) &
+                  allocations.invoiceId.equals(invoiceId) &
+                  allocations.currency.equals(amount.currency.code) &
+                  cheques.status.equals('cleared'),
+            ))
+            .get();
+    final chequeAmount = chequeAssignments.fold(
+      BigInt.zero,
+      (total, row) =>
+          total + BigInt.from(row.readTable(allocations).signedAmount),
+    );
+    if (chequeAmount > BigInt.zero) {
+      throw StateError(
+        'الفاتورة لها دفعة مخصصة بشيك. اختر إضافة الفرق إلى حساب العميل',
+      );
+    }
+    final shiftId = await PostingAccounts(db)
+        .requireOpenDrawerShift(context, [accountId]);
+    return SalePriceRefund(account, amount, shiftId);
+  }
+
+  List<Object?> get evidence => [
+    account.id,
+    account.name,
+    account.type,
+    shiftId,
+  ];
+
+  Future<Map<String, Object?>> post(
+    AppDatabase db,
+    PostingContext context,
+    InvoiceRevisionEntry revision, {
+    required String customerId,
+    required DateTime effectiveAt,
+  }) async {
+    final debit = await db
+        .into(db.partyTransactions)
+        .insertReturning(
+          PartyTransactionsCompanion.insert(
+            id: invoicePriceRefundId(revision.id, account.type),
+            merchantId: context.merchantId,
+            branchId: context.branchId,
+            partyType: 'customer',
+            partyId: customerId,
+            transactionType: 'adjustment',
+            direction: 'debit',
+            amount: amount.minorUnits,
+            referenceId: Value(revision.id),
+            moneyAccountId: Value(account.id),
+            notes: const Value('ردّ فرق سعر فاتورة بيع'),
+            createdAt: Value(effectiveAt),
+          ),
+        );
+    await MoneyAccountLedger(db).post(
+      merchantId: context.merchantId,
+      branchId: context.branchId,
+      accountId: account.id,
+      transactionId: debit.id,
+      kind: 'customer_refund',
+      signedAmount: -amount.minorUnits,
+      effectiveAt: effectiveAt,
+      currency: amount.currency.code,
+      actorId: context.actorId,
+      deviceId: context.deviceId,
+      sessionId: context.sessionId,
+    );
+    final movement =
+        await (db.select(db.moneyAccountMovements)..where(
+              (row) =>
+                  row.merchantId.equals(context.merchantId) &
+                  row.transactionId.equals(debit.id),
+            ))
+            .getSingle();
+    if (movement.shiftId != shiftId ||
+        movement.actorId != context.actorId ||
+        movement.deviceId != context.deviceId) {
+      throw StateError('تعذّر ربط رد السعر بالموظف أو الوردية الحالية');
+    }
+    return {'party_debit': debit.toJson(), 'money_movement': movement.toJson()};
+  }
+}

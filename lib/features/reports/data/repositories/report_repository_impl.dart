@@ -57,14 +57,14 @@ class ReportRepositoryImpl implements ReportRepository {
     final averageInvoiceValue = salesCount > 0
         ? Money(netSalesMinor ~/ salesCount)
         : Money.zero();
-    final priceCredits = await salePriceCreditsInRange(
+    final priceAdjustments = await salePriceAdjustmentsInRange(
       _db,
       merchantId: merchantId,
       branchId: branchId,
       start: startOfDay,
       end: endOfDay,
     );
-    netSalesMinor -= priceCredits;
+    netSalesMinor -= priceAdjustments.credits;
 
     // 2. Payments breakdown
     final paymentsQuery = _db.select(_db.payments)
@@ -185,7 +185,8 @@ class ReportRepositoryImpl implements ReportRepository {
       grossSales: Money(grossSalesMinor),
       netSales: Money(netSalesMinor),
       totalDiscounts: Money(discountsMinor),
-      salePriceCredits: Money(priceCredits),
+      salePriceCredits: Money(priceAdjustments.credits),
+      salePriceRefunds: Money(priceAdjustments.refunds),
       totalRefunds: Money(totalRefundsMinor),
       salesCount: salesCount,
       returnsCount: returnsCount,

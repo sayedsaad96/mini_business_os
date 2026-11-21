@@ -81,6 +81,7 @@ class SaleInvoice {
   final Money paidAmount;
   final Money remainingAmount;
   final Money customerBalanceCredit;
+  final Money priceRefundAmount;
   final PaymentStatus paymentStatus;
   final SaleStatus status;
   final String? cancellationReason;
@@ -106,6 +107,7 @@ class SaleInvoice {
     required this.paidAmount,
     required this.remainingAmount,
     this.customerBalanceCredit = const Money(0),
+    this.priceRefundAmount = const Money(0),
     required this.paymentStatus,
     this.status = SaleStatus.completed,
     this.cancellationReason,
@@ -135,6 +137,7 @@ class SaleInvoice {
     Money? paidAmount,
     Money? remainingAmount,
     Money? customerBalanceCredit,
+    Money? priceRefundAmount,
     PaymentStatus? paymentStatus,
     SaleStatus? status,
     String? cancellationReason,
@@ -160,6 +163,7 @@ class SaleInvoice {
       paidAmount: paidAmount ?? this.paidAmount,
       remainingAmount: remainingAmount ?? this.remainingAmount,
       customerBalanceCredit: customerBalanceCredit ?? this.customerBalanceCredit,
+      priceRefundAmount: priceRefundAmount ?? this.priceRefundAmount,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       status: status ?? this.status,
       cancellationReason: cancellationReason ?? this.cancellationReason,

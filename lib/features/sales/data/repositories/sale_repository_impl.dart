@@ -424,6 +424,9 @@ class SaleRepositoryImpl implements SaleRepository {
       paidAmount: Money(paid),
       remainingAmount: Money(remaining),
       customerBalanceCredit: Money(balanceCredit),
+      priceRefundAmount: Money(MoneyAccountLedger.checkedMinorUnits(
+        settlement?.priceRefund ?? BigInt.zero,
+      )),
       paymentStatus: !active || settlement == null
           ? PaymentStatus.fromString(entry.paymentStatus)
           : remaining == 0 ? PaymentStatus.paid : paid > 0 ? PaymentStatus.partiallyPaid : PaymentStatus.unpaid,
