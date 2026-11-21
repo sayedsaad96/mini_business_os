@@ -1,5 +1,9 @@
 import '../../../../core/money/money.dart';
+import '../../../parties/domain/models/payment_allocation.dart';
 import 'invoice_revision.dart';
+
+export '../../../parties/domain/models/payment_allocation.dart'
+    show InvoiceInstallmentAdjustment;
 
 class InvoicePriceCorrection {
   const InvoicePriceCorrection({
@@ -38,6 +42,7 @@ class InvoicePriceCorrectionQuote {
     required this.supplierBalanceCredit,
     required this.refundAmount,
     this.refundAccountName,
+    this.installmentAdjustments = const [],
   });
 
   final String? previousRevisionId;
@@ -52,4 +57,5 @@ class InvoicePriceCorrectionQuote {
       supplierBalanceCredit,
       refundAmount;
   final String? refundAccountName;
+  final List<InvoiceInstallmentAdjustment> installmentAdjustments;
 }

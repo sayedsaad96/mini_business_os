@@ -164,6 +164,153 @@ class PaymentAllocator {
     );
   }
 
+  Future<
+    ({List<InvoiceInstallmentAdjustment> adjustments, List<Object?> evidence})?
+  >
+  previewSchedulePriceCredit(
+    PaymentScope scope,
+    String invoiceId, {
+    required Money outstanding,
+    required Money reduction,
+    required int issuedOutstanding,
+  }) async {
+    final schedule =
+        await (_db.select(_db.paymentSchedules)..where(
+              (row) =>
+                  row.merchantId.equals(scope.merchantId) &
+                  row.branchId.equals(scope.branchId) &
+                  row.partyType.equals(scope.partyType.toDbString()) &
+                  row.invoiceId.equals(invoiceId),
+            ))
+            .getSingleOrNull();
+    if (schedule == null) return null;
+    if (schedule.partyId != scope.partyId ||
+        schedule.currency != outstanding.currency.code) {
+      throw StateError('بيانات الطرف أو العملة في جدول الأقساط تحتاج مراجعة');
+    }
+    if (reduction > outstanding) {
+      throw StateError('تخفيض فاتورة الأقساط متاح حتى قيمة المتبقي المؤكد');
+    }
+    final installments =
+        await (_db.select(_db.paymentScheduleItems)
+              ..where((row) => row.scheduleId.equals(schedule.id))
+              ..orderBy([
+                (row) => OrderingTerm.asc(row.dueDate),
+                (row) => OrderingTerm.asc(row.id),
+              ]))
+            .get();
+    final installmentIds = _db.selectOnly(_db.paymentScheduleItems)
+      ..addColumns([_db.paymentScheduleItems.id])
+      ..where(_db.paymentScheduleItems.scheduleId.equals(schedule.id));
+    final allocationRows =
+        await (_db.select(_db.paymentAllocations)
+              ..where(
+                (row) =>
+                    (row.invoiceId.equals(invoiceId) &
+                        row.partyType.equals(scope.partyType.toDbString())) |
+                    row.installmentId.isInQuery(installmentIds),
+              )
+              ..orderBy([(row) => OrderingTerm.asc(row.id)]))
+            .get();
+    final installmentAmounts = {
+      for (final item in installments) item.id: BigInt.from(item.amount),
+    };
+    final allocated = <String, BigInt>{};
+    for (final row in allocationRows) {
+      final installmentId = row.installmentId;
+      if (row.merchantId != scope.merchantId ||
+          row.branchId != scope.branchId ||
+          row.invoiceId != invoiceId ||
+          row.partyType != scope.partyType.toDbString() ||
+          row.partyId != scope.partyId ||
+          row.currency != schedule.currency ||
+          (installmentId != null &&
+              !installmentAmounts.containsKey(installmentId))) {
+        throw StateError('تخصيصات الأقساط المسجلة تحتاج مراجعة قبل التصحيح');
+      }
+      if (installmentId != null) {
+        allocated.update(
+          installmentId,
+          (sum) => sum + BigInt.from(row.signedAmount),
+          ifAbsent: () => BigInt.from(row.signedAmount),
+        );
+      }
+    }
+    final scheduledTotal = installmentAmounts.values.fold(
+      BigInt.zero,
+      (sum, amount) => sum + amount,
+    );
+    if (installments.isEmpty ||
+        installmentAmounts.values.any((amount) => amount <= BigInt.zero) ||
+        scheduledTotal > BigInt.from(issuedOutstanding) ||
+        allocated.entries.any(
+          (entry) =>
+              entry.value.isNegative ||
+              entry.value > installmentAmounts[entry.key]!,
+        )) {
+      throw StateError('جدول الأقساط المسجل يحتاج مراجعة قبل التصحيح');
+    }
+    final before = _projectInstallments(
+      installments,
+      allocated,
+      outstanding.minorUnits,
+    );
+    if (before.fold(0, (sum, entry) => sum + entry.outstanding) !=
+        outstanding.minorUnits) {
+      throw StateError('الأقساط المتاحة لا تغطي المتبقي المؤكد على الفاتورة');
+    }
+    final after = {
+      for (final entry in _projectInstallments(
+        installments,
+        allocated,
+        (outstanding - reduction).minorUnits,
+      ))
+        entry.installment.id: entry.outstanding,
+    };
+    return (
+      adjustments: [
+        for (final entry in before)
+          if (entry.outstanding != (after[entry.installment.id] ?? 0))
+            InvoiceInstallmentAdjustment(
+              installmentId: entry.installment.id,
+              dueDate: entry.installment.dueDate,
+              previousOutstanding: Money(
+                entry.outstanding,
+                currency: outstanding.currency,
+              ),
+              remainingAfter: Money(
+                after[entry.installment.id] ?? 0,
+                currency: outstanding.currency,
+              ),
+            ),
+      ],
+      evidence: [
+        schedule.toJson(),
+        [for (final installment in installments) installment.toJson()],
+        [for (final entry in allocationRows) entry.toJson()],
+      ],
+    );
+  }
+
+  Iterable<({PaymentScheduleItemEntry installment, int outstanding})>
+  _projectInstallments(
+    List<PaymentScheduleItemEntry> installments,
+    Map<String, BigInt> allocated,
+    int invoiceRemaining,
+  ) sync* {
+    for (final item in installments) {
+      if (invoiceRemaining <= 0) break;
+      final remaining =
+          BigInt.from(item.amount) - (allocated[item.id] ?? BigInt.zero);
+      if (remaining <= BigInt.zero) continue;
+      final available = remaining >= BigInt.from(invoiceRemaining)
+          ? invoiceRemaining
+          : remaining.toInt();
+      yield (installment: item, outstanding: available);
+      invoiceRemaining -= available;
+    }
+  }
+
   Future<List<PaymentTarget>> _targets(
     PaymentScope scope,
     Currency currency, {
@@ -258,7 +405,7 @@ class PaymentAllocator {
           cutoff != null && !row.read<DateTime>('created_at').isAfter(cutoff);
       if (needsReview && !includeReview) continue;
       final original = row.read<int>('remaining_amount');
-      var invoiceRemaining =
+      final invoiceRemaining =
           settlements[invoiceId]?.outstanding(original) ?? original;
       if (invoiceRemaining <= 0) continue;
       final installments = installmentsByInvoice[invoiceId];
@@ -274,25 +421,19 @@ class PaymentAllocator {
         );
         continue;
       }
-      for (final installment in installments) {
-        final allocated = allocatedByInstallment[installment.id] ?? BigInt.zero;
-        final remaining = BigInt.from(installment.amount) - allocated;
-        if (remaining <= BigInt.zero) continue;
-        final available = remaining >= BigInt.from(invoiceRemaining)
-            ? invoiceRemaining
-            : remaining.toInt();
+      for (final entry in _projectInstallments(
+        installments, allocatedByInstallment, invoiceRemaining,
+      )) {
         result.add(
           PaymentTarget(
             invoiceId: invoiceId,
             invoiceNumber: invoiceNumber,
-            installmentId: installment.id,
-            dueDate: installment.dueDate,
-            outstanding: Money(available, currency: currency),
+            installmentId: entry.installment.id,
+            dueDate: entry.installment.dueDate,
+            outstanding: Money(entry.outstanding, currency: currency),
             needsReview: needsReview,
           ),
         );
-        invoiceRemaining -= available;
-        if (invoiceRemaining == 0) break;
       }
     }
     return result..sort((a, b) {

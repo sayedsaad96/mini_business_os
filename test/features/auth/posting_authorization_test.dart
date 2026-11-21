@@ -1165,6 +1165,208 @@ void main() {
       const Money(650));
   });
 
+  test('a scheduled sale credit reduces the latest unpaid installments without rewriting payments', () async {
+    await seedExpenseAccount('bank');
+    await enter(await createStaff(UserRole.owner));
+    await post(paid: 500, tax: 200, taxRule: const InvoiceTaxRule(
+      mode: InvoiceTaxMode.exclusive, rateBasisPoints: 1000,
+    ));
+    final parties = getIt<PartyRepository>();
+    const branch = 'branch';
+    const merchant = 'merchant';
+    final firstDue = DateTime(2026, 12, 1);
+    final lastDue = DateTime(2026, 12, 15);
+    await parties.createPaymentSchedule(
+      merchantId: merchant, branchId: branch, partyType: PartyType.customer,
+      partyId: 'customer', invoiceId: 'sale',
+      installments: [
+        PaymentInstallmentDraft(dueDate: firstDue, amount: const Money(800)),
+        PaymentInstallmentDraft(dueDate: lastDue, amount: const Money(900)),
+      ],
+    );
+    final targets = await parties.getPaymentTargets(
+      merchantId: merchant, branchId: branch, partyType: PartyType.customer,
+      partyId: 'customer',
+    );
+    await parties.recordPartyTransaction(
+      PartyTransaction(
+        id: 'later-installment', merchantId: merchant, branchId: branch,
+        partyType: PartyType.customer, partyId: 'customer',
+        transactionType: PartyTransactionType.paymentCollection,
+        amount: const Money(500), direction: TransactionDirection.credit,
+        moneyAccountId: 'bank',
+      ),
+      allocations: [
+        PaymentAllocationRequest(
+          invoiceId: 'sale', installmentId: targets.last.installmentId, amount: const Money(500),
+        ),
+      ],
+    );
+    final schedule = await db.select(db.paymentSchedules).getSingle();
+    final items = await db.select(db.paymentScheduleItems).get();
+    final allocation = await db.select(db.paymentAllocations).getSingle();
+    final cash = await db.select(db.moneyAccountMovements).get();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    final quote = await revisions.previewSalePriceCorrection(
+      target: saleTarget, itemId: 'line-sale', unitPrice: const Money(1500),
+    );
+    expect(quote.remainingAfter, const Money(650));
+    await expectLater(
+      revisions.previewSalePriceCorrection(
+        target: saleTarget, itemId: 'line-sale', unitPrice: Money.zero(),
+        creditCustomerBalance: true,
+      ),
+      throwsA(isA<StateError>().having(
+        (error) => error.message, 'reason', contains('فاتورة الأقساط'),
+      )),
+    );
+    expect(
+      quote.installmentAdjustments.map((change) => (
+        change.installmentId, change.dueDate, change.previousOutstanding, change.remainingAfter,
+      )),
+      [
+        (targets.first.installmentId, firstDue, const Money(800), const Money(650)),
+        (targets.last.installmentId, lastDue, const Money(400), Money.zero()),
+      ],
+    );
+    final command = InvoicePriceCorrection(
+      id: 'scheduled-sale-credit', target: saleTarget, itemId: 'line-sale',
+      unitPrice: quote.newUnitPrice, previousRevisionId: quote.previousRevisionId,
+      previewId: quote.previewId, reason: 'Correct the price on a scheduled invoice',
+    );
+    await revisions.correctSalePrice(command);
+    await revisions.correctSalePrice(command);
+    final next = (await parties.getPaymentTargets(
+      merchantId: merchant, branchId: branch, partyType: PartyType.customer, partyId: 'customer',
+    )).single;
+    expect(next.installmentId, targets.first.installmentId);
+    expect(next.dueDate, firstDue);
+    expect(next.outstanding, const Money(650));
+    expect(await db.select(db.paymentSchedules).getSingle(), schedule);
+    expect(await db.select(db.paymentScheduleItems).get(), items);
+    expect(await db.select(db.paymentAllocations).getSingle(), allocation);
+    expect(await db.select(db.moneyAccountMovements).get(), cash);
+    final receipt = await (db.select(db.postingReceipts)
+      ..where((row) => row.action.equals(salePriceCreditAction))).getSingle();
+    final event = await (db.select(db.syncOutbox)
+      ..where((row) => row.id.equals(receipt.eventId))).getSingle();
+    final effects = (jsonDecode(event.payload) as Map)['effects'] as Map;
+    expect(effects['installment_adjustments'], hasLength(2));
+
+    final backup = await BackupSerializer(db).serialize(merchantId: merchant);
+    await getIt<BackupDeserializer>().restore(backup);
+    final restored = (await parties.getPaymentTargets(
+      merchantId: merchant, branchId: branch, partyType: PartyType.customer, partyId: 'customer',
+    )).single;
+    expect(restored.installmentId, next.installmentId);
+    expect(restored.dueDate, firstDue);
+    expect(restored.outstanding, const Money(650));
+    expect(await db.select(db.paymentAllocations).getSingle(), allocation);
+  });
+
+  test('purchase installment credit verifies the schedule and binds owner approval to its dates', () async {
+    await createStaff(UserRole.owner, pin: '9062');
+    await enter(await createStaff(UserRole.manager));
+    await receiveTaxedPurchase();
+    final parties = getIt<PartyRepository>();
+    final firstDue = DateTime(2026, 12, 4);
+    final lastDue = DateTime(2026, 12, 17);
+    await parties.createPaymentSchedule(
+      merchantId: 'merchant', branchId: 'branch', partyType: PartyType.supplier,
+      partyId: 'supplier', invoiceId: 'purchase',
+      installments: [
+        PaymentInstallmentDraft(dueDate: firstDue, amount: const Money(850)),
+        PaymentInstallmentDraft(dueDate: lastDue, amount: const Money(850)),
+      ],
+    );
+    final items = await (db.select(db.paymentScheduleItems)
+      ..orderBy([(row) => OrderingTerm.asc(row.dueDate)])).get();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    Future<InvoicePriceCorrectionQuote> preview() =>
+        revisions.previewPurchasePriceCorrection(
+          target: purchaseTarget, itemId: 'purchase-line', unitPrice: const Money(750),
+        );
+    await (db.update(db.paymentScheduleItems)..where((row) => row.id.equals(items.last.id)))
+        .write(const PaymentScheduleItemsCompanion(amount: Value(700)));
+    await expectLater(preview(), throwsStateError);
+    await (db.update(db.paymentScheduleItems)..where((row) => row.id.equals(items.last.id)))
+        .write(const PaymentScheduleItemsCompanion(amount: Value(850)));
+
+    InvoicePriceCorrection command(String id, InvoicePriceCorrectionQuote quote) =>
+        InvoicePriceCorrection(
+          id: id, target: purchaseTarget, itemId: 'purchase-line',
+          unitPrice: quote.newUnitPrice, previousRevisionId: quote.previousRevisionId,
+          previewId: quote.previewId, reason: 'Apply the supplier credit to remaining installments',
+        );
+    final first = await preview();
+    expect(first.installmentAdjustments.single.dueDate, lastDue);
+    expect(first.installmentAdjustments.single.remainingAfter, const Money(300));
+    final stale = command('stale-installment-credit', first);
+    final review = await _postingReview(() async {
+      await revisions.correctPurchasePrice(stale);
+    });
+    final approvalId = await approve(review);
+    final newDue = DateTime(2026, 12, 24);
+    await (db.update(db.paymentScheduleItems)..where((row) => row.id.equals(items.last.id)))
+        .write(PaymentScheduleItemsCompanion(dueDate: Value(newDue)));
+    await expectLater(revisions.correctPurchasePrice(stale, approvalId: approvalId), throwsStateError);
+    expect((await db.select(db.postingApprovals).getSingle()).consumedAtMillis, isNull);
+    expect(await revisions.history(purchaseTarget), isEmpty);
+
+    final current = await preview();
+    expect(current.installmentAdjustments.single.dueDate, newDue);
+    final confirmed = command('approved-installment-credit', current);
+    final currentReview = await _postingReview(() async {
+      await revisions.correctPurchasePrice(confirmed);
+    });
+    final currentApproval = await approve(currentReview);
+    await revisions.correctPurchasePrice(confirmed, approvalId: currentApproval);
+    final targets = await parties.getPaymentTargets(
+      merchantId: 'merchant', branchId: 'branch', partyType: PartyType.supplier, partyId: 'supplier',
+    );
+    expect(targets.map((target) => (target.dueDate, target.outstanding)), [
+      (firstDue, const Money(850)),
+      (newDue, const Money(300)),
+    ]);
+    expect((await db.select(db.stockLevels).getSingle()).inventoryValue, BigInt.from(150000));
+    expect((await db.select(db.suppliers).getSingle()).currentBalance, 1150);
+  });
+
+  testWidgets('invoice preview shows the installment due date and reduced amount', (tester) async {
+    final due = DateTime(2026, 12, 15);
+    await tester.runAsync(() async {
+      await enter(await createStaff(UserRole.owner));
+      await post();
+      await getIt<PartyRepository>().createPaymentSchedule(
+        merchantId: 'merchant', branchId: 'branch', partyType: PartyType.customer,
+        partyId: 'customer', invoiceId: 'sale',
+        installments: [
+          PaymentInstallmentDraft(dueDate: DateTime(2026, 12, 1), amount: const Money(1000)),
+          PaymentInstallmentDraft(dueDate: due, amount: const Money(1000)),
+        ],
+      );
+    });
+    await tester.pumpWidget(const MaterialApp(home: SaleDetailScreen(saleId: 'sale')));
+    await tester.pumpAndSettle();
+    final correction = find.text('تخفيض سعر الوحدة');
+    await tester.ensureVisible(correction);
+    await tester.tap(correction);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'سعر الوحدة الجديد'), '١٥');
+    await tester.enterText(find.widgetWithText(TextField, 'سبب التخفيض (مطلوب)'), 'تخفيض الأقساط');
+    final preview = find.text('معاينة التخفيض');
+    await tester.ensureVisible(preview);
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(find.text('الأقساط المتأثرة'), findsOneWidget);
+    expect(find.text('استحقاق 2026/12/15'), findsOneWidget);
+    expect(find.text('استحقاق 2026/12/01'), findsNothing);
+    await tester.tap(find.text('تأكيد التخفيض'));
+    await tester.pumpAndSettle();
+    final sale = await tester.runAsync(() => getIt<SaleRepository>().getSaleById('sale'));
+    expect(sale?.remainingAmount, const Money(1500));
+  });
+
   test('a verified sale paid at checkout can be credited once to a named customer', () async {
     await seedExpenseAccount('bank');
     await enter(await createStaff(UserRole.owner));

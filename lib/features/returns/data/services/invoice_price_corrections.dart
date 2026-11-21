@@ -154,6 +154,8 @@ class InvoicePriceCorrections {
           );
       final description = [
         'تخفيض سعر $invoiceDescription $invoiceNumber',
+        if (plan != null && plan.quote.installmentAdjustments.isNotEmpty)
+          'تعديل ${plan.quote.installmentAdjustments.length} من الأقساط المتبقية',
         if (accountCredit.isPositive)
           '${purchase ? 'رصيد على حساب المورد' : 'رصيد للعميل'} ${accountCredit.formatArabic()}',
         if (refundAmount.isPositive)
@@ -315,6 +317,17 @@ class InvoicePriceCorrections {
             effects: {
               'invoice_revision': row.toJson(),
               'party_credit': ledger.toJson(),
+              if (plan.quote.installmentAdjustments.isNotEmpty)
+                'installment_adjustments': [
+                  for (final adjustment in plan.quote.installmentAdjustments)
+                    {
+                      'installmentId': adjustment.installmentId,
+                      'dueDate': adjustment.dueDate.toIso8601String(),
+                      'previousOutstanding':
+                          adjustment.previousOutstanding.minorUnits,
+                      'remainingAfter': adjustment.remainingAfter.minorUnits,
+                    },
+                ],
               if (allocationChanges.isNotEmpty)
                 'payment_allocations': [
                   for (final entry in allocationChanges) entry.toJson(),
@@ -404,30 +417,17 @@ class InvoicePriceCorrections {
     if (linked != null) {
       throw StateError('راجع المرتجعات المرتبطة قبل تصحيح سعر الفاتورة');
     }
-    final schedule =
-        await (_db.select(_db.paymentSchedules)
-              ..where(
-                (row) =>
-                    row.merchantId.equals(target.merchantId) &
-                    row.branchId.equals(target.branchId) &
-                    row.partyType.equals(partyType.toDbString()) &
-                    row.invoiceId.equals(target.invoiceId),
-              )
-              ..limit(1))
-            .getSingleOrNull();
-    if (schedule != null) {
-      throw StateError(
-        'فاتورة الأقساط تحتاج مراجعة جدول السداد قبل تصحيح السعر',
-      );
-    }
-
     final allocator = PaymentAllocator(_db);
-    final debt = await allocator.invoiceDebtForCorrection((
+    final scope = (
       merchantId: target.merchantId,
       branchId: target.branchId,
       partyType: partyType,
       partyId: source.partyId,
-    ), target.invoiceId);
+    );
+    final debt = await allocator.invoiceDebtForCorrection(
+      scope,
+      target.invoiceId,
+    );
     if (unitPrice.currency != debt.outstanding.currency) {
       throw StateError('لا يوجد متبقٍ مؤكد بنفس العملة لتخفيضه');
     }
@@ -445,6 +445,13 @@ class InvoicePriceCorrections {
       purchase: purchase,
     );
     final credit = Money(change.credit, currency: unitPrice.currency);
+    final schedule = await allocator.previewSchedulePriceCredit(
+      scope,
+      target.invoiceId,
+      outstanding: debt.outstanding,
+      reduction: credit,
+      issuedOutstanding: debt.issuedOutstanding,
+    );
     final excess = (credit - debt.outstanding).clampAtZero();
     final zero = Money.zero(currency: unitPrice.currency);
     final balanceCredit = creditCustomerBalance || creditSupplierBalance
@@ -520,6 +527,10 @@ class InvoicePriceCorrections {
         change.netCredit,
         change.taxCredit,
         if (revaluation != null) revaluation.evidence,
+        if (schedule != null) ...[
+          'scheduled-price-credit-v1',
+          schedule.evidence,
+        ],
         if (creditCustomerBalance) ...[
           'credit-customer-balance-v1',
           balanceCredit.minorUnits,
@@ -550,6 +561,9 @@ class InvoicePriceCorrections {
       supplierBalanceCredit: purchase ? balanceCredit : zero,
       refundAmount: refund?.amount ?? zero,
       refundAccountName: refund?.account.name,
+      installmentAdjustments: List.unmodifiable(
+        schedule?.adjustments ?? const [],
+      ),
     );
     return (
       source: source,

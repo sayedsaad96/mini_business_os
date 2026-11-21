@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:uuid/uuid.dart';
 
 import '../../../../app/app_theme.dart';
@@ -39,6 +40,7 @@ class _InvoicePriceCorrectionDialogState
     extends State<InvoicePriceCorrectionDialog> {
   final _price = TextEditingController();
   final _reason = TextEditingController();
+  final _installmentDateFormat = DateFormat('yyyy/MM/dd');
   InvoicePriceCorrectionQuote? _quote;
   InvoicePriceCorrection? _pending;
   String? _approvalId;
@@ -377,6 +379,23 @@ class _InvoicePriceCorrectionDialogState
                       ),
                   ],
                   _amount('المتبقي بعد التخفيض', quote.remainingAfter),
+                  if (quote.installmentAdjustments.isNotEmpty) ...[
+                    const Divider(),
+                    Text(
+                      'الأقساط المتأثرة',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    for (final installment in quote.installmentAdjustments) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'استحقاق ${_installmentDateFormat.format(installment.dueDate)}',
+                        ),
+                      ),
+                      _amount('المتبقي قبل', installment.previousOutstanding),
+                      _amount('المتبقي بعد', installment.remainingAfter),
+                    ],
+                  ],
                 ],
                 if (_error != null)
                   Text(

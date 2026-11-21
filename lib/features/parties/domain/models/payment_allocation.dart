@@ -37,6 +37,20 @@ class PaymentInstallmentDraft {
   const PaymentInstallmentDraft({required this.amount, required this.dueDate});
 }
 
+class InvoiceInstallmentAdjustment {
+  const InvoiceInstallmentAdjustment({
+    required this.installmentId,
+    required this.dueDate,
+    required this.previousOutstanding,
+    required this.remainingAfter,
+  });
+
+  final String installmentId;
+  final DateTime dueDate;
+  final Money previousOutstanding;
+  final Money remainingAfter;
+}
+
 class PaymentAllocationSummary {
   final Money amount;
   final Money allocated;
