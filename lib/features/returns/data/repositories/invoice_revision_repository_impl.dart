@@ -5,15 +5,16 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
-import '../../../../core/database/sale_price_revision.dart';
+import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/posting/posting_gateway.dart';
 import '../../../auth/data/services/local_posting_authorizer.dart';
 import '../../domain/models/invoice_revision.dart';
+import '../../domain/models/invoice_price_correction.dart';
 import '../../domain/models/sale_price_correction.dart';
 import '../../domain/repositories/invoice_revision_repository.dart';
-import '../services/sale_price_corrections.dart';
+import '../services/invoice_price_corrections.dart';
 
 class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
   InvoiceRevisionRepositoryImpl(this._db, this._gateway, this._authority);
@@ -21,16 +22,39 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
   final AppDatabase _db;
   final PostingGateway _gateway;
   final LocalPostingAuthorizer _authority;
-  late final _salePriceCorrections = SalePriceCorrections(_db, _authority);
+  late final _priceCorrections = InvoicePriceCorrections(_db, _authority);
 
   @override
   Future<SalePriceCorrectionQuote> previewSalePriceCorrection({
     required InvoiceRevisionTarget target, required String itemId, required Money unitPrice,
-  }) => _salePriceCorrections.preview(target, itemId, unitPrice);
+  }) => _previewPrice(InvoiceKind.sale, target, itemId, unitPrice);
 
   @override
-  Future<InvoiceRevision> correctSalePrice(SalePriceCorrection correction, {String? approvalId}) async =>
-      _toDomain(await _salePriceCorrections.post(correction, approvalId: approvalId));
+  Future<InvoiceRevision> correctSalePrice(SalePriceCorrection correction, {String? approvalId}) =>
+      _correctPrice(InvoiceKind.sale, correction, approvalId);
+
+  @override
+  Future<InvoicePriceCorrectionQuote> previewPurchasePriceCorrection({
+    required InvoiceRevisionTarget target, required String itemId, required Money unitPrice,
+  }) => _previewPrice(InvoiceKind.purchase, target, itemId, unitPrice);
+
+  @override
+  Future<InvoiceRevision> correctPurchasePrice(InvoicePriceCorrection correction, {String? approvalId}) =>
+      _correctPrice(InvoiceKind.purchase, correction, approvalId);
+
+  Future<InvoicePriceCorrectionQuote> _previewPrice(
+    InvoiceKind kind, InvoiceRevisionTarget target, String itemId, Money unitPrice,
+  ) async {
+    if (target.kind != kind) throw StateError('نوع الفاتورة لا يطابق طلب التصحيح');
+    return _priceCorrections.preview(target, itemId, unitPrice);
+  }
+
+  Future<InvoiceRevision> _correctPrice(
+    InvoiceKind kind, InvoicePriceCorrection correction, String? approvalId,
+  ) async {
+    if (correction.target.kind != kind) throw StateError('نوع الفاتورة لا يطابق طلب التصحيح');
+    return _toDomain(await _priceCorrections.post(correction, approvalId: approvalId));
+  }
 
   @override
   Future<List<InvoiceRevision>> history(InvoiceRevisionTarget target) async {
@@ -182,15 +206,9 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
                 ))
                 .getSingleOrNull();
         if (source == null) throw StateError('فاتورة الشراء غير متاحة للتصحيح');
-        final lines =
-            await (_db.select(_db.purchaseItems)
-                  ..where((row) => row.purchaseId.equals(source.id))
-                  ..orderBy([(row) => OrderingTerm.asc(row.id)]))
-                .get();
-        return InvoiceRevisionSnapshot(
-          invoice: source.toJson(),
-          lines: lines.map((line) => line.toJson()).toList(),
-          notes: source.notes,
+        final effective = await loadEffectivePurchasePrices(_db, source);
+        return snapshotPurchase(
+          effective.purchase, effective.items, notes: source.notes,
         );
     }
   }

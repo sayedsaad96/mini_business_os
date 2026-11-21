@@ -5,6 +5,8 @@ import 'app_database.dart';
 import 'invoice_revision_snapshot.dart';
 import 'money_account_ledger.dart';
 
+const purchasePriceRevaluationMovement = 'purchase_price_revaluation';
+
 Future<int> salePriceCreditsInRange(
   AppDatabase db, {
   required String merchantId,
@@ -36,19 +38,13 @@ Future<({SaleEntry sale, List<SaleItemEntry> items})> loadEffectiveSalePrices(
   final items = await (db.select(
     db.saleItems,
   )..where((item) => item.saleId.equals(source.id))).get();
-  final revision =
-      await (db.select(db.invoiceRevisions)
-            ..where(
-              (row) =>
-                  row.invoiceKind.equals('sale') &
-                  row.invoiceId.equals(source.id) &
-                  row.merchantId.equals(source.merchantId) &
-                  row.branchId.equals(source.branchId) &
-                  row.creditAmount.isNotNull(),
-            )
-            ..orderBy([(row) => OrderingTerm.desc(row.revisionNumber)])
-            ..limit(1))
-          .getSingleOrNull();
+  final revision = await _latestPriceRevision(
+    db,
+    kind: 'sale',
+    invoiceId: source.id,
+    merchantId: source.merchantId,
+    branchId: source.branchId,
+  );
   if (revision == null) return (sale: source, items: items);
   final effective = InvoiceRevisionSnapshot.decode(revision.afterSnapshot);
   final byId = {for (final line in effective.lines) line['id']: line};
@@ -58,19 +54,82 @@ Future<({SaleEntry sale, List<SaleItemEntry> items})> loadEffectiveSalePrices(
       taxAmount: effective.invoice['taxAmount'] as int,
       totalAmount: effective.invoice['totalAmount'] as int,
     ),
-    items: [for (final item in items) _effectiveLine(item, byId[item.id]!)],
+    items: [for (final item in items) _effectiveSaleLine(item, byId[item.id]!)],
   );
 }
 
-SaleItemEntry _effectiveLine(SaleItemEntry item, Map<String, Object?> line) =>
-    item.copyWith(
-      unitPrice: line['unitPrice'] as int,
-      totalPrice: line['totalPrice'] as int,
-      lineTaxAmount: Value(line['lineTaxAmount'] as int?),
-      lineNetAmount: Value(line['lineNetAmount'] as int?),
-      unitNetPrice: Value(line['unitNetPrice'] as int?),
-      unitGrossPrice: Value(line['unitGrossPrice'] as int?),
-    );
+Future<({PurchaseEntry purchase, List<PurchaseItemEntry> items})>
+loadEffectivePurchasePrices(AppDatabase db, PurchaseEntry source) async {
+  final items =
+      await (db.select(db.purchaseItems)
+            ..where((item) => item.purchaseId.equals(source.id))
+            ..orderBy([(item) => OrderingTerm.asc(item.createdAt)]))
+          .get();
+  final revision = await _latestPriceRevision(
+    db,
+    kind: 'purchase',
+    invoiceId: source.id,
+    merchantId: source.merchantId,
+    branchId: source.branchId,
+  );
+  if (revision == null) return (purchase: source, items: items);
+  final effective = InvoiceRevisionSnapshot.decode(revision.afterSnapshot);
+  final byId = {for (final line in effective.lines) line['id']: line};
+  return (
+    purchase: source.copyWith(
+      subtotal: effective.invoice['subtotal'] as int,
+      taxAmount: effective.invoice['taxAmount'] as int,
+      totalAmount: effective.invoice['totalAmount'] as int,
+    ),
+    items: [
+      for (final item in items) _effectivePurchaseLine(item, byId[item.id]!),
+    ],
+  );
+}
+
+Future<InvoiceRevisionEntry?> _latestPriceRevision(
+  AppDatabase db, {
+  required String kind,
+  required String invoiceId,
+  required String merchantId,
+  required String branchId,
+}) =>
+    (db.select(db.invoiceRevisions)
+          ..where(
+            (row) =>
+                row.invoiceKind.equals(kind) &
+                row.invoiceId.equals(invoiceId) &
+                row.merchantId.equals(merchantId) &
+                row.branchId.equals(branchId) &
+                row.creditAmount.isNotNull(),
+          )
+          ..orderBy([(row) => OrderingTerm.desc(row.revisionNumber)])
+          ..limit(1))
+        .getSingleOrNull();
+
+SaleItemEntry _effectiveSaleLine(
+  SaleItemEntry item,
+  Map<String, Object?> line,
+) => item.copyWith(
+  unitPrice: line['unitPrice'] as int,
+  totalPrice: line['totalPrice'] as int,
+  lineTaxAmount: Value(line['lineTaxAmount'] as int?),
+  lineNetAmount: Value(line['lineNetAmount'] as int?),
+  unitNetPrice: Value(line['unitNetPrice'] as int?),
+  unitGrossPrice: Value(line['unitGrossPrice'] as int?),
+);
+
+PurchaseItemEntry _effectivePurchaseLine(
+  PurchaseItemEntry item,
+  Map<String, Object?> line,
+) => item.copyWith(
+  unitCost: line['unitCost'] as int,
+  totalCost: line['totalCost'] as int,
+  lineTaxAmount: Value(line['lineTaxAmount'] as int?),
+  lineNetAmount: Value(line['lineNetAmount'] as int?),
+  unitNetPrice: Value(line['unitNetPrice'] as int?),
+  unitGrossPrice: Value(line['unitGrossPrice'] as int?),
+);
 
 InvoiceRevisionSnapshot snapshotSale(
   SaleEntry sale,
@@ -88,28 +147,45 @@ InvoiceRevisionSnapshot snapshotSale(
   ],
 );
 
-class SalePriceRevisionChange {
-  const SalePriceRevisionChange(
+InvoiceRevisionSnapshot snapshotPurchase(
+  PurchaseEntry purchase,
+  List<PurchaseItemEntry> items, {
+  required String? notes,
+}) => InvoiceRevisionSnapshot(
+  invoice: purchase.toJson(),
+  notes: notes,
+  lines: [
+    for (final item in (List.of(items)..sort((a, b) => a.id.compareTo(b.id))))
+      item.toJson(),
+  ],
+);
+
+class InvoicePriceRevisionChange {
+  const InvoicePriceRevisionChange(
     this.after,
     this.originalUnitPrice,
+    this.originalNet,
     this.netCredit,
     this.taxCredit,
   );
 
   final InvoiceRevisionSnapshot after;
-  final int originalUnitPrice, netCredit, taxCredit;
+  final int originalUnitPrice, originalNet, netCredit, taxCredit;
   int get credit => netCredit + taxCredit;
 }
 
-SalePriceRevisionChange lowerSaleLinePrice(
+InvoicePriceRevisionChange lowerInvoiceLinePrice(
   InvoiceRevisionSnapshot before,
   String itemId,
-  int newPrice,
-) {
+  int newPrice, {
+  bool purchase = false,
+}) {
   final index = before.lines.indexWhere((line) => line['id'] == itemId);
-  if (index < 0) throw StateError('البند غير موجود في فاتورة البيع');
+  if (index < 0) throw StateError('البند غير موجود في الفاتورة');
   final line = before.lines[index];
-  final unitPrice = line['unitPrice'] as int;
+  final priceKey = purchase ? 'unitCost' : 'unitPrice';
+  final lineTotalKey = purchase ? 'totalCost' : 'totalPrice';
+  final unitPrice = line[priceKey] as int;
   if (newPrice < 0 || newPrice >= unitPrice) {
     throw StateError('أدخل سعرًا أقل من السعر الحالي للبند');
   }
@@ -118,7 +194,7 @@ SalePriceRevisionChange lowerSaleLinePrice(
   final lineDiscount = line['discountAmount'] as int;
   final invoiceTax = before.invoice['taxAmount'] as int;
   final invoiceDiscount = before.invoice['discountAmount'] as int;
-  final previousQuote = line['totalPrice'] as int;
+  final previousQuote = line[lineTotalKey] as int;
   final share = line['invoiceDiscountShare'] as int?;
   final previousTax = line['lineTaxAmount'] as int?;
   final taxMode = line['taxMode'] as String?;
@@ -186,7 +262,7 @@ SalePriceRevisionChange lowerSaleLinePrice(
     throw StateError('فرق السعر لا يطابق إجمالي الفاتورة الأصلي');
   }
 
-  return SalePriceRevisionChange(
+  return InvoicePriceRevisionChange(
     InvoiceRevisionSnapshot(
       notes: before.notes,
       invoice: {
@@ -199,8 +275,8 @@ SalePriceRevisionChange lowerSaleLinePrice(
         ...before.lines.take(index),
         {
           ...line,
-          'unitPrice': newPrice,
-          'totalPrice': revisedQuote,
+          priceKey: newPrice,
+          lineTotalKey: revisedQuote,
           if (rule != null) ...{
             'lineNetAmount': revised.netAmount,
             'lineTaxAmount': revised.taxAmount,
@@ -212,6 +288,7 @@ SalePriceRevisionChange lowerSaleLinePrice(
       ],
     ),
     unitPrice,
+    original.netAmount,
     netCredit,
     taxCredit,
   );

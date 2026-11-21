@@ -9,6 +9,7 @@ import '../../../../core/money/money.dart';
 import '../../../returns/domain/repositories/return_repository.dart';
 import '../../../returns/domain/models/invoice_revision.dart';
 import '../../../returns/presentation/widgets/invoice_notes_section.dart';
+import '../../../returns/presentation/widgets/invoice_price_correction_dialog.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
@@ -46,6 +47,8 @@ class _PurchaseDetailScreenView extends StatefulWidget {
 class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   String get purchaseId => widget.purchaseId;
   bool _cancelInProgress = false;
+  bool _correctingPrice = false;
+  int _notesVersion = 0;
   ModalRoute<dynamic>? _approvalRoute;
 
   @override
@@ -94,6 +97,17 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
 
   @override
   Widget build(BuildContext context) {
+    if (getIt.isRegistered<StaffAuthCubit>()) {
+      return BlocListener<StaffAuthCubit, StaffAuthState>(
+        bloc: getIt<StaffAuthCubit>(),
+        listener: (_, _) => setState(() {}),
+        child: _buildPurchase(),
+      );
+    }
+    return _buildPurchase();
+  }
+
+  Widget _buildPurchase() {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -129,7 +143,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: InvoiceNotesSection(
-                        key: ValueKey('purchase-notes-${purchase.id}'),
+                        key: ValueKey('purchase-notes-${purchase.id}-$_notesVersion'),
                         target: InvoiceRevisionTarget(
                           kind: InvoiceKind.purchase,
                           invoiceId: purchase.id,
@@ -142,7 +156,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _buildItemsCard(items),
+                  _buildItemsCard(purchase, items),
                   const SizedBox(height: 16),
                   _buildFinancialSummaryCard(purchase),
                   const SizedBox(height: 16),
@@ -238,7 +252,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
     );
   }
 
-  Widget _buildItemsCard(List<PurchaseItem> items) {
+  Widget _buildItemsCard(PurchaseInvoice purchase, List<PurchaseItem> items) {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -282,6 +296,11 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                       '${item.quantity.toDouble()} ${item.unitName} × ${item.unitCost.formatted}',
                       style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
                     ),
+                    if (item.unitCost.isPositive && _canCorrectPrice(purchase))
+                      TextButton(
+                        onPressed: () => _correctPrice(purchase, item),
+                        child: const Text('تخفيض سعر الوحدة'),
+                      ),
                     if (item.baseUnitMultiplier > 1) ...[
                       const SizedBox(height: 2),
                       Text(
@@ -303,7 +322,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                           const Icon(Icons.auto_graph, size: 14, color: AppTheme.slateSecondary),
                           const SizedBox(width: 4),
                           Text(
-                            'متوسط التكلفة: ${item.previousAverageCost.formatted} ➔ ${item.newAverageCost.formatted}',
+                            'متوسط التكلفة عند الاستلام: ${item.previousAverageCost.formatted} ➔ ${item.newAverageCost.formatted}',
                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
                           ),
                         ],
@@ -317,6 +336,60 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
         ),
       ),
     );
+  }
+
+  bool _canCorrectPrice(PurchaseInvoice purchase) {
+    if (purchase.status != PurchaseStatus.received ||
+        !purchase.remainingAmount.isPositive ||
+        !getIt.isRegistered<StaffAuthService>()) {
+      return false;
+    }
+    final auth = getIt<StaffAuthService>();
+    final session = auth.activeSession;
+    final user = auth.activeUser;
+    return !auth.isLocked &&
+        session != null &&
+        user != null &&
+        user.isActive &&
+        (user.isOwner || user.isManager) &&
+        session.userId == user.id &&
+        session.merchantId == purchase.merchantId &&
+        session.branchId == purchase.branchId &&
+        user.merchantId == purchase.merchantId &&
+        (user.isAllBranches || user.branchId == purchase.branchId);
+  }
+
+  Future<void> _correctPrice(PurchaseInvoice purchase, PurchaseItem item) async {
+    if (_correctingPrice || !_canCorrectPrice(purchase)) return;
+    _correctingPrice = true;
+    final sessionId = getIt<StaffAuthService>().activeSession!.id;
+    try {
+      final changed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => InvoicePriceCorrectionDialog(
+          target: InvoiceRevisionTarget(
+            kind: InvoiceKind.purchase,
+            invoiceId: purchase.id,
+            merchantId: purchase.merchantId,
+            branchId: purchase.branchId,
+          ),
+          itemId: item.id,
+          productName: item.productName,
+          unitPrice: item.unitCost,
+          requestApproval: _requestApproval,
+          canSubmit: () => mounted &&
+              _canCorrectPrice(purchase) &&
+              getIt<StaffAuthService>().activeSession?.id == sessionId,
+        ),
+      );
+      if (changed == true && mounted) {
+        setState(() => _notesVersion++);
+        await context.read<PurchasesCubit>().loadPurchaseDetails(purchase.id);
+      }
+    } finally {
+      _correctingPrice = false;
+    }
   }
 
   Widget _buildFinancialSummaryCard(PurchaseInvoice purchase) {

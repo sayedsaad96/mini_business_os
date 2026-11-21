@@ -407,14 +407,12 @@ class PaymentAllocator {
           AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
           AND t.party_type = 'customer' AND t.transaction_type = 'return' AND t.direction = 'credit'
           AND t.amount > 0
-        ${partyType == PartyType.customer ? '''
         UNION ALL
         SELECT v.invoice_id AS id, 0, v.credit_amount, v.credit_amount, v.tax_credit_amount
-        FROM invoice_revisions v JOIN sales s ON s.id = v.invoice_id
-        WHERE v.invoice_id IN ($placeholders) AND v.invoice_kind = 'sale'
-          AND v.merchant_id = s.merchant_id AND v.branch_id = s.branch_id
+        FROM invoice_revisions v JOIN ${kind.table} i ON i.id = v.invoice_id
+        WHERE v.invoice_id IN ($placeholders) AND v.invoice_kind = ?
+          AND v.merchant_id = i.merchant_id AND v.branch_id = i.branch_id
           AND v.credit_amount > 0 AND v.tax_credit_amount IS NOT NULL
-        ''' : ''}
         ''',
             variables: [
               Variable(partyType.toDbString()),
@@ -423,7 +421,8 @@ class PaymentAllocator {
               Variable(kind.returnType),
               ...chunk.map(Variable.new),
               Variable(kind.returnType),
-              if (partyType == PartyType.customer) ...chunk.map(Variable.new),
+              ...chunk.map(Variable.new),
+              Variable(kind.revisionKind),
             ],
             readsFrom: {
               _db.paymentAllocations,
@@ -633,6 +632,7 @@ class _InvoiceKind {
 
   bool get _sale => type == PartyType.customer;
   String get table => _sale ? 'sales' : 'purchases';
+  String get revisionKind => _sale ? 'sale' : 'purchase';
   String get partyColumn => _sale ? 'customer_id' : 'supplier_id';
   String get dueColumn =>
       _sale ? 'created_at' : 'COALESCE(due_date, created_at)';

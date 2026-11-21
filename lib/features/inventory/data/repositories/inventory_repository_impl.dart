@@ -97,20 +97,27 @@ class InventoryRepositoryImpl implements InventoryRepository {
       ..limit(limit);
 
     final rows = await q.get();
-    return rows.map((r) => StockMovement(
+    return rows.map((r) {
+      final type = StockMovementType.fromString(r.movementType);
+      final value = r.inventoryValueDelta;
+      return StockMovement(
           id: r.id,
           merchantId: r.merchantId,
           branchId: r.branchId,
           productId: r.productId,
-          movementType: StockMovementType.fromString(r.movementType),
+          movementType: type,
           quantity: Quantity(r.quantityValue.abs().toInt(), scale: r.quantityScale),
           costPrice: Money(r.costPrice),
+          inventoryValueChange: type == StockMovementType.purchasePriceRevaluation && value != null
+              ? Money(StockValuation.toMinorUnits(value.abs()) * value.sign)
+              : null,
           referenceType: r.referenceType,
           referenceId: r.referenceId,
           notes: r.notes,
           createdAt: r.createdAt,
           createdByUserId: r.createdByUserId,
-        )).toList();
+        );
+    }).toList();
   }
 
   @override

@@ -4,36 +4,44 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/money_account_ledger.dart';
-import '../../../../core/database/sale_price_revision.dart';
+import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../auth/data/services/local_posting_authorizer.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../../parties/domain/models/party_transaction.dart';
+import '../../domain/models/invoice_price_correction.dart';
 import '../../domain/models/invoice_revision.dart';
 import '../../domain/models/return_enums.dart';
-import '../../domain/models/sale_price_correction.dart';
+import 'purchase_price_revaluation.dart';
 import 'return_posting.dart';
 import 'source_return_pricing_loader.dart';
 
 typedef _PricePlan = ({
-  SaleEntry sale,
-  CustomerEntry customer,
+  _PriceSource source,
   InvoiceRevisionEntry? head,
   InvoiceRevisionSnapshot before,
-  SalePriceRevisionChange change,
-  SalePriceCorrectionQuote quote,
+  InvoicePriceRevisionChange change,
+  InvoicePriceCorrectionQuote quote,
+  PurchasePriceRevaluation? revaluation,
 });
 
-class SalePriceCorrections {
-  SalePriceCorrections(this._db, this._authority)
+typedef _PriceSource = ({
+  String invoiceNumber,
+  String partyId,
+  int partyBalance,
+  InvoiceRevisionSnapshot snapshot,
+});
+
+class InvoicePriceCorrections {
+  InvoicePriceCorrections(this._db, this._authority)
     : _posting = ReturnPosting(_db, _authority);
 
   final AppDatabase _db;
   final LocalPostingAuthorizer _authority;
   final ReturnPosting _posting;
 
-  Future<SalePriceCorrectionQuote> preview(
+  Future<InvoicePriceCorrectionQuote> preview(
     InvoiceRevisionTarget target,
     String itemId,
     Money unitPrice,
@@ -48,7 +56,7 @@ class SalePriceCorrections {
   }
 
   Future<InvoiceRevisionEntry> post(
-    SalePriceCorrection correction, {
+    InvoicePriceCorrection correction, {
     String? approvalId,
   }) async {
     final sessionId = _authority.captureSession();
@@ -60,6 +68,13 @@ class SalePriceCorrections {
       throw ArgumentError('أدخل سبب التصحيح وراجع مبلغ التخفيض قبل الحفظ');
     }
     final target = correction.target;
+    final purchase = target.kind == InvoiceKind.purchase;
+    final kind = target.kind.name;
+    final invoiceDescription = purchase ? 'فاتورة شراء' : 'فاتورة بيع';
+    final partyType = purchase ? PartyType.supplier : PartyType.customer;
+    final direction = purchase
+        ? TransactionDirection.debit
+        : TransactionDirection.credit;
     final transactionId = 'invoice-revision/${correction.id}';
     return _db.transaction(() async {
       await _authorizePreview(target, sessionId);
@@ -82,9 +97,9 @@ class SalePriceCorrections {
       if (credit == null) throw StateError('رقم التصحيح مستخدم لعملية أخرى');
       final request = PostingRequest(
         transactionId: transactionId,
-        action: salePriceCreditAction,
+        action: purchase ? purchasePriceCreditAction : salePriceCreditAction,
         payloadHash: ReturnPosting.hash([
-          'sale-price-credit-v1',
+          '$kind-price-credit-v1',
           target.merchantId,
           target.branchId,
           target.invoiceId,
@@ -104,7 +119,7 @@ class SalePriceCorrections {
           amountMinor: credit,
           currency: correction.unitPrice.currency.code,
           description:
-              'تخفيض سعر فاتورة بيع ${plan?.sale.invoiceNumber ?? target.invoiceId}',
+              'تخفيض سعر $invoiceDescription ${plan?.source.invoiceNumber ?? target.invoiceId}',
         ),
       );
       InvoiceRevisionEntry? saved;
@@ -121,7 +136,7 @@ class SalePriceCorrections {
                   id: correction.id,
                   merchantId: context.merchantId,
                   branchId: context.branchId,
-                  invoiceKind: InvoiceKind.sale.name,
+                  invoiceKind: kind,
                   invoiceId: target.invoiceId,
                   revisionNumber: (plan.head?.revisionNumber ?? 0) + 1,
                   previousRevisionId: Value(plan.head?.id),
@@ -146,35 +161,50 @@ class SalePriceCorrections {
                   id: transactionId,
                   merchantId: context.merchantId,
                   branchId: context.branchId,
-                  partyType: PartyType.customer.toDbString(),
-                  partyId: plan.customer.id,
+                  partyType: partyType.toDbString(),
+                  partyId: plan.source.partyId,
                   transactionType: PartyTransactionType.adjustment.toDbString(),
-                  direction: TransactionDirection.credit.toDbString(),
+                  direction: direction.toDbString(),
                   amount: credit,
                   referenceId: Value(row.id),
                   notes: Value(
-                    'تصحيح سعر فاتورة بيع ${plan.sale.invoiceNumber}',
+                    'تصحيح سعر $invoiceDescription ${plan.source.invoiceNumber}',
                   ),
                   createdAt: Value(now),
                 ),
               );
           final balance = MoneyAccountLedger.checkedMinorUnits(
-            BigInt.from(plan.customer.currentBalance) - BigInt.from(credit),
+            BigInt.from(plan.source.partyBalance) - BigInt.from(credit),
           );
-          await (_db.update(
-            _db.customers,
-          )..where((customer) => customer.id.equals(plan.customer.id))).write(
-            CustomersCompanion(
-              currentBalance: Value(balance),
-              updatedAt: Value(now),
-            ),
-          );
+          if (purchase) {
+            await (_db.update(
+                  _db.suppliers,
+                )..where((supplier) => supplier.id.equals(plan.source.partyId)))
+                .write(
+                  SuppliersCompanion(
+                    currentBalance: Value(balance),
+                    updatedAt: Value(now),
+                  ),
+                );
+          } else {
+            await (_db.update(
+                  _db.customers,
+                )..where((customer) => customer.id.equals(plan.source.partyId)))
+                .write(
+                  CustomersCompanion(
+                    currentBalance: Value(balance),
+                    updatedAt: Value(now),
+                  ),
+                );
+          }
+          final revaluation = await plan.revaluation?.post(_db, row, now);
           saved = row;
           return PostingCommit(
             effectiveAt: now,
             effects: {
               'invoice_revision': row.toJson(),
               'party_credit': ledger.toJson(),
+              'stock_revaluation': ?revaluation,
             },
           );
         },
@@ -187,13 +217,14 @@ class SalePriceCorrections {
     InvoiceRevisionTarget target,
     String sessionId,
   ) {
-    if (target.kind != InvoiceKind.sale || target.invoiceId.trim().isEmpty) {
-      throw StateError('اختر فاتورة بيع للتصحيح');
+    if (target.invoiceId.trim().isEmpty) {
+      throw StateError('اختر فاتورة للتصحيح');
     }
-    return _authority.authorizeSalePricePreview(
+    return _authority.authorizeInvoicePricePreview(
       merchantId: target.merchantId,
       branchId: target.branchId,
       sessionId: sessionId,
+      purchase: target.kind == InvoiceKind.purchase,
     );
   }
 
@@ -202,7 +233,7 @@ class SalePriceCorrections {
   ) => _db.select(_db.invoiceRevisions)
     ..where(
       (row) =>
-          row.invoiceKind.equals('sale') &
+          row.invoiceKind.equals(target.kind.name) &
           row.invoiceId.equals(target.invoiceId) &
           row.merchantId.equals(target.merchantId) &
           row.branchId.equals(target.branchId),
@@ -213,30 +244,24 @@ class SalePriceCorrections {
     String itemId,
     Money unitPrice,
   ) async {
-    final sale =
-        await (_db.select(_db.sales)..where(
-              (row) =>
-                  row.id.equals(target.invoiceId) &
-                  row.merchantId.equals(target.merchantId) &
-                  row.branchId.equals(target.branchId) &
-                  row.status.equals('completed'),
-            ))
+    final purchase = target.kind == InvoiceKind.purchase;
+    final type = purchase ? ReturnType.purchaseReturn : ReturnType.saleReturn;
+    final partyType = purchase ? PartyType.supplier : PartyType.customer;
+    final head =
+        await (_history(target)
+              ..orderBy([(row) => OrderingTerm.desc(row.revisionNumber)])
+              ..limit(1))
             .getSingleOrNull();
-    if (sale == null) throw StateError('فاتورة البيع غير متاحة للتصحيح المالي');
-    final customer = await BranchParties(_db)
-        .customer(sale.merchantId, sale.branchId, sale.customerId);
-    if (customer.isWalkIn) {
-      throw StateError('تصحيح السعر الآجل يحتاج عميلًا مسجّلًا');
-    }
+    final source = await _loadSource(target, head);
     final linked =
         await (_db.select(_db.returns)
               ..where(
                 (row) =>
-                    row.merchantId.equals(sale.merchantId) &
-                    row.branchId.equals(sale.branchId) &
-                    row.returnType.equals('sale_return') &
-                    (row.sourceInvoiceId.equals(sale.id) |
-                        row.exchangeInvoiceId.equals(sale.id)),
+                    row.merchantId.equals(target.merchantId) &
+                    row.branchId.equals(target.branchId) &
+                    row.returnType.equals(type.toDbString()) &
+                    (row.sourceInvoiceId.equals(target.invoiceId) |
+                        row.exchangeInvoiceId.equals(target.invoiceId)),
               )
               ..limit(1))
             .getSingleOrNull();
@@ -247,10 +272,10 @@ class SalePriceCorrections {
         await (_db.select(_db.paymentSchedules)
               ..where(
                 (row) =>
-                    row.merchantId.equals(sale.merchantId) &
-                    row.branchId.equals(sale.branchId) &
-                    row.partyType.equals('customer') &
-                    row.invoiceId.equals(sale.id),
+                    row.merchantId.equals(target.merchantId) &
+                    row.branchId.equals(target.branchId) &
+                    row.partyType.equals(partyType.toDbString()) &
+                    row.invoiceId.equals(target.invoiceId),
               )
               ..limit(1))
             .getSingleOrNull();
@@ -262,13 +287,13 @@ class SalePriceCorrections {
 
     final allocator = PaymentAllocator(_db);
     final targets = await allocator.targets((
-      merchantId: sale.merchantId,
-      branchId: sale.branchId,
-      partyType: PartyType.customer,
-      partyId: customer.id,
+      merchantId: target.merchantId,
+      branchId: target.branchId,
+      partyType: partyType,
+      partyId: source.partyId,
     ));
     final debt = targets
-        .where((target) => target.invoiceId == sale.id)
+        .where((debt) => debt.invoiceId == target.invoiceId)
         .singleOrNull;
     if (debt == null ||
         debt.needsReview ||
@@ -276,41 +301,50 @@ class SalePriceCorrections {
       throw StateError('لا يوجد متبقٍ مؤكد بنفس العملة لتخفيضه');
     }
     await SourceReturnPricingLoader(_db).load(
-      merchantId: sale.merchantId,
-      branchId: sale.branchId,
-      invoiceId: sale.id,
-      type: ReturnType.saleReturn,
+      merchantId: target.merchantId,
+      branchId: target.branchId,
+      invoiceId: target.invoiceId,
+      type: type,
     );
-    final head =
-        await (_history(target)
-              ..orderBy([(row) => OrderingTerm.desc(row.revisionNumber)])
-              ..limit(1))
-            .getSingleOrNull();
-    final effective = await loadEffectiveSalePrices(_db, sale);
-    final notes = head == null
-        ? sale.notes
-        : InvoiceRevisionSnapshot.decode(head.afterSnapshot).notes;
-    final before = snapshotSale(effective.sale, effective.items, notes: notes);
-    final change = lowerSaleLinePrice(before, itemId, unitPrice.minorUnits);
+    final before = source.snapshot;
+    final change = lowerInvoiceLinePrice(
+      before,
+      itemId,
+      unitPrice.minorUnits,
+      purchase: purchase,
+    );
     final credit = Money(change.credit, currency: unitPrice.currency);
     if (credit > debt.outstanding) {
       throw StateError('التخفيض يتجاوز المبلغ المتبقي على الفاتورة');
     }
-    final quote = SalePriceCorrectionQuote(
+    final revaluation = purchase
+        ? await PurchasePriceRevaluation.prepare(
+            _db,
+            target: target,
+            itemId: itemId,
+            originalNet: change.originalNet,
+            netCredit: change.netCredit,
+            priorCredits: await (_history(
+              target,
+            )..where((row) => row.creditAmount.isNotNull())).get(),
+          )
+        : null;
+    final quote = InvoicePriceCorrectionQuote(
       previousRevisionId: head?.id,
       previewId: ReturnPosting.hash([
-        'sale-price-preview-v1',
-        sale.merchantId,
-        sale.branchId,
-        sale.id,
+        '${target.kind.name}-price-preview-v1',
+        target.merchantId,
+        target.branchId,
+        target.invoiceId,
         itemId,
         head?.id,
         unitPrice.currency.code,
         unitPrice.minorUnits,
         debt.outstanding.minorUnits,
-        before.encode(notes: notes),
+        before.encode(notes: before.notes),
         change.netCredit,
         change.taxCredit,
+        if (revaluation != null) revaluation.evidence,
       ]),
       originalUnitPrice: Money(
         change.originalUnitPrice,
@@ -323,12 +357,85 @@ class SalePriceCorrections {
       remainingAfter: debt.outstanding - credit,
     );
     return (
-      sale: sale,
-      customer: customer,
+      source: source,
       head: head,
       before: before,
       change: change,
       quote: quote,
+      revaluation: revaluation,
     );
+  }
+
+  Future<_PriceSource> _loadSource(
+    InvoiceRevisionTarget target,
+    InvoiceRevisionEntry? head,
+  ) async {
+    String? currentNotes(String? original) => head == null
+        ? original
+        : InvoiceRevisionSnapshot.decode(head.afterSnapshot).notes;
+    final parties = BranchParties(_db);
+    switch (target.kind) {
+      case InvoiceKind.sale:
+        final sale =
+            await (_db.select(_db.sales)..where(
+                  (row) =>
+                      row.id.equals(target.invoiceId) &
+                      row.merchantId.equals(target.merchantId) &
+                      row.branchId.equals(target.branchId) &
+                      row.status.equals('completed'),
+                ))
+                .getSingleOrNull();
+        if (sale == null) {
+          throw StateError('فاتورة البيع غير متاحة للتصحيح المالي');
+        }
+        final customer = await parties.customer(
+          sale.merchantId,
+          sale.branchId,
+          sale.customerId,
+        );
+        if (customer.isWalkIn) {
+          throw StateError('تصحيح السعر الآجل يحتاج عميلًا مسجّلًا');
+        }
+        final effective = await loadEffectiveSalePrices(_db, sale);
+        return (
+          invoiceNumber: sale.invoiceNumber,
+          partyId: customer.id,
+          partyBalance: customer.currentBalance,
+          snapshot: snapshotSale(
+            effective.sale,
+            effective.items,
+            notes: currentNotes(sale.notes),
+          ),
+        );
+      case InvoiceKind.purchase:
+        final purchase =
+            await (_db.select(_db.purchases)..where(
+                  (row) =>
+                      row.id.equals(target.invoiceId) &
+                      row.merchantId.equals(target.merchantId) &
+                      row.branchId.equals(target.branchId) &
+                      row.status.equals('received'),
+                ))
+                .getSingleOrNull();
+        if (purchase == null) {
+          throw StateError('فاتورة الشراء غير متاحة للتصحيح المالي');
+        }
+        final supplier = await parties.supplier(
+          purchase.merchantId,
+          purchase.branchId,
+          purchase.supplierId,
+        );
+        final effective = await loadEffectivePurchasePrices(_db, purchase);
+        return (
+          invoiceNumber: purchase.invoiceNumber,
+          partyId: supplier.id,
+          partyBalance: supplier.currentBalance,
+          snapshot: snapshotPurchase(
+            effective.purchase,
+            effective.items,
+            notes: currentNotes(purchase.notes),
+          ),
+        );
+    }
   }
 }

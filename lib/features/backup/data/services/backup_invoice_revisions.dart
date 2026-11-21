@@ -1,6 +1,7 @@
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
-import '../../../../core/database/sale_price_revision.dart';
+import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/quantity/stock_valuation.dart';
 import '../../domain/models/backup_package.dart';
 
 List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
@@ -18,7 +19,16 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
             when id.startsWith('invoice-revision/'))
           id: entry,
   };
-  if (revisions.isEmpty && credits.isEmpty) return const [];
+  final revaluations = {
+    if (hasPriceCredits)
+      for (final entry in data['stockMovements'] ?? const [])
+        if (entry['movementType'] == purchasePriceRevaluationMovement ||
+            entry['referenceType'] == 'invoice_price_revision')
+          entry['id']: entry,
+  };
+  if (revisions.isEmpty && credits.isEmpty && revaluations.isEmpty) {
+    return const [];
+  }
 
   final sources = {
     for (final row in data['sales'] ?? const []) ('sale', row['id']): row,
@@ -41,10 +51,27 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
           .toList()
         ..sort((a, b) => a.revisionNumber.compareTo(b.revisionNumber));
   final heads = <(String, String), (InvoiceRevisionEntry, String?)>{};
-  final priceHeads = <String, InvoiceRevisionSnapshot>{};
-  final originalLines = <Object?, List<Map<String, Object?>>>{};
+  final priceHeads = <(String, String), InvoiceRevisionSnapshot>{};
+  final originalLines = <(String, Object?), List<Map<String, Object?>>>{};
   for (final line in data['saleItems'] ?? const []) {
-    (originalLines[line['saleId']] ??= []).add(line);
+    (originalLines[('sale', line['saleId'])] ??= []).add(line);
+  }
+  for (final line in data['purchaseItems'] ?? const []) {
+    (originalLines[('purchase', line['purchaseId'])] ??= []).add(line);
+  }
+  final receipts =
+      <(Object?, Object?, Object?, Object?), List<Map<String, dynamic>>>{};
+  for (final row in data['stockMovements'] ?? const []) {
+    if (row['movementType'] == 'purchase' &&
+        row['referenceType'] == 'purchase_invoice') {
+      final key = (
+        row['merchantId'],
+        row['branchId'],
+        row['referenceId'],
+        row['productId'],
+      );
+      (receipts[key] ??= []).add(row);
+    }
   }
   for (final row in rows) {
     final key = (row.invoiceKind, row.invoiceId);
@@ -79,30 +106,53 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
         throw StateError('Invalid invoice note revision.');
       }
     } else {
-      if (row.invoiceKind != 'sale') {
-        throw StateError('Invalid sale price revision.');
-      }
-      final previousPrice = priceHeads[row.invoiceId];
-      _validatePriceCredit(
+      final initialLines = originalLines[key] ?? const [];
+      final changed = _validatePriceCredit(
         row,
         before,
         after,
         source,
-        previousPrice,
-        originalLines[row.invoiceId] ?? const [],
+        priceHeads[key],
+        initialLines,
         credits.remove(row.businessTransactionId),
       );
-      priceHeads[row.invoiceId] = after;
+      if (row.invoiceKind == 'purchase') {
+        if (package.manifest.schemaVersion < 19) {
+          throw StateError(
+            'Purchase price revisions require backup version 19.',
+          );
+        }
+        final original = initialLines.singleWhere(
+          (line) => line['id'] == changed['id'],
+        );
+        final receipt =
+            receipts[(
+                  row.merchantId,
+                  row.branchId,
+                  row.invoiceId,
+                  original['productId'],
+                )]
+                ?.singleOrNull;
+        _validatePurchaseStockCredit(
+          row,
+          original,
+          receipt,
+          revaluations.remove(row.businessTransactionId),
+        );
+      }
+      priceHeads[key] = after;
     }
     heads[key] = (row, after.notes);
   }
-  if (credits.isNotEmpty) {
-    throw StateError('A sale price credit has no invoice revision.');
+  if (credits.isNotEmpty || revaluations.isNotEmpty) {
+    throw StateError(
+      'A price credit or stock revaluation has no invoice revision.',
+    );
   }
   return rows;
 }
 
-void _validatePriceCredit(
+Map<String, Object?> _validatePriceCredit(
   InvoiceRevisionEntry row,
   InvoiceRevisionSnapshot before,
   InvoiceRevisionSnapshot after,
@@ -111,6 +161,8 @@ void _validatePriceCredit(
   List<Map<String, Object?>> originalLines,
   Map<String, dynamic>? ledger,
 ) {
+  final purchase = row.invoiceKind == 'purchase';
+  final priceKey = purchase ? 'unitCost' : 'unitPrice';
   final expectedHeader = previous?.invoice ?? source;
   final expectedLines = {
     for (final line in previous?.lines ?? originalLines) line['id']: line,
@@ -127,39 +179,80 @@ void _validatePriceCredit(
       ledger == null ||
       ledger['merchantId'] != row.merchantId ||
       ledger['branchId'] != row.branchId ||
-      ledger['partyType'] != 'customer' ||
-      ledger['partyId'] != source['customerId'] ||
+      ledger['partyType'] != (purchase ? 'supplier' : 'customer') ||
+      ledger['partyId'] != source[purchase ? 'supplierId' : 'customerId'] ||
       ledger['transactionType'] != 'adjustment' ||
-      ledger['direction'] != 'credit' ||
+      ledger['direction'] != (purchase ? 'debit' : 'credit') ||
       ledger['referenceId'] != row.id ||
       ledger['amount'] != row.creditAmount ||
       ledger['createdAt'] != row.toJson()['createdAt'] ||
       ledger['moneyAccountId'] != null) {
     throw StateError(
-      'Sale price revision does not match its source or ledger credit.',
+      'Price revision does not match its source or ledger credit.',
     );
   }
-  final prices = {
-    for (final line in before.lines) line['id']: line['unitPrice'],
-  };
+  final prices = {for (final line in before.lines) line['id']: line[priceKey]};
   final changed = after.lines
-      .where((line) => line['unitPrice'] != prices[line['id']])
+      .where((line) => line[priceKey] != prices[line['id']])
       .singleOrNull;
   if (changed == null ||
       changed['id'] is! String ||
-      changed['unitPrice'] is! int) {
-    throw StateError('Sale price revision must lower a single posted line.');
+      changed[priceKey] is! int) {
+    throw StateError('Price revision must lower a single posted line.');
   }
-  final expected = lowerSaleLinePrice(
+  final expected = lowerInvoiceLinePrice(
     before,
     changed['id'] as String,
-    changed['unitPrice'] as int,
+    changed[priceKey] as int,
+    purchase: purchase,
   );
   if (expected.credit != row.creditAmount ||
       expected.taxCredit != row.taxCreditAmount ||
       expected.after.encode(notes: before.notes) !=
           after.encode(notes: after.notes)) {
-    throw StateError('Sale price revision amounts do not reconcile.');
+    throw StateError('Price revision amounts do not reconcile.');
+  }
+  return changed;
+}
+
+void _validatePurchaseStockCredit(
+  InvoiceRevisionEntry row,
+  Map<String, Object?> original,
+  Map<String, dynamic>? receipt,
+  Map<String, dynamic>? movement,
+) {
+  final netCredit = row.creditAmount! - row.taxCreditAmount!;
+  final receiptCost =
+      (original['lineNetAmount'] as int?) ??
+      (original['totalCost'] as int) -
+          ((original['invoiceDiscountShare'] as int?) ?? 0);
+  final receiptQuantity = BigInt.tryParse('${receipt?['quantityValue']}');
+  final invoiceQuantity =
+      BigInt.from(original['quantityValue'] as int) *
+      BigInt.from(original['baseUnitMultiplier'] as int);
+  if (receipt == null ||
+      receiptQuantity == null ||
+      receiptQuantity <= BigInt.zero ||
+      receiptQuantity * BigInt.from(original['quantityScale'] as int) !=
+          invoiceQuantity * BigInt.from(receipt['quantityScale'] as int) ||
+      BigInt.tryParse('${receipt['inventoryValueDelta']}') !=
+          StockValuation.fromMinorUnits(receiptCost) ||
+      movement == null ||
+      movement['movementType'] != purchasePriceRevaluationMovement ||
+      movement['referenceType'] != 'invoice_price_revision' ||
+      movement['referenceId'] != row.id ||
+      movement['merchantId'] != row.merchantId ||
+      movement['branchId'] != row.branchId ||
+      movement['productId'] != original['productId'] ||
+      movement['createdByUserId'] != row.actorId ||
+      movement['createdAt'] != row.toJson()['createdAt'] ||
+      movement['quantityScale'] != receipt['quantityScale'] ||
+      BigInt.tryParse('${movement['quantityValue']}') != BigInt.zero ||
+      BigInt.tryParse('${movement['inventoryValueDelta']}') !=
+          -StockValuation.fromMinorUnits(netCredit)) {
+    throw StateError(
+      'Purchase price revision does not match its stock revaluation.',
+    );
   }
 }
 

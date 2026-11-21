@@ -8,6 +8,7 @@ import '../../../../core/di/injection.dart';
 import '../../../returns/domain/repositories/return_repository.dart';
 import '../../../returns/domain/models/invoice_revision.dart';
 import '../../../returns/presentation/widgets/invoice_notes_section.dart';
+import '../../../returns/presentation/widgets/invoice_price_correction_dialog.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
@@ -18,7 +19,6 @@ import '../../domain/models/sale_item.dart';
 import '../../domain/models/sale_payment.dart';
 import '../cubit/sales_cubit.dart';
 import '../cubit/sales_state.dart';
-import '../widgets/sale_price_correction_dialog.dart';
 
 class SaleDetailScreen extends StatelessWidget {
   final String saleId;
@@ -537,9 +537,16 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
       final changed = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => SalePriceCorrectionDialog(
-          sale: sale,
-          item: item,
+        builder: (_) => InvoicePriceCorrectionDialog(
+          target: InvoiceRevisionTarget(
+            kind: InvoiceKind.sale,
+            invoiceId: sale.id,
+            merchantId: sale.merchantId,
+            branchId: sale.branchId,
+          ),
+          itemId: item.id,
+          productName: item.productName,
+          unitPrice: item.unitPrice,
           requestApproval: _requestApproval,
           canSubmit: () =>
               mounted &&

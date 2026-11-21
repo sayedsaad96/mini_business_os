@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
-import '../../../../core/database/sale_price_revision.dart';
+import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';

@@ -6,45 +6,42 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity_input.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
-import '../../../returns/domain/models/invoice_revision.dart';
-import '../../../returns/domain/models/sale_price_correction.dart';
-import '../../../returns/domain/repositories/invoice_revision_repository.dart';
-import '../../domain/models/sale_invoice.dart';
-import '../../domain/models/sale_item.dart';
+import '../../domain/models/invoice_revision.dart';
+import '../../domain/models/invoice_price_correction.dart';
+import '../../domain/repositories/invoice_revision_repository.dart';
 
-class SalePriceCorrectionDialog extends StatefulWidget {
-  const SalePriceCorrectionDialog({
+class InvoicePriceCorrectionDialog extends StatefulWidget {
+  const InvoicePriceCorrectionDialog({
     super.key,
-    required this.sale,
-    required this.item,
+    required this.target,
+    required this.itemId,
+    required this.productName,
+    required this.unitPrice,
     required this.canSubmit,
     required this.requestApproval,
   });
-  final SaleInvoice sale;
-  final SaleItem item;
+
+  final InvoiceRevisionTarget target;
+  final String itemId;
+  final String productName;
+  final Money unitPrice;
   final bool Function() canSubmit;
   final Future<String?> Function(PostingApprovalRequired) requestApproval;
 
   @override
-  State<SalePriceCorrectionDialog> createState() =>
-      _SalePriceCorrectionDialogState();
+  State<InvoicePriceCorrectionDialog> createState() =>
+      _InvoicePriceCorrectionDialogState();
 }
 
-class _SalePriceCorrectionDialogState extends State<SalePriceCorrectionDialog> {
+class _InvoicePriceCorrectionDialogState
+    extends State<InvoicePriceCorrectionDialog> {
   final _price = TextEditingController();
   final _reason = TextEditingController();
-  SalePriceCorrectionQuote? _quote;
-  SalePriceCorrection? _pending;
+  InvoicePriceCorrectionQuote? _quote;
+  InvoicePriceCorrection? _pending;
   String? _approvalId;
   bool _busy = false;
   String? _error;
-
-  InvoiceRevisionTarget get _target => InvoiceRevisionTarget(
-    kind: InvoiceKind.sale,
-    invoiceId: widget.sale.id,
-    merchantId: widget.sale.merchantId,
-    branchId: widget.sale.branchId,
-  );
 
   @override
   void dispose() {
@@ -57,12 +54,12 @@ class _SalePriceCorrectionDialogState extends State<SalePriceCorrectionDialog> {
     if (_busy || !widget.canSubmit()) return;
     late Money price;
     try {
-      final currency = widget.item.unitPrice.currency;
+      final currency = widget.unitPrice.currency;
       price = Money(
         parseQuantityInput(_price.text, scale: currency.scaleFactor).rawValue,
         currency: currency,
       );
-      if (price.isNegative || price >= widget.item.unitPrice) {
+      if (price.isNegative || price >= widget.unitPrice) {
         throw ArgumentError();
       }
     } on ArgumentError {
@@ -77,12 +74,18 @@ class _SalePriceCorrectionDialogState extends State<SalePriceCorrectionDialog> {
       _approvalId = null;
     });
     try {
-      final quote = await getIt<InvoiceRevisionRepository>()
-          .previewSalePriceCorrection(
-            target: _target,
-            itemId: widget.item.id,
-            unitPrice: price,
-          );
+      final repo = getIt<InvoiceRevisionRepository>();
+      final quote = widget.target.kind == InvoiceKind.sale
+          ? await repo.previewSalePriceCorrection(
+              target: widget.target,
+              itemId: widget.itemId,
+              unitPrice: price,
+            )
+          : await repo.previewPurchasePriceCorrection(
+              target: widget.target,
+              itemId: widget.itemId,
+              unitPrice: price,
+            );
       if (mounted && widget.canSubmit()) setState(() => _quote = quote);
     } catch (e) {
       if (mounted) setState(() => _error = 'تعذرت المعاينة: $e');
@@ -99,10 +102,10 @@ class _SalePriceCorrectionDialogState extends State<SalePriceCorrectionDialog> {
       setState(() => _error = 'يرجى إدخال سبب التخفيض');
       return;
     }
-    _pending ??= SalePriceCorrection(
+    _pending ??= InvoicePriceCorrection(
       id: const Uuid().v4(),
-      target: _target,
-      itemId: widget.item.id,
+      target: widget.target,
+      itemId: widget.itemId,
       unitPrice: quote.newUnitPrice,
       previousRevisionId: quote.previousRevisionId,
       previewId: quote.previewId,
@@ -115,7 +118,11 @@ class _SalePriceCorrectionDialogState extends State<SalePriceCorrectionDialog> {
     try {
       final repo = getIt<InvoiceRevisionRepository>();
       Future<void> post([String? approvalId]) async {
-        await repo.correctSalePrice(_pending!, approvalId: approvalId);
+        if (widget.target.kind == InvoiceKind.sale) {
+          await repo.correctSalePrice(_pending!, approvalId: approvalId);
+        } else {
+          await repo.correctPurchasePrice(_pending!, approvalId: approvalId);
+        }
       }
 
       try {
@@ -142,7 +149,7 @@ class _SalePriceCorrectionDialogState extends State<SalePriceCorrectionDialog> {
       child: PopScope(
         canPop: !_busy,
         child: AlertDialog(
-          title: Text('تخفيض سعر ${widget.item.productName}'),
+          title: Text('تخفيض سعر ${widget.productName}'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

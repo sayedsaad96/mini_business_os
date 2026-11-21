@@ -6,6 +6,7 @@ import '../../../parties/domain/models/party_transaction.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
+import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
@@ -336,12 +337,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
 
   @override
   Future<List<PurchaseItem>> getPurchaseItems(String purchaseId) async {
-    final rows = await (_db.select(_db.purchaseItems)
-          ..where((s) => s.purchaseId.equals(purchaseId))
-          ..orderBy([(s) => OrderingTerm.asc(s.createdAt)]))
-        .get();
-
-    return rows.map(_mapPurchaseItemEntryToDomain).toList();
+    final purchase = await (_db.select(_db.purchases)
+      ..where((row) => row.id.equals(purchaseId))).getSingleOrNull();
+    if (purchase == null) return [];
+    final effective = await loadEffectivePurchasePrices(_db, purchase);
+    return effective.items.map(_mapPurchaseItemEntryToDomain).toList();
   }
 
   @override
@@ -383,6 +383,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     final active = entry.status == 'received' || entry.status == 'partially_returned';
     final remaining = active ? settlement?.outstanding(entry.remainingAmount) ?? entry.remainingAmount : 0;
     final paid = settlement?.paid(entry.paidAmount) ?? entry.paidAmount;
+    final credit = MoneyAccountLedger.checkedMinorUnits(settlement?.priceCredit ?? BigInt.zero);
+    final taxCredit = MoneyAccountLedger.checkedMinorUnits(settlement?.taxCredit ?? BigInt.zero);
     final paymentStatus = switch (entry.paymentStatus) {
       'unpaid' => PurchasePaymentStatus.unpaid,
       'partially_paid' || 'partiallyPaid' => PurchasePaymentStatus.partiallyPaid,
@@ -396,10 +398,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       supplierInvoiceNumber: entry.supplierInvoiceNumber,
       supplierId: entry.supplierId,
       supplierName: supplierName,
-      subtotal: Money(entry.subtotal),
+      subtotal: Money(entry.subtotal - credit + taxCredit),
       discountAmount: Money(entry.discountAmount),
-      taxAmount: Money(entry.taxAmount),
-      totalAmount: Money(entry.totalAmount),
+      taxAmount: Money(entry.taxAmount - taxCredit),
+      totalAmount: Money(entry.totalAmount - credit),
       paidAmount: Money(paid),
       remainingAmount: Money(remaining),
       paymentStatus: !active || settlement == null

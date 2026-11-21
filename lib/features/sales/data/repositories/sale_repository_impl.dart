@@ -11,7 +11,7 @@ import '../../../parties/domain/models/party_transaction.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
-import '../../../../core/database/sale_price_revision.dart';
+import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/invoice_tax.dart';

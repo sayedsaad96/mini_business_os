@@ -100,7 +100,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 19;
 
   String? _backupPath;
   String? _databasePath;
@@ -139,7 +139,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 17 || to != 18) {
+          if (currentVersion != from || from < 1 || from > 18 || to != 19) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -244,7 +244,7 @@ class AppDatabase extends _$AppDatabase {
             }
           }
           if (from < 14) await m.createTable(invoiceRevisions);
-          if (from >= 14) {
+          if (from >= 14 && from < 18) {
             await m.addColumn(invoiceRevisions, invoiceRevisions.creditAmount);
             await m.addColumn(invoiceRevisions, invoiceRevisions.taxCreditAmount);
           }
@@ -281,7 +281,9 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 18');
+          // Version 19 protects purchase credits and value-only stock movements
+          // from being interpreted by releases that only understand sale credits.
+          await customStatement('PRAGMA user_version = 19');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -546,6 +548,7 @@ class AppDatabase extends _$AppDatabase {
         includeV15: version >= 15,
         includeV16: version >= 16,
         includeV17: version >= 17,
+        includeV18: version >= 18,
       );
     }
   }
@@ -631,6 +634,7 @@ class AppDatabase extends _$AppDatabase {
     bool includeV15 = false,
     bool includeV16 = false,
     bool includeV17 = false,
+    bool includeV18 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
@@ -643,7 +647,7 @@ class AppDatabase extends _$AppDatabase {
       if (!includeV17 && (name == 'sale_items' || name == 'purchase_items')) ...{
         'tax_mode', 'tax_rate_basis_points', 'unit_net_price', 'unit_gross_price', 'line_net_amount',
       },
-      if (name == 'invoice_revisions') ...{'credit_amount', 'tax_credit_amount'},
+      if (!includeV18 && name == 'invoice_revisions') ...{'credit_amount', 'tax_credit_amount'},
       if (!includeV8 && name == 'customers') ...{'branch_id', 'is_walk_in'},
       if (!includeV8 && name == 'suppliers') 'branch_id',
       if (!includeV9 && {'products', 'categories', 'units'}.contains(name))

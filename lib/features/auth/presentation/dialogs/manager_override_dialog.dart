@@ -76,7 +76,7 @@ class ManagerOverrideDialog extends StatefulWidget {
       merchantId: review.context.merchantId, branchId: review.context.branchId,
       requestedByUserId: review.context.actorId,
       action: ApprovalAction(
-        type: review.request.action == salePriceCreditAction
+        type: isInvoicePriceCreditAction(review.request.action)
             ? ApprovalActionType.priceOverride
             : (voiding ? ApprovalActionType.cancellation : ApprovalActionType.refund),
         targetEntityId: review.request.transactionId,

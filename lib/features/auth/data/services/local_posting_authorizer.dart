@@ -31,15 +31,16 @@ class LocalPostingAuthorizer
     action: _invoiceRevisionHistory,
   );
 
-  Future<PostingContext> authorizeSalePricePreview({
+  Future<PostingContext> authorizeInvoicePricePreview({
     required String merchantId,
     required String branchId,
     required String sessionId,
+    required bool purchase,
   }) => _resolve(
     merchantId: merchantId,
     branchId: branchId,
     sessionId: sessionId,
-    action: salePriceCreditAction,
+    action: purchase ? purchasePriceCreditAction : salePriceCreditAction,
   );
 
   @override
@@ -103,7 +104,8 @@ class LocalPostingAuthorizer
       saleExchangeAction ||
       saleVoidAction ||
       purchaseVoidAction ||
-      salePriceCreditAction => request.returnTerms != null,
+      salePriceCreditAction ||
+      purchasePriceCreditAction => request.returnTerms != null,
       expenseReverseAction || shiftOpenAction => request.approvalId == null,
       invoiceNotesCorrectionAction =>
         request.approvalId == null && request.returnTerms == null,
@@ -153,7 +155,9 @@ class LocalPostingAuthorizer
     final allowedRoles = switch (action) {
       _invoiceRevisionHistory => UserRole.values,
       expenseReverseAction => const {UserRole.owner},
-      invoiceNotesCorrectionAction || salePriceCreditAction => const {UserRole.owner, UserRole.manager},
+      invoiceNotesCorrectionAction ||
+      salePriceCreditAction ||
+      purchasePriceCreditAction => const {UserRole.owner, UserRole.manager},
       expenseRecordAction ||
       shiftOpenAction ||
       saleReturnAction ||

@@ -5,6 +5,7 @@ import '../../../../core/quantity/quantity.dart';
 enum StockMovementType {
   opening('رصيد افتتاحي'),
   purchase('توريد مشتريات'),
+  purchasePriceRevaluation('تعديل قيمة مخزون مشتريات'),
   sale('صرف مبيعات'),
   saleReturn('مرتجع مبيعات'),
   purchaseReturn('مرتجع مشتريات'),
@@ -26,6 +27,8 @@ enum StockMovementType {
         return StockMovementType.opening;
       case 'purchase':
         return StockMovementType.purchase;
+      case 'purchase_price_revaluation':
+        return StockMovementType.purchasePriceRevaluation;
       case 'sale':
         return StockMovementType.sale;
       case 'sale_return':
@@ -53,6 +56,8 @@ enum StockMovementType {
         return 'opening';
       case StockMovementType.purchase:
         return 'purchase';
+      case StockMovementType.purchasePriceRevaluation:
+        return 'purchase_price_revaluation';
       case StockMovementType.sale:
         return 'sale';
       case StockMovementType.saleReturn:
@@ -81,6 +86,7 @@ class StockMovement extends Equatable {
   final StockMovementType movementType;
   final Quantity quantity;
   final Money costPrice;
+  final Money? inventoryValueChange;
   final String? referenceType;
   final String? referenceId;
   final String? notes;
@@ -95,6 +101,7 @@ class StockMovement extends Equatable {
     required this.movementType,
     required this.quantity,
     required this.costPrice,
+    this.inventoryValueChange,
     this.referenceType,
     this.referenceId,
     this.notes,
@@ -111,6 +118,7 @@ class StockMovement extends Equatable {
         movementType,
         quantity,
         costPrice,
+        inventoryValueChange,
         referenceType,
         referenceId,
         notes,

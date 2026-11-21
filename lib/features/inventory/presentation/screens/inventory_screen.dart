@@ -8,6 +8,7 @@ import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/stock_level.dart';
+import '../../domain/models/stock_movement.dart';
 import '../../domain/repositories/stock_count_repository.dart';
 import '../../../products/domain/repositories/product_repository.dart';
 import 'stock_count_screen.dart';
@@ -359,6 +360,7 @@ class _InventoryView extends StatelessWidget {
       itemBuilder: (context, index) {
         final m = state.movements[index];
         final isInc = m.movementType.isIncrement;
+        final revaluation = m.movementType == StockMovementType.purchasePriceRevaluation;
         final color = isInc ? AppTheme.emeraldAction : AppTheme.roseDanger;
         final sign = isInc ? '+' : '-';
         final qtyStr = m.quantity.scale > 1
@@ -375,19 +377,23 @@ class _InventoryView extends StatelessWidget {
             leading: CircleAvatar(
               backgroundColor: color.withValues(alpha: 0.1),
               child: Icon(
-                isInc ? Icons.arrow_downward : Icons.arrow_upward,
+                revaluation ? Icons.price_change_outlined : isInc ? Icons.arrow_downward : Icons.arrow_upward,
                 color: color,
                 size: 20,
               ),
             ),
             title: Row(
               children: [
-                Text(m.movementType.arabicName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(width: 8),
-                Text(
-                  '$sign$qtyStr',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                Flexible(
+                  child: Text(m.movementType.arabicName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                 ),
+                if (!revaluation) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '$sign$qtyStr',
+                    style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                  ),
+                ],
               ],
             ),
             subtitle: Column(
@@ -398,7 +404,7 @@ class _InventoryView extends StatelessWidget {
               ],
             ),
             trailing: Text(
-              m.costPrice.formatArabic(),
+              (m.inventoryValueChange ?? m.costPrice).formatArabic(),
               style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
             ),
           ),

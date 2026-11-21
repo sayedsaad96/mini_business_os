@@ -10,6 +10,10 @@ const saleVoidAction = 'sale.void';
 const purchaseVoidAction = 'purchase.void';
 const invoiceNotesCorrectionAction = 'invoice.notes.correct';
 const salePriceCreditAction = 'sale.price.credit';
+const purchasePriceCreditAction = 'purchase.price.credit';
+
+bool isInvoicePriceCreditAction(String action) =>
+    action == salePriceCreditAction || action == purchasePriceCreditAction;
 
 typedef DocumentAllocator = Future<String> Function(
   String documentType,

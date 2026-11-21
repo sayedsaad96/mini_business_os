@@ -1,5 +1,6 @@
 import '../../../../core/money/money.dart';
 import '../models/invoice_revision.dart';
+import '../models/invoice_price_correction.dart';
 import '../models/sale_price_correction.dart';
 
 abstract interface class InvoiceRevisionRepository {
@@ -12,6 +13,15 @@ abstract interface class InvoiceRevisionRepository {
   });
   Future<InvoiceRevision> correctSalePrice(
     SalePriceCorrection correction, {
+    String? approvalId,
+  });
+  Future<InvoicePriceCorrectionQuote> previewPurchasePriceCorrection({
+    required InvoiceRevisionTarget target,
+    required String itemId,
+    required Money unitPrice,
+  });
+  Future<InvoiceRevision> correctPurchasePrice(
+    InvoicePriceCorrection correction, {
     String? approvalId,
   });
 }
