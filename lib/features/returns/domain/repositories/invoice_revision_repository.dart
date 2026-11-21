@@ -21,6 +21,7 @@ abstract interface class InvoiceRevisionRepository {
     required InvoiceRevisionTarget target,
     required String itemId,
     required Money unitPrice,
+    bool creditSupplierBalance = false,
   });
   Future<InvoiceRevision> correctPurchasePrice(
     InvoicePriceCorrection correction, {

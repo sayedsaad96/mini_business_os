@@ -340,7 +340,6 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
 
   bool _canCorrectPrice(PurchaseInvoice purchase) {
     if (purchase.status != PurchaseStatus.received ||
-        !purchase.remainingAmount.isPositive ||
         !getIt.isRegistered<StaffAuthService>()) {
       return false;
     }
@@ -418,7 +417,21 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             const Divider(height: 20),
             _buildDetailRow('الصافي الإجمالي:', purchase.totalAmount.formatted, isBold: true, valueColor: const Color(0xFF0284C7)),
             const SizedBox(height: 6),
-            _buildDetailRow('المدفوع:', purchase.paidAmount.formatted, valueColor: AppTheme.emeraldAction),
+            _buildDetailRow(
+              purchase.supplierBalanceCredit.isPositive &&
+                      purchase.paidAmount > purchase.totalAmount
+                  ? 'المدفوع قبل التخفيض:'
+                  : 'المدفوع:',
+              purchase.paidAmount.formatted,
+              valueColor: AppTheme.emeraldAction,
+            ),
+            if (purchase.supplierBalanceCredit.isPositive) ...[
+              const SizedBox(height: 6),
+              _buildDetailRow(
+                'المضاف إلى حساب المورد:',
+                purchase.supplierBalanceCredit.formatted,
+              ),
+            ],
             const SizedBox(height: 6),
             _buildDetailRow(
               'المتبقي (آجل للمورد):',

@@ -282,7 +282,7 @@ void main() {
     branchId: 'branch',
   );
 
-  Future<void> receiveTaxedPurchase() async {
+  Future<void> receiveTaxedPurchase({int paid = 500}) async {
     await seedExpenseAccount('bank');
     await db.into(db.suppliers).insert(
       SuppliersCompanion.insert(
@@ -305,9 +305,11 @@ void main() {
         subtotal: const Money(2000),
         taxAmount: const Money(200),
         totalAmount: const Money(2200),
-        paidAmount: const Money(500),
-        remainingAmount: const Money(1700),
-        paymentStatus: PurchasePaymentStatus.partiallyPaid,
+        paidAmount: Money(paid),
+        remainingAmount: Money(2200 - paid),
+        paymentStatus: paid == 2200
+            ? PurchasePaymentStatus.paid
+            : PurchasePaymentStatus.partiallyPaid,
         createdAt: date,
         updatedAt: date,
       ),
@@ -336,7 +338,7 @@ void main() {
           branchId: 'branch',
           purchaseId: purchaseTarget.invoiceId,
           moneyAccountId: 'bank',
-          amount: const Money(500),
+          amount: Money(paid),
           paymentMethod: PaymentMethod.bankTransfer,
           createdAt: date,
         ),
@@ -1644,6 +1646,123 @@ void main() {
     expect((await db.select(db.customers).getSingle()).currentBalance, 1600);
   });
 
+  test('fully paid purchase reduction becomes verified supplier credit and revalues stock once', () async {
+    await enter(await createStaff(UserRole.owner));
+    await receiveTaxedPurchase(paid: 2200);
+    final revisions = getIt<InvoiceRevisionRepository>();
+    await expectLater(
+      revisions.previewPurchasePriceCorrection(
+        target: purchaseTarget, itemId: 'purchase-line', unitPrice: const Money(750),
+      ),
+      throwsStateError,
+    );
+    final quote = await revisions.previewPurchasePriceCorrection(
+      target: purchaseTarget, itemId: 'purchase-line', unitPrice: const Money(750),
+      creditSupplierBalance: true,
+    );
+    expect(quote.creditAmount, const Money(550));
+    expect(quote.supplierBalanceCredit, const Money(550));
+    expect(quote.remainingAfter, Money.zero());
+    final command = InvoicePriceCorrection(
+      id: 'paid-purchase-credit', target: purchaseTarget, itemId: 'purchase-line',
+      unitPrice: quote.newUnitPrice, previousRevisionId: quote.previousRevisionId,
+      previewId: quote.previewId, reason: 'Record the supplier credit for paid stock',
+      creditSupplierBalance: true,
+    );
+    final payments = await db.select(db.purchasePayments).get();
+    final money = await db.select(db.moneyAccountMovements).get();
+    final original = await db.select(db.purchases).getSingle();
+    await revisions.correctPurchasePrice(command);
+    await revisions.correctPurchasePrice(command);
+    expect(await db.select(db.purchases).getSingle(), original);
+    expect(await db.select(db.purchasePayments).get(), payments);
+    expect(await db.select(db.moneyAccountMovements).get(), money);
+    expect((await db.select(db.suppliers).getSingle()).currentBalance, -550);
+    final stock = await db.select(db.stockLevels).getSingle();
+    expect(stock.currentQuantityValue, BigInt.from(2));
+    expect(stock.inventoryValue, BigInt.from(150000));
+    final purchase = (await getIt<PurchaseRepository>().getPurchaseById('purchase'))!;
+    expect(purchase.supplierBalanceCredit, const Money(550));
+    expect(purchase.totalAmount, const Money(1650));
+    expect(purchase.paidAmount, const Money(2200));
+    expect((await revisions.history(purchaseTarget)).single.supplierBalanceCreditMinor, 550);
+    final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
+    final restore = getIt<BackupDeserializer>().restore;
+    await restore(backup);
+    expect((await revisions.history(purchaseTarget)).single.supplierBalanceCreditMinor, 550);
+    final damaged = {
+      ...backup.data,
+      'purchasePayments': [
+        for (final payment in backup.data['purchasePayments']!)
+          {...payment, 'amount': 2199},
+      ],
+    };
+    final tampered = BackupPackage.fromJson({
+      'manifest': {
+        ...backup.manifest.toJson(),
+        'checksum': BackupPackage.computeChecksum(damaged),
+      },
+      'data': damaged,
+    });
+    await expectLater(restore(tampered), throwsStateError);
+    expect((await db.select(db.suppliers).getSingle()).currentBalance, -550);
+    expect((await db.select(db.stockLevels).getSingle()).inventoryValue, BigInt.from(150000));
+  });
+
+  test('approved supplier credit leaves only the released voucher amount unapplied', () async {
+    await createStaff(UserRole.owner, pin: '9062');
+    await enter(await createStaff(UserRole.manager));
+    await receiveTaxedPurchase();
+    final parties = getIt<PartyRepository>();
+    await parties.recordPartyTransaction(
+      PartyTransaction(
+        id: 'purchase-voucher', merchantId: 'merchant', branchId: 'branch',
+        partyType: PartyType.supplier, partyId: 'supplier',
+        transactionType: PartyTransactionType.paymentSettlement,
+        amount: const Money(1500), direction: TransactionDirection.debit,
+        moneyAccountId: 'bank',
+      ),
+      allocations: const [
+        PaymentAllocationRequest(invoiceId: 'purchase', amount: Money(1500)),
+      ],
+    );
+    final voucher = await db.select(db.paymentAllocations).getSingle();
+    final money = await db.select(db.moneyAccountMovements).get();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    final preview = await revisions.previewPurchasePriceCorrection(
+      target: purchaseTarget, itemId: 'purchase-line', unitPrice: const Money(750),
+      creditSupplierBalance: true,
+    );
+    expect(preview.creditAmount, const Money(550));
+    expect(preview.supplierBalanceCredit, const Money(350));
+    expect(preview.remainingAfter, Money.zero());
+    final command = InvoicePriceCorrection(
+      id: 'supplier-voucher-credit', target: purchaseTarget, itemId: 'purchase-line',
+      unitPrice: preview.newUnitPrice, previousRevisionId: preview.previousRevisionId,
+      previewId: preview.previewId, reason: 'Record supplier price adjustment',
+      creditSupplierBalance: true,
+    );
+    final review = await _postingReview(() async {
+      await revisions.correctPurchasePrice(command);
+    });
+    expect(review.requiredRole, UserRole.owner);
+    expect(review.request.returnTerms!.description, contains(const Money(350).formatArabic()));
+    final approvalId = await approve(review);
+    await revisions.correctPurchasePrice(command, approvalId: approvalId);
+    await revisions.correctPurchasePrice(command, approvalId: approvalId);
+    final allocations = await db.select(db.paymentAllocations).get();
+    expect(allocations, hasLength(3));
+    expect(allocations, contains(voucher));
+    final summary = (await parties.getPaymentAllocationSummary(
+      'purchase-voucher', merchantId: 'merchant', branchId: 'branch',
+    ))!;
+    expect(summary.amount, const Money(1500));
+    expect(summary.allocated, const Money(1150));
+    expect(summary.unallocated, const Money(350));
+    expect(await db.select(db.moneyAccountMovements).get(), money);
+    expect((await db.select(db.suppliers).getSingle()).currentBalance, -350);
+  });
+
   test('purchase price credit reduces supplier debt and revalues unissued stock once', () async {
     await enter(await createStaff(UserRole.owner));
     await receiveTaxedPurchase();
@@ -1809,6 +1928,41 @@ void main() {
       () => getIt<PurchaseRepository>().getPurchaseById('purchase'),
     );
     expect(updated?.remainingAmount, const Money(1150));
+  });
+
+  testWidgets('owner explicitly records the difference on a paid purchase in the supplier account', (tester) async {
+    await tester.runAsync(() async {
+      await enter(await createStaff(UserRole.owner));
+      await receiveTaxedPurchase(paid: 2200);
+    });
+    await tester.pumpWidget(const MaterialApp(
+      home: PurchaseDetailScreen(purchaseId: 'purchase'),
+    ));
+    await tester.pumpAndSettle();
+    final action = find.text('تخفيض سعر الوحدة');
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'سعر الوحدة الجديد'), '٧٫٥');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'سبب التخفيض (مطلوب)'), 'فرق سعر من المورد',
+    );
+    final choice = find.widgetWithText(CheckboxListTile, 'إضافة الفرق إلى حساب المورد');
+    expect(tester.widget<CheckboxListTile>(choice).value, isFalse);
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    final preview = find.text('معاينة التخفيض');
+    await tester.ensureVisible(preview);
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(find.text('المضاف إلى حساب المورد'), findsOneWidget);
+    await tester.tap(find.text('تأكيد التخفيض'));
+    await tester.pumpAndSettle();
+    final updated = await tester.runAsync(
+      () => getIt<PurchaseRepository>().getPurchaseById('purchase'),
+    );
+    expect(updated?.supplierBalanceCredit, const Money(550));
   });
 
   test('corrections enforce scope and role and protect revised purchases from voiding', () async {

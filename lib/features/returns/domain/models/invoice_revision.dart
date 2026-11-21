@@ -41,6 +41,7 @@ class InvoiceRevision {
     required this.createdAt,
     this.creditAmountMinor,
     this.customerBalanceCreditMinor,
+    this.supplierBalanceCreditMinor,
     this.refundAmountMinor,
   });
 
@@ -48,6 +49,7 @@ class InvoiceRevision {
   final int revisionNumber;
   final int? creditAmountMinor;
   final int? customerBalanceCreditMinor;
+  final int? supplierBalanceCreditMinor;
   final int? refundAmountMinor;
   final String? previousRevisionId, notesBefore, notesAfter;
   final DateTime createdAt;

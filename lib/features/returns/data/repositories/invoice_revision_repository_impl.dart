@@ -46,8 +46,17 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
 
   @override
   Future<InvoicePriceCorrectionQuote> previewPurchasePriceCorrection({
-    required InvoiceRevisionTarget target, required String itemId, required Money unitPrice,
-  }) => _previewPrice(InvoiceKind.purchase, target, itemId, unitPrice);
+    required InvoiceRevisionTarget target,
+    required String itemId,
+    required Money unitPrice,
+    bool creditSupplierBalance = false,
+  }) => _previewPrice(
+    InvoiceKind.purchase,
+    target,
+    itemId,
+    unitPrice,
+    creditSupplierBalance: creditSupplierBalance,
+  );
 
   @override
   Future<InvoiceRevision> correctPurchasePrice(InvoicePriceCorrection correction, {String? approvalId}) =>
@@ -59,6 +68,7 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
     String itemId,
     Money unitPrice, {
     bool creditCustomerBalance = false,
+    bool creditSupplierBalance = false,
     String? refundAccountId,
   }) async {
     if (target.kind != kind) throw StateError('نوع الفاتورة لا يطابق طلب التصحيح');
@@ -67,6 +77,7 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
       itemId,
       unitPrice,
       creditCustomerBalance: creditCustomerBalance,
+      creditSupplierBalance: creditSupplierBalance,
       refundAccountId: refundAccountId,
     );
   }
@@ -246,6 +257,7 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
     createdAt: row.createdAt,
     creditAmountMinor: row.creditAmount,
     customerBalanceCreditMinor: row.customerBalanceCreditAmount,
+    supplierBalanceCreditMinor: row.supplierBalanceCreditAmount,
     refundAmountMinor: row.refundAmount,
   );
 

@@ -76,6 +76,10 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     if (package.manifest.schemaVersion < 21 && row['refundAmount'] != null) {
       throw StateError('Price refunds require backup version 21.');
     }
+    if (package.manifest.schemaVersion < 22 &&
+        row['supplierBalanceCreditAmount'] != null) {
+      throw StateError('Supplier balance credit requires backup version 22.');
+    }
     return InvoiceRevisionEntry.fromJson({
       ...row,
       if (!hasPriceCredits) ...{'creditAmount': null, 'taxCreditAmount': null},
@@ -87,6 +91,10 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
   final customers = {
     for (final customer in data['customers'] ?? const [])
       customer['id']: customer,
+  };
+  final suppliers = {
+    for (final supplier in data['suppliers'] ?? const [])
+      supplier['id']: supplier,
   };
   final accounts = {
     for (final account in data['moneyAccounts'] ?? const [])
@@ -103,6 +111,12 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
   if (hasCustomerBalanceCredits) {
     for (final payment in data['payments'] ?? const []) {
       (salePayments[payment['saleId']] ??= []).add(payment);
+    }
+  }
+  final purchasePayments = <Object?, List<Map<String, dynamic>>>{};
+  if (package.manifest.schemaVersion >= 22) {
+    for (final payment in data['purchasePayments'] ?? const []) {
+      (purchasePayments[payment['purchaseId']] ??= []).add(payment);
     }
   }
   for (final line in data['saleItems'] ?? const []) {
@@ -154,6 +168,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     if (row.creditAmount == null &&
         row.taxCreditAmount == null &&
         row.customerBalanceCreditAmount == null &&
+        row.supplierBalanceCreditAmount == null &&
         row.refundAmount == null) {
       if (before.notes == after.notes ||
           before.encode(notes: after.notes) !=
@@ -171,20 +186,32 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
         initialLines,
         credits.remove(row.businessTransactionId),
       );
-      if (row.customerBalanceCreditAmount != null && row.refundAmount != null) {
+      final settlements = [
+        row.customerBalanceCreditAmount,
+        row.supplierBalanceCreditAmount,
+        row.refundAmount,
+      ].nonNulls.toList();
+      if (settlements.length > 1) {
         throw StateError(
-          'A price revision cannot both refund and carry the same excess.',
+          'A price revision can use only one excess settlement.',
         );
       }
-      final excess = row.customerBalanceCreditAmount ?? row.refundAmount;
+      final excess = settlements.singleOrNull;
       if (excess != null) {
+        final supplierCredit = row.supplierBalanceCreditAmount != null;
         _validateExcessSettlement(
           row,
           before,
           source,
-          customers[source['customerId']],
-          salePayments[row.invoiceId] ?? const [],
+          supplierCredit
+              ? suppliers[source['supplierId']]
+              : customers[source['customerId']],
+          (supplierCredit
+                  ? purchasePayments[row.invoiceId]
+                  : salePayments[row.invoiceId]) ??
+              const [],
           excess,
+          supplierCredit: supplierCredit,
         );
       }
       if (row.refundAmount != null) {
@@ -299,10 +326,11 @@ void _validateExcessSettlement(
   InvoiceRevisionEntry row,
   InvoiceRevisionSnapshot before,
   Map<String, dynamic> source,
-  Map<String, dynamic>? customer,
+  Map<String, dynamic>? party,
   List<Map<String, dynamic>> payments,
-  int amount,
-) {
+  int amount, {
+  required bool supplierCredit,
+}) {
   final accountCredit = BigInt.from(amount);
   final credit = BigInt.from(row.creditAmount!);
   final issuedOutstanding = BigInt.from(source['remainingAmount'] as int);
@@ -311,16 +339,16 @@ void _validateExcessSettlement(
       issuedTotal - BigInt.from(before.invoice['totalAmount'] as int);
   final remainingAtIssue = issuedOutstanding - priorCredits;
   final invoiceCredit = credit - accountCredit;
-  if (row.invoiceKind != 'sale' ||
+  if (row.invoiceKind != (supplierCredit ? 'purchase' : 'sale') ||
       accountCredit <= BigInt.zero ||
       accountCredit > credit ||
       invoiceCredit >
           (remainingAtIssue.isNegative ? BigInt.zero : remainingAtIssue) ||
-      customer == null ||
-      customer['id'] == 'cust-general-cash' ||
-      customer['merchantId'] != row.merchantId ||
-      customer['branchId'] != row.branchId ||
-      customer['isWalkIn'] != false) {
+      party == null ||
+      party['merchantId'] != row.merchantId ||
+      party['branchId'] != row.branchId ||
+      (!supplierCredit &&
+          (party['id'] == 'cust-general-cash' || party['isWalkIn'] != false))) {
     throw StateError('Invalid excess settlement on price revision.');
   }
   var paidAtIssue = BigInt.zero;

@@ -404,6 +404,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       totalAmount: Money(entry.totalAmount - credit),
       paidAmount: Money(paid),
       remainingAmount: Money(remaining),
+      supplierBalanceCredit: Money(MoneyAccountLedger.checkedMinorUnits(
+        settlement?.supplierBalanceCredit ?? BigInt.zero,
+      )),
       paymentStatus: !active || settlement == null
           ? paymentStatus
           : remaining == 0 ? PurchasePaymentStatus.paid : paid > 0 ? PurchasePaymentStatus.partiallyPaid : PurchasePaymentStatus.unpaid,

@@ -23,6 +23,7 @@ class InvoiceSettlement {
   final BigInt priceCredit;
   final BigInt taxCredit;
   final BigInt customerBalanceCredit;
+  final BigInt supplierBalanceCredit;
   final BigInt priceRefund;
 
   InvoiceSettlement({
@@ -31,10 +32,12 @@ class InvoiceSettlement {
     BigInt? priceCredit,
     BigInt? taxCredit,
     BigInt? customerBalanceCredit,
+    BigInt? supplierBalanceCredit,
     BigInt? priceRefund,
   }) : priceCredit = priceCredit ?? BigInt.zero,
        taxCredit = taxCredit ?? BigInt.zero,
        customerBalanceCredit = customerBalanceCredit ?? BigInt.zero,
+       supplierBalanceCredit = supplierBalanceCredit ?? BigInt.zero,
        priceRefund = priceRefund ?? BigInt.zero;
 
   int outstanding(int original) {
@@ -447,19 +450,19 @@ class PaymentAllocator {
           .customSelect(
             '''
         SELECT a.invoice_id AS id, a.signed_amount AS allocated, 0 AS credited, 0 AS price_credit,
-          0 AS tax_credit, 0 AS account_credit, 0 AS price_refund
+          0 AS tax_credit, 0 AS account_credit, 0 AS price_refund, 0 AS supplier_credit
         FROM payment_allocations a JOIN ${kind.table} i ON i.id = a.invoice_id
         JOIN merchants m ON m.id = i.merchant_id AND m.currency = a.currency
         WHERE a.party_type = ? AND a.invoice_id IN ($placeholders)
           AND a.merchant_id = i.merchant_id AND a.branch_id = i.branch_id AND a.party_id = i.${kind.partyColumn}
         UNION ALL
-        SELECT r.source_invoice_id AS id, 0, r.total_amount, 0, 0, 0, 0
+        SELECT r.source_invoice_id AS id, 0, r.total_amount, 0, 0, 0, 0, 0
         FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
         WHERE r.source_invoice_id IN ($placeholders) AND r.return_type = ? AND r.refund_method = 'customer_balance'
           AND r.total_amount > 0
           AND r.merchant_id = i.merchant_id AND r.branch_id = i.branch_id AND r.party_id = i.${kind.partyColumn}
         UNION ALL
-        SELECT r.source_invoice_id AS id, 0, t.amount, 0, 0, 0, 0
+        SELECT r.source_invoice_id AS id, 0, t.amount, 0, 0, 0, 0, 0
         FROM returns r JOIN ${kind.table} i ON i.id = r.source_invoice_id
         JOIN party_transactions t ON t.reference_id = r.id AND t.merchant_id = r.merchant_id
           AND t.branch_id = r.branch_id AND t.party_id = r.party_id
@@ -469,7 +472,8 @@ class PaymentAllocator {
           AND t.amount > 0
         UNION ALL
         SELECT v.invoice_id AS id, 0, v.credit_amount, v.credit_amount, v.tax_credit_amount,
-          COALESCE(v.customer_balance_credit_amount, 0), COALESCE(v.refund_amount, 0)
+          COALESCE(v.customer_balance_credit_amount, 0), COALESCE(v.refund_amount, 0),
+          COALESCE(v.supplier_balance_credit_amount, 0)
         FROM invoice_revisions v JOIN ${kind.table} i ON i.id = v.invoice_id
         WHERE v.invoice_id IN ($placeholders) AND v.invoice_kind = ?
           AND v.merchant_id = i.merchant_id AND v.branch_id = i.branch_id
@@ -514,6 +518,8 @@ class PaymentAllocator {
               BigInt.from(row.read<int>('account_credit')),
           priceRefund: (previous?.priceRefund ?? BigInt.zero) +
               BigInt.from(row.read<int>('price_refund')),
+          supplierBalanceCredit: (previous?.supplierBalanceCredit ?? BigInt.zero) +
+              BigInt.from(row.read<int>('supplier_credit')),
         );
       }
     }
