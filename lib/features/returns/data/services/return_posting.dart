@@ -24,6 +24,7 @@ class ReturnPosting {
   Future<void> post({
     required PostingRequest draft,
     required Iterable<String> accountIds,
+    Future<void> Function()? validateNewDraft,
     required Future<PostingCommit> Function(PostingContext) apply,
   }) async {
     final context = await _authority.resolve(draft, draft.sessionId!);
@@ -50,6 +51,7 @@ class ReturnPosting {
       await _gateway.post(draft, apply);
       return;
     }
+    await validateNewDraft?.call();
     final shiftId = await PostingAccounts(_db)
         .requireOpenDrawerShift(context, accountIds);
     final terms = draft.returnTerms!;
@@ -153,6 +155,8 @@ class ReturnPosting {
           item.unitPrice.minorUnits,
           item.totalAmount.minorUnits,
           item.condition.name,
+          if (item.taxAmount?.isPositive ?? false)
+            ['tax', item.taxAmount!.minorUnits],
         ],
     ],
     replacementHash,

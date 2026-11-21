@@ -5,6 +5,7 @@ import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import 'backup_local_access.dart';
 import 'backup_invoice_line_amounts.dart';
+import 'backup_return_line_tax.dart';
 import 'backup_invoice_revisions.dart';
 import 'backup_value_serializer.dart';
 
@@ -68,6 +69,7 @@ class BackupDeserializer {
     }
     final invoiceRevisions = readBackupInvoiceRevisions(package);
     validateBackupInvoiceLineAmounts(package);
+    final returnLines = readBackupReturnLines(package);
     const stockSerializer = BackupValueSerializer();
     final legacyCatalog = package.manifest.schemaVersion < 9;
 
@@ -330,11 +332,7 @@ class BackupDeserializer {
           final rows = data['returns']!.map((r) => ReturnEntry.fromJson(r));
           batch.insertAll(_db.returns, rows);
         }
-        if (data.containsKey('returnItems')) {
-          final rows =
-              data['returnItems']!.map((r) => ReturnItemEntry.fromJson(r, serializer: stockSerializer));
-          batch.insertAll(_db.returnItems, rows);
-        }
+        batch.insertAll(_db.returnItems, returnLines);
         batch.insertAll(_db.invoiceRevisions, invoiceRevisions);
 
         // Policies & Audit

@@ -14,6 +14,7 @@ import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
 import '../../domain/models/return_enums.dart';
 import '../cubit/return_cubit.dart';
 import '../cubit/return_state.dart';
+import '../widgets/return_quantity_button.dart';
 
 class ReturnFormScreen extends StatelessWidget {
   final String? saleId;
@@ -359,12 +360,12 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                                         }
                                       : null,
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                                  child: Text(
-                                    '${item.quantity.toDisplayString()} ${item.unitName}',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                  ),
+                                ReturnQuantityButton(
+                                  quantity: item.quantity,
+                                  unitName: item.unitName,
+                                  onChanged: state.isSubmitting
+                                      ? null
+                                      : (quantity) => cubit.updateItemQuantity(index, quantity),
                                 ),
                                 IconButton(
                                   icon: const Icon(Icons.add, size: 16),
@@ -534,18 +535,19 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'إجمالي القيمة المستردة',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
-                  Text(
-                    'سيتم تحديث المخزون والحسابات المالية فوراً',
-                    style: TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
-                  ),
+                  if (state.taxAmount.isPositive)
+                    Text(
+                      'تشمل ضريبة ${state.taxAmount.formatted}',
+                      style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
+                    ),
                 ],
               ),
             ),

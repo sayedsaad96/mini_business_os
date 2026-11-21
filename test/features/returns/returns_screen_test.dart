@@ -205,6 +205,13 @@ void main() {
       expect(find.text('٢. الأصناف البديلة الجديدة'), findsOneWidget);
       expect(find.text('٣. صافي الفارق المالي'), findsOneWidget);
       expect(find.text('إضافة صنف بديل من الكتالوج'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('تعديل الكمية المرتجعة'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'الكمية'), '١');
+      await tester.tap(find.text('تأكيد الكمية'));
+      await tester.pumpAndSettle();
+      expect(find.text('الإجمالي: ${const Money(5500).formatted}'), findsOneWidget);
     });
 
     testWidgets('SaleDetailScreen displays Return, Exchange, and Void action buttons', (tester) async {

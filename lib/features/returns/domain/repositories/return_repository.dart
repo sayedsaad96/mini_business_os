@@ -5,8 +5,17 @@ import '../../../sales/domain/models/sale_payment.dart';
 import '../models/return_enums.dart';
 import '../models/return_item_record.dart';
 import '../models/return_record.dart';
+import '../models/source_return_pricing.dart';
 
 abstract class ReturnRepository {
+  /// Loads the remaining refundable amounts of verified invoice lines.
+  Future<Map<String, SourceReturnPricing>> loadSourcePricing({
+    required String merchantId,
+    required String branchId,
+    required String invoiceId,
+    required ReturnType type,
+  });
+
   /// Processes a customer sales return ("مرتجع مبيعات").
   /// Atomically inserts return records, updates stock levels (resaleable vs damaged),
   /// refunds cash or customer debt balance, updates source sale status, and logs audit.

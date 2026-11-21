@@ -14,7 +14,11 @@ class ReturnItemRecord {
   final Quantity quantity;
   final Money unitCost;
   final Money unitPrice;
+  /// The amount credited before tax.
   final Money totalAmount;
+
+  /// Null when the posted return only records tax at the invoice level.
+  final Money? taxAmount;
   final ReturnCondition condition;
 
   const ReturnItemRecord({
@@ -30,6 +34,7 @@ class ReturnItemRecord {
     required this.unitCost,
     required this.unitPrice,
     required this.totalAmount,
+    this.taxAmount,
     this.condition = ReturnCondition.resaleable,
   });
 
@@ -54,6 +59,7 @@ class ReturnItemRecord {
     Money? unitCost,
     Money? unitPrice,
     Money? totalAmount,
+    Money? taxAmount,
     ReturnCondition? condition,
   }) {
     return ReturnItemRecord(
@@ -69,6 +75,7 @@ class ReturnItemRecord {
       unitCost: unitCost ?? this.unitCost,
       unitPrice: unitPrice ?? this.unitPrice,
       totalAmount: totalAmount ?? this.totalAmount,
+      taxAmount: taxAmount ?? this.taxAmount,
       condition: condition ?? this.condition,
     );
   }

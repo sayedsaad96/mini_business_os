@@ -16,6 +16,7 @@ import '../../domain/models/exchange_cart.dart';
 import '../../domain/models/return_enums.dart';
 import '../../domain/models/return_item_record.dart';
 import '../../domain/models/return_record.dart';
+import '../../domain/models/source_return_pricing.dart';
 import '../../domain/repositories/return_repository.dart';
 import 'exchange_state.dart';
 
@@ -24,6 +25,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
   final SaleRepository _saleRepo;
   final PartyRepository _partyRepo;
   static const _uuid = Uuid();
+  Map<String, SourceReturnPricing> _sourcePricing = {};
 
   ExchangeCubit({
     required ReturnRepository returnRepository,
@@ -39,7 +41,8 @@ class ExchangeCubit extends Cubit<ExchangeState> {
     required String branchId,
     String? sourceSaleId,
   }) async {
-    emit(state.copyWith(isLoading: true, errorMessage: null));
+    _sourcePricing = {};
+    emit(ExchangeState(isLoading: true, sourceSaleId: sourceSaleId));
     try {
       if (sourceSaleId == null) {
         await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
@@ -63,7 +66,16 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         customerName = sale.customerName;
         sourceOutstanding = sale.remainingAmount;
         final saleItems = await _saleRepo.getSaleItems(sourceSaleId);
-        prefilledReturns = saleItems.map((si) {
+        final pricing = await _returnRepo.loadSourcePricing(
+          merchantId: merchantId, branchId: branchId,
+          invoiceId: sourceSaleId, type: ReturnType.saleReturn,
+        );
+        _sourcePricing = pricing;
+        prefilledReturns = saleItems.where((si) =>
+            pricing[si.id]?.availableQuantity.isPositive ?? false).map((si) {
+          final option = pricing[si.id]!;
+          final quantity = option.availableQuantity;
+          final quote = option.quote(quantity);
           return ReturnItemRecord(
             sourceInvoiceItemId: si.id,
             id: _uuid.v4(),
@@ -73,10 +85,11 @@ class ExchangeCubit extends Cubit<ExchangeState> {
             unitId: si.unitId,
             unitName: si.unitName,
             baseUnitMultiplier: si.baseUnitMultiplier,
-            quantity: si.quantity,
+            quantity: quantity,
             unitCost: si.costPriceSnapshot,
             unitPrice: si.unitPrice,
-            totalAmount: si.totalPrice,
+            totalAmount: quote.subtotal,
+            taxAmount: quote.taxAmount,
             condition: ReturnCondition.resaleable,
           );
         }).toList();
@@ -103,6 +116,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
 
   void addReturnedItem(ReturnItemRecord item) {
     if (state.isSubmitting || isClosed) return;
+    if (state.sourceSaleId != null) return;
     final updated = List<ReturnItemRecord>.from(state.cart.returnedItems)..add(item);
     emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
   }
@@ -112,6 +126,29 @@ class ExchangeCubit extends Cubit<ExchangeState> {
     if (index < 0 || index >= state.cart.returnedItems.length) return;
     final updated = List<ReturnItemRecord>.from(state.cart.returnedItems)..removeAt(index);
     emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
+  }
+
+  void updateReturnedQuantity(String itemId, Quantity quantity) {
+    if (state.isSubmitting || isClosed) return;
+    final updated = List<ReturnItemRecord>.of(state.cart.returnedItems);
+    final index = updated.indexWhere((item) => item.id == itemId);
+    if (index < 0) return;
+    final item = updated[index];
+    final pricing = _sourcePricing[item.sourceInvoiceItemId];
+    if (pricing == null) return;
+    try {
+      final quote = pricing.quote(quantity);
+      updated[index] = item.copyWith(
+        quantity: quantity,
+        totalAmount: quote.subtotal,
+        taxAmount: quote.taxAmount,
+      );
+      emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
+    } on ArgumentError catch (error) {
+      emit(state.copyWith(errorMessage: 'كمية المرتجع غير صالحة: $error'));
+    } on StateError catch (error) {
+      emit(state.copyWith(errorMessage: 'كمية المرتجع غير صالحة: $error'));
+    }
   }
 
   void toggleReturnedItemCondition(int index, ReturnCondition condition) {
@@ -242,7 +279,8 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         returnType: ReturnType.saleReturn,
         partyId: effectiveCustomerId,
         partyName: customerName,
-        subtotal: cart.returnTotal,
+        subtotal: cart.returnSubtotal,
+        taxAmount: cart.returnTax,
         totalAmount: cart.returnTotal,
         refundMethod: RefundMethod.exchange,
         moneyAccountId: netDiff.isZero ? null : accountId,

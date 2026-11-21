@@ -11,6 +11,7 @@ import '../../../sales/domain/repositories/sale_repository.dart';
 import '../../domain/models/return_enums.dart';
 import '../../domain/models/return_item_record.dart';
 import '../../domain/models/return_record.dart';
+import '../../domain/models/source_return_pricing.dart';
 import '../../domain/repositories/return_repository.dart';
 import 'return_state.dart';
 
@@ -20,6 +21,7 @@ class ReturnCubit extends Cubit<ReturnState> {
   final PurchaseRepository _purchaseRepo;
   final PartyRepository _partyRepo;
   static const _uuid = Uuid();
+  Map<String, SourceReturnPricing> _sourcePricing = {};
 
   ReturnCubit({
     required ReturnRepository returnRepository,
@@ -38,7 +40,8 @@ class ReturnCubit extends Cubit<ReturnState> {
     required String merchantId,
     String? branchId,
   }) async {
-    emit(state.copyWith(isLoading: true, errorMessage: null));
+    _sourcePricing = {};
+    emit(ReturnState(isLoading: true, sourceInvoiceId: saleId));
     try {
       final sale = await _saleRepo.getSaleById(saleId);
       if (sale == null || sale.merchantId != merchantId ||
@@ -51,7 +54,16 @@ class ReturnCubit extends Cubit<ReturnState> {
         merchantId: merchantId, branchId: sale.branchId,
       );
 
-      final items = saleItems.map((si) {
+      final pricing = await _returnRepo.loadSourcePricing(
+        merchantId: merchantId, branchId: sale.branchId,
+        invoiceId: saleId, type: ReturnType.saleReturn,
+      );
+      _sourcePricing = pricing;
+      final items = saleItems.where((si) =>
+          pricing[si.id]?.availableQuantity.isPositive ?? false).map((si) {
+        final option = pricing[si.id]!;
+        final quantity = option.availableQuantity;
+        final quote = option.quote(quantity);
         return ReturnItemRecord(
           sourceInvoiceItemId: si.id,
           id: _uuid.v4(),
@@ -61,10 +73,11 @@ class ReturnCubit extends Cubit<ReturnState> {
           unitId: si.unitId,
           unitName: si.unitName,
           baseUnitMultiplier: si.baseUnitMultiplier,
-          quantity: si.quantity,
+          quantity: quantity,
           unitCost: si.costPriceSnapshot,
           unitPrice: si.unitPrice,
-          totalAmount: si.totalPrice,
+          totalAmount: quote.subtotal,
+          taxAmount: quote.taxAmount,
           condition: ReturnCondition.resaleable,
         );
       }).toList();
@@ -94,7 +107,12 @@ class ReturnCubit extends Cubit<ReturnState> {
     required String merchantId,
     String? branchId,
   }) async {
-    emit(state.copyWith(isLoading: true, errorMessage: null));
+    _sourcePricing = {};
+    emit(ReturnState(
+      isLoading: true,
+      sourceInvoiceId: purchaseId,
+      returnType: ReturnType.purchaseReturn,
+    ));
     try {
       final purchase = await _purchaseRepo.getPurchaseById(purchaseId);
       if (purchase == null || purchase.merchantId != merchantId ||
@@ -107,8 +125,18 @@ class ReturnCubit extends Cubit<ReturnState> {
         merchantId: merchantId, branchId: purchase.branchId,
       );
 
-      final items = purchaseItems.map((pi) {
+      final pricing = await _returnRepo.loadSourcePricing(
+        merchantId: merchantId, branchId: purchase.branchId,
+        invoiceId: purchaseId, type: ReturnType.purchaseReturn,
+      );
+      _sourcePricing = pricing;
+      final items = purchaseItems.where((pi) =>
+          pricing[pi.id]?.availableQuantity.isPositive ?? false).map((pi) {
+        final option = pricing[pi.id]!;
+        final quantity = option.availableQuantity;
+        final quote = option.quote(quantity);
         return ReturnItemRecord(
+          sourceInvoiceItemId: pi.id,
           id: _uuid.v4(),
           returnId: '',
           productId: pi.productId,
@@ -116,10 +144,11 @@ class ReturnCubit extends Cubit<ReturnState> {
           unitId: pi.unitId,
           unitName: pi.unitName,
           baseUnitMultiplier: pi.baseUnitMultiplier,
-          quantity: pi.quantity,
+          quantity: quantity,
           unitCost: pi.unitCost,
           unitPrice: pi.unitCost,
-          totalAmount: pi.totalCost,
+          totalAmount: quote.subtotal,
+          taxAmount: quote.taxAmount,
           condition: ReturnCondition.resaleable,
         );
       }).toList();
@@ -150,7 +179,8 @@ class ReturnCubit extends Cubit<ReturnState> {
     required String branchId,
     ReturnType returnType = ReturnType.saleReturn,
   }) async {
-    emit(state.copyWith(isLoading: true, errorMessage: null));
+    _sourcePricing = {};
+    emit(const ReturnState(isLoading: true));
     try {
       final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
       final defaultAccount = accounts.where((a) => a.type == MoneyAccountType.cash).firstOrNull ??
@@ -174,12 +204,21 @@ class ReturnCubit extends Cubit<ReturnState> {
     final updatedList = List<ReturnItemRecord>.from(state.items);
     final current = updatedList[index];
 
-    final total = Money((current.unitPrice.minorUnits * newQty.toDouble()).round());
-    updatedList[index] = current.copyWith(
-      quantity: newQty,
-      totalAmount: total,
-    );
-    emit(state.copyWith(items: updatedList));
+    try {
+      final option = _sourcePricing[current.sourceInvoiceItemId];
+      final quote = option?.quote(newQty);
+      final total = quote?.subtotal ?? Money((current.unitPrice.minorUnits * newQty.toDouble()).round());
+      updatedList[index] = current.copyWith(
+        quantity: newQty,
+        totalAmount: total,
+        taxAmount: quote?.taxAmount,
+      );
+      emit(state.copyWith(items: updatedList));
+    } on ArgumentError catch (e) {
+      emit(state.copyWith(errorMessage: 'كمية المرتجع غير صالحة: $e'));
+    } on StateError catch (e) {
+      emit(state.copyWith(errorMessage: 'كمية المرتجع غير صالحة: $e'));
+    }
   }
 
   void toggleItemCondition(int index, ReturnCondition condition) {
@@ -199,6 +238,7 @@ class ReturnCubit extends Cubit<ReturnState> {
 
   void addItem(ReturnItemRecord item) {
     if (state.isSubmitting || isClosed) return;
+    if (state.sourceInvoiceId != null) return;
     final updatedList = List<ReturnItemRecord>.from(state.items)..add(item);
     emit(state.copyWith(items: updatedList));
   }
@@ -228,11 +268,13 @@ class ReturnCubit extends Cubit<ReturnState> {
       emit(state.copyWith(errorMessage: 'يرجى اختيار صنف واحد على الأقل للإرجاع'));
       return;
     }
-    if (state.totalAmount.minorUnits <= 0) {
+    final total = state.totalAmount;
+    if (total.isNegative || (total.isZero && _sourcePricing.isEmpty)) {
       emit(state.copyWith(errorMessage: 'إجمالي المرتجع يجب أن يكون أكبر من الصفر'));
       return;
     }
-    if (state.refundMethod == RefundMethod.cash && (state.selectedMoneyAccountId == null || state.selectedMoneyAccountId!.isEmpty)) {
+    if (total.isPositive && state.refundMethod == RefundMethod.cash &&
+        (state.selectedMoneyAccountId == null || state.selectedMoneyAccountId!.isEmpty)) {
       emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة المسحوب منها'));
       return;
     }
@@ -251,7 +293,8 @@ class ReturnCubit extends Cubit<ReturnState> {
         sourceInvoiceNumber: state.sourceInvoiceNumber,
         partyId: state.partyId,
         partyName: state.partyName,
-        subtotal: state.totalAmount,
+        subtotal: state.subtotal,
+        taxAmount: state.taxAmount,
         totalAmount: state.totalAmount,
         refundMethod: state.refundMethod,
         moneyAccountId: state.selectedMoneyAccountId,

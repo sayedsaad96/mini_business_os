@@ -100,7 +100,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   String? _backupPath;
   String? _databasePath;
@@ -139,7 +139,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 14 || to != 15) {
+          if (currentVersion != from || from < 1 || from > 15 || to != 16) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -244,13 +244,18 @@ class AppDatabase extends _$AppDatabase {
             }
           }
           if (from < 14) await m.createTable(invoiceRevisions);
-          if (legacyTables == null || legacyTables.contains('sale_items')) {
+          if (from < 15 &&
+              (legacyTables == null || legacyTables.contains('sale_items'))) {
             await m.addColumn(saleItems, saleItems.invoiceDiscountShare);
             await m.addColumn(saleItems, saleItems.lineTaxAmount);
           }
-          if (legacyTables == null || legacyTables.contains('purchase_items')) {
+          if (from < 15 &&
+              (legacyTables == null || legacyTables.contains('purchase_items'))) {
             await m.addColumn(purchaseItems, purchaseItems.invoiceDiscountShare);
             await m.addColumn(purchaseItems, purchaseItems.lineTaxAmount);
+          }
+          if (legacyTables == null || legacyTables.contains('return_items')) {
+            await m.addColumn(returnItems, returnItems.lineTaxAmount);
           }
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
@@ -260,7 +265,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 15');
+          await customStatement('PRAGMA user_version = 16');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -522,6 +527,7 @@ class AppDatabase extends _$AppDatabase {
         includeV9: version >= 9,
         includeV10: version >= 10,
         includeV13: version >= 13,
+        includeV15: version >= 15,
       );
     }
   }
@@ -604,14 +610,16 @@ class AppDatabase extends _$AppDatabase {
     bool includeV9 = false,
     bool includeV10 = false,
     bool includeV13 = false,
+    bool includeV15 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
       if (!includeV13 && name == 'policy_limits') 'revision',
-      if (name == 'sale_items' || name == 'purchase_items') ...{
+      if (!includeV15 && (name == 'sale_items' || name == 'purchase_items')) ...{
         'invoice_discount_share',
         'line_tax_amount',
       },
+      if (name == 'return_items') 'line_tax_amount',
       if (!includeV8 && name == 'customers') ...{'branch_id', 'is_walk_in'},
       if (!includeV8 && name == 'suppliers') 'branch_id',
       if (!includeV9 && {'products', 'categories', 'units'}.contains(name))

@@ -22,6 +22,7 @@ class ReturnItems extends Table {
   IntColumn get unitPrice =>
       integer()(); // minor units (selling/purchase price)
   IntColumn get totalAmount => integer()(); // minor units
+  IntColumn get lineTaxAmount => integer().nullable()();
   TextColumn get condition => text().withDefault(
     const Constant('resaleable'),
   )(); // 'resaleable', 'damaged'

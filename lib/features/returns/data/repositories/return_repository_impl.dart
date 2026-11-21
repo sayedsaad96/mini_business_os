@@ -22,8 +22,10 @@ import '../../domain/models/return_enums.dart';
 import '../../domain/models/exchange_settlement.dart';
 import '../../domain/models/return_item_record.dart';
 import '../../domain/models/return_record.dart';
+import '../../domain/models/source_return_pricing.dart';
 import '../../domain/repositories/return_repository.dart';
 import '../services/return_posting.dart';
+import '../services/source_return_pricing_loader.dart';
 
 class ReturnRepositoryImpl implements ReturnRepository {
   final AppDatabase _db;
@@ -39,6 +41,19 @@ class ReturnRepositoryImpl implements ReturnRepository {
 
   ReturnRepositoryImpl.forTesting(this._db, this._saleRepository)
     : _posting = null;
+
+  @override
+  Future<Map<String, SourceReturnPricing>> loadSourcePricing({
+    required String merchantId,
+    required String branchId,
+    required String invoiceId,
+    required ReturnType type,
+  }) => _db.transaction(() => SourceReturnPricingLoader(_db).load(
+    merchantId: merchantId,
+    branchId: branchId,
+    invoiceId: invoiceId,
+    type: type,
+  ));
 
   @override
   Future<String> processSaleReturn({
@@ -84,6 +99,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
         returnRecord,
         effectiveSaleId,
       );
+      if (posting == null) {
+        await SourceReturnPricingLoader(_db).validate(returnRecord, items, effectiveSaleId);
+      }
       // 1. Generate return number
       final returnNum = returnRecord.returnNumber.isNotEmpty
           ? returnRecord.returnNumber
@@ -143,6 +161,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 unitCost: item.unitCost.minorUnits,
                 unitPrice: item.unitPrice.minorUnits,
                 totalAmount: item.totalAmount.minorUnits,
+                lineTaxAmount: Value(item.taxAmount?.minorUnits),
                 condition: Value(item.condition.name),
               ),
             );
@@ -228,7 +247,8 @@ class ReturnRepositoryImpl implements ReturnRepository {
           supplierRefund: false,
           posting: posting,
         );
-      } else if (returnRecord.refundMethod == RefundMethod.customerBalance) {
+      } else if (returnRecord.refundMethod == RefundMethod.customerBalance &&
+          !returnRecord.totalAmount.isZero) {
         if (customer == null || customer.isWalkIn) {
           throw StateError('رد الرصيد يحتاج عميلًا مسجّلًا لهذا الفرع');
         }
@@ -265,7 +285,8 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
 
       if (source != null &&
-          returnRecord.refundMethod == RefundMethod.customerBalance) {
+          returnRecord.refundMethod == RefundMethod.customerBalance &&
+          returnRecord.totalAmount.isPositive) {
         await PaymentAllocator(_db).releaseExcess(
           (
             merchantId: source.merchantId,
@@ -360,6 +381,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
         returnRecord,
         effectivePurId,
       );
+      if (posting == null) {
+        await SourceReturnPricingLoader(_db).validate(returnRecord, items, effectivePurId);
+      }
       // 1. Generate return number
       final returnNum = returnRecord.returnNumber.isNotEmpty
           ? returnRecord.returnNumber
@@ -402,6 +426,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ReturnItemsCompanion.insert(
                 id: item.id,
                 returnId: returnRecord.id,
+                sourceInvoiceItemId: Value(item.sourceInvoiceItemId),
                 quantityScale: Value(item.quantity.scale),
                 productId: item.productId,
                 productName: item.productName,
@@ -412,6 +437,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 unitCost: item.unitCost.minorUnits,
                 unitPrice: item.unitPrice.minorUnits,
                 totalAmount: item.totalAmount.minorUnits,
+                lineTaxAmount: Value(item.taxAmount?.minorUnits),
                 condition: Value(item.condition.name),
               ),
             );
@@ -468,7 +494,8 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
 
       // 4. Settle supplier refund
-      if (returnRecord.refundMethod == RefundMethod.customerBalance) {
+      if (returnRecord.refundMethod == RefundMethod.customerBalance &&
+          !returnRecord.totalAmount.isZero) {
         if (supplier == null) {
           throw StateError('رد الرصيد يحتاج موردًا مسجّلًا لهذا الفرع');
         }
@@ -508,7 +535,8 @@ class ReturnRepositoryImpl implements ReturnRepository {
       }
 
       if (source != null &&
-          returnRecord.refundMethod == RefundMethod.customerBalance) {
+          returnRecord.refundMethod == RefundMethod.customerBalance &&
+          returnRecord.totalAmount.isPositive) {
         await PaymentAllocator(_db).releaseExcess(
           (
             merchantId: source.merchantId,
@@ -1302,6 +1330,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
         if (paying) account!,
         ?exchangeAccountId,
       ],
+      validateNewDraft: () => SourceReturnPricingLoader(_db).validate(record, items, sourceId),
       apply: (context) async {
         await apply(context);
         final row = await (_db.select(
@@ -1320,6 +1349,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
                   'quantity': item.quantity.rawValue,
                   'quantity_scale': item.quantity.scale,
                   'amount': item.totalAmount.minorUnits,
+                  if (item.taxAmount != null) 'tax_amount': item.taxAmount!.minorUnits,
                   'condition': item.condition.name,
                 },
             ],
@@ -1359,6 +1389,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 item.totalAmount,
                 item.unitPrice,
                 item.unitCost,
+                ?item.taxAmount,
               ].any((money) => money.isNegative || money.currency != currency),
         )) {
       throw ArgumentError('تفاصيل المرتجع غير صالحة للترحيل');
@@ -1371,6 +1402,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
         total + BigInt.from(record.taxAmount.minorUnits) !=
             BigInt.from(record.totalAmount.minorUnits)) {
       throw StateError('إجمالي المرتجع لا يطابق قيمة البنود');
+    }
+    if (items.any((item) => item.taxAmount != null) &&
+        items.fold(BigInt.zero, (sum, item) =>
+            sum + BigInt.from(item.taxAmount?.minorUnits ?? 0)) !=
+            BigInt.from(record.taxAmount.minorUnits)) {
+      throw StateError('ضريبة المرتجع لا تطابق مجموع ضريبة البنود');
     }
   }
 
@@ -1766,6 +1803,7 @@ class ReturnRepositoryImpl implements ReturnRepository {
       unitName: entry.unitName,
       baseUnitMultiplier: entry.baseUnitMultiplier,
       sourceInvoiceItemId: entry.sourceInvoiceItemId,
+      taxAmount: entry.lineTaxAmount == null ? null : Money(entry.lineTaxAmount!),
       quantity: Quantity(entry.quantity, scale: entry.quantityScale ?? 1000),
       unitCost: Money(entry.unitCost),
       unitPrice: Money(entry.unitPrice),

@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
+import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
 import 'package:mini_business_os/features/returns/data/repositories/return_repository_impl.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_enums.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
@@ -117,6 +119,113 @@ void main() {
   });
 
   group('ReturnRepositoryImpl Integration Tests', () {
+    test('linked sale returns reject overcredits and refund exact net and tax across partial returns', () async {
+      await db.into(db.sales).insert(SalesCompanion.insert(
+        id: 'priced-sale', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'PRICE', customerId: 'cust-1', subtotal: 100,
+        discountAmount: const Value(2), taxAmount: const Value(2), totalAmount: 100,
+      ));
+      await db.into(db.saleItems).insert(SaleItemsCompanion.insert(
+        id: 'priced-line', saleId: 'priced-sale', productId: 'prod-milk',
+        productName: 'Milk', unitId: 'u-piece', unitName: 'Piece',
+        quantityValue: 3, quantityScale: 1, unitPrice: 34,
+        discountAmount: const Value(2), totalPrice: 100,
+        invoiceDiscountShare: const Value(2), lineTaxAmount: const Value(2),
+      ));
+      Future<String> refund(String id, int net, int tax) => returnRepo.processSaleReturn(
+        returnRecord: ReturnRecord(
+          id: id, merchantId: merchantId, branchId: branchId,
+          returnNumber: '', returnType: ReturnType.saleReturn,
+          sourceInvoiceId: 'priced-sale', subtotal: Money(net),
+          taxAmount: Money(tax), totalAmount: Money(net + tax),
+          refundMethod: RefundMethod.customerBalance, createdAt: DateTime.now(),
+        ),
+        items: [ReturnItemRecord(
+          id: '$id-line', returnId: id, sourceInvoiceItemId: 'priced-line',
+          productId: 'prod-milk', productName: 'Milk', unitId: 'u-piece',
+          quantity: const Quantity(1), unitCost: const Money(3200), unitPrice: const Money(34),
+          totalAmount: Money(net), taxAmount: Money(tax),
+        )],
+      );
+      await expectLater(refund('inflated', 34, 1), throwsStateError);
+      expect(await db.select(db.returns).get(), isEmpty);
+      expect((await db.select(db.customers).getSingle()).currentBalance, 50000);
+      await refund('first', 33, 1);
+      final backup = await BackupSerializer(db).serialize(merchantId: merchantId);
+      await BackupDeserializer.forTesting(db).restore(backup);
+      final amounts = await returnRepo.loadSourcePricing(
+        merchantId: merchantId, branchId: branchId,
+        type: ReturnType.saleReturn, invoiceId: 'priced-sale',
+      );
+      expect(amounts['priced-line']!.availableQuantity, const Quantity(2));
+      expect(amounts['priced-line']!.quote(const Quantity(1)),
+        (subtotal: const Money(32), taxAmount: const Money(0)));
+      await refund('second', 32, 0);
+      await refund('last', 33, 1);
+      await expectLater(refund('too-many', 33, 1), throwsStateError);
+      final returns = await db.select(db.returns).get();
+      expect(returns.fold(0, (sum, row) => sum + row.subtotal), 98);
+      expect(returns.fold(0, (sum, row) => sum + row.taxAmount), 2);
+      expect(returns.fold(0, (sum, row) => sum + row.totalAmount), 100);
+      expect((await db.select(db.customers).getSingle()).currentBalance, 49900);
+    });
+
+    test('linked purchase returns track their source and reject quantities beyond it', () async {
+      await db.into(db.purchases).insert(PurchasesCompanion.insert(
+        id: 'priced-purchase', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'PRICE', supplierId: 'supp-1', subtotal: 300,
+        discountAmount: const Value(30), taxAmount: const Value(6), totalAmount: 276,
+      ));
+      await db.into(db.purchaseItems).insert(PurchaseItemsCompanion.insert(
+        id: 'priced-purchase-line', purchaseId: 'priced-purchase', productId: 'prod-milk',
+        productName: 'Milk', unitId: 'u-piece', unitName: 'Piece',
+        quantityValue: 3, quantityScale: 1, unitCost: 100, totalCost: 300,
+        invoiceDiscountShare: const Value(30), lineTaxAmount: const Value(6),
+      ));
+      Future<String> refund(String id) => returnRepo.processPurchaseReturn(
+        returnRecord: ReturnRecord(
+          id: id, merchantId: merchantId, branchId: branchId,
+          returnNumber: '', returnType: ReturnType.purchaseReturn, sourceInvoiceId: 'priced-purchase',
+          subtotal: const Money(180), taxAmount: const Money(4), totalAmount: const Money(184),
+          refundMethod: RefundMethod.customerBalance, createdAt: DateTime.now(),
+        ),
+        items: [ReturnItemRecord(
+          id: '$id-line', returnId: id, sourceInvoiceItemId: 'priced-purchase-line',
+          productId: 'prod-milk', productName: 'Milk', unitId: 'u-piece',
+          quantity: const Quantity(2000, scale: 1000), unitCost: const Money(100),
+          unitPrice: const Money(100), totalAmount: const Money(180), taxAmount: const Money(4),
+        )],
+      );
+      expect(await refund('purchase-return'), 'purchase-return');
+      await expectLater(refund('exceeds-source'), throwsStateError);
+      final row = await db.select(db.returnItems).getSingle();
+      expect(row.sourceInvoiceItemId, 'priced-purchase-line');
+      expect(row.lineTaxAmount, 4);
+      expect((await db.select(db.stockLevels).getSingle()).currentQuantityValue, BigInt.from(8000));
+      expect((await db.select(db.suppliers).getSingle()).currentBalance, 199816);
+    });
+
+    test('does not guess tax for a linked invoice with an unallocated header tax', () async {
+      await db.into(db.sales).insert(SalesCompanion.insert(
+        id: 'unallocated-tax', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: 'UNCLEAR', customerId: 'cust-1', subtotal: 200,
+        taxAmount: const Value(10), totalAmount: 210,
+      ));
+      for (final id in ['one', 'two']) {
+        await db.into(db.saleItems).insert(SaleItemsCompanion.insert(
+          id: id, saleId: 'unallocated-tax', productId: 'prod-milk',
+          productName: 'Milk', unitId: 'u-piece', unitName: 'Piece',
+          quantityValue: 1, quantityScale: 1, unitPrice: 100, totalPrice: 100,
+          invoiceDiscountShare: const Value(0),
+        ));
+      }
+      await expectLater(returnRepo.loadSourcePricing(
+        merchantId: merchantId, branchId: branchId,
+        invoiceId: 'unallocated-tax', type: ReturnType.saleReturn,
+      ), throwsStateError);
+      expect(await db.select(db.returns).get(), isEmpty);
+    });
+
     test('a linked return cannot alter an invoice from another branch', () async {
       await db.into(db.branches).insert(BranchesCompanion.insert(
         id: 'other', merchantId: merchantId, branchCode: 'B2', name: 'Other',
@@ -181,23 +290,25 @@ void main() {
       // reverses the previously tracked issue.
       await (db.update(db.products)..where((p) => p.id.equals('prod-milk')))
           .write(const ProductsCompanion(trackStock: Value(false)));
-      Future<void> addReturn(String id, int raw, ReturnCondition condition) async {
+      Future<void> addReturn(String id, int raw, ReturnCondition condition, {int? amount}) async {
+        final net = Money(amount ?? raw ~/ 1000);
         await returnRepo.processSaleReturn(
           returnRecord: ReturnRecord(
             id: id, merchantId: merchantId, branchId: branchId,
             returnNumber: id, returnType: ReturnType.saleReturn,
-            sourceInvoiceId: 'sale-alloc', subtotal: const Money(0),
-            totalAmount: const Money(0), refundMethod: RefundMethod.cash,
+            sourceInvoiceId: 'sale-alloc', subtotal: net,
+            totalAmount: net, refundMethod: RefundMethod.customerBalance,
             createdAt: DateTime.now(),
           ),
           items: [ReturnItemRecord(
             id: '$id-item', returnId: id, sourceInvoiceItemId: 'line-alloc',
-            productId: 'prod-milk', productName: 'Milk',
+            productId: 'prod-milk', productName: 'Milk', unitId: 'u-piece',
             quantity: Quantity(raw, scale: 1000), unitCost: const Money(0),
-            unitPrice: const Money(0), totalAmount: const Money(0), condition: condition,
+            unitPrice: const Money(1), totalAmount: net, condition: condition,
           )],
         );
       }
+      await expectLater(addReturn('inflated-old-line', 1000, ReturnCondition.damaged, amount: 2), throwsStateError);
       await addReturn('return-damaged', 1000, ReturnCondition.damaged);
       await addReturn('return-good', 2000, ReturnCondition.resaleable);
       final items = await db.select(db.returnItems).get();

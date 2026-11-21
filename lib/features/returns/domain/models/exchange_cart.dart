@@ -17,12 +17,17 @@ class ExchangeCart {
   });
 
   /// Total value of items being returned by customer
-  Money get returnTotal {
+  Money get returnSubtotal {
     return returnedItems.fold(
       const Money(0),
       (sum, item) => sum + item.totalAmount,
     );
   }
+
+  Money get returnTax => returnedItems.fold(
+    const Money(0), (sum, item) => sum + (item.taxAmount ?? const Money(0)),
+  );
+  Money get returnTotal => returnSubtotal + returnTax;
 
   /// Total value of new replacement items chosen by customer
   Money get replacementTotal {

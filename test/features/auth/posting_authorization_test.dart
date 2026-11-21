@@ -143,10 +143,11 @@ void main() {
     String? notes,
     String id = 'sale',
     int paid = 0,
+    int tax = 0,
   }) {
     final now = DateTime(2026, 11, 20);
     final subtotal = Money(2000 - priceCut);
-    final total = Money(2000 - priceCut - discount);
+    final total = Money(2000 - priceCut - discount + tax);
     return getIt<SaleRepository>().checkoutSale(
       sale: SaleInvoice(
         id: id,
@@ -158,7 +159,7 @@ void main() {
         deviceId: deviceId,
         subtotal: subtotal,
         discountAmount: Money(discount),
-        taxAmount: const Money(0),
+        taxAmount: Money(tax),
         totalAmount: total,
         paidAmount: Money(paid),
         remainingAmount: total - Money(paid),
@@ -408,7 +409,7 @@ void main() {
   test('exchange first clears source debt and posts the same net collection only once', () async {
     await seedExpenseAccount('drawer', type: 'cash');
     await enter(await createStaff(UserRole.cashier));
-    await post();
+    await post(discount: 2, tax: 7);
     await getIt<ShiftRepository>().openShift(
       merchantId: 'merchant',
       branchId: 'branch',
@@ -423,8 +424,9 @@ void main() {
       sourceInvoiceId: 'sale',
       returnType: ReturnType.saleReturn,
       partyId: 'customer',
-      subtotal: const Money(2000),
-      totalAmount: const Money(2000),
+      subtotal: const Money(1998),
+      taxAmount: const Money(7),
+      totalAmount: const Money(2005),
       refundMethod: RefundMethod.exchange,
       moneyAccountId: 'drawer',
       createdAt: date,
@@ -459,7 +461,8 @@ void main() {
               quantity: Quantity(1),
               unitCost: Money(1000),
               unitPrice: Money(2000),
-              totalAmount: Money(2000),
+              totalAmount: Money(1998),
+              taxAmount: Money(7),
             ),
           ],
           newSale: replacement,
@@ -495,6 +498,7 @@ void main() {
     expect(await db.select(db.returns).get(), isEmpty);
     expect(await apply(const Money(2000)), 'replacement');
     expect(await apply(const Money(2000)), 'replacement');
+    expect((await db.select(db.returnItems).getSingle()).lineTaxAmount, 7);
     final source = (await getIt<SaleRepository>().getSaleById('sale'))!;
     expect(source.remainingAmount, const Money(0));
     expect((await db.select(db.customers).getSingle()).currentBalance, 0);

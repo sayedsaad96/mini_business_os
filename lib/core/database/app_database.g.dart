@@ -18825,6 +18825,17 @@ class $ReturnItemsTable extends ReturnItems
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _lineTaxAmountMeta = const VerificationMeta(
+    'lineTaxAmount',
+  );
+  @override
+  late final GeneratedColumn<int> lineTaxAmount = GeneratedColumn<int>(
+    'line_tax_amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _conditionMeta = const VerificationMeta(
     'condition',
   );
@@ -18853,6 +18864,7 @@ class $ReturnItemsTable extends ReturnItems
     unitCost,
     unitPrice,
     totalAmount,
+    lineTaxAmount,
     condition,
   ];
   @override
@@ -18982,6 +18994,15 @@ class $ReturnItemsTable extends ReturnItems
     } else if (isInserting) {
       context.missing(_totalAmountMeta);
     }
+    if (data.containsKey('line_tax_amount')) {
+      context.handle(
+        _lineTaxAmountMeta,
+        lineTaxAmount.isAcceptableOrUnknown(
+          data['line_tax_amount']!,
+          _lineTaxAmountMeta,
+        ),
+      );
+    }
     if (data.containsKey('condition')) {
       context.handle(
         _conditionMeta,
@@ -19053,6 +19074,10 @@ class $ReturnItemsTable extends ReturnItems
         DriftSqlType.int,
         data['${effectivePrefix}total_amount'],
       )!,
+      lineTaxAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}line_tax_amount'],
+      ),
       condition: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}condition'],
@@ -19081,6 +19106,7 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
   final int unitCost;
   final int unitPrice;
   final int totalAmount;
+  final int? lineTaxAmount;
   final String condition;
   const ReturnItemEntry({
     required this.id,
@@ -19097,6 +19123,7 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     required this.unitCost,
     required this.unitPrice,
     required this.totalAmount,
+    this.lineTaxAmount,
     required this.condition,
   });
   @override
@@ -19128,6 +19155,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     map['unit_cost'] = Variable<int>(unitCost);
     map['unit_price'] = Variable<int>(unitPrice);
     map['total_amount'] = Variable<int>(totalAmount);
+    if (!nullToAbsent || lineTaxAmount != null) {
+      map['line_tax_amount'] = Variable<int>(lineTaxAmount);
+    }
     map['condition'] = Variable<String>(condition);
     return map;
   }
@@ -19158,6 +19188,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
       unitCost: Value(unitCost),
       unitPrice: Value(unitPrice),
       totalAmount: Value(totalAmount),
+      lineTaxAmount: lineTaxAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lineTaxAmount),
       condition: Value(condition),
     );
   }
@@ -19186,6 +19219,7 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
       unitCost: serializer.fromJson<int>(json['unitCost']),
       unitPrice: serializer.fromJson<int>(json['unitPrice']),
       totalAmount: serializer.fromJson<int>(json['totalAmount']),
+      lineTaxAmount: serializer.fromJson<int?>(json['lineTaxAmount']),
       condition: serializer.fromJson<String>(json['condition']),
     );
   }
@@ -19209,6 +19243,7 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
       'unitCost': serializer.toJson<int>(unitCost),
       'unitPrice': serializer.toJson<int>(unitPrice),
       'totalAmount': serializer.toJson<int>(totalAmount),
+      'lineTaxAmount': serializer.toJson<int?>(lineTaxAmount),
       'condition': serializer.toJson<String>(condition),
     };
   }
@@ -19228,6 +19263,7 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     int? unitCost,
     int? unitPrice,
     int? totalAmount,
+    Value<int?> lineTaxAmount = const Value.absent(),
     String? condition,
   }) => ReturnItemEntry(
     id: id ?? this.id,
@@ -19250,6 +19286,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     unitCost: unitCost ?? this.unitCost,
     unitPrice: unitPrice ?? this.unitPrice,
     totalAmount: totalAmount ?? this.totalAmount,
+    lineTaxAmount: lineTaxAmount.present
+        ? lineTaxAmount.value
+        : this.lineTaxAmount,
     condition: condition ?? this.condition,
   );
   ReturnItemEntry copyWithCompanion(ReturnItemsCompanion data) {
@@ -19280,6 +19319,9 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
       totalAmount: data.totalAmount.present
           ? data.totalAmount.value
           : this.totalAmount,
+      lineTaxAmount: data.lineTaxAmount.present
+          ? data.lineTaxAmount.value
+          : this.lineTaxAmount,
       condition: data.condition.present ? data.condition.value : this.condition,
     );
   }
@@ -19301,6 +19343,7 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
           ..write('unitCost: $unitCost, ')
           ..write('unitPrice: $unitPrice, ')
           ..write('totalAmount: $totalAmount, ')
+          ..write('lineTaxAmount: $lineTaxAmount, ')
           ..write('condition: $condition')
           ..write(')'))
         .toString();
@@ -19322,6 +19365,7 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
     unitCost,
     unitPrice,
     totalAmount,
+    lineTaxAmount,
     condition,
   );
   @override
@@ -19342,6 +19386,7 @@ class ReturnItemEntry extends DataClass implements Insertable<ReturnItemEntry> {
           other.unitCost == this.unitCost &&
           other.unitPrice == this.unitPrice &&
           other.totalAmount == this.totalAmount &&
+          other.lineTaxAmount == this.lineTaxAmount &&
           other.condition == this.condition);
 }
 
@@ -19360,6 +19405,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
   final Value<int> unitCost;
   final Value<int> unitPrice;
   final Value<int> totalAmount;
+  final Value<int?> lineTaxAmount;
   final Value<String> condition;
   final Value<int> rowid;
   const ReturnItemsCompanion({
@@ -19377,6 +19423,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     this.unitCost = const Value.absent(),
     this.unitPrice = const Value.absent(),
     this.totalAmount = const Value.absent(),
+    this.lineTaxAmount = const Value.absent(),
     this.condition = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -19395,6 +19442,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     required int unitCost,
     required int unitPrice,
     required int totalAmount,
+    this.lineTaxAmount = const Value.absent(),
     this.condition = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -19420,6 +19468,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     Expression<int>? unitCost,
     Expression<int>? unitPrice,
     Expression<int>? totalAmount,
+    Expression<int>? lineTaxAmount,
     Expression<String>? condition,
     Expression<int>? rowid,
   }) {
@@ -19441,6 +19490,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
       if (unitCost != null) 'unit_cost': unitCost,
       if (unitPrice != null) 'unit_price': unitPrice,
       if (totalAmount != null) 'total_amount': totalAmount,
+      if (lineTaxAmount != null) 'line_tax_amount': lineTaxAmount,
       if (condition != null) 'condition': condition,
       if (rowid != null) 'rowid': rowid,
     });
@@ -19461,6 +19511,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     Value<int>? unitCost,
     Value<int>? unitPrice,
     Value<int>? totalAmount,
+    Value<int?>? lineTaxAmount,
     Value<String>? condition,
     Value<int>? rowid,
   }) {
@@ -19480,6 +19531,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
       unitCost: unitCost ?? this.unitCost,
       unitPrice: unitPrice ?? this.unitPrice,
       totalAmount: totalAmount ?? this.totalAmount,
+      lineTaxAmount: lineTaxAmount ?? this.lineTaxAmount,
       condition: condition ?? this.condition,
       rowid: rowid ?? this.rowid,
     );
@@ -19534,6 +19586,9 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
     if (totalAmount.present) {
       map['total_amount'] = Variable<int>(totalAmount.value);
     }
+    if (lineTaxAmount.present) {
+      map['line_tax_amount'] = Variable<int>(lineTaxAmount.value);
+    }
     if (condition.present) {
       map['condition'] = Variable<String>(condition.value);
     }
@@ -19560,6 +19615,7 @@ class ReturnItemsCompanion extends UpdateCompanion<ReturnItemEntry> {
           ..write('unitCost: $unitCost, ')
           ..write('unitPrice: $unitPrice, ')
           ..write('totalAmount: $totalAmount, ')
+          ..write('lineTaxAmount: $lineTaxAmount, ')
           ..write('condition: $condition, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -50559,6 +50615,7 @@ typedef $$ReturnItemsTableCreateCompanionBuilder =
       required int unitCost,
       required int unitPrice,
       required int totalAmount,
+      Value<int?> lineTaxAmount,
       Value<String> condition,
       Value<int> rowid,
     });
@@ -50578,6 +50635,7 @@ typedef $$ReturnItemsTableUpdateCompanionBuilder =
       Value<int> unitCost,
       Value<int> unitPrice,
       Value<int> totalAmount,
+      Value<int?> lineTaxAmount,
       Value<String> condition,
       Value<int> rowid,
     });
@@ -50687,6 +50745,11 @@ class $$ReturnItemsTableFilterComposer
 
   ColumnFilters<int> get totalAmount => $composableBuilder(
     column: $table.totalAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -50811,6 +50874,11 @@ class $$ReturnItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get condition => $composableBuilder(
     column: $table.condition,
     builder: (column) => ColumnOrderings(column),
@@ -50920,6 +50988,11 @@ class $$ReturnItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get lineTaxAmount => $composableBuilder(
+    column: $table.lineTaxAmount,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get condition =>
       $composableBuilder(column: $table.condition, builder: (column) => column);
 
@@ -51012,6 +51085,7 @@ class $$ReturnItemsTableTableManager
                 Value<int> unitCost = const Value.absent(),
                 Value<int> unitPrice = const Value.absent(),
                 Value<int> totalAmount = const Value.absent(),
+                Value<int?> lineTaxAmount = const Value.absent(),
                 Value<String> condition = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ReturnItemsCompanion(
@@ -51029,6 +51103,7 @@ class $$ReturnItemsTableTableManager
                 unitCost: unitCost,
                 unitPrice: unitPrice,
                 totalAmount: totalAmount,
+                lineTaxAmount: lineTaxAmount,
                 condition: condition,
                 rowid: rowid,
               ),
@@ -51048,6 +51123,7 @@ class $$ReturnItemsTableTableManager
                 required int unitCost,
                 required int unitPrice,
                 required int totalAmount,
+                Value<int?> lineTaxAmount = const Value.absent(),
                 Value<String> condition = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ReturnItemsCompanion.insert(
@@ -51065,6 +51141,7 @@ class $$ReturnItemsTableTableManager
                 unitCost: unitCost,
                 unitPrice: unitPrice,
                 totalAmount: totalAmount,
+                lineTaxAmount: lineTaxAmount,
                 condition: condition,
                 rowid: rowid,
               ),

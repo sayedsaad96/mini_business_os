@@ -18,6 +18,7 @@ import '../../../sales/domain/models/sale_payment.dart';
 import '../../domain/models/return_enums.dart';
 import '../cubit/exchange_cubit.dart';
 import '../cubit/exchange_state.dart';
+import '../widgets/return_quantity_button.dart';
 
 class ExchangeScreen extends StatelessWidget {
   final String? saleId;
@@ -266,6 +267,8 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                   'الإجمالي: ${state.cart.returnTotal.formatted}',
                   style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.roseDanger, fontSize: 14),
                 ),
+                if (state.cart.returnTax.isPositive)
+                  Text('تشمل ضريبة ${state.cart.returnTax.formatted}'),
               ],
             ),
             const Divider(height: 20),
@@ -293,10 +296,19 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                            Text(
-                              '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
-                              style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                            ),
+                            if (item.sourceInvoiceItemId != null)
+                              ReturnQuantityButton(
+                                quantity: item.quantity,
+                                unitName: item.unitName,
+                                onChanged: state.isSubmitting
+                                    ? null
+                                    : (quantity) => cubit.updateReturnedQuantity(item.id, quantity),
+                              )
+                            else
+                              Text(
+                                '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
+                                style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                              ),
                             const SizedBox(height: 4),
                             Wrap(
                               spacing: 6,

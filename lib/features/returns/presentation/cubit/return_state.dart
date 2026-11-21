@@ -38,9 +38,9 @@ class ReturnState {
     this.createdReturnId,
   });
 
-  Money get totalAmount {
-    return items.fold(const Money(0), (sum, item) => sum + item.totalAmount);
-  }
+  Money get subtotal => items.fold(const Money(0), (sum, item) => sum + item.totalAmount);
+  Money get taxAmount => items.fold(const Money(0), (sum, item) => sum + (item.taxAmount ?? const Money(0)));
+  Money get totalAmount => subtotal + taxAmount;
 
   ReturnState copyWith({
     bool? isLoading,

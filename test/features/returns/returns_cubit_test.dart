@@ -169,6 +169,10 @@ void main() {
       expect(cubit.state.items.first.quantity.rawValue, 5000);
       expect(cubit.state.totalAmount, const Money(10000));
 
+      cubit.updateItemQuantity(0, const Quantity(500, scale: 1000));
+      expect(cubit.state.items.first.quantity.rawValue, 500);
+      expect(cubit.state.totalAmount, const Money(1000));
+
       // Modify quantity to 2 pieces
       cubit.updateItemQuantity(0, const Quantity(2000, scale: 1000));
       expect(cubit.state.items.first.quantity.rawValue, 2000);
