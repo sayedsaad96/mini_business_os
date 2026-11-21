@@ -4,6 +4,7 @@ import '../../../auth/domain/models/staff_session.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import 'backup_local_access.dart';
+import 'backup_invoice_revisions.dart';
 import 'backup_value_serializer.dart';
 
 class BackupDeserializer {
@@ -64,6 +65,7 @@ class BackupDeserializer {
     if (package.manifest.schemaVersion >= 11 && !data.containsKey('paymentCheques')) {
       throw StateError('Payment cheque data is incomplete.');
     }
+    final invoiceRevisions = readBackupInvoiceRevisions(package);
     const stockSerializer = BackupValueSerializer();
     final legacyCatalog = package.manifest.schemaVersion < 9;
 
@@ -73,6 +75,7 @@ class BackupDeserializer {
       // Grants are tied to the exact local draft and are invalid after a restore.
       await _db.delete(_db.postingApprovals).go();
       // Step A: Clear all tables in child-to-parent order
+      await _db.delete(_db.invoiceRevisions).go();
       await _db.delete(_db.paymentCheques).go();
       await _db.delete(_db.paymentAllocations).go();
       await _db.delete(_db.paymentScheduleItems).go();
@@ -326,6 +329,7 @@ class BackupDeserializer {
               data['returnItems']!.map((r) => ReturnItemEntry.fromJson(r, serializer: stockSerializer));
           batch.insertAll(_db.returnItems, rows);
         }
+        batch.insertAll(_db.invoiceRevisions, invoiceRevisions);
 
         // Policies & Audit
         if (data.containsKey('policyLimits')) {

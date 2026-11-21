@@ -14,11 +14,22 @@ class LocalPostingAuthorizer
   final AppDatabase _db;
   final StaffAuthService _auth;
   final LocalPostingApprovals _approvals;
+  static const _invoiceRevisionHistory = 'invoice.revisions.read';
 
   @override
   String captureSession() =>
       _auth.activeSession?.id ??
       (throw StateError('سجّل الدخول إلى جلسة الموظف أولًا'));
+
+  Future<PostingContext> authorizeInvoiceRevisionHistory({
+    required String merchantId,
+    required String branchId,
+  }) => _resolve(
+    merchantId: merchantId,
+    branchId: branchId,
+    sessionId: captureSession(),
+    action: _invoiceRevisionHistory,
+  );
 
   @override
   Future<PostingContext> authorizeCheckout({
@@ -82,6 +93,8 @@ class LocalPostingAuthorizer
       saleVoidAction ||
       purchaseVoidAction => request.returnTerms != null,
       expenseReverseAction || shiftOpenAction => request.approvalId == null,
+      invoiceNotesCorrectionAction =>
+        request.approvalId == null && request.returnTerms == null,
       _ => false,
     };
     if (!supported) {
@@ -126,7 +139,9 @@ class LocalPostingAuthorizer
         )
         .getSingleOrNull();
     final allowedRoles = switch (action) {
+      _invoiceRevisionHistory => UserRole.values,
       expenseReverseAction => const {UserRole.owner},
+      invoiceNotesCorrectionAction => const {UserRole.owner, UserRole.manager},
       expenseRecordAction ||
       shiftOpenAction ||
       saleReturnAction ||

@@ -24261,6 +24261,911 @@ class PostingApprovalsCompanion extends UpdateCompanion<PostingApprovalRow> {
   }
 }
 
+class $InvoiceRevisionsTable extends InvoiceRevisions
+    with TableInfo<$InvoiceRevisionsTable, InvoiceRevisionEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $InvoiceRevisionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES merchants (id)',
+    ),
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _invoiceKindMeta = const VerificationMeta(
+    'invoiceKind',
+  );
+  @override
+  late final GeneratedColumn<String> invoiceKind = GeneratedColumn<String>(
+    'invoice_kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _invoiceIdMeta = const VerificationMeta(
+    'invoiceId',
+  );
+  @override
+  late final GeneratedColumn<String> invoiceId = GeneratedColumn<String>(
+    'invoice_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _revisionNumberMeta = const VerificationMeta(
+    'revisionNumber',
+  );
+  @override
+  late final GeneratedColumn<int> revisionNumber = GeneratedColumn<int>(
+    'revision_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _previousRevisionIdMeta =
+      const VerificationMeta('previousRevisionId');
+  @override
+  late final GeneratedColumn<String> previousRevisionId =
+      GeneratedColumn<String>(
+        'previous_revision_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _beforeSnapshotMeta = const VerificationMeta(
+    'beforeSnapshot',
+  );
+  @override
+  late final GeneratedColumn<String> beforeSnapshot = GeneratedColumn<String>(
+    'before_snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _afterSnapshotMeta = const VerificationMeta(
+    'afterSnapshot',
+  );
+  @override
+  late final GeneratedColumn<String> afterSnapshot = GeneratedColumn<String>(
+    'after_snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actorIdMeta = const VerificationMeta(
+    'actorId',
+  );
+  @override
+  late final GeneratedColumn<String> actorId = GeneratedColumn<String>(
+    'actor_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _approvalIdMeta = const VerificationMeta(
+    'approvalId',
+  );
+  @override
+  late final GeneratedColumn<String> approvalId = GeneratedColumn<String>(
+    'approval_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _businessTransactionIdMeta =
+      const VerificationMeta('businessTransactionId');
+  @override
+  late final GeneratedColumn<String> businessTransactionId =
+      GeneratedColumn<String>(
+        'business_transaction_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    invoiceKind,
+    invoiceId,
+    revisionNumber,
+    previousRevisionId,
+    beforeSnapshot,
+    afterSnapshot,
+    reason,
+    actorId,
+    deviceId,
+    approvalId,
+    createdAt,
+    businessTransactionId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'invoice_revisions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<InvoiceRevisionEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('invoice_kind')) {
+      context.handle(
+        _invoiceKindMeta,
+        invoiceKind.isAcceptableOrUnknown(
+          data['invoice_kind']!,
+          _invoiceKindMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_invoiceKindMeta);
+    }
+    if (data.containsKey('invoice_id')) {
+      context.handle(
+        _invoiceIdMeta,
+        invoiceId.isAcceptableOrUnknown(data['invoice_id']!, _invoiceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_invoiceIdMeta);
+    }
+    if (data.containsKey('revision_number')) {
+      context.handle(
+        _revisionNumberMeta,
+        revisionNumber.isAcceptableOrUnknown(
+          data['revision_number']!,
+          _revisionNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_revisionNumberMeta);
+    }
+    if (data.containsKey('previous_revision_id')) {
+      context.handle(
+        _previousRevisionIdMeta,
+        previousRevisionId.isAcceptableOrUnknown(
+          data['previous_revision_id']!,
+          _previousRevisionIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('before_snapshot')) {
+      context.handle(
+        _beforeSnapshotMeta,
+        beforeSnapshot.isAcceptableOrUnknown(
+          data['before_snapshot']!,
+          _beforeSnapshotMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_beforeSnapshotMeta);
+    }
+    if (data.containsKey('after_snapshot')) {
+      context.handle(
+        _afterSnapshotMeta,
+        afterSnapshot.isAcceptableOrUnknown(
+          data['after_snapshot']!,
+          _afterSnapshotMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_afterSnapshotMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    if (data.containsKey('actor_id')) {
+      context.handle(
+        _actorIdMeta,
+        actorId.isAcceptableOrUnknown(data['actor_id']!, _actorIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actorIdMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('approval_id')) {
+      context.handle(
+        _approvalIdMeta,
+        approvalId.isAcceptableOrUnknown(data['approval_id']!, _approvalIdMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('business_transaction_id')) {
+      context.handle(
+        _businessTransactionIdMeta,
+        businessTransactionId.isAcceptableOrUnknown(
+          data['business_transaction_id']!,
+          _businessTransactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_businessTransactionIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {merchantId, branchId, invoiceKind, invoiceId, revisionNumber},
+    {merchantId, businessTransactionId},
+  ];
+  @override
+  InvoiceRevisionEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return InvoiceRevisionEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      invoiceKind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}invoice_kind'],
+      )!,
+      invoiceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}invoice_id'],
+      )!,
+      revisionNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision_number'],
+      )!,
+      previousRevisionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}previous_revision_id'],
+      ),
+      beforeSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}before_snapshot'],
+      )!,
+      afterSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}after_snapshot'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      actorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor_id'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      approvalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}approval_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      businessTransactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}business_transaction_id'],
+      )!,
+    );
+  }
+
+  @override
+  $InvoiceRevisionsTable createAlias(String alias) {
+    return $InvoiceRevisionsTable(attachedDatabase, alias);
+  }
+}
+
+class InvoiceRevisionEntry extends DataClass
+    implements Insertable<InvoiceRevisionEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String invoiceKind;
+  final String invoiceId;
+  final int revisionNumber;
+  final String? previousRevisionId;
+  final String beforeSnapshot;
+  final String afterSnapshot;
+  final String reason;
+  final String actorId;
+  final String deviceId;
+  final String? approvalId;
+  final DateTime createdAt;
+  final String businessTransactionId;
+  const InvoiceRevisionEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.invoiceKind,
+    required this.invoiceId,
+    required this.revisionNumber,
+    this.previousRevisionId,
+    required this.beforeSnapshot,
+    required this.afterSnapshot,
+    required this.reason,
+    required this.actorId,
+    required this.deviceId,
+    this.approvalId,
+    required this.createdAt,
+    required this.businessTransactionId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['invoice_kind'] = Variable<String>(invoiceKind);
+    map['invoice_id'] = Variable<String>(invoiceId);
+    map['revision_number'] = Variable<int>(revisionNumber);
+    if (!nullToAbsent || previousRevisionId != null) {
+      map['previous_revision_id'] = Variable<String>(previousRevisionId);
+    }
+    map['before_snapshot'] = Variable<String>(beforeSnapshot);
+    map['after_snapshot'] = Variable<String>(afterSnapshot);
+    map['reason'] = Variable<String>(reason);
+    map['actor_id'] = Variable<String>(actorId);
+    map['device_id'] = Variable<String>(deviceId);
+    if (!nullToAbsent || approvalId != null) {
+      map['approval_id'] = Variable<String>(approvalId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['business_transaction_id'] = Variable<String>(businessTransactionId);
+    return map;
+  }
+
+  InvoiceRevisionsCompanion toCompanion(bool nullToAbsent) {
+    return InvoiceRevisionsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      invoiceKind: Value(invoiceKind),
+      invoiceId: Value(invoiceId),
+      revisionNumber: Value(revisionNumber),
+      previousRevisionId: previousRevisionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(previousRevisionId),
+      beforeSnapshot: Value(beforeSnapshot),
+      afterSnapshot: Value(afterSnapshot),
+      reason: Value(reason),
+      actorId: Value(actorId),
+      deviceId: Value(deviceId),
+      approvalId: approvalId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(approvalId),
+      createdAt: Value(createdAt),
+      businessTransactionId: Value(businessTransactionId),
+    );
+  }
+
+  factory InvoiceRevisionEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return InvoiceRevisionEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      invoiceKind: serializer.fromJson<String>(json['invoiceKind']),
+      invoiceId: serializer.fromJson<String>(json['invoiceId']),
+      revisionNumber: serializer.fromJson<int>(json['revisionNumber']),
+      previousRevisionId: serializer.fromJson<String?>(
+        json['previousRevisionId'],
+      ),
+      beforeSnapshot: serializer.fromJson<String>(json['beforeSnapshot']),
+      afterSnapshot: serializer.fromJson<String>(json['afterSnapshot']),
+      reason: serializer.fromJson<String>(json['reason']),
+      actorId: serializer.fromJson<String>(json['actorId']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      approvalId: serializer.fromJson<String?>(json['approvalId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      businessTransactionId: serializer.fromJson<String>(
+        json['businessTransactionId'],
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'invoiceKind': serializer.toJson<String>(invoiceKind),
+      'invoiceId': serializer.toJson<String>(invoiceId),
+      'revisionNumber': serializer.toJson<int>(revisionNumber),
+      'previousRevisionId': serializer.toJson<String?>(previousRevisionId),
+      'beforeSnapshot': serializer.toJson<String>(beforeSnapshot),
+      'afterSnapshot': serializer.toJson<String>(afterSnapshot),
+      'reason': serializer.toJson<String>(reason),
+      'actorId': serializer.toJson<String>(actorId),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'approvalId': serializer.toJson<String?>(approvalId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'businessTransactionId': serializer.toJson<String>(businessTransactionId),
+    };
+  }
+
+  InvoiceRevisionEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? invoiceKind,
+    String? invoiceId,
+    int? revisionNumber,
+    Value<String?> previousRevisionId = const Value.absent(),
+    String? beforeSnapshot,
+    String? afterSnapshot,
+    String? reason,
+    String? actorId,
+    String? deviceId,
+    Value<String?> approvalId = const Value.absent(),
+    DateTime? createdAt,
+    String? businessTransactionId,
+  }) => InvoiceRevisionEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    invoiceKind: invoiceKind ?? this.invoiceKind,
+    invoiceId: invoiceId ?? this.invoiceId,
+    revisionNumber: revisionNumber ?? this.revisionNumber,
+    previousRevisionId: previousRevisionId.present
+        ? previousRevisionId.value
+        : this.previousRevisionId,
+    beforeSnapshot: beforeSnapshot ?? this.beforeSnapshot,
+    afterSnapshot: afterSnapshot ?? this.afterSnapshot,
+    reason: reason ?? this.reason,
+    actorId: actorId ?? this.actorId,
+    deviceId: deviceId ?? this.deviceId,
+    approvalId: approvalId.present ? approvalId.value : this.approvalId,
+    createdAt: createdAt ?? this.createdAt,
+    businessTransactionId: businessTransactionId ?? this.businessTransactionId,
+  );
+  InvoiceRevisionEntry copyWithCompanion(InvoiceRevisionsCompanion data) {
+    return InvoiceRevisionEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      invoiceKind: data.invoiceKind.present
+          ? data.invoiceKind.value
+          : this.invoiceKind,
+      invoiceId: data.invoiceId.present ? data.invoiceId.value : this.invoiceId,
+      revisionNumber: data.revisionNumber.present
+          ? data.revisionNumber.value
+          : this.revisionNumber,
+      previousRevisionId: data.previousRevisionId.present
+          ? data.previousRevisionId.value
+          : this.previousRevisionId,
+      beforeSnapshot: data.beforeSnapshot.present
+          ? data.beforeSnapshot.value
+          : this.beforeSnapshot,
+      afterSnapshot: data.afterSnapshot.present
+          ? data.afterSnapshot.value
+          : this.afterSnapshot,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      actorId: data.actorId.present ? data.actorId.value : this.actorId,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      approvalId: data.approvalId.present
+          ? data.approvalId.value
+          : this.approvalId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      businessTransactionId: data.businessTransactionId.present
+          ? data.businessTransactionId.value
+          : this.businessTransactionId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InvoiceRevisionEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('invoiceKind: $invoiceKind, ')
+          ..write('invoiceId: $invoiceId, ')
+          ..write('revisionNumber: $revisionNumber, ')
+          ..write('previousRevisionId: $previousRevisionId, ')
+          ..write('beforeSnapshot: $beforeSnapshot, ')
+          ..write('afterSnapshot: $afterSnapshot, ')
+          ..write('reason: $reason, ')
+          ..write('actorId: $actorId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('approvalId: $approvalId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('businessTransactionId: $businessTransactionId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    invoiceKind,
+    invoiceId,
+    revisionNumber,
+    previousRevisionId,
+    beforeSnapshot,
+    afterSnapshot,
+    reason,
+    actorId,
+    deviceId,
+    approvalId,
+    createdAt,
+    businessTransactionId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is InvoiceRevisionEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.invoiceKind == this.invoiceKind &&
+          other.invoiceId == this.invoiceId &&
+          other.revisionNumber == this.revisionNumber &&
+          other.previousRevisionId == this.previousRevisionId &&
+          other.beforeSnapshot == this.beforeSnapshot &&
+          other.afterSnapshot == this.afterSnapshot &&
+          other.reason == this.reason &&
+          other.actorId == this.actorId &&
+          other.deviceId == this.deviceId &&
+          other.approvalId == this.approvalId &&
+          other.createdAt == this.createdAt &&
+          other.businessTransactionId == this.businessTransactionId);
+}
+
+class InvoiceRevisionsCompanion extends UpdateCompanion<InvoiceRevisionEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> invoiceKind;
+  final Value<String> invoiceId;
+  final Value<int> revisionNumber;
+  final Value<String?> previousRevisionId;
+  final Value<String> beforeSnapshot;
+  final Value<String> afterSnapshot;
+  final Value<String> reason;
+  final Value<String> actorId;
+  final Value<String> deviceId;
+  final Value<String?> approvalId;
+  final Value<DateTime> createdAt;
+  final Value<String> businessTransactionId;
+  final Value<int> rowid;
+  const InvoiceRevisionsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.invoiceKind = const Value.absent(),
+    this.invoiceId = const Value.absent(),
+    this.revisionNumber = const Value.absent(),
+    this.previousRevisionId = const Value.absent(),
+    this.beforeSnapshot = const Value.absent(),
+    this.afterSnapshot = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.approvalId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.businessTransactionId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  InvoiceRevisionsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String invoiceKind,
+    required String invoiceId,
+    required int revisionNumber,
+    this.previousRevisionId = const Value.absent(),
+    required String beforeSnapshot,
+    required String afterSnapshot,
+    required String reason,
+    required String actorId,
+    required String deviceId,
+    this.approvalId = const Value.absent(),
+    required DateTime createdAt,
+    required String businessTransactionId,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       invoiceKind = Value(invoiceKind),
+       invoiceId = Value(invoiceId),
+       revisionNumber = Value(revisionNumber),
+       beforeSnapshot = Value(beforeSnapshot),
+       afterSnapshot = Value(afterSnapshot),
+       reason = Value(reason),
+       actorId = Value(actorId),
+       deviceId = Value(deviceId),
+       createdAt = Value(createdAt),
+       businessTransactionId = Value(businessTransactionId);
+  static Insertable<InvoiceRevisionEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? invoiceKind,
+    Expression<String>? invoiceId,
+    Expression<int>? revisionNumber,
+    Expression<String>? previousRevisionId,
+    Expression<String>? beforeSnapshot,
+    Expression<String>? afterSnapshot,
+    Expression<String>? reason,
+    Expression<String>? actorId,
+    Expression<String>? deviceId,
+    Expression<String>? approvalId,
+    Expression<DateTime>? createdAt,
+    Expression<String>? businessTransactionId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (invoiceKind != null) 'invoice_kind': invoiceKind,
+      if (invoiceId != null) 'invoice_id': invoiceId,
+      if (revisionNumber != null) 'revision_number': revisionNumber,
+      if (previousRevisionId != null)
+        'previous_revision_id': previousRevisionId,
+      if (beforeSnapshot != null) 'before_snapshot': beforeSnapshot,
+      if (afterSnapshot != null) 'after_snapshot': afterSnapshot,
+      if (reason != null) 'reason': reason,
+      if (actorId != null) 'actor_id': actorId,
+      if (deviceId != null) 'device_id': deviceId,
+      if (approvalId != null) 'approval_id': approvalId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (businessTransactionId != null)
+        'business_transaction_id': businessTransactionId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  InvoiceRevisionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? invoiceKind,
+    Value<String>? invoiceId,
+    Value<int>? revisionNumber,
+    Value<String?>? previousRevisionId,
+    Value<String>? beforeSnapshot,
+    Value<String>? afterSnapshot,
+    Value<String>? reason,
+    Value<String>? actorId,
+    Value<String>? deviceId,
+    Value<String?>? approvalId,
+    Value<DateTime>? createdAt,
+    Value<String>? businessTransactionId,
+    Value<int>? rowid,
+  }) {
+    return InvoiceRevisionsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      invoiceKind: invoiceKind ?? this.invoiceKind,
+      invoiceId: invoiceId ?? this.invoiceId,
+      revisionNumber: revisionNumber ?? this.revisionNumber,
+      previousRevisionId: previousRevisionId ?? this.previousRevisionId,
+      beforeSnapshot: beforeSnapshot ?? this.beforeSnapshot,
+      afterSnapshot: afterSnapshot ?? this.afterSnapshot,
+      reason: reason ?? this.reason,
+      actorId: actorId ?? this.actorId,
+      deviceId: deviceId ?? this.deviceId,
+      approvalId: approvalId ?? this.approvalId,
+      createdAt: createdAt ?? this.createdAt,
+      businessTransactionId:
+          businessTransactionId ?? this.businessTransactionId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (invoiceKind.present) {
+      map['invoice_kind'] = Variable<String>(invoiceKind.value);
+    }
+    if (invoiceId.present) {
+      map['invoice_id'] = Variable<String>(invoiceId.value);
+    }
+    if (revisionNumber.present) {
+      map['revision_number'] = Variable<int>(revisionNumber.value);
+    }
+    if (previousRevisionId.present) {
+      map['previous_revision_id'] = Variable<String>(previousRevisionId.value);
+    }
+    if (beforeSnapshot.present) {
+      map['before_snapshot'] = Variable<String>(beforeSnapshot.value);
+    }
+    if (afterSnapshot.present) {
+      map['after_snapshot'] = Variable<String>(afterSnapshot.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (actorId.present) {
+      map['actor_id'] = Variable<String>(actorId.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (approvalId.present) {
+      map['approval_id'] = Variable<String>(approvalId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (businessTransactionId.present) {
+      map['business_transaction_id'] = Variable<String>(
+        businessTransactionId.value,
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InvoiceRevisionsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('invoiceKind: $invoiceKind, ')
+          ..write('invoiceId: $invoiceId, ')
+          ..write('revisionNumber: $revisionNumber, ')
+          ..write('previousRevisionId: $previousRevisionId, ')
+          ..write('beforeSnapshot: $beforeSnapshot, ')
+          ..write('afterSnapshot: $afterSnapshot, ')
+          ..write('reason: $reason, ')
+          ..write('actorId: $actorId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('approvalId: $approvalId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('businessTransactionId: $businessTransactionId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $PostingDeviceSequencesTable extends PostingDeviceSequences
     with TableInfo<$PostingDeviceSequencesTable, PostingDeviceSequence> {
   @override
@@ -29594,6 +30499,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PostingApprovalsTable postingApprovals = $PostingApprovalsTable(
     this,
   );
+  late final $InvoiceRevisionsTable invoiceRevisions = $InvoiceRevisionsTable(
+    this,
+  );
   late final $PostingDeviceSequencesTable postingDeviceSequences =
       $PostingDeviceSequencesTable(this);
   late final $StockCountsTable stockCounts = $StockCountsTable(this);
@@ -29652,6 +30560,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     issuedDocumentNumbers,
     postingReceipts,
     postingApprovals,
+    invoiceRevisions,
     postingDeviceSequences,
     stockCounts,
     stockCountItems,
@@ -29831,6 +30740,26 @@ final class $$MerchantsTableReferences
     ).filter((f) => f.merchantId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_returnsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$InvoiceRevisionsTable, List<InvoiceRevisionEntry>>
+  _invoiceRevisionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.invoiceRevisions,
+    aliasName: 'merchants__id__invoice_revisions__merchant_id',
+  );
+
+  $$InvoiceRevisionsTableProcessedTableManager get invoiceRevisionsRefs {
+    final manager = $$InvoiceRevisionsTableTableManager(
+      $_db,
+      $_db.invoiceRevisions,
+    ).filter((f) => f.merchantId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _invoiceRevisionsRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -30097,6 +31026,31 @@ class $$MerchantsTableFilterComposer
           }) => $$ReturnsTableFilterComposer(
             $db: $db,
             $table: $db.returns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> invoiceRevisionsRefs(
+    Expression<bool> Function($$InvoiceRevisionsTableFilterComposer f) f,
+  ) {
+    final $$InvoiceRevisionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.invoiceRevisions,
+      getReferencedColumn: (t) => t.merchantId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InvoiceRevisionsTableFilterComposer(
+            $db: $db,
+            $table: $db.invoiceRevisions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -30416,6 +31370,31 @@ class $$MerchantsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> invoiceRevisionsRefs<T extends Object>(
+    Expression<T> Function($$InvoiceRevisionsTableAnnotationComposer a) f,
+  ) {
+    final $$InvoiceRevisionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.invoiceRevisions,
+      getReferencedColumn: (t) => t.merchantId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InvoiceRevisionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.invoiceRevisions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> moneyAccountMovementsRefs<T extends Object>(
     Expression<T> Function($$MoneyAccountMovementsTableAnnotationComposer a) f,
   ) {
@@ -30465,6 +31444,7 @@ class $$MerchantsTableTableManager
             bool moneyTransfersRefs,
             bool cashShiftsRefs,
             bool returnsRefs,
+            bool invoiceRevisionsRefs,
             bool moneyAccountMovementsRefs,
           })
         > {
@@ -30537,6 +31517,7 @@ class $$MerchantsTableTableManager
                 moneyTransfersRefs = false,
                 cashShiftsRefs = false,
                 returnsRefs = false,
+                invoiceRevisionsRefs = false,
                 moneyAccountMovementsRefs = false,
               }) {
                 return PrefetchHooks(
@@ -30550,6 +31531,7 @@ class $$MerchantsTableTableManager
                     if (moneyTransfersRefs) db.moneyTransfers,
                     if (cashShiftsRefs) db.cashShifts,
                     if (returnsRefs) db.returns,
+                    if (invoiceRevisionsRefs) db.invoiceRevisions,
                     if (moneyAccountMovementsRefs) db.moneyAccountMovements,
                   ],
                   addJoins: null,
@@ -30723,6 +31705,27 @@ class $$MerchantsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (invoiceRevisionsRefs)
+                        await $_getPrefetchedData<
+                          Merchant,
+                          $MerchantsTable,
+                          InvoiceRevisionEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MerchantsTableReferences
+                              ._invoiceRevisionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MerchantsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).invoiceRevisionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.merchantId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (moneyAccountMovementsRefs)
                         await $_getPrefetchedData<
                           Merchant,
@@ -30773,6 +31776,7 @@ typedef $$MerchantsTableProcessedTableManager =
         bool moneyTransfersRefs,
         bool cashShiftsRefs,
         bool returnsRefs,
+        bool invoiceRevisionsRefs,
         bool moneyAccountMovementsRefs,
       })
     >;
@@ -31059,6 +32063,26 @@ final class $$BranchesTableReferences
     ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_returnsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$InvoiceRevisionsTable, List<InvoiceRevisionEntry>>
+  _invoiceRevisionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.invoiceRevisions,
+    aliasName: 'branches__id__invoice_revisions__branch_id',
+  );
+
+  $$InvoiceRevisionsTableProcessedTableManager get invoiceRevisionsRefs {
+    final manager = $$InvoiceRevisionsTableTableManager(
+      $_db,
+      $_db.invoiceRevisions,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _invoiceRevisionsRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -31580,6 +32604,31 @@ class $$BranchesTableFilterComposer
           }) => $$ReturnsTableFilterComposer(
             $db: $db,
             $table: $db.returns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> invoiceRevisionsRefs(
+    Expression<bool> Function($$InvoiceRevisionsTableFilterComposer f) f,
+  ) {
+    final $$InvoiceRevisionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.invoiceRevisions,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InvoiceRevisionsTableFilterComposer(
+            $db: $db,
+            $table: $db.invoiceRevisions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -32179,6 +33228,31 @@ class $$BranchesTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> invoiceRevisionsRefs<T extends Object>(
+    Expression<T> Function($$InvoiceRevisionsTableAnnotationComposer a) f,
+  ) {
+    final $$InvoiceRevisionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.invoiceRevisions,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InvoiceRevisionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.invoiceRevisions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> stockCountsRefs<T extends Object>(
     Expression<T> Function($$StockCountsTableAnnotationComposer a) f,
   ) {
@@ -32360,6 +33434,7 @@ class $$BranchesTableTableManager
             bool moneyTransfersRefs,
             bool cashShiftsRefs,
             bool returnsRefs,
+            bool invoiceRevisionsRefs,
             bool stockCountsRefs,
             bool stockCountLocksRefs,
             bool moneyAccountMovementsRefs,
@@ -32447,6 +33522,7 @@ class $$BranchesTableTableManager
                 moneyTransfersRefs = false,
                 cashShiftsRefs = false,
                 returnsRefs = false,
+                invoiceRevisionsRefs = false,
                 stockCountsRefs = false,
                 stockCountLocksRefs = false,
                 moneyAccountMovementsRefs = false,
@@ -32471,6 +33547,7 @@ class $$BranchesTableTableManager
                     if (moneyTransfersRefs) db.moneyTransfers,
                     if (cashShiftsRefs) db.cashShifts,
                     if (returnsRefs) db.returns,
+                    if (invoiceRevisionsRefs) db.invoiceRevisions,
                     if (stockCountsRefs) db.stockCounts,
                     if (stockCountLocksRefs) db.stockCountLocks,
                     if (moneyAccountMovementsRefs) db.moneyAccountMovements,
@@ -32775,6 +33852,27 @@ class $$BranchesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (invoiceRevisionsRefs)
+                        await $_getPrefetchedData<
+                          Branch,
+                          $BranchesTable,
+                          InvoiceRevisionEntry
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._invoiceRevisionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).invoiceRevisionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.branchId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (stockCountsRefs)
                         await $_getPrefetchedData<
                           Branch,
@@ -32936,6 +34034,7 @@ typedef $$BranchesTableProcessedTableManager =
         bool moneyTransfersRefs,
         bool cashShiftsRefs,
         bool returnsRefs,
+        bool invoiceRevisionsRefs,
         bool stockCountsRefs,
         bool stockCountLocksRefs,
         bool moneyAccountMovementsRefs,
@@ -52178,6 +53277,622 @@ typedef $$PostingApprovalsTableProcessedTableManager =
       PostingApprovalRow,
       PrefetchHooks Function()
     >;
+typedef $$InvoiceRevisionsTableCreateCompanionBuilder =
+    InvoiceRevisionsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String invoiceKind,
+      required String invoiceId,
+      required int revisionNumber,
+      Value<String?> previousRevisionId,
+      required String beforeSnapshot,
+      required String afterSnapshot,
+      required String reason,
+      required String actorId,
+      required String deviceId,
+      Value<String?> approvalId,
+      required DateTime createdAt,
+      required String businessTransactionId,
+      Value<int> rowid,
+    });
+typedef $$InvoiceRevisionsTableUpdateCompanionBuilder =
+    InvoiceRevisionsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> invoiceKind,
+      Value<String> invoiceId,
+      Value<int> revisionNumber,
+      Value<String?> previousRevisionId,
+      Value<String> beforeSnapshot,
+      Value<String> afterSnapshot,
+      Value<String> reason,
+      Value<String> actorId,
+      Value<String> deviceId,
+      Value<String?> approvalId,
+      Value<DateTime> createdAt,
+      Value<String> businessTransactionId,
+      Value<int> rowid,
+    });
+
+final class $$InvoiceRevisionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $InvoiceRevisionsTable,
+          InvoiceRevisionEntry
+        > {
+  $$InvoiceRevisionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $MerchantsTable _merchantIdTable(_$AppDatabase db) =>
+      db.merchants.createAlias('invoice_revisions__merchant_id__merchants__id');
+
+  $$MerchantsTableProcessedTableManager get merchantId {
+    final $_column = $_itemColumn<String>('merchant_id')!;
+
+    final manager = $$MerchantsTableTableManager(
+      $_db,
+      $_db.merchants,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_merchantIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('invoice_revisions__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$InvoiceRevisionsTableFilterComposer
+    extends Composer<_$AppDatabase, $InvoiceRevisionsTable> {
+  $$InvoiceRevisionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get invoiceKind => $composableBuilder(
+    column: $table.invoiceKind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get invoiceId => $composableBuilder(
+    column: $table.invoiceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revisionNumber => $composableBuilder(
+    column: $table.revisionNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get previousRevisionId => $composableBuilder(
+    column: $table.previousRevisionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get beforeSnapshot => $composableBuilder(
+    column: $table.beforeSnapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get afterSnapshot => $composableBuilder(
+    column: $table.afterSnapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get approvalId => $composableBuilder(
+    column: $table.approvalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get businessTransactionId => $composableBuilder(
+    column: $table.businessTransactionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MerchantsTableFilterComposer get merchantId {
+    final $$MerchantsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.merchantId,
+      referencedTable: $db.merchants,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MerchantsTableFilterComposer(
+            $db: $db,
+            $table: $db.merchants,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$InvoiceRevisionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $InvoiceRevisionsTable> {
+  $$InvoiceRevisionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get invoiceKind => $composableBuilder(
+    column: $table.invoiceKind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get invoiceId => $composableBuilder(
+    column: $table.invoiceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revisionNumber => $composableBuilder(
+    column: $table.revisionNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get previousRevisionId => $composableBuilder(
+    column: $table.previousRevisionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get beforeSnapshot => $composableBuilder(
+    column: $table.beforeSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get afterSnapshot => $composableBuilder(
+    column: $table.afterSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get approvalId => $composableBuilder(
+    column: $table.approvalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get businessTransactionId => $composableBuilder(
+    column: $table.businessTransactionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MerchantsTableOrderingComposer get merchantId {
+    final $$MerchantsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.merchantId,
+      referencedTable: $db.merchants,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MerchantsTableOrderingComposer(
+            $db: $db,
+            $table: $db.merchants,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$InvoiceRevisionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $InvoiceRevisionsTable> {
+  $$InvoiceRevisionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get invoiceKind => $composableBuilder(
+    column: $table.invoiceKind,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get invoiceId =>
+      $composableBuilder(column: $table.invoiceId, builder: (column) => column);
+
+  GeneratedColumn<int> get revisionNumber => $composableBuilder(
+    column: $table.revisionNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get previousRevisionId => $composableBuilder(
+    column: $table.previousRevisionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get beforeSnapshot => $composableBuilder(
+    column: $table.beforeSnapshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get afterSnapshot => $composableBuilder(
+    column: $table.afterSnapshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<String> get actorId =>
+      $composableBuilder(column: $table.actorId, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<String> get approvalId => $composableBuilder(
+    column: $table.approvalId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get businessTransactionId => $composableBuilder(
+    column: $table.businessTransactionId,
+    builder: (column) => column,
+  );
+
+  $$MerchantsTableAnnotationComposer get merchantId {
+    final $$MerchantsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.merchantId,
+      referencedTable: $db.merchants,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MerchantsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.merchants,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$InvoiceRevisionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $InvoiceRevisionsTable,
+          InvoiceRevisionEntry,
+          $$InvoiceRevisionsTableFilterComposer,
+          $$InvoiceRevisionsTableOrderingComposer,
+          $$InvoiceRevisionsTableAnnotationComposer,
+          $$InvoiceRevisionsTableCreateCompanionBuilder,
+          $$InvoiceRevisionsTableUpdateCompanionBuilder,
+          (InvoiceRevisionEntry, $$InvoiceRevisionsTableReferences),
+          InvoiceRevisionEntry,
+          PrefetchHooks Function({bool merchantId, bool branchId})
+        > {
+  $$InvoiceRevisionsTableTableManager(
+    _$AppDatabase db,
+    $InvoiceRevisionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$InvoiceRevisionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$InvoiceRevisionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$InvoiceRevisionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> invoiceKind = const Value.absent(),
+                Value<String> invoiceId = const Value.absent(),
+                Value<int> revisionNumber = const Value.absent(),
+                Value<String?> previousRevisionId = const Value.absent(),
+                Value<String> beforeSnapshot = const Value.absent(),
+                Value<String> afterSnapshot = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<String> actorId = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<String?> approvalId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<String> businessTransactionId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InvoiceRevisionsCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                invoiceKind: invoiceKind,
+                invoiceId: invoiceId,
+                revisionNumber: revisionNumber,
+                previousRevisionId: previousRevisionId,
+                beforeSnapshot: beforeSnapshot,
+                afterSnapshot: afterSnapshot,
+                reason: reason,
+                actorId: actorId,
+                deviceId: deviceId,
+                approvalId: approvalId,
+                createdAt: createdAt,
+                businessTransactionId: businessTransactionId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String invoiceKind,
+                required String invoiceId,
+                required int revisionNumber,
+                Value<String?> previousRevisionId = const Value.absent(),
+                required String beforeSnapshot,
+                required String afterSnapshot,
+                required String reason,
+                required String actorId,
+                required String deviceId,
+                Value<String?> approvalId = const Value.absent(),
+                required DateTime createdAt,
+                required String businessTransactionId,
+                Value<int> rowid = const Value.absent(),
+              }) => InvoiceRevisionsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                invoiceKind: invoiceKind,
+                invoiceId: invoiceId,
+                revisionNumber: revisionNumber,
+                previousRevisionId: previousRevisionId,
+                beforeSnapshot: beforeSnapshot,
+                afterSnapshot: afterSnapshot,
+                reason: reason,
+                actorId: actorId,
+                deviceId: deviceId,
+                approvalId: approvalId,
+                createdAt: createdAt,
+                businessTransactionId: businessTransactionId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$InvoiceRevisionsTable, InvoiceRevisionEntry>(
+                    table,
+                  ),
+                  $$InvoiceRevisionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({merchantId = false, branchId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (merchantId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.merchantId,
+                        referencedTable: $$InvoiceRevisionsTableReferences
+                            ._merchantIdTable(db),
+                        referencedColumn: $$InvoiceRevisionsTableReferences
+                            ._merchantIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (branchId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.branchId,
+                        referencedTable: $$InvoiceRevisionsTableReferences
+                            ._branchIdTable(db),
+                        referencedColumn: $$InvoiceRevisionsTableReferences
+                            ._branchIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$InvoiceRevisionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $InvoiceRevisionsTable,
+      InvoiceRevisionEntry,
+      $$InvoiceRevisionsTableFilterComposer,
+      $$InvoiceRevisionsTableOrderingComposer,
+      $$InvoiceRevisionsTableAnnotationComposer,
+      $$InvoiceRevisionsTableCreateCompanionBuilder,
+      $$InvoiceRevisionsTableUpdateCompanionBuilder,
+      (InvoiceRevisionEntry, $$InvoiceRevisionsTableReferences),
+      InvoiceRevisionEntry,
+      PrefetchHooks Function({bool merchantId, bool branchId})
+    >;
 typedef $$PostingDeviceSequencesTableCreateCompanionBuilder =
     PostingDeviceSequencesCompanion Function({
       required String merchantId,
@@ -57342,6 +59057,8 @@ class $AppDatabaseManager {
       $$PostingReceiptsTableTableManager(_db, _db.postingReceipts);
   $$PostingApprovalsTableTableManager get postingApprovals =>
       $$PostingApprovalsTableTableManager(_db, _db.postingApprovals);
+  $$InvoiceRevisionsTableTableManager get invoiceRevisions =>
+      $$InvoiceRevisionsTableTableManager(_db, _db.invoiceRevisions);
   $$PostingDeviceSequencesTableTableManager get postingDeviceSequences =>
       $$PostingDeviceSequencesTableTableManager(
         _db,

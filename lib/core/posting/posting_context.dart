@@ -8,6 +8,7 @@ const purchaseReturnAction = 'purchase.return';
 const saleExchangeAction = 'sale.exchange';
 const saleVoidAction = 'sale.void';
 const purchaseVoidAction = 'purchase.void';
+const invoiceNotesCorrectionAction = 'invoice.notes.correct';
 
 typedef DocumentAllocator = Future<String> Function(
   String documentType,

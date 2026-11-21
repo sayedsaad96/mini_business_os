@@ -38,7 +38,9 @@ import '../../features/shifts/data/repositories/shift_repository_impl.dart';
 import '../../features/shifts/domain/repositories/shift_repository.dart';
 import '../../features/shifts/presentation/cubit/shift_cubit.dart';
 import '../../features/returns/data/repositories/return_repository_impl.dart';
+import '../../features/returns/data/repositories/invoice_revision_repository_impl.dart';
 import '../../features/returns/domain/repositories/return_repository.dart';
+import '../../features/returns/domain/repositories/invoice_revision_repository.dart';
 import '../../features/returns/presentation/cubit/return_cubit.dart';
 import '../../features/returns/presentation/cubit/exchange_cubit.dart';
 import '../../features/returns/presentation/cubit/returns_list_cubit.dart';
@@ -229,6 +231,9 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   if (getIt.isRegistered<ActivationRepository>()) {
     await getIt.unregister<ActivationRepository>();
   }
+  if (getIt.isRegistered<InvoiceRevisionRepository>()) {
+    await getIt.unregister<InvoiceRevisionRepository>();
+  }
   if (getIt.isRegistered<PostingGateway>()) {
     await getIt.unregister<PostingGateway>();
   }
@@ -252,6 +257,11 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   );
   getIt.registerLazySingleton<PostingGateway>(
     () => PostingGateway(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
+  );
+  getIt.registerLazySingleton<InvoiceRevisionRepository>(
+    () => InvoiceRevisionRepositoryImpl(
+      getIt<AppDatabase>(), getIt<PostingGateway>(), getIt<LocalPostingAuthorizer>(),
+    ),
   );
 
   // Feature: Activation

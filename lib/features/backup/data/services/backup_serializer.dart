@@ -151,6 +151,8 @@ class BackupSerializer {
     await collect(_db.returns, 'returns',
         _db.select(_db.returns)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.returnItems, 'returnItems', _db.select(_db.returnItems));
+    await collect(_db.invoiceRevisions, 'invoiceRevisions',
+        _db.select(_db.invoiceRevisions)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.policyLimits, 'policyLimits',
         _db.select(_db.policyLimits)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.approvalRequests, 'approvalRequests',

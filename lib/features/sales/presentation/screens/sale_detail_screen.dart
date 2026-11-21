@@ -6,6 +6,8 @@ import 'package:intl/intl.dart' hide TextDirection;
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../returns/domain/repositories/return_repository.dart';
+import '../../../returns/domain/models/invoice_revision.dart';
+import '../../../returns/presentation/widgets/invoice_notes_section.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
@@ -381,6 +383,19 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
 
             const SizedBox(height: 16),
             _buildDashedLine(),
+            const SizedBox(height: 12),
+
+            InvoiceNotesSection(
+              key: ValueKey('sale-notes-${sale.id}'),
+              target: InvoiceRevisionTarget(
+                kind: InvoiceKind.sale,
+                invoiceId: sale.id,
+                merchantId: sale.merchantId,
+                branchId: sale.branchId,
+              ),
+              originalNotes: sale.notes,
+              invoiceAllowsCorrection: sale.status != SaleStatus.cancelled,
+            ),
             const SizedBox(height: 12),
 
             // Receipt Footer Message

@@ -33,11 +33,30 @@ void main() {
   ];
 
   void restoreV12ApprovalShape(sqlite.Database raw) {
+    raw.execute('DROP TABLE IF EXISTS invoice_revisions');
     raw.execute('DROP TABLE IF EXISTS posting_approvals');
     if (raw.select('PRAGMA table_info(policy_limits)').any((row) => row['name'] == 'revision')) {
       raw.execute('ALTER TABLE policy_limits DROP COLUMN revision');
     }
   }
+
+  test('v13 adds invoice revision history without replacing the approval schema', () async {
+    final initial = AppDatabase.forTesting(NativeDatabase(file));
+    await initial.customSelect('SELECT 1').get();
+    await initial.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE IF EXISTS invoice_revisions');
+    raw.execute('PRAGMA user_version = 13');
+    raw.execute("INSERT INTO policy_limits (id, merchant_id, role, revision) VALUES ('p', 'm1', 'cashier', 'policy-1')");
+    raw.close();
+
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 14);
+    expect(await db.customSelect('SELECT * FROM invoice_revisions').get(), isEmpty);
+    expect((await db.select(db.policyLimits).getSingle()).revision, 'policy-1');
+    expect(await db.select(db.postingApprovals).get(), isEmpty);
+  });
 
   test('v12 upgrade keeps PIN cooldowns and historical approvals', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
@@ -57,7 +76,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 13);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 14);
     expect((await db.select(db.staffPinAttempts).getSingle()).failures, 5);
     expect((await db.select(db.policyLimits).getSingle()).revision, isNull);
     expect((await db.select(db.approvalRequests).getSingle()).id, 'legacy');
@@ -84,7 +103,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 13);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 14);
     expect(await db.customSelect('SELECT * FROM staff_pin_attempts').get(), isEmpty);
     expect((await db.select(db.paymentCheques).getSingle()).amount, 300);
     expect((await db.select(db.users).getSingle()).pinHash, 'legacy-verifier');
@@ -103,7 +122,7 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
     expect(await db.customSelect('SELECT * FROM payment_cheques').get(), isEmpty);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 13);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 14);
   });
   test('v9 upgrade preserves unassigned catalog and legacy voucher', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
@@ -377,7 +396,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      13,
+      14,
     );
     expect(
       await db.customSelect('SELECT * FROM money_account_movements').get(),
@@ -443,7 +462,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      13,
+      14,
     );
     await db.close();
   });
@@ -564,7 +583,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 13);
+      expect(version.read<int>('user_version'), 14);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -759,7 +778,7 @@ void main() {
             .data
             .values
             .single,
-        13,
+        14,
       );
       await db.close();
     },

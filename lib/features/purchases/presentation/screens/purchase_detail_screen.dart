@@ -7,6 +7,8 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../returns/domain/repositories/return_repository.dart';
+import '../../../returns/domain/models/invoice_revision.dart';
+import '../../../returns/presentation/widgets/invoice_notes_section.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
@@ -123,6 +125,23 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                     _buildCancellationBanner(purchase),
                   _buildHeaderCard(purchase),
                   const SizedBox(height: 16),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: InvoiceNotesSection(
+                        key: ValueKey('purchase-notes-${purchase.id}'),
+                        target: InvoiceRevisionTarget(
+                          kind: InvoiceKind.purchase,
+                          invoiceId: purchase.id,
+                          merchantId: purchase.merchantId,
+                          branchId: purchase.branchId,
+                        ),
+                        originalNotes: purchase.notes,
+                        invoiceAllowsCorrection: purchase.status == PurchaseStatus.received,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   _buildItemsCard(items),
                   const SizedBox(height: 16),
                   _buildFinancialSummaryCard(purchase),
@@ -212,10 +231,6 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             if (purchase.dueDate != null) ...[
               const SizedBox(height: 6),
               _buildDetailRow('تاريخ الاستحقاق:', DateFormat('yyyy/MM/dd').format(purchase.dueDate!)),
-            ],
-            if (purchase.notes != null && purchase.notes!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              _buildDetailRow('ملاحظات:', purchase.notes!),
             ],
           ],
         ),

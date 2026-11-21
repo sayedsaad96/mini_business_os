@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
@@ -19,12 +20,18 @@ import 'package:mini_business_os/features/auth/domain/repositories/policy_reposi
 import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_serializer.dart';
+import 'package:mini_business_os/features/backup/domain/models/backup_package.dart';
 import 'package:mini_business_os/features/expenses/domain/models/expense.dart';
 import 'package:mini_business_os/features/expenses/domain/repositories/expense_repository.dart';
+import 'package:mini_business_os/features/parties/domain/models/payment_allocation.dart';
+import 'package:mini_business_os/features/parties/domain/models/party_transaction.dart';
+import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
+import 'package:mini_business_os/features/returns/domain/models/invoice_revision.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_enums.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_record.dart';
 import 'package:mini_business_os/features/returns/domain/repositories/return_repository.dart';
+import 'package:mini_business_os/features/returns/domain/repositories/invoice_revision_repository.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
@@ -135,6 +142,7 @@ void main() {
     String? approvalId,
     String? notes,
     String id = 'sale',
+    int paid = 0,
   }) {
     final now = DateTime(2026, 11, 20);
     final subtotal = Money(2000 - priceCut);
@@ -152,9 +160,11 @@ void main() {
         discountAmount: Money(discount),
         taxAmount: const Money(0),
         totalAmount: total,
-        paidAmount: const Money(0),
-        remainingAmount: total,
-        paymentStatus: PaymentStatus.unpaid,
+        paidAmount: Money(paid),
+        remainingAmount: total - Money(paid),
+        paymentStatus: paid == 0
+            ? PaymentStatus.unpaid
+            : PaymentStatus.partiallyPaid,
         createdAt: now,
         updatedAt: now,
         notes: notes,
@@ -173,7 +183,19 @@ void main() {
           createdAt: now,
         ),
       ],
-      payments: [],
+      payments: [
+        if (paid > 0)
+          SalePayment(
+            id: 'payment-$id',
+            merchantId: 'merchant',
+            branchId: branchId,
+            saleId: id,
+            moneyAccountId: 'bank',
+            amount: Money(paid),
+            paymentMethod: PaymentMethod.bankTransfer,
+            createdAt: now,
+          ),
+      ],
       approvalId: approvalId,
     );
   }
@@ -806,6 +828,254 @@ void main() {
         (await db.select(db.postingApprovals).getSingle()).consumedAtMillis,
         isNull,
       );
+    },
+  );
+
+  const saleTarget = InvoiceRevisionTarget(
+    kind: InvoiceKind.sale,
+    invoiceId: 'sale',
+    merchantId: 'merchant',
+    branchId: 'branch',
+  );
+  const firstCorrection = InvoiceNoteCorrection(
+    id: 'revision-1',
+    target: saleTarget,
+    previousRevisionId: null,
+    notes: 'Corrected note',
+    reason: 'Confirmed with customer',
+  );
+  const secondCorrection = InvoiceNoteCorrection(
+    id: 'revision-2',
+    target: saleTarget,
+    previousRevisionId: 'revision-1',
+    notes: null,
+    reason: 'Note no longer applies',
+  );
+
+  test(
+    'sale note revisions retain the posted sale, payments and allocations',
+    () async {
+      await seedExpenseAccount('bank');
+      final manager = await createStaff(UserRole.manager);
+      await enter(manager);
+      await post(notes: 'Original note', paid: 500);
+      await getIt<PartyRepository>().recordPartyTransaction(
+        PartyTransaction(
+          id: 'collection',
+          merchantId: 'merchant',
+          branchId: 'branch',
+          partyId: 'customer',
+          partyType: PartyType.customer,
+          transactionType: PartyTransactionType.paymentCollection,
+          amount: const Money(500),
+          direction: TransactionDirection.credit,
+          moneyAccountId: 'bank',
+        ),
+        allocations: const [
+          PaymentAllocationRequest(invoiceId: 'sale', amount: Money(500)),
+        ],
+      );
+      final sale = await db.select(db.sales).getSingle();
+      final line = await db.select(db.saleItems).getSingle();
+      final payment = await db.select(db.payments).getSingle();
+      final allocation = await db.select(db.paymentAllocations).getSingle();
+      final movements = await db.select(db.moneyAccountMovements).get();
+      final transactions = await db.select(db.partyTransactions).get();
+      final account = await db.select(db.moneyAccounts).getSingle();
+
+      final repository = getIt<InvoiceRevisionRepository>();
+      final created = await repository.correctNotes(firstCorrection);
+      final retry = await repository.correctNotes(firstCorrection);
+      expect(created.notesBefore, 'Original note');
+      expect(created.actorId, manager);
+      expect(retry.id, created.id);
+      expect(retry.createdAt, created.createdAt);
+      await expectLater(
+        repository.correctNotes(
+          const InvoiceNoteCorrection(
+            id: 'revision-1',
+            target: saleTarget,
+            previousRevisionId: null,
+            notes: 'Different payload',
+            reason: 'Other reason',
+          ),
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        repository.correctNotes(
+          const InvoiceNoteCorrection(
+            id: 'stale',
+            target: saleTarget,
+            previousRevisionId: null,
+            notes: 'Stale edit',
+            reason: 'Late submission',
+          ),
+        ),
+        throwsStateError,
+      );
+      final removed = await repository.correctNotes(secondCorrection);
+      expect(removed.notesBefore, 'Corrected note');
+      expect(removed.notesAfter, isNull);
+      final history = await repository.history(saleTarget);
+      expect(history.map((row) => row.revisionNumber), [2, 1]);
+      expect(history.first.previousRevisionId, created.id);
+
+      expect(await db.select(db.sales).getSingle(), sale);
+      expect(await db.select(db.saleItems).getSingle(), line);
+      expect(await db.select(db.payments).getSingle(), payment);
+      expect(await db.select(db.paymentAllocations).getSingle(), allocation);
+      expect(await db.select(db.moneyAccountMovements).get(), movements);
+      expect(await db.select(db.partyTransactions).get(), transactions);
+      expect(await db.select(db.moneyAccounts).getSingle(), account);
+      expect(await db.select(db.stockMovements).get(), isEmpty);
+      final revisions = await db.select(db.invoiceRevisions).get();
+      final original = revisions.singleWhere((row) => row.revisionNumber == 1);
+      final snapshot =
+          jsonDecode(original.beforeSnapshot) as Map<String, dynamic>;
+      expect(snapshot['invoice']['totalAmount'], sale.totalAmount);
+      expect(snapshot['lines'].single['id'], line.id);
+      final receipts = await (db.select(
+        db.postingReceipts,
+      )..where((row) => row.action.equals(invoiceNotesCorrectionAction))).get();
+      expect(receipts, hasLength(2));
+      final events = await (db.select(
+        db.syncOutbox,
+      )..where((row) => row.id.isIn(receipts.map((row) => row.eventId)))).get();
+      expect(events, hasLength(2));
+    },
+  );
+
+  test('corrections enforce scope and role and protect revised purchases from voiding', () async {
+    final owner = await createStaff(UserRole.owner);
+    final cashier = await createStaff(UserRole.cashier);
+    final viewer = await createStaff(UserRole.viewer);
+    await enter(cashier);
+    await post();
+    final repository = getIt<InvoiceRevisionRepository>();
+    await expectLater(
+      repository.correctNotes(firstCorrection),
+      throwsStateError,
+    );
+    expect(await repository.history(saleTarget), isEmpty);
+    await expectLater(
+      repository.history(
+        const InvoiceRevisionTarget(
+          kind: InvoiceKind.sale,
+          invoiceId: 'sale',
+          merchantId: 'merchant',
+          branchId: 'other',
+        ),
+      ),
+      throwsStateError,
+    );
+
+    await enter(owner);
+    await db
+        .into(db.suppliers)
+        .insert(
+          SuppliersCompanion.insert(
+            id: 'supplier',
+            merchantId: 'merchant',
+            branchId: const Value('branch'),
+            name: 'Supplier',
+          ),
+        );
+    await db
+        .into(db.purchases)
+        .insert(
+          PurchasesCompanion.insert(
+            id: 'sale',
+            merchantId: 'merchant',
+            branchId: 'branch',
+            invoiceNumber: 'P-1',
+            supplierId: 'supplier',
+            subtotal: 900,
+            totalAmount: 900,
+          ),
+        );
+    const purchase = InvoiceRevisionTarget(
+      kind: InvoiceKind.purchase,
+      invoiceId: 'sale',
+      merchantId: 'merchant',
+      branchId: 'branch',
+    );
+    await repository.correctNotes(
+      const InvoiceNoteCorrection(
+        id: 'purchase-revision',
+        target: purchase,
+        previousRevisionId: null,
+        notes: 'Received at side entrance',
+        reason: 'Recording delivery location',
+      ),
+    );
+    expect(await repository.history(saleTarget), isEmpty);
+    expect((await repository.history(purchase)).single.actorId, owner);
+    await expectLater(
+      getIt<ReturnRepository>().cancelPurchaseInvoice(
+        purchaseId: purchase.invoiceId,
+        merchantId: purchase.merchantId,
+        branchId: purchase.branchId,
+        reason: 'Duplicate',
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'reason',
+          contains('تصحيح'),
+        ),
+      ),
+    );
+    expect((await db.select(db.purchases).getSingle()).status, 'received');
+    await enter(viewer);
+    expect((await repository.history(purchase)).single.actorId, owner);
+    await (db.update(db.users)..where((row) => row.id.equals(viewer))).write(
+      const UsersCompanion(isActive: Value(false)),
+    );
+    await expectLater(repository.history(purchase), throwsStateError);
+  });
+
+  test(
+    'backup restore preserves revision history and rejects broken links',
+    () async {
+      await enter(await createStaff(UserRole.owner));
+      await post(notes: 'Original note');
+      final repository = getIt<InvoiceRevisionRepository>();
+      await repository.correctNotes(firstCorrection);
+      await repository.correctNotes(secondCorrection);
+      final backup = await BackupSerializer(db)
+          .serialize(merchantId: 'merchant');
+      await db.delete(db.invoiceRevisions).go();
+      await getIt<BackupDeserializer>().restore(backup);
+      expect((await repository.history(saleTarget)).map((row) => row.id), [
+        'revision-2',
+        'revision-1',
+      ]);
+      final damaged = {
+        ...backup.data,
+        'invoiceRevisions': [
+          for (final row in backup.data['invoiceRevisions']!)
+            if (row['id'] == 'revision-2')
+              {...row, 'previousRevisionId': 'wrong'}
+            else
+              row,
+        ],
+      };
+      final tampered = BackupPackage.fromJson({
+        'manifest': {
+          ...backup.manifest.toJson(),
+          'checksum': BackupPackage.computeChecksum(damaged),
+        },
+        'data': damaged,
+      });
+      await expectLater(
+        getIt<BackupDeserializer>().restore(tampered),
+        throwsStateError,
+      );
+      expect((await repository.history(saleTarget)).map((row) => row.id), [
+        'revision-2',
+        'revision-1',
+      ]);
     },
   );
 

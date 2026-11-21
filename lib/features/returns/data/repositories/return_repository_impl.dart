@@ -1614,6 +1614,17 @@ class ReturnRepositoryImpl implements ReturnRepository {
     ReturnType returnType,
   ) async {
     final isSale = returnType == ReturnType.saleReturn;
+    final linkedRevision = await (_db.select(_db.invoiceRevisions)
+          ..where((row) =>
+              row.merchantId.equals(merchantId) &
+              row.branchId.equals(branchId) &
+              row.invoiceKind.equals(isSale ? 'sale' : 'purchase') &
+              row.invoiceId.equals(invoiceId))
+          ..limit(1))
+        .getSingleOrNull();
+    if (linkedRevision != null) {
+      throw StateError('لا يمكن إلغاء فاتورة لها تصحيح مسجّل');
+    }
     final linkedReturn =
         await (_db.select(_db.returns)
               ..where(
