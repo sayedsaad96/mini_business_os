@@ -6,19 +6,27 @@ import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/posting_accounts.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
+import '../../../parties/domain/models/party_transaction.dart';
 
-class SalePriceRefund {
-  const SalePriceRefund(this.account, this.amount, this.shiftId);
+class InvoicePriceRefund {
+  const InvoicePriceRefund(
+    this.account,
+    this.amount,
+    this.shiftId,
+    this.partyType,
+  );
 
   final MoneyAccountEntry account;
   final Money amount;
   final String? shiftId;
+  final PartyType partyType;
 
-  static Future<SalePriceRefund> prepare(
+  static Future<InvoicePriceRefund> prepare(
     AppDatabase db,
     PostingContext context, {
     required String invoiceId,
-    required String customerId,
+    required String partyId,
+    required PartyType partyType,
     required String accountId,
     required Money amount,
   }) async {
@@ -35,7 +43,8 @@ class SalePriceRefund {
     if (account == null) {
       throw StateError('اختر خزينة أو حسابًا بنكيًا نشطًا من هذا الفرع');
     }
-    if (account.currentBalance < amount.minorUnits) {
+    if (partyType == PartyType.customer &&
+        account.currentBalance < amount.minorUnits) {
       throw StateError('رصيد الحساب لا يكفي لرد فرق السعر');
     }
     final allocations = db.paymentAllocations;
@@ -51,8 +60,8 @@ class SalePriceRefund {
             ])..where(
               allocations.merchantId.equals(context.merchantId) &
                   allocations.branchId.equals(context.branchId) &
-                  allocations.partyType.equals('customer') &
-                  allocations.partyId.equals(customerId) &
+                  allocations.partyType.equals(partyType.toDbString()) &
+                  allocations.partyId.equals(partyId) &
                   allocations.invoiceId.equals(invoiceId) &
                   allocations.currency.equals(amount.currency.code) &
                   cheques.status.equals('cleared'),
@@ -65,12 +74,12 @@ class SalePriceRefund {
     );
     if (chequeAmount > BigInt.zero) {
       throw StateError(
-        'الفاتورة لها دفعة مخصصة بشيك. اختر إضافة الفرق إلى حساب العميل',
+        'الفاتورة لها دفعة مخصصة بشيك. اختر إضافة الفرق إلى حساب ${partyType == PartyType.supplier ? 'المورد' : 'العميل'}',
       );
     }
     final shiftId = await PostingAccounts(db)
         .requireOpenDrawerShift(context, [accountId]);
-    return SalePriceRefund(account, amount, shiftId);
+    return InvoicePriceRefund(account, amount, shiftId, partyType);
   }
 
   List<Object?> get evidence => [
@@ -84,24 +93,29 @@ class SalePriceRefund {
     AppDatabase db,
     PostingContext context,
     InvoiceRevisionEntry revision, {
-    required String customerId,
+    required String partyId,
     required DateTime effectiveAt,
   }) async {
-    final debit = await db
+    final supplier = partyType == PartyType.supplier;
+    final counterEntry = await db
         .into(db.partyTransactions)
         .insertReturning(
           PartyTransactionsCompanion.insert(
             id: invoicePriceRefundId(revision.id, account.type),
             merchantId: context.merchantId,
             branchId: context.branchId,
-            partyType: 'customer',
-            partyId: customerId,
+            partyType: partyType.toDbString(),
+            partyId: partyId,
             transactionType: 'adjustment',
-            direction: 'debit',
+            direction: supplier ? 'credit' : 'debit',
             amount: amount.minorUnits,
             referenceId: Value(revision.id),
             moneyAccountId: Value(account.id),
-            notes: const Value('ردّ فرق سعر فاتورة بيع'),
+            notes: Value(
+              supplier
+                  ? 'استرداد فرق سعر فاتورة شراء'
+                  : 'ردّ فرق سعر فاتورة بيع',
+            ),
             createdAt: Value(effectiveAt),
           ),
         );
@@ -109,9 +123,9 @@ class SalePriceRefund {
       merchantId: context.merchantId,
       branchId: context.branchId,
       accountId: account.id,
-      transactionId: debit.id,
-      kind: 'customer_refund',
-      signedAmount: -amount.minorUnits,
+      transactionId: counterEntry.id,
+      kind: supplier ? 'supplier_refund' : 'customer_refund',
+      signedAmount: supplier ? amount.minorUnits : -amount.minorUnits,
       effectiveAt: effectiveAt,
       currency: amount.currency.code,
       actorId: context.actorId,
@@ -122,7 +136,7 @@ class SalePriceRefund {
         await (db.select(db.moneyAccountMovements)..where(
               (row) =>
                   row.merchantId.equals(context.merchantId) &
-                  row.transactionId.equals(debit.id),
+                  row.transactionId.equals(counterEntry.id),
             ))
             .getSingle();
     if (movement.shiftId != shiftId ||
@@ -130,6 +144,9 @@ class SalePriceRefund {
         movement.deviceId != context.deviceId) {
       throw StateError('تعذّر ربط رد السعر بالموظف أو الوردية الحالية');
     }
-    return {'party_debit': debit.toJson(), 'money_movement': movement.toJson()};
+    return {
+      supplier ? 'party_credit' : 'party_debit': counterEntry.toJson(),
+      'money_movement': movement.toJson(),
+    };
   }
 }

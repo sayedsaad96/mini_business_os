@@ -74,9 +74,9 @@ void main() {
     }
   }
 
-  for (final oldVersion in [18, 19, 20, 21]) {
+  for (final oldVersion in [18, 19, 20, 21, 22]) {
     test(
-      'v$oldVersion preserves price reductions when adding supplier credits',
+      'v$oldVersion preserves price reductions when enabling supplier refunds',
       () async {
         final initial = AppDatabase.forTesting(NativeDatabase(file));
         await initial.customSelect('SELECT 1').get();
@@ -86,7 +86,7 @@ void main() {
           restoreV21InvoiceRevisionShape(raw);
         } else if (oldVersion == 20) {
           restoreV20InvoiceRevisionShape(raw);
-        } else {
+        } else if (oldVersion < 20) {
           restoreV19InvoiceRevisionShape(raw);
         }
         raw.execute('PRAGMA user_version = $oldVersion');
@@ -104,18 +104,21 @@ void main() {
         if (oldVersion == 21) {
           raw.execute("UPDATE invoice_revisions SET refund_amount = 100 WHERE id = 'r1'");
         }
+        if (oldVersion == 22) {
+          raw.execute("UPDATE invoice_revisions SET invoice_kind = 'purchase', supplier_balance_credit_amount = 100 WHERE id = 'r1'");
+        }
         raw.close();
 
         final db = AppDatabase.forTesting(NativeDatabase(file));
         addTearDown(db.close);
         final revision = await db.select(db.invoiceRevisions).getSingle();
         final version = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(version.read<int>('user_version'), 22);
+        expect(version.read<int>('user_version'), 23);
         expect(revision.creditAmount, 220);
         expect(revision.taxCreditAmount, 20);
         expect(revision.customerBalanceCreditAmount, oldVersion == 20 ? 100 : null);
         expect(revision.refundAmount, oldVersion == 21 ? 100 : null);
-        expect(revision.supplierBalanceCreditAmount, isNull);
+        expect(revision.supplierBalanceCreditAmount, oldVersion == 22 ? 100 : null);
       },
     );
   }
@@ -142,7 +145,7 @@ void main() {
     expect(revision.reason, 'Old note edit');
     expect(revision.creditAmount, isNull);
     expect(revision.taxCreditAmount, isNull);
-    expect(db.schemaVersion, 22);
+    expect(db.schemaVersion, 23);
   });
 
   test('v16 keeps recorded line tax without guessing its historical rate', () async {
@@ -172,7 +175,7 @@ void main() {
     expect(line.taxMode, isNull);
     expect(line.lineNetAmount, isNull);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 22);
+    expect(version.read<int>('user_version'), 23);
   });
 
   void restoreV14InvoiceLineShape(sqlite.Database raw) {
@@ -208,7 +211,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 22);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 23);
     final line = await db.select(db.returnItems).getSingle();
     expect(line.lineTaxAmount, isNull);
     expect(line.totalAmount, 100);
@@ -252,7 +255,7 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 22);
+    expect(version.read<int>('user_version'), 23);
     for (final (table, valueColumn, originalTotal) in [
       ('sale_items', 'total_price', 105),
       ('purchase_items', 'total_cost', 87),
@@ -279,7 +282,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 22);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 23);
     expect(await db.customSelect('SELECT * FROM invoice_revisions').get(), isEmpty);
     expect((await db.select(db.policyLimits).getSingle()).revision, 'policy-1');
     expect(await db.select(db.postingApprovals).get(), isEmpty);
@@ -303,7 +306,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 22);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 23);
     expect((await db.select(db.staffPinAttempts).getSingle()).failures, 5);
     expect((await db.select(db.policyLimits).getSingle()).revision, isNull);
     expect((await db.select(db.approvalRequests).getSingle()).id, 'legacy');
@@ -330,7 +333,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 22);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 23);
     expect(await db.customSelect('SELECT * FROM staff_pin_attempts').get(), isEmpty);
     expect((await db.select(db.paymentCheques).getSingle()).amount, 300);
     expect((await db.select(db.users).getSingle()).pinHash, 'legacy-verifier');
@@ -349,7 +352,7 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
     expect(await db.customSelect('SELECT * FROM payment_cheques').get(), isEmpty);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 22);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 23);
   });
   test('v9 upgrade preserves unassigned catalog and legacy voucher', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
@@ -623,7 +626,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      22,
+      23,
     );
     expect(
       await db.customSelect('SELECT * FROM money_account_movements').get(),
@@ -689,7 +692,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      22,
+      23,
     );
     await db.close();
   });
@@ -810,7 +813,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 22);
+      expect(version.read<int>('user_version'), 23);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -1005,7 +1008,7 @@ void main() {
             .data
             .values
             .single,
-        22,
+        23,
       );
       await db.close();
     },

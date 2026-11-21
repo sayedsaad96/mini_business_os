@@ -13,6 +13,7 @@ class DailyClosingSummary extends Equatable {
   final Money totalDiscounts;
   final Money salePriceCredits;
   final Money salePriceRefunds;
+  final Money purchasePriceRefunds;
   final Money totalRefunds;
   final int salesCount;
   final int returnsCount;
@@ -49,6 +50,7 @@ class DailyClosingSummary extends Equatable {
     required this.totalDiscounts,
     this.salePriceCredits = const Money(0),
     this.salePriceRefunds = const Money(0),
+    this.purchasePriceRefunds = const Money(0),
     required this.totalRefunds,
     required this.salesCount,
     required this.returnsCount,
@@ -112,6 +114,7 @@ class DailyClosingSummary extends Equatable {
         totalDiscounts,
         salePriceCredits,
         salePriceRefunds,
+        purchasePriceRefunds,
         totalRefunds,
         salesCount,
         returnsCount,

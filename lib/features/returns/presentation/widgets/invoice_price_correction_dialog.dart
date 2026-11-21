@@ -137,6 +137,7 @@ class _InvoicePriceCorrectionDialogState
               itemId: widget.itemId,
               unitPrice: price,
               creditSupplierBalance: _creditSupplierBalance,
+              refundAccountId: _refundExcess ? _refundAccountId : null,
             );
       if (mounted && widget.canSubmit()) setState(() => _quote = quote);
     } catch (e) {
@@ -257,52 +258,6 @@ class _InvoicePriceCorrectionDialogState
                             });
                           },
                   ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('استرداد الفرق من حساب نقدي أو بنكي'),
-                    value: _refundExcess,
-                    onChanged: _busy || _loadingAccounts
-                        ? null
-                        : (value) async {
-                            setState(() {
-                              _refundExcess = value ?? false;
-                              if (_refundExcess) _creditCustomerBalance = false;
-                              if (!_refundExcess) _refundAccountId = null;
-                              _clearPreview();
-                            });
-                            if (_refundExcess) {
-                              await _loadAccounts();
-                            }
-                          },
-                  ),
-                  if (_refundExcess)
-                    _loadingAccounts
-                        ? const Center(child: CircularProgressIndicator())
-                        : DropdownButtonFormField<String>(
-                            initialValue: _refundAccountId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'حساب الاسترداد',
-                            ),
-                            items: _accounts
-                                .map(
-                                  (account) => DropdownMenuItem(
-                                    value: account.id,
-                                    child: Text(
-                                      '${account.name} (${account.type.arabicName})',
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: _busy
-                                ? null
-                                : (value) {
-                                    setState(() {
-                                      _refundAccountId = value;
-                                      _clearPreview();
-                                    });
-                                  },
-                          ),
                 ],
                 if (widget.target.kind == InvoiceKind.purchase)
                   CheckboxListTile(
@@ -314,10 +269,67 @@ class _InvoicePriceCorrectionDialogState
                         : (value) {
                             setState(() {
                               _creditSupplierBalance = value ?? false;
+                              if (_creditSupplierBalance) {
+                                _refundExcess = false;
+                                _refundAccountId = null;
+                              }
                               _clearPreview();
                             });
                           },
                   ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    widget.target.kind == InvoiceKind.sale
+                        ? 'استرداد الفرق من حساب نقدي أو بنكي'
+                        : 'استرداد الفرق من المورد',
+                  ),
+                  value: _refundExcess,
+                  onChanged: _busy || _loadingAccounts
+                      ? null
+                      : (value) async {
+                          setState(() {
+                            _refundExcess = value ?? false;
+                            if (_refundExcess) _creditCustomerBalance = false;
+                            if (_refundExcess) _creditSupplierBalance = false;
+                            if (!_refundExcess) _refundAccountId = null;
+                            _clearPreview();
+                          });
+                          if (_refundExcess) {
+                            await _loadAccounts();
+                          }
+                        },
+                ),
+                if (_refundExcess)
+                  _loadingAccounts
+                      ? const Center(child: CircularProgressIndicator())
+                      : DropdownButtonFormField<String>(
+                          initialValue: _refundAccountId,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: widget.target.kind == InvoiceKind.sale
+                                ? 'حساب الاسترداد'
+                                : 'حساب الاستلام',
+                          ),
+                          items: _accounts
+                              .map(
+                                (account) => DropdownMenuItem(
+                                  value: account.id,
+                                  child: Text(
+                                    '${account.name} (${account.type.arabicName})',
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: _busy
+                              ? null
+                              : (value) {
+                                  setState(() {
+                                    _refundAccountId = value;
+                                    _clearPreview();
+                                  });
+                                },
+                        ),
                 TextButton(
                   onPressed: _busy || _loadingAccounts ? null : _preview,
                   child: const Text('معاينة التخفيض'),
@@ -349,12 +361,20 @@ class _InvoicePriceCorrectionDialogState
                   if (widget.target.kind == InvoiceKind.purchase) ...[
                     _amount(
                       'تخفيض المبلغ المتبقي',
-                      quote.creditAmount - quote.supplierBalanceCredit,
+                      quote.creditAmount -
+                          quote.supplierBalanceCredit -
+                          quote.refundAmount,
                     ),
-                    _amount(
-                      'المضاف إلى حساب المورد',
-                      quote.supplierBalanceCredit,
-                    ),
+                    if (_refundExcess)
+                      _amount(
+                        'المستلم في ${quote.refundAccountName ?? 'الحساب المختار'}',
+                        quote.refundAmount,
+                      ),
+                    if (quote.supplierBalanceCredit.isPositive)
+                      _amount(
+                        'المضاف إلى حساب المورد',
+                        quote.supplierBalanceCredit,
+                      ),
                   ],
                   _amount('المتبقي بعد التخفيض', quote.remainingAfter),
                 ],

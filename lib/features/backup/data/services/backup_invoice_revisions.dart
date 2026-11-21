@@ -28,7 +28,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
             entry['referenceType'] == 'invoice_price_revision')
           entry['id']: entry,
   };
-  final refundDebits = {
+  final refundPartyEntries = {
     for (final entry in data['partyTransactions'] ?? const [])
       if (entry['id'] case final String id
           when id.startsWith(invoicePriceRefundPrefix))
@@ -53,7 +53,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
   if (revisions.isEmpty &&
       credits.isEmpty &&
       revaluations.isEmpty &&
-      refundDebits.isEmpty &&
+      refundPartyEntries.isEmpty &&
       refundMovements.isEmpty &&
       refundAllocations.isEmpty) {
     return const [];
@@ -198,7 +198,9 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
       }
       final excess = settlements.singleOrNull;
       if (excess != null) {
-        final supplierCredit = row.supplierBalanceCreditAmount != null;
+        final supplierCredit =
+            row.supplierBalanceCreditAmount != null ||
+            (row.invoiceKind == 'purchase' && row.refundAmount != null);
         _validateExcessSettlement(
           row,
           before,
@@ -215,18 +217,22 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
         );
       }
       if (row.refundAmount != null) {
+        if (row.invoiceKind == 'purchase' &&
+            package.manifest.schemaVersion < 23) {
+          throw StateError('Purchase price refunds require backup version 23.');
+        }
         final cashId = invoicePriceRefundId(row.id, 'cash');
         final bankId = invoicePriceRefundId(row.id, 'bank');
-        final cash = refundDebits.containsKey(cashId);
+        final cash = refundPartyEntries.containsKey(cashId);
         final refundId = cash ? cashId : bankId;
-        final debit = refundDebits.remove(refundId);
+        final counterEntry = refundPartyEntries.remove(refundId);
         final movement = refundMovements.remove(refundId)?.singleOrNull;
         _validatePriceRefund(
           row,
           source,
-          debit,
+          counterEntry,
           movement,
-          accounts[debit?['moneyAccountId']],
+          accounts[counterEntry?['moneyAccountId']],
           shifts[movement?['shiftId']],
           merchants[row.merchantId]?['currency'],
           cash: cash,
@@ -268,7 +274,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
   }
   if (credits.isNotEmpty ||
       revaluations.isNotEmpty ||
-      refundDebits.isNotEmpty ||
+      refundPartyEntries.isNotEmpty ||
       refundMovements.isNotEmpty ||
       refundAllocations.isNotEmpty) {
     throw StateError(
@@ -285,14 +291,15 @@ void _validateRefundAllocations(
   Object? currency,
 ) {
   final date = revision.toJson()['createdAt'];
+  final supplier = revision.invoiceKind == 'purchase';
   final releasedByVoucher = <String, BigInt>{};
   for (final entry in allocations) {
     final amount = entry['signedAmount'];
     final voucher = entry['paymentId'];
     if (entry['merchantId'] != revision.merchantId ||
         entry['branchId'] != revision.branchId ||
-        entry['partyType'] != 'customer' ||
-        entry['partyId'] != source['customerId'] ||
+        entry['partyType'] != (supplier ? 'supplier' : 'customer') ||
+        entry['partyId'] != source[supplier ? 'supplierId' : 'customerId'] ||
         entry['invoiceId'] != revision.invoiceId ||
         entry['installmentId'] != null ||
         entry['currency'] != currency ||
@@ -374,7 +381,7 @@ void _validateExcessSettlement(
 void _validatePriceRefund(
   InvoiceRevisionEntry row,
   Map<String, dynamic> source,
-  Map<String, dynamic>? debit,
+  Map<String, dynamic>? counterEntry,
   Map<String, dynamic>? movement,
   Map<String, dynamic>? account,
   Map<String, dynamic>? shift,
@@ -382,27 +389,30 @@ void _validatePriceRefund(
   required bool cash,
 }) {
   final date = row.toJson()['createdAt'];
-  if (debit == null ||
+  final supplier = row.invoiceKind == 'purchase';
+  final amount = row.refundAmount!;
+  if (counterEntry == null ||
       movement == null ||
       account == null ||
       currency == null ||
-      debit['merchantId'] != row.merchantId ||
-      debit['branchId'] != row.branchId ||
-      debit['partyType'] != 'customer' ||
-      debit['partyId'] != source['customerId'] ||
-      debit['transactionType'] != 'adjustment' ||
-      debit['direction'] != 'debit' ||
-      debit['referenceId'] != row.id ||
-      debit['amount'] != row.refundAmount ||
-      debit['createdAt'] != date ||
+      counterEntry['merchantId'] != row.merchantId ||
+      counterEntry['branchId'] != row.branchId ||
+      counterEntry['partyType'] != (supplier ? 'supplier' : 'customer') ||
+      counterEntry['partyId'] !=
+          source[supplier ? 'supplierId' : 'customerId'] ||
+      counterEntry['transactionType'] != 'adjustment' ||
+      counterEntry['direction'] != (supplier ? 'credit' : 'debit') ||
+      counterEntry['referenceId'] != row.id ||
+      counterEntry['amount'] != amount ||
+      counterEntry['createdAt'] != date ||
       account['merchantId'] != row.merchantId ||
       account['branchId'] != row.branchId ||
       movement['merchantId'] != row.merchantId ||
       movement['branchId'] != row.branchId ||
-      movement['accountId'] != debit['moneyAccountId'] ||
-      movement['kind'] != 'customer_refund' ||
+      movement['accountId'] != counterEntry['moneyAccountId'] ||
+      movement['kind'] != (supplier ? 'supplier_refund' : 'customer_refund') ||
       movement['currency'] != currency ||
-      movement['signedAmount'] != -row.refundAmount! ||
+      movement['signedAmount'] != (supplier ? amount : -amount) ||
       movement['effectiveAt'] != date ||
       movement['actorId'] != row.actorId ||
       movement['deviceId'] != row.deviceId ||
@@ -414,7 +424,7 @@ void _validatePriceRefund(
                 shift['deviceId'] != row.deviceId
           : movement['shiftId'] != null)) {
     throw StateError(
-      'Price refund does not match its customer debit, account, or shift.',
+      'Price refund does not match its party adjustment, account, or shift.',
     );
   }
 }

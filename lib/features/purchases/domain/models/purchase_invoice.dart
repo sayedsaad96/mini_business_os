@@ -76,6 +76,7 @@ class PurchaseInvoice extends Equatable {
   final Money paidAmount;
   final Money remainingAmount;
   final Money supplierBalanceCredit;
+  final Money priceRefundAmount;
   final PurchasePaymentStatus paymentStatus;
   final PurchasePaymentTerms paymentTerms;
   final DateTime? dueDate;
@@ -101,6 +102,7 @@ class PurchaseInvoice extends Equatable {
     this.paidAmount = const Money(0),
     this.remainingAmount = const Money(0),
     this.supplierBalanceCredit = const Money(0),
+    this.priceRefundAmount = const Money(0),
     this.paymentStatus = PurchasePaymentStatus.paid,
     this.paymentTerms = PurchasePaymentTerms.immediate,
     this.dueDate,
@@ -130,6 +132,7 @@ class PurchaseInvoice extends Equatable {
     Money? paidAmount,
     Money? remainingAmount,
     Money? supplierBalanceCredit,
+    Money? priceRefundAmount,
     PurchasePaymentStatus? paymentStatus,
     PurchasePaymentTerms? paymentTerms,
     DateTime? dueDate,
@@ -155,6 +158,7 @@ class PurchaseInvoice extends Equatable {
       paidAmount: paidAmount ?? this.paidAmount,
       remainingAmount: remainingAmount ?? this.remainingAmount,
       supplierBalanceCredit: supplierBalanceCredit ?? this.supplierBalanceCredit,
+      priceRefundAmount: priceRefundAmount ?? this.priceRefundAmount,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       paymentTerms: paymentTerms ?? this.paymentTerms,
       dueDate: dueDate ?? this.dueDate,
@@ -183,6 +187,7 @@ class PurchaseInvoice extends Equatable {
         paidAmount,
         remainingAmount,
         supplierBalanceCredit,
+        priceRefundAmount,
         paymentStatus,
         paymentTerms,
         dueDate,

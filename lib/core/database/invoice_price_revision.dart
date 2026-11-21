@@ -31,18 +31,20 @@ Future<int> salePriceCreditsInRange(
   String? branchId,
   required DateTime start,
   required DateTime end,
-}) async => (await salePriceAdjustmentsInRange(
+}) async => (await invoicePriceAdjustmentsInRange(
   db,
   merchantId: merchantId,
   branchId: branchId,
+  invoiceKind: 'sale',
   start: start,
   end: end,
 )).credits;
 
-Future<({int credits, int refunds})> salePriceAdjustmentsInRange(
+Future<({int credits, int refunds})> invoicePriceAdjustmentsInRange(
   AppDatabase db, {
   required String merchantId,
   String? branchId,
+  required String invoiceKind,
   required DateTime start,
   required DateTime end,
 }) async {
@@ -54,7 +56,7 @@ Future<({int credits, int refunds})> salePriceAdjustmentsInRange(
             ..addColumns([credits, refunds])
             ..where(
               revisions.merchantId.equals(merchantId) &
-                  revisions.invoiceKind.equals('sale') &
+                  revisions.invoiceKind.equals(invoiceKind) &
                   revisions.createdAt.isBetweenValues(start, end) &
                   (branchId == null
                       ? const Constant(true)

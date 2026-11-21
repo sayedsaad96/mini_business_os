@@ -418,7 +418,8 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             _buildDetailRow('الصافي الإجمالي:', purchase.totalAmount.formatted, isBold: true, valueColor: const Color(0xFF0284C7)),
             const SizedBox(height: 6),
             _buildDetailRow(
-              purchase.supplierBalanceCredit.isPositive &&
+              (purchase.supplierBalanceCredit.isPositive ||
+                      purchase.priceRefundAmount.isPositive) &&
                       purchase.paidAmount > purchase.totalAmount
                   ? 'المدفوع قبل التخفيض:'
                   : 'المدفوع:',
@@ -430,6 +431,13 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
               _buildDetailRow(
                 'المضاف إلى حساب المورد:',
                 purchase.supplierBalanceCredit.formatted,
+              ),
+            ],
+            if (purchase.priceRefundAmount.isPositive) ...[
+              const SizedBox(height: 6),
+              _buildDetailRow(
+                'المسترد من المورد:',
+                purchase.priceRefundAmount.formatted,
               ),
             ],
             const SizedBox(height: 6),

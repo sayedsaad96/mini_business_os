@@ -66,6 +66,11 @@ class DailyClosingView extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: Text('المبالغ المردودة من تصحيح الأسعار: ${summary.salePriceRefunds.formatted}'),
             ),
+          if (summary.purchasePriceRefunds.isPositive)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('المسترد من تصحيح أسعار الشراء: ${summary.purchasePriceRefunds.formatted}'),
+            ),
           const SizedBox(height: 16),
 
           // 2. Payments Breakdown Card

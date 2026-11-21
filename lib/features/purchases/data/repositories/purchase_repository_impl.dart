@@ -407,6 +407,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       supplierBalanceCredit: Money(MoneyAccountLedger.checkedMinorUnits(
         settlement?.supplierBalanceCredit ?? BigInt.zero,
       )),
+      priceRefundAmount: Money(MoneyAccountLedger.checkedMinorUnits(
+        settlement?.priceRefund ?? BigInt.zero,
+      )),
       paymentStatus: !active || settlement == null
           ? paymentStatus
           : remaining == 0 ? PurchasePaymentStatus.paid : paid > 0 ? PurchasePaymentStatus.partiallyPaid : PurchasePaymentStatus.unpaid,

@@ -57,10 +57,19 @@ class ReportRepositoryImpl implements ReportRepository {
     final averageInvoiceValue = salesCount > 0
         ? Money(netSalesMinor ~/ salesCount)
         : Money.zero();
-    final priceAdjustments = await salePriceAdjustmentsInRange(
+    final priceAdjustments = await invoicePriceAdjustmentsInRange(
       _db,
       merchantId: merchantId,
       branchId: branchId,
+      invoiceKind: 'sale',
+      start: startOfDay,
+      end: endOfDay,
+    );
+    final purchasePriceAdjustments = await invoicePriceAdjustmentsInRange(
+      _db,
+      merchantId: merchantId,
+      branchId: branchId,
+      invoiceKind: 'purchase',
       start: startOfDay,
       end: endOfDay,
     );
@@ -187,6 +196,7 @@ class ReportRepositoryImpl implements ReportRepository {
       totalDiscounts: Money(discountsMinor),
       salePriceCredits: Money(priceAdjustments.credits),
       salePriceRefunds: Money(priceAdjustments.refunds),
+      purchasePriceRefunds: Money(purchasePriceAdjustments.refunds),
       totalRefunds: Money(totalRefundsMinor),
       salesCount: salesCount,
       returnsCount: returnsCount,

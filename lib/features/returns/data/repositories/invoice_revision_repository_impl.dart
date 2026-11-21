@@ -50,12 +50,14 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
     required String itemId,
     required Money unitPrice,
     bool creditSupplierBalance = false,
+    String? refundAccountId,
   }) => _previewPrice(
     InvoiceKind.purchase,
     target,
     itemId,
     unitPrice,
     creditSupplierBalance: creditSupplierBalance,
+    refundAccountId: refundAccountId,
   );
 
   @override

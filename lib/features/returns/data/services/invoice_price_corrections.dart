@@ -15,7 +15,7 @@ import '../../domain/models/invoice_revision.dart';
 import '../../domain/models/return_enums.dart';
 import 'purchase_price_revaluation.dart';
 import 'return_posting.dart';
-import 'sale_price_refund.dart';
+import 'invoice_price_refund.dart';
 import 'source_return_pricing_loader.dart';
 
 typedef _PricePlan = ({
@@ -25,7 +25,7 @@ typedef _PricePlan = ({
   InvoicePriceRevisionChange change,
   InvoicePriceCorrectionQuote quote,
   PurchasePriceRevaluation? revaluation,
-  SalePriceRefund? refund,
+  InvoicePriceRefund? refund,
   int issuedOutstanding,
 });
 
@@ -157,7 +157,7 @@ class InvoicePriceCorrections {
         if (accountCredit.isPositive)
           '${purchase ? 'رصيد على حساب المورد' : 'رصيد للعميل'} ${accountCredit.formatArabic()}',
         if (refundAmount.isPositive)
-          'ردّ ${refundAmount.formatArabic()} من ${plan?.refund?.account.name ?? refundAccountId}',
+          '${purchase ? 'استرداد' : 'ردّ'} ${refundAmount.formatArabic()} ${purchase ? 'إلى' : 'من'} ${plan?.refund?.account.name ?? refundAccountId}',
       ].join(' · ');
       final request = PostingRequest(
         transactionId: transactionId,
@@ -176,7 +176,7 @@ class InvoicePriceCorrections {
           if (correction.creditCustomerBalance) 'credit-customer-balance-v1',
           if (correction.creditSupplierBalance) 'credit-supplier-balance-v1',
           if (refundAccountId != null) ...[
-            'refund-sale-price-v1',
+            'refund-$kind-price-v1',
             refundAccountId,
           ],
         ]),
@@ -306,7 +306,7 @@ class InvoicePriceCorrections {
             _db,
             context,
             row,
-            customerId: plan.source.partyId,
+            partyId: plan.source.partyId,
             effectiveAt: now,
           );
           saved = row;
@@ -335,13 +335,12 @@ class InvoicePriceCorrections {
     bool supplierCredit,
     String? refundAccountId,
   ) {
-    if ((target.kind == InvoiceKind.purchase &&
-            (customerCredit || refundAccountId != null)) ||
+    if ((target.kind == InvoiceKind.purchase && customerCredit) ||
         (target.kind == InvoiceKind.sale && supplierCredit)) {
       throw ArgumentError('طريقة تسوية فرق السعر لا تناسب نوع الفاتورة');
     }
     if (refundAccountId != null &&
-        (customerCredit || refundAccountId.trim().isEmpty)) {
+        (customerCredit || supplierCredit || refundAccountId.trim().isEmpty)) {
       throw ArgumentError('اختر طريقة واحدة لتسوية فرق السعر وحدد حساب الرد');
     }
   }
@@ -456,7 +455,7 @@ class InvoicePriceCorrections {
       if (!balanceCredit.isPositive && refundAccountId == null) {
         throw StateError(
           purchase
-              ? 'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب المورد.'
+              ? 'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب المورد أو استرداده.'
               : 'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب العميل أو ردّه.',
         );
       }
@@ -476,18 +475,19 @@ class InvoicePriceCorrections {
         ),
       ];
     }
-    SalePriceRefund? refund;
+    InvoicePriceRefund? refund;
     if (refundAccountId != null) {
       if (!excess.isPositive) {
         throw StateError(
           'التخفيض يغطيه المتبقي. اختر تسوية المبلغ المتبقي فقط.',
         );
       }
-      refund = await SalePriceRefund.prepare(
+      refund = await InvoicePriceRefund.prepare(
         _db,
         context,
         invoiceId: target.invoiceId,
-        customerId: source.partyId,
+        partyId: source.partyId,
+        partyType: partyType,
         accountId: refundAccountId,
         amount: excess,
       );
@@ -531,7 +531,7 @@ class InvoicePriceCorrections {
           paymentEvidence,
         ],
         if (refund != null) ...[
-          'refund-sale-price-v1',
+          'refund-${target.kind.name}-price-v1',
           refund.evidence,
           excess.minorUnits,
           paymentEvidence,

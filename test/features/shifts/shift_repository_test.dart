@@ -199,6 +199,21 @@ void main() {
             ),
           );
 
+      await db.batch((batch) => batch.insertAll(db.partyTransactions, [
+        PartyTransactionsCompanion.insert(
+          id: 'bank-receipt', merchantId: 'm-shift-1', branchId: 'b-shift-1',
+          partyType: 'customer', partyId: 'c-1', transactionType: 'payment_collection',
+          amount: 12000, direction: 'credit',
+          moneyAccountId: const Value('acc-bank-1'), createdAt: Value(now),
+        ),
+        PartyTransactionsCompanion.insert(
+          id: 'bank-disbursement', merchantId: 'm-shift-1', branchId: 'b-shift-1',
+          partyType: 'supplier', partyId: 's-1', transactionType: 'payment_settlement',
+          amount: 5000, direction: 'debit',
+          moneyAccountId: const Value('acc-bank-1'), createdAt: Value(now),
+        ),
+      ]));
+
       // Summary:
       // Opening: 1,000 EGP (100,000)
       // Cash Sales: 2,000 EGP (200,000)

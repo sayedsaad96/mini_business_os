@@ -8,6 +8,7 @@ class ShiftSummary {
   final Money cashDisbursements;
   final Money cashExpenses;
   final Money cashRefunds;
+  final Money cashSupplierRefunds;
   final Money cashTransfersIn;
   final Money cashTransfersOut;
 
@@ -18,6 +19,7 @@ class ShiftSummary {
     required this.cashDisbursements,
     required this.cashExpenses,
     this.cashRefunds = const Money(0),
+    this.cashSupplierRefunds = const Money(0),
     this.cashTransfersIn = const Money(0),
     this.cashTransfersOut = const Money(0),
   });
@@ -25,7 +27,12 @@ class ShiftSummary {
   /// Computed expected cash currently in the drawer:
   /// Includes sales, collections, refunds, expenses, disbursements and transfers.
   Money get expectedCash {
-    final inflows = openingCash + cashSales + cashCollections + cashTransfersIn;
+    final inflows =
+        openingCash +
+        cashSales +
+        cashCollections +
+        cashSupplierRefunds +
+        cashTransfersIn;
     final outflows =
         cashDisbursements + cashExpenses + cashRefunds + cashTransfersOut;
     return inflows - outflows;

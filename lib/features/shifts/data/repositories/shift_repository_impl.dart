@@ -179,7 +179,9 @@ class ShiftRepositoryImpl implements ShiftRepository {
 
     // 2. Cash Customer Collections ("قبضت")
     final collectionsQuery = _db.selectOnly(_db.partyTransactions)
-      ..where(_db.partyTransactions.branchId.equals(branchId) &
+      ..where(_db.partyTransactions.merchantId.equals(shiftEntry.merchantId) &
+          _db.partyTransactions.branchId.equals(branchId) &
+          _db.partyTransactions.moneyAccountId.isInQuery(cashAccounts) &
           _db.partyTransactions.partyType.equals('customer') &
           _db.partyTransactions.transactionType.equals('payment_collection') &
           _db.partyTransactions.id.isNotInQuery(bankChequeVouchers) &
@@ -192,7 +194,9 @@ class ShiftRepositoryImpl implements ShiftRepository {
 
     // 3. Cash Supplier Disbursements ("دفعت")
     final disbursementsQuery = _db.selectOnly(_db.partyTransactions)
-      ..where(_db.partyTransactions.branchId.equals(branchId) &
+      ..where(_db.partyTransactions.merchantId.equals(shiftEntry.merchantId) &
+          _db.partyTransactions.branchId.equals(branchId) &
+          _db.partyTransactions.moneyAccountId.isInQuery(cashAccounts) &
           _db.partyTransactions.partyType.equals('supplier') &
           _db.partyTransactions.transactionType.equals('payment_settlement') &
           _db.partyTransactions.id.isNotInQuery(bankChequeVouchers) &
@@ -217,11 +221,21 @@ class ShiftRepositoryImpl implements ShiftRepository {
     final movements = _db.moneyAccountMovements;
     final refunded = movements.signedAmount.sum();
     final refundsQuery = _db.selectOnly(movements)
-      ..addColumns([refunded])
-      ..where(movements.shiftId.equals(shiftId) & movements.merchantId.equals(shiftEntry.merchantId) &
-          movements.branchId.equals(branchId) & movements.kind.equals('customer_refund') &
-          movements.signedAmount.isSmallerThanValue(0));
-    final cashRefundsTotal = -((await refundsQuery.getSingle()).read(refunded) ?? 0);
+      ..addColumns([movements.kind, refunded])
+      ..where(
+        movements.shiftId.equals(shiftId) &
+            movements.merchantId.equals(shiftEntry.merchantId) &
+            movements.branchId.equals(branchId) &
+            ((movements.kind.equals('customer_refund') &
+                    movements.signedAmount.isSmallerThanValue(0)) |
+                (movements.kind.equals('supplier_refund') &
+                    movements.signedAmount.isBiggerThanValue(0))),
+      )
+      ..groupBy([movements.kind]);
+    final cashRefunds = {
+      for (final row in await refundsQuery.get())
+        row.read(movements.kind): row.read(refunded) ?? 0,
+    };
 
     // 5. Cash Transfers (into / out of default cash drawer)
     final cashDrawer = await (_db.select(_db.moneyAccounts)
@@ -260,7 +274,8 @@ class ShiftRepositoryImpl implements ShiftRepository {
       cashCollections: Money(cashCollectionsTotal),
       cashDisbursements: Money(cashDisbursementsTotal),
       cashExpenses: Money(cashExpensesTotal),
-      cashRefunds: Money(cashRefundsTotal),
+      cashRefunds: Money(-(cashRefunds['customer_refund'] ?? 0)),
+      cashSupplierRefunds: Money(cashRefunds['supplier_refund'] ?? 0),
       cashTransfersIn: Money(transfersInTotal),
       cashTransfersOut: Money(transfersOutTotal),
     );
