@@ -7,6 +7,7 @@ import 'backup_local_access.dart';
 import 'backup_invoice_line_amounts.dart';
 import 'backup_return_line_tax.dart';
 import 'backup_invoice_revisions.dart';
+import 'backup_sale_return_price_credits.dart';
 import 'backup_value_serializer.dart';
 
 class BackupDeserializer {
@@ -70,6 +71,7 @@ class BackupDeserializer {
     final invoiceRevisions = readBackupInvoiceRevisions(package);
     validateBackupInvoiceLineAmounts(package);
     final returnLines = readBackupReturnLines(package);
+    validateBackupSaleReturnPriceCredits(package, invoiceRevisions, returnLines);
     const stockSerializer = BackupValueSerializer();
     final legacyCatalog = package.manifest.schemaVersion < 9;
 

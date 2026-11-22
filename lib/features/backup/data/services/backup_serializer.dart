@@ -168,12 +168,18 @@ class BackupSerializer {
         _db.select(_db.cashShifts)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.returns, 'returns',
         _db.select(_db.returns)..where((t) => t.merchantId.equals(merchantId)));
-    await collect(_db.returnItems, 'returnItems',
-      _db.select(_db.returnItems)..where((row) => row.returnId.isInQuery(
-        _db.selectOnly(_db.returns)
-          ..addColumns([_db.returns.id])
-          ..where(_db.returns.merchantId.equals(merchantId)),
-      )),
+    await collect(
+      _db.returnItems,
+      'returnItems',
+      _db.select(_db.returnItems)
+        ..where(
+          (row) => row.returnId.isInQuery(
+            _db.selectOnly(_db.returns)
+              ..addColumns([_db.returns.id])
+              ..where(_db.returns.merchantId.equals(merchantId)),
+          ),
+        )
+        ..orderBy([(row) => OrderingTerm.asc(row.rowId)]),
     );
     await collect(_db.invoiceRevisions, 'invoiceRevisions',
         _db.select(_db.invoiceRevisions)..where((t) => t.merchantId.equals(merchantId)));

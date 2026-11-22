@@ -108,7 +108,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
           movementType: type,
           quantity: Quantity(r.quantityValue.abs().toInt(), scale: r.quantityScale),
           costPrice: Money(r.costPrice),
-          inventoryValueChange: type == StockMovementType.purchasePriceRevaluation && value != null
+          inventoryValueChange: type.isValueRevaluation && value != null
               ? Money(StockValuation.toMinorUnits(value.abs()) * value.sign)
               : null,
           referenceType: r.referenceType,

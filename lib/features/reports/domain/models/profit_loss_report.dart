@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+
 import '../../../../core/money/money.dart';
 
 class ProfitLossReport extends Equatable {
@@ -8,6 +9,7 @@ class ProfitLossReport extends Equatable {
   final Money netSalesRevenue;
   final Money costOfGoodsSold;
   final Money purchasePriceCostCredit;
+  final Money returnedPurchasePriceCostCredit;
   final Money grossProfit;
   final Money operatingExpenses;
   final Money netProfit;
@@ -21,6 +23,7 @@ class ProfitLossReport extends Equatable {
     required this.netSalesRevenue,
     required this.costOfGoodsSold,
     this.purchasePriceCostCredit = const Money(0),
+    this.returnedPurchasePriceCostCredit = const Money(0),
     required this.grossProfit,
     required this.operatingExpenses,
     required this.netProfit,
@@ -34,12 +37,14 @@ class ProfitLossReport extends Equatable {
     required Money netSalesRevenue,
     required Money costOfGoodsSold,
     Money purchasePriceCostCredit = const Money(0),
+    Money returnedPurchasePriceCostCredit = const Money(0),
     required Money operatingExpenses,
   }) {
     final grossProfit = Money(
       netSalesRevenue.minorUnits -
           costOfGoodsSold.minorUnits +
-          purchasePriceCostCredit.minorUnits,
+          purchasePriceCostCredit.minorUnits -
+          returnedPurchasePriceCostCredit.minorUnits,
       currency: netSalesRevenue.currency,
     );
     final netProfit = Money(
@@ -61,6 +66,7 @@ class ProfitLossReport extends Equatable {
       netSalesRevenue: netSalesRevenue,
       costOfGoodsSold: costOfGoodsSold,
       purchasePriceCostCredit: purchasePriceCostCredit,
+      returnedPurchasePriceCostCredit: returnedPurchasePriceCostCredit,
       grossProfit: grossProfit,
       operatingExpenses: operatingExpenses,
       netProfit: netProfit,
@@ -93,6 +99,7 @@ class ProfitLossReport extends Equatable {
     netSalesRevenue,
     costOfGoodsSold,
     purchasePriceCostCredit,
+    returnedPurchasePriceCostCredit,
     grossProfit,
     operatingExpenses,
     netProfit,

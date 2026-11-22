@@ -5,7 +5,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
+import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
+import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
@@ -196,10 +198,28 @@ class ReturnRepositoryImpl implements ReturnRepository {
           item.quantity,
           multiplier: item.baseUnitMultiplier,
         );
+        final costCredit =
+            item.condition == ReturnCondition.resaleable &&
+                allocatedValue != null &&
+                item.sourceInvoiceItemId != null
+            ? await saleReturnPriceCredit(
+                db: _db,
+                merchantId: returnRecord.merchantId,
+                branchId: returnRecord.branchId,
+                saleId: effectiveSaleId!,
+                saleItemId: item.sourceInvoiceItemId!,
+                returnItemId: item.id,
+                productId: item.productId,
+                returnedValue: allocatedValue,
+                returnedAt: returnRecord.createdAt,
+              )
+            : BigInt.zero;
         if (item.condition == ReturnCondition.resaleable) {
           final change = stock.valueChange(
             quantity,
-            valueDelta: allocatedValue,
+            valueDelta: allocatedValue == null
+                ? null
+                : allocatedValue - costCredit,
           );
           await _writeStock(
             stock,
@@ -238,6 +258,27 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 ),
               ),
             );
+        if (costCredit > BigInt.zero) {
+          await _db
+              .into(_db.stockMovements)
+              .insert(
+                StockMovementsCompanion.insert(
+                  id: saleReturnPriceCreditId(item.id),
+                  merchantId: returnRecord.merchantId,
+                  branchId: returnRecord.branchId,
+                  productId: item.productId,
+                  movementType: saleReturnPriceCreditMovement,
+                  quantityValue: BigInt.zero,
+                  quantityScale: quantity.scale,
+                  inventoryValueDelta: Value(-costCredit),
+                  costPrice: item.unitCost.minorUnits,
+                  referenceType: const Value(saleReturnPriceCreditReference),
+                  referenceId: Value(item.id),
+                  createdAt: Value(returnRecord.createdAt),
+                  createdByUserId: Value(posting?.actorId),
+                ),
+              );
+        }
       }
 
       // 4. Settle refund
@@ -1288,6 +1329,29 @@ class ReturnRepositoryImpl implements ReturnRepository {
             sourceId,
             supplier: supplier,
           );
+    final affectedProducts = items
+        .where(
+          (item) =>
+              item.sourceInvoiceItemId != null &&
+              item.condition == ReturnCondition.resaleable,
+        )
+        .map((item) => item.productId)
+        .toSet();
+    final costRevaluations =
+        supplier || sourceId == null || affectedProducts.isEmpty
+        ? const <StockMovementEntry>[]
+        : await (_db.select(_db.stockMovements)
+                ..where(
+                  (move) =>
+                      move.merchantId.equals(record.merchantId) &
+                      move.branchId.equals(record.branchId) &
+                      move.movementType.equals(
+                        purchasePriceRevaluationMovement,
+                      ) &
+                      move.productId.isIn(affectedProducts),
+                )
+                ..orderBy([(move) => OrderingTerm.asc(move.id)]))
+              .get();
     final paying =
         (record.refundMethod == RefundMethod.cash ||
             record.refundMethod == RefundMethod.bank) &&
@@ -1321,6 +1385,11 @@ class ReturnRepositoryImpl implements ReturnRepository {
             source,
             previous,
             exchangeEffects,
+            if (costRevaluations.isNotEmpty)
+              [
+                for (final move in costRevaluations)
+                  [move.id, move.inventoryValueDelta.toString()],
+              ],
           ]),
           amountMinor: record.totalAmount.minorUnits,
           currency: record.totalAmount.currency.code,
@@ -1337,6 +1406,24 @@ class ReturnRepositoryImpl implements ReturnRepository {
         final row = await (_db.select(
           _db.returns,
         )..where((row) => row.id.equals(record.id))).getSingle();
+        final adjustments = supplier
+            ? const <StockMovementEntry>[]
+            : await (_db.select(_db.stockMovements)
+                    ..where(
+                      (move) =>
+                          move.merchantId.equals(record.merchantId) &
+                          move.branchId.equals(record.branchId) &
+                          move.movementType.equals(
+                            saleReturnPriceCreditMovement,
+                          ) &
+                          move.id.isIn(
+                            items.map(
+                              (item) => saleReturnPriceCreditId(item.id),
+                            ),
+                          ),
+                    )
+                    ..orderBy([(move) => OrderingTerm.asc(move.id)]))
+                  .get();
         return PostingCommit(
           effectiveAt: row.createdAt,
           effects: {
@@ -1354,6 +1441,15 @@ class ReturnRepositoryImpl implements ReturnRepository {
                   'condition': item.condition.name,
                 },
             ],
+            if (adjustments.isNotEmpty)
+              'returned_purchase_price_credits': [
+                for (final move in adjustments)
+                  {
+                    ...move.toJson(),
+                    'quantityValue': move.quantityValue.toString(),
+                    'inventoryValueDelta': move.inventoryValueDelta.toString(),
+                  },
+              ],
             'replacement_sale_id': ?record.exchangeInvoiceId,
             'exchange_settlement': ?exchangeEffects,
           },

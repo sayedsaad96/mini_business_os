@@ -6,6 +6,7 @@ enum StockMovementType {
   opening('رصيد افتتاحي'),
   purchase('توريد مشتريات'),
   purchasePriceRevaluation('تعديل قيمة مخزون مشتريات'),
+  saleReturnPriceRevaluation('تسوية قيمة مرتجع بعد تصحيح سعر الشراء'),
   sale('صرف مبيعات'),
   saleReturn('مرتجع مبيعات'),
   purchaseReturn('مرتجع مشتريات'),
@@ -18,8 +19,19 @@ enum StockMovementType {
   final String arabicName;
   const StockMovementType(this.arabicName);
 
-  bool get isIncrement => this == opening || this == purchase || this == saleReturn || this == adjustmentIn;
-  bool get isDecrement => this == sale || this == purchaseReturn || this == damage || this == loss || this == adjustmentOut;
+  bool get isIncrement =>
+      this == opening ||
+      this == purchase ||
+      this == saleReturn ||
+      this == adjustmentIn;
+  bool get isDecrement =>
+      this == sale ||
+      this == purchaseReturn ||
+      this == damage ||
+      this == loss ||
+      this == adjustmentOut;
+  bool get isValueRevaluation =>
+      this == purchasePriceRevaluation || this == saleReturnPriceRevaluation;
 
   static StockMovementType fromString(String val) {
     switch (val) {
@@ -29,6 +41,8 @@ enum StockMovementType {
         return StockMovementType.purchase;
       case 'purchase_price_revaluation':
         return StockMovementType.purchasePriceRevaluation;
+      case 'sale_return_price_revaluation':
+        return StockMovementType.saleReturnPriceRevaluation;
       case 'sale':
         return StockMovementType.sale;
       case 'sale_return':
@@ -58,6 +72,8 @@ enum StockMovementType {
         return 'purchase';
       case StockMovementType.purchasePriceRevaluation:
         return 'purchase_price_revaluation';
+      case StockMovementType.saleReturnPriceRevaluation:
+        return 'sale_return_price_revaluation';
       case StockMovementType.sale:
         return 'sale';
       case StockMovementType.saleReturn:

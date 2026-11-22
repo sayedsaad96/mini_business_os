@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -763,6 +764,36 @@ class ReportRepositoryImpl implements ReportRepository {
       start: startDate,
       end: endDate,
     );
+    final returnNote = _db.returns;
+    final returnLines = _db.returnItems;
+    final returnScope =
+        returnNote.merchantId.equals(merchantId) &
+        returnNote.returnType.equals('sale_return') &
+        returnNote.createdAt.isBetweenValues(startDate, endDate) &
+        (branchId == null
+            ? const Constant(true)
+            : returnNote.branchId.equals(branchId));
+    final salesReturns = await (_db.select(
+      returnNote,
+    )..where((_) => returnScope)).get();
+    for (final note in salesReturns) {
+      netSalesMinor -= note.totalAmount;
+    }
+    final resaleable =
+        await (_db.select(returnLines).join([
+              innerJoin(
+                returnNote,
+                returnNote.id.equalsExp(returnLines.returnId),
+              ),
+            ])..where(
+              returnScope &
+                  returnLines.condition.equals('resaleable') &
+                  returnLines.allocatedInventoryValue.isNotNull(),
+            ))
+            .get();
+    for (final row in resaleable) {
+      postedCogs -= row.readTable(returnLines).allocatedInventoryValue!;
+    }
     final revisions = _db.invoiceRevisions;
     final revaluation = _db.stockMovements;
     final costCredits =
@@ -800,13 +831,47 @@ class ReportRepositoryImpl implements ReportRepository {
           ) +
           movement.inventoryValueDelta!;
     }
+    final returnedCredits =
+        await (_db.select(revaluation).join([
+              innerJoin(
+                returnLines,
+                returnLines.id.equalsExp(revaluation.referenceId),
+              ),
+              innerJoin(
+                returnNote,
+                returnNote.id.equalsExp(returnLines.returnId),
+              ),
+            ])..where(
+              returnScope &
+                  revaluation.merchantId.equalsExp(returnNote.merchantId) &
+                  revaluation.branchId.equalsExp(returnNote.branchId) &
+                  revaluation.productId.equalsExp(returnLines.productId) &
+                  revaluation.movementType.equals(
+                    saleReturnPriceCreditMovement,
+                  ) &
+                  revaluation.referenceType.equals(
+                    saleReturnPriceCreditReference,
+                  ),
+            ))
+            .get();
+    var returnedCostCredit = BigInt.zero;
+    for (final row in returnedCredits) {
+      returnedCostCredit -= row.readTable(revaluation).inventoryValueDelta!;
+    }
     return ProfitLossReport.calculate(
       startDate: startDate,
       endDate: endDate,
       netSalesRevenue: Money(netSalesMinor - priceCredits),
-      costOfGoodsSold: Money(StockValuation.toMinorUnits(postedCogs)),
+      costOfGoodsSold: Money(
+        postedCogs.isNegative
+            ? -StockValuation.toMinorUnits(-postedCogs)
+            : StockValuation.toMinorUnits(postedCogs),
+      ),
       purchasePriceCostCredit: Money(
         StockValuation.toMinorUnits(soldCostCredit),
+      ),
+      returnedPurchasePriceCostCredit: Money(
+        StockValuation.toMinorUnits(returnedCostCredit),
       ),
       operatingExpenses: Money(expensesMinor),
     );

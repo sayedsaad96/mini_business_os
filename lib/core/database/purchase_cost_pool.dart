@@ -17,6 +17,7 @@ typedef PurchaseCostPoolCredit = ({
   BigInt inventoryCredit,
   String lastReceiptId,
   List<String> saleMovementIds,
+  Map<String, BigInt> revisedIssueCosts,
 });
 
 PurchaseCostPoolCredit replayPurchaseCostPool({
@@ -40,6 +41,7 @@ PurchaseCostPoolCredit replayPurchaseCostPool({
   final priorMovementIds = <String>[];
   final targetSaleQuantities = <String, BigInt>{};
   final saleMovementIds = <String>[];
+  final revisedIssueCosts = <String, BigInt>{};
   DateTime? previousStockDate;
   String? lastReceiptId;
   var foundTarget = false;
@@ -159,7 +161,9 @@ PurchaseCostPoolCredit replayPurchaseCostPool({
       if (actualIssue.issueCost != -delta) throw _poolNeedsReview();
       actual = actualIssue.remainingValue;
       previous = use(previous).remainingValue;
-      revised = use(revised).remainingValue;
+      final revisedIssue = use(revised);
+      revised = revisedIssue.remainingValue;
+      revisedIssueCosts[move.id] = revisedIssue.issueCost;
       quantity = actualIssue.remainingRaw;
       saleMovementIds.add(move.id);
       if (foundTarget) targetSaleQuantities[move.id] = issued;
@@ -188,6 +192,7 @@ PurchaseCostPoolCredit replayPurchaseCostPool({
     inventoryCredit: inventoryCredit,
     lastReceiptId: lastReceiptId,
     saleMovementIds: saleMovementIds,
+    revisedIssueCosts: revisedIssueCosts,
   );
 }
 

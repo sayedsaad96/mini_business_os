@@ -8,7 +8,6 @@ import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/stock_level.dart';
-import '../../domain/models/stock_movement.dart';
 import '../../domain/repositories/stock_count_repository.dart';
 import '../../../products/domain/repositories/product_repository.dart';
 import 'stock_count_screen.dart';
@@ -360,7 +359,7 @@ class _InventoryView extends StatelessWidget {
       itemBuilder: (context, index) {
         final m = state.movements[index];
         final isInc = m.movementType.isIncrement;
-        final revaluation = m.movementType == StockMovementType.purchasePriceRevaluation;
+        final revaluation = m.movementType.isValueRevaluation;
         final color = isInc ? AppTheme.emeraldAction : AppTheme.roseDanger;
         final sign = isInc ? '+' : '-';
         final qtyStr = m.quantity.scale > 1

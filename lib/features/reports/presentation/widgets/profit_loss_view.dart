@@ -108,6 +108,12 @@ class ProfitLossView extends StatelessWidget {
                       amount: report.purchasePriceCostCredit,
                       isPositive: true,
                     ),
+                  if (report.returnedPurchasePriceCostCredit.isPositive)
+                    _buildWaterfallRow(
+                      label: '(-) تسوية تخفيض التكلفة للبضاعة المرتجعة',
+                      amount: report.returnedPurchasePriceCostCredit,
+                      isPositive: false,
+                    ),
                   const Divider(height: 16),
 
                   _buildWaterfallRow(
