@@ -17,8 +17,8 @@ void main() {
   });
 
   group('SyncOutbox Table Database Integration Tests', () {
-    test('schemaVersion is 28', () {
-      expect(db.schemaVersion, equals(28));
+    test('schemaVersion is 29', () {
+      expect(db.schemaVersion, equals(29));
     });
 
     test('can insert, query pending, and update sync outbox events', () async {

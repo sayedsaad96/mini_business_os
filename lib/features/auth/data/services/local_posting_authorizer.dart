@@ -107,7 +107,7 @@ class LocalPostingAuthorizer
       salePriceCreditAction ||
       purchasePriceCreditAction => request.returnTerms != null,
       expenseReverseAction || shiftOpenAction => request.approvalId == null,
-      invoiceNotesCorrectionAction =>
+      invoiceNotesCorrectionAction || historicalReturnPriceCreditAction =>
         request.approvalId == null && request.returnTerms == null,
       _ => false,
     };
@@ -154,7 +154,8 @@ class LocalPostingAuthorizer
         .getSingleOrNull();
     final allowedRoles = switch (action) {
       _invoiceRevisionHistory => UserRole.values,
-      expenseReverseAction => const {UserRole.owner},
+      expenseReverseAction ||
+      historicalReturnPriceCreditAction => const {UserRole.owner},
       invoiceNotesCorrectionAction ||
       salePriceCreditAction ||
       purchasePriceCreditAction => const {UserRole.owner, UserRole.manager},

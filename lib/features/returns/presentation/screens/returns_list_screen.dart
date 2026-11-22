@@ -6,11 +6,14 @@ import 'package:intl/intl.dart' hide TextDirection;
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/models/user_role.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../domain/models/return_enums.dart';
 import '../../domain/models/return_record.dart';
 import '../../domain/repositories/return_repository.dart';
 import '../cubit/returns_list_cubit.dart';
 import '../cubit/returns_list_state.dart';
+import '../widgets/historical_return_credit_dialog.dart';
 
 class ReturnsListScreen extends StatelessWidget {
   const ReturnsListScreen({super.key});
@@ -67,6 +70,15 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
     final returnRepo = getIt<ReturnRepository>();
     final details = await returnRepo.getReturnDetails(record.id);
     final items = details?.items ?? [];
+    final auth = getIt.isRegistered<StaffAuthService>()
+        ? getIt<StaffAuthService>()
+        : null;
+    final canReconcile =
+        auth?.activeUser?.role == UserRole.owner &&
+        auth?.activeSession?.merchantId == record.merchantId &&
+        auth?.activeSession?.branchId == record.branchId &&
+        record.returnType == ReturnType.saleReturn &&
+        record.sourceInvoiceId != null;
 
     if (!context.mounted) return;
 
@@ -134,32 +146,84 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                             return Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                    Text(
-                                      '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
-                                      style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
-                                    ),
-                                    Container(
-                                      margin: const EdgeInsets.only(top: 2),
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: isDamaged ? AppTheme.roseLight : AppTheme.emeraldLight,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        isDamaged ? 'تالف / هالك' : 'صالح للبيع',
-                                        style: TextStyle(
-                                          fontSize: 10,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.productName,
+                                        style: const TextStyle(
                                           fontWeight: FontWeight.bold,
-                                          color: isDamaged ? AppTheme.roseDanger : AppTheme.emeraldAction,
+                                          fontSize: 13,
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                      Text(
+                                        '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppTheme.slateSecondary,
+                                        ),
+                                      ),
+                                      Container(
+                                        margin: const EdgeInsets.only(top: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isDamaged
+                                              ? AppTheme.roseLight
+                                              : AppTheme.emeraldLight,
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          isDamaged
+                                              ? 'تالف / هالك'
+                                              : 'صالح للبيع',
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: isDamaged
+                                                ? AppTheme.roseDanger
+                                                : AppTheme.emeraldAction,
+                                          ),
+                                        ),
+                                      ),
+                                      if (canReconcile &&
+                                          !isDamaged &&
+                                          item.sourceInvoiceItemId != null)
+                                        TextButton(
+                                          onPressed: () async {
+                                            final done = await showDialog<bool>(
+                                              context: ctx,
+                                              builder: (_) =>
+                                                  HistoricalReturnCreditDialog(
+                                                    record: record,
+                                                    item: item,
+                                                  ),
+                                            );
+                                            if (done == true && ctx.mounted) {
+                                              ScaffoldMessenger.of(ctx)
+                                                  .showSnackBar(
+                                                    const SnackBar(
+                                                      content: Text(
+                                                        'تم تسجيل تسوية تكلفة المرتجع',
+                                                      ),
+                                                    ),
+                                                  );
+                                            }
+                                          },
+                                          child: const Text(
+                                            'معاينة تسوية التكلفة',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Text(
                                   item.totalAmount.formatted,
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.emeraldAction),

@@ -766,13 +766,15 @@ class ReportRepositoryImpl implements ReportRepository {
     );
     final returnNote = _db.returns;
     final returnLines = _db.returnItems;
-    final returnScope =
+    final returnBranchScope =
         returnNote.merchantId.equals(merchantId) &
         returnNote.returnType.equals('sale_return') &
-        returnNote.createdAt.isBetweenValues(startDate, endDate) &
         (branchId == null
             ? const Constant(true)
             : returnNote.branchId.equals(branchId));
+    final returnScope =
+        returnBranchScope &
+        returnNote.createdAt.isBetweenValues(startDate, endDate);
     final salesReturns = await (_db.select(
       returnNote,
     )..where((_) => returnScope)).get();
@@ -842,16 +844,18 @@ class ReportRepositoryImpl implements ReportRepository {
                 returnNote.id.equalsExp(returnLines.returnId),
               ),
             ])..where(
-              returnScope &
+              returnBranchScope &
+                  revaluation.createdAt.isBetweenValues(startDate, endDate) &
                   revaluation.merchantId.equalsExp(returnNote.merchantId) &
                   revaluation.branchId.equalsExp(returnNote.branchId) &
                   revaluation.productId.equalsExp(returnLines.productId) &
                   revaluation.movementType.equals(
                     saleReturnPriceCreditMovement,
                   ) &
-                  revaluation.referenceType.equals(
+                  revaluation.referenceType.isIn([
                     saleReturnPriceCreditReference,
-                  ),
+                    historicalReturnPriceCreditReference,
+                  ]),
             ))
             .get();
     var returnedCostCredit = BigInt.zero;

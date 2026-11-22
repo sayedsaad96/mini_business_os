@@ -39,6 +39,7 @@ import '../../features/shifts/domain/repositories/shift_repository.dart';
 import '../../features/shifts/presentation/cubit/shift_cubit.dart';
 import '../../features/returns/data/repositories/return_repository_impl.dart';
 import '../../features/returns/data/repositories/invoice_revision_repository_impl.dart';
+import '../../features/returns/data/services/historical_return_credit_reconciliation.dart';
 import '../../features/returns/domain/repositories/return_repository.dart';
 import '../../features/returns/domain/repositories/invoice_revision_repository.dart';
 import '../../features/returns/presentation/cubit/return_cubit.dart';
@@ -234,6 +235,9 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   if (getIt.isRegistered<InvoiceRevisionRepository>()) {
     await getIt.unregister<InvoiceRevisionRepository>();
   }
+  if (getIt.isRegistered<HistoricalReturnCreditReconciliation>()) {
+    await getIt.unregister<HistoricalReturnCreditReconciliation>();
+  }
   if (getIt.isRegistered<PostingGateway>()) {
     await getIt.unregister<PostingGateway>();
   }
@@ -260,6 +264,11 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   );
   getIt.registerLazySingleton<InvoiceRevisionRepository>(
     () => InvoiceRevisionRepositoryImpl(
+      getIt<AppDatabase>(), getIt<PostingGateway>(), getIt<LocalPostingAuthorizer>(),
+    ),
+  );
+  getIt.registerLazySingleton<HistoricalReturnCreditReconciliation>(
+    () => HistoricalReturnCreditReconciliation(
       getIt<AppDatabase>(), getIt<PostingGateway>(), getIt<LocalPostingAuthorizer>(),
     ),
   );

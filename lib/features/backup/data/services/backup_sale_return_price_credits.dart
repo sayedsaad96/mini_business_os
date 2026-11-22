@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
+import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/backup_package.dart';
 import 'backup_value_serializer.dart';
 
@@ -14,10 +17,18 @@ void validateBackupSaleReturnPriceCredits(
       .where(
         (row) =>
             row['movementType'] == saleReturnPriceCreditMovement ||
-            row['referenceType'] == saleReturnPriceCreditReference,
+            row['referenceType'] == saleReturnPriceCreditReference ||
+            row['referenceType'] == historicalReturnPriceCreditReference,
       )
       .toList();
-  if (offsets.isEmpty) return;
+  final historicalAudits = <Object?, List<Map<String, dynamic>>>{};
+  for (final row in data['auditLogs'] ?? const []) {
+    if (row['entityType'] == postingBundleEntityType &&
+        row['action'] == historicalReturnPriceCreditAction) {
+      (historicalAudits[row['entityId']] ??= []).add(row);
+    }
+  }
+  if (offsets.isEmpty && historicalAudits.isEmpty) return;
   if (package.manifest.schemaVersion < 28) {
     throw StateError(
       'Return price credit adjustments require backup version 28.',
@@ -65,6 +76,8 @@ void validateBackupSaleReturnPriceCredits(
   final usedReturnItems = <String>{};
   for (final raw in offsets) {
     final offset = StockMovementEntry.fromJson(raw, serializer: serializer);
+    final historical =
+        offset.referenceType == historicalReturnPriceCreditReference;
     final position = positions[offset.referenceId];
     final returned = position == null ? null : returnLines[position];
     final note = notes[returned?.returnId];
@@ -78,12 +91,16 @@ void validateBackupSaleReturnPriceCredits(
         note.merchantId != offset.merchantId ||
         note.branchId != offset.branchId ||
         returned.productId != offset.productId ||
-        note.createdAt != offset.createdAt ||
+        (historical
+            ? offset.createdAt.isBefore(note.createdAt)
+            : note.createdAt != offset.createdAt) ||
         offset.costPrice != returned.unitCost ||
         offset.quantityValue != BigInt.zero ||
         offset.id != saleReturnPriceCreditId(returned.id) ||
         offset.movementType != saleReturnPriceCreditMovement ||
-        offset.referenceType != saleReturnPriceCreditReference ||
+        (!historical &&
+            offset.referenceType != saleReturnPriceCreditReference) ||
+        (historical && package.manifest.schemaVersion < 29) ||
         !usedReturnItems.add(returned.id)) {
       throw _invalidCredit();
     }
@@ -94,18 +111,8 @@ void validateBackupSaleReturnPriceCredits(
     final originalReturn = history
         .where(
           (move) =>
-              move.movementType == 'return' &&
-              move.referenceType == 'return' &&
-              move.referenceId == note.id &&
-              move.inventoryValueDelta == value &&
-              move.costPrice == returned.unitCost &&
-              move.quantityValue > BigInt.zero &&
+              matchesResaleableReturnMovement(move, note, returned) &&
               move.quantityScale == offset.quantityScale &&
-              returned.quantityScale != null &&
-              move.quantityValue * BigInt.from(returned.quantityScale!) ==
-                  BigInt.from(returned.quantity) *
-                      BigInt.from(returned.baseUnitMultiplier) *
-                      BigInt.from(move.quantityScale) &&
               !usedReturnMovements.contains(move.id),
         )
         .firstOrNull;
@@ -163,7 +170,80 @@ void validateBackupSaleReturnPriceCredits(
     if (expected <= BigInt.zero || offset.inventoryValueDelta != -expected) {
       throw _invalidCredit();
     }
+    if (historical) {
+      final balance = historicalReturnStockBalance(
+        history,
+        offset.quantityScale,
+      );
+      final others = returnLines.where(
+        (line) =>
+            line.returnId == note.id &&
+            line.productId == returned.productId &&
+            line.condition == 'resaleable',
+      );
+      final transactionId = historicalReturnPriceCreditTransactionId(
+        returned.id,
+      );
+      final audit = historicalAudits.remove(transactionId)?.singleOrNull;
+      if (history.last.id != originalReturn.id ||
+          offset.createdAt.isBefore(originalReturn.createdAt) ||
+          others.length != 1 ||
+          balance == null ||
+          balance.quantity <= BigInt.zero ||
+          balance.value < expected ||
+          !_matchesHistoricalAudit(audit, offset, note, originalReturn)) {
+        throw _invalidCredit();
+      }
+    }
   }
+  if (historicalAudits.isNotEmpty) throw _invalidCredit();
+}
+
+bool _matchesHistoricalAudit(
+  Map<String, dynamic>? audit,
+  StockMovementEntry movement,
+  ReturnEntry note,
+  StockMovementEntry original,
+) {
+  final details = audit?['detailsJson'];
+  if (details is! String ||
+      audit?['merchantId'] != movement.merchantId ||
+      audit?['branchId'] != movement.branchId ||
+      movement.createdByUserId == null ||
+      audit?['userId'] != movement.createdByUserId ||
+      (movement.notes?.trim().isEmpty ?? true)) {
+    return false;
+  }
+  final payload = jsonDecode(details);
+  if (payload is! Map) return false;
+  final effects = payload['effects'];
+  if (effects is! Map || effects['preview_id'] is! String) return false;
+  final previewId = effects['preview_id'] as String;
+  final date = payload['effective_at'];
+  final effective = date is String ? DateTime.tryParse(date) : null;
+  return effective != null &&
+      effective.millisecondsSinceEpoch ~/ 1000 ==
+          movement.createdAt.millisecondsSinceEpoch ~/ 1000 &&
+      payload['transaction_id'] ==
+          historicalReturnPriceCreditTransactionId(movement.referenceId!) &&
+      payload['action'] == historicalReturnPriceCreditAction &&
+      payload['actor_id'] == movement.createdByUserId &&
+      payload['merchant_id'] == movement.merchantId &&
+      payload['branch_id'] == movement.branchId &&
+      previewId.isNotEmpty &&
+      payload['request_hash'] ==
+          historicalReturnPriceCreditRequestHash(
+            note.id,
+            previewId,
+            movement.notes!,
+          ) &&
+      effects['return_id'] == note.id &&
+      effects['return_item_id'] == movement.referenceId &&
+      effects['original_stock_movement_id'] == original.id &&
+      effects['stock_revaluation_id'] == movement.id &&
+      effects['inventory_credit'] ==
+          (-movement.inventoryValueDelta!).toString() &&
+      effects['reason'] == movement.notes;
 }
 
 StateError _invalidCredit() =>

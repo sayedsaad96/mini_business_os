@@ -11,6 +11,7 @@ const purchaseVoidAction = 'purchase.void';
 const invoiceNotesCorrectionAction = 'invoice.notes.correct';
 const salePriceCreditAction = 'sale.price.credit';
 const purchasePriceCreditAction = 'purchase.price.credit';
+const historicalReturnPriceCreditAction = 'sale.return.historical_cost_credit';
 
 bool isInvoicePriceCreditAction(String action) =>
     action == salePriceCreditAction || action == purchasePriceCreditAction;

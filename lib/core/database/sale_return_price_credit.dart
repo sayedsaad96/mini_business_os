@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
 import '../quantity/stock_valuation.dart';
@@ -9,9 +12,89 @@ import 'purchase_stock_price_credit.dart';
 
 const saleReturnPriceCreditMovement = 'sale_return_price_revaluation';
 const saleReturnPriceCreditReference = 'sale_return_item_price_credit';
+const historicalReturnPriceCreditReference =
+    'historical_sale_return_item_price_credit';
 
 String saleReturnPriceCreditId(String returnItemId) =>
     '$saleReturnPriceCreditMovement/$returnItemId';
+
+String historicalReturnPriceCreditTransactionId(String returnItemId) =>
+    'historical-return-price-credit/$returnItemId';
+
+String historicalReturnPriceCreditRequestHash(
+  String returnId,
+  String previewId,
+  String reason,
+) => sha256
+    .convert(utf8.encode(jsonEncode([returnId, previewId, reason])))
+    .toString();
+
+bool matchesResaleableReturnMovement(
+  StockMovementEntry move,
+  ReturnEntry note,
+  ReturnItemEntry item,
+) {
+  final scale = item.quantityScale;
+  return note.returnType == 'sale_return' &&
+      item.condition == 'resaleable' &&
+      item.returnId == note.id &&
+      item.sourceInvoiceItemId != null &&
+      move.movementType == 'return' &&
+      move.referenceType == 'return' &&
+      move.referenceId == note.id &&
+      move.merchantId == note.merchantId &&
+      move.branchId == note.branchId &&
+      move.productId == item.productId &&
+      move.costPrice == item.unitCost &&
+      move.inventoryValueDelta == item.allocatedInventoryValue &&
+      move.quantityValue > BigInt.zero &&
+      item.quantity > 0 &&
+      item.baseUnitMultiplier > 0 &&
+      scale != null &&
+      scale > 0 &&
+      move.quantityScale > 0 &&
+      move.quantityValue * BigInt.from(scale) ==
+          BigInt.from(item.quantity) *
+              BigInt.from(item.baseUnitMultiplier) *
+              BigInt.from(move.quantityScale);
+}
+
+({BigInt quantity, BigInt value})? historicalReturnStockBalance(
+  Iterable<StockMovementEntry> history,
+  int scale,
+) {
+  if (scale <= 0) return null;
+  var quantity = BigInt.zero;
+  var value = BigInt.zero;
+  for (final move in history) {
+    final delta = move.inventoryValueDelta;
+    if (move.quantityScale != scale || delta == null) return null;
+    quantity += move.quantityValue;
+    value += delta;
+    if (quantity.isNegative ||
+        value.isNegative ||
+        (quantity == BigInt.zero && value != BigInt.zero)) {
+      return null;
+    }
+  }
+  return (quantity: quantity, value: value);
+}
+
+bool historicalReturnStockIsVerified(
+  Iterable<StockMovementEntry> history,
+  StockLevelEntry level,
+) {
+  final balance = historicalReturnStockBalance(history, level.quantityScale);
+  return balance != null &&
+      balance.quantity == level.currentQuantityValue &&
+      balance.value == level.inventoryValue &&
+      level.averageCost ==
+          StockValuation.unitCostMinor(
+            balance.value,
+            balance.quantity,
+            level.quantityScale,
+          );
+}
 
 Future<BigInt> saleReturnPriceCredit({
   required AppDatabase db,
