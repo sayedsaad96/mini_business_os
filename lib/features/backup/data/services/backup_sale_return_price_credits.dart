@@ -1,6 +1,5 @@
-import 'dart:convert';
-
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/historical_stock_return_evidence.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/backup_package.dart';
@@ -74,6 +73,7 @@ void validateBackupSaleReturnPriceCredits(
   };
   final usedReturnMovements = <String>{};
   final usedReturnItems = <String>{};
+  final verifiedCreditSources = <String, StockMovementEntry>{};
   for (final raw in offsets) {
     final offset = StockMovementEntry.fromJson(raw, serializer: serializer);
     final historical =
@@ -185,7 +185,26 @@ void validateBackupSaleReturnPriceCredits(
         returned.id,
       );
       final audit = historicalAudits.remove(transactionId)?.singleOrNull;
-      final subsequent = purchasesAfterHistoricalReturn(
+      final documents = <HistoricalSaleReturn>[];
+      for (final line in returnLines) {
+        if (line.productId != offset.productId ||
+            line.sourceInvoiceItemId == null) {
+          continue;
+        }
+        final linked = notes[line.returnId];
+        if (linked == null ||
+            linked.returnType != 'sale_return' ||
+            linked.merchantId != offset.merchantId ||
+            linked.branchId != offset.branchId ||
+            !matchesSource(saleHeaders[linked.sourceInvoiceId], offset)) {
+          continue;
+        }
+        final sale = saleLines[(linked.sourceInvoiceId, line.productId)]
+            ?.where((item) => item.id == line.sourceInvoiceItemId)
+            .singleOrNull;
+        if (sale != null) documents.add((note: linked, item: line, sale: sale));
+      }
+      final subsequent = stockMovementsAfterHistoricalReturn(
         history: history,
         original: originalReturn,
         returnedAt: note.createdAt,
@@ -197,23 +216,44 @@ void validateBackupSaleReturnPriceCredits(
           stockHistory.skip(offsetIndex + 1),
           offset.createdAt,
         ),
+        isVerifiedReturn: (move) =>
+            verifyHistoricalSaleReturn(move, history, documents) != null,
+        isVerifiedReturnCredit: (move) {
+          final original = verifiedCreditSources[move.id];
+          if (original == null ||
+              verifyHistoricalSaleReturn(original, history, documents) ==
+                  null) {
+            return false;
+          }
+          if (move.referenceType == historicalReturnPriceCreditReference) {
+            return true;
+          }
+          final at = history.indexOf(move);
+          return at > 0 &&
+              history[at - 1].id == original.id &&
+              move.createdByUserId == original.createdByUserId;
+        },
       );
       if (subsequent == null ||
           (subsequent.isNotEmpty && package.manifest.schemaVersion < 30) ||
+          (historicalStockProofKey(subsequent) ==
+                  historicalReturnStockProofKey &&
+              package.manifest.schemaVersion < 31) ||
           others.length != 1 ||
           balance == null ||
           balance.quantity <= BigInt.zero ||
           balance.value < expected ||
-          !_matchesHistoricalAudit(
-            audit,
-            offset,
-            note,
-            originalReturn,
-            subsequent,
+          !historicalReturnAuditMatches(
+            audit: audit,
+            movement: offset,
+            note: note,
+            original: originalReturn,
+            subsequent: subsequent,
           )) {
         throw _invalidCredit();
       }
     }
+    verifiedCreditSources[offset.id] = originalReturn;
   }
   if (historicalAudits.isNotEmpty) throw _invalidCredit();
 }
@@ -250,64 +290,6 @@ PurchaseItemEntry? _historicalPurchaseLine(
     return line;
   }
   return null;
-}
-
-bool _matchesHistoricalAudit(
-  Map<String, dynamic>? audit,
-  StockMovementEntry movement,
-  ReturnEntry note,
-  StockMovementEntry original,
-  List<StockMovementEntry> subsequent,
-) {
-  final details = audit?['detailsJson'];
-  if (details is! String ||
-      audit?['merchantId'] != movement.merchantId ||
-      audit?['branchId'] != movement.branchId ||
-      movement.createdByUserId == null ||
-      audit?['userId'] != movement.createdByUserId ||
-      (movement.notes?.trim().isEmpty ?? true)) {
-    return false;
-  }
-  final payload = jsonDecode(details);
-  if (payload is! Map) return false;
-  final effects = payload['effects'];
-  if (effects is! Map || effects['preview_id'] is! String) return false;
-  final recorded = effects[historicalReturnPurchaseProofKey];
-  if (subsequent.isEmpty
-      ? effects.containsKey(historicalReturnPurchaseProofKey)
-      : (recorded is! List ||
-            recorded.length != subsequent.length ||
-            subsequent.indexed.any(
-              (entry) => recorded[entry.$1] != entry.$2.id,
-            ))) {
-    return false;
-  }
-  final previewId = effects['preview_id'] as String;
-  final date = payload['effective_at'];
-  final effective = date is String ? DateTime.tryParse(date) : null;
-  return effective != null &&
-      effective.millisecondsSinceEpoch ~/ 1000 ==
-          movement.createdAt.millisecondsSinceEpoch ~/ 1000 &&
-      payload['transaction_id'] ==
-          historicalReturnPriceCreditTransactionId(movement.referenceId!) &&
-      payload['action'] == historicalReturnPriceCreditAction &&
-      payload['actor_id'] == movement.createdByUserId &&
-      payload['merchant_id'] == movement.merchantId &&
-      payload['branch_id'] == movement.branchId &&
-      previewId.isNotEmpty &&
-      payload['request_hash'] ==
-          historicalReturnPriceCreditRequestHash(
-            note.id,
-            previewId,
-            movement.notes!,
-          ) &&
-      effects['return_id'] == note.id &&
-      effects['return_item_id'] == movement.referenceId &&
-      effects['original_stock_movement_id'] == original.id &&
-      effects['stock_revaluation_id'] == movement.id &&
-      effects['inventory_credit'] ==
-          (-movement.inventoryValueDelta!).toString() &&
-      effects['reason'] == movement.notes;
 }
 
 StateError _invalidCredit() =>

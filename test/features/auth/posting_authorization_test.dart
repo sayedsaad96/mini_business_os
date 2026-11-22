@@ -3348,6 +3348,180 @@ void main() {
     },
   );
 
+  for (final adjustedAtPosting in [true, false]) {
+    test(
+      'historical partial return credit preserves aggregate rounding after a later return '
+      'with a ${adjustedAtPosting ? 'native' : 'historical'} adjustment',
+      () async {
+        await enter(await createStaff(UserRole.owner));
+        await receiveTaxedPurchase();
+        await post();
+        await receiveReplacementPurchase();
+        await post(
+          id: 'sale-after-receipt',
+          quantity: 2,
+          priceCut: 1000,
+          createdAt: DateTime(2026, 11, 22),
+        );
+        final revisions = getIt<InvoiceRevisionRepository>();
+        final purchaseQuote = await revisions.previewPurchasePriceCorrection(
+          target: purchaseTarget,
+          itemId: 'purchase-line',
+          unitPrice: const Money(999),
+        );
+        await revisions.correctPurchasePrice(
+          InvoicePriceCorrection(
+            id: 'rounding-purchase-credit',
+            target: purchaseTarget,
+            itemId: 'purchase-line',
+            unitPrice: purchaseQuote.newUnitPrice,
+            previousRevisionId: purchaseQuote.previousRevisionId,
+            previewId: purchaseQuote.previewId,
+            reason: 'Correct supplier price',
+          ),
+        );
+        final revision = (await revisions.history(purchaseTarget)).single;
+        Future<void> returnPart(String id, DateTime date) async {
+          await getIt<ReturnRepository>().processSaleReturn(
+            returnRecord: ReturnRecord(
+              id: id,
+              merchantId: 'merchant',
+              branchId: 'branch',
+              returnNumber: '',
+              sourceInvoiceId: 'sale-after-receipt',
+              returnType: ReturnType.saleReturn,
+              partyId: 'customer',
+              subtotal: const Money(1000),
+              totalAmount: const Money(1000),
+              refundMethod: RefundMethod.customerBalance,
+              createdAt: date,
+            ),
+            items: [
+              ReturnItemRecord(
+                id: '$id-line',
+                returnId: id,
+                sourceInvoiceItemId: 'line-sale-after-receipt',
+                productId: 'product',
+                productName: 'Product',
+                unitId: 'unit',
+                quantity: const Quantity(1),
+                unitCost: const Money(1400),
+                unitPrice: const Money(1000),
+                totalAmount: const Money(1000),
+                condition: ReturnCondition.resaleable,
+              ),
+            ],
+          );
+        }
+
+        final date = revision.createdAt.add(const Duration(milliseconds: 1));
+        final before = await db.select(db.stockMovements).get();
+        await returnPart('rounding-first', date);
+        final firstOffset = (await db.select(db.stockMovements).get())
+            .singleWhere(
+              (row) =>
+                  !before.contains(row) &&
+                  row.quantityValue == BigInt.zero &&
+                  row.inventoryValueDelta == BigInt.from(-34),
+            );
+        await (db.delete(
+          db.stockMovements,
+        )..where((row) => row.id.equals(firstOffset.id))).go();
+        final firstStock = await db.select(db.stockLevels).getSingle();
+        await db
+            .update(db.stockLevels)
+            .write(
+              StockLevelsCompanion(
+                inventoryValue: Value(
+                  firstStock.inventoryValue! + BigInt.from(34),
+                ),
+              ),
+            );
+        final beforeSecond = await db.select(db.stockMovements).get();
+        await returnPart(
+          'rounding-second',
+          date.add(const Duration(milliseconds: 1)),
+        );
+        final secondOffset = (await db.select(db.stockMovements).get())
+            .singleWhere(
+              (row) =>
+                  !beforeSecond.contains(row) &&
+                  row.quantityValue == BigInt.zero &&
+                  row.inventoryValueDelta == BigInt.from(-33),
+            );
+        final reconciliation = getIt<HistoricalReturnCreditReconciliation>();
+        Future<void> reconcilePart(String id, int expected) async {
+          final quote = (await reconciliation.preview(
+            merchantId: 'merchant',
+            branchId: 'branch',
+            returnId: id,
+            returnItemId: '$id-line',
+          ))!;
+          expect(quote.accountingUnits, BigInt.from(expected));
+          await reconciliation.post(
+            merchantId: 'merchant',
+            branchId: 'branch',
+            returnId: id,
+            returnItemId: '$id-line',
+            previewId: quote.id,
+            reason: 'Correct historical return inventory value',
+          );
+        }
+
+        final stockBefore = await db.select(db.stockLevels).getSingle();
+        if (!adjustedAtPosting) {
+          await (db.delete(
+            db.stockMovements,
+          )..where((row) => row.id.equals(secondOffset.id))).go();
+          await db
+              .update(db.stockLevels)
+              .write(
+                StockLevelsCompanion(
+                  inventoryValue: Value(
+                    stockBefore.inventoryValue! + BigInt.from(33),
+                  ),
+                ),
+              );
+          await reconcilePart('rounding-second', 33);
+        }
+        await reconcilePart('rounding-first', 34);
+        final stock = await db.select(db.stockLevels).getSingle();
+        expect(stock.currentQuantityValue, stockBefore.currentQuantityValue);
+        expect(
+          stock.inventoryValue,
+          stockBefore.inventoryValue! - BigInt.from(34),
+        );
+        final movements = await db.select(db.stockMovements).get();
+        final backup = await BackupSerializer(db)
+            .serialize(merchantId: 'merchant');
+        await getIt<BackupDeserializer>().restore(backup);
+        expect(await db.select(db.stockLevels).getSingle(), stock);
+        expect(
+          await db.select(db.stockMovements).get(),
+          unorderedEquals(movements),
+        );
+        final stockRows = backup.data['stockMovements']!.toList();
+        final laterAdjustment = stockRows.removeAt(
+          stockRows.indexWhere((row) => row['id'] == secondOffset.id),
+        );
+        stockRows.add(laterAdjustment);
+        final reordered = {...backup.data, 'stockMovements': stockRows};
+        final invalid = BackupPackage.fromJson({
+          'manifest': {
+            ...backup.manifest.toJson(),
+            'checksum': BackupPackage.computeChecksum(reordered),
+          },
+          'data': reordered,
+        });
+        await expectLater(
+          getIt<BackupDeserializer>().restore(invalid),
+          throwsStateError,
+        );
+        expect(await db.select(db.stockLevels).getSingle(), stock);
+      },
+    );
+  }
+
   test(
     'owner reconciles historical return credit after a replacement purchase',
     () async {

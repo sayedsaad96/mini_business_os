@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/historical_stock_return_evidence.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/currency.dart';
@@ -40,7 +41,7 @@ typedef _Reconciliation = ({
   StockValueChange change,
   StockMovementEntry original,
   ReturnItemEntry item,
-  List<StockMovementEntry> subsequentPurchases,
+  List<StockMovementEntry> subsequentMovements,
 });
 
 class HistoricalReturnCreditReconciliation {
@@ -145,9 +146,9 @@ class HistoricalReturnCreditReconciliation {
           'stock_revaluation_id': movement.id,
           'inventory_credit': plan.quote.accountingUnits.toString(),
           'reason': explanation,
-          if (plan.subsequentPurchases.isNotEmpty)
-            historicalReturnPurchaseProofKey: [
-              for (final move in plan.subsequentPurchases) move.id,
+          if (plan.subsequentMovements.isNotEmpty)
+            historicalStockProofKey(plan.subsequentMovements): [
+              for (final move in plan.subsequentMovements) move.id,
             ],
         },
       );
@@ -260,14 +261,17 @@ class HistoricalReturnCreditReconciliation {
     }
     final following = moves.skip(moves.indexOf(original) + 1);
     final purchaseLines = await _loadPurchaseLines(original, following);
-    final subsequentPurchases = purchasesAfterHistoricalReturn(
+    final verified = await _verifyFollowingReturns(original, moves, following);
+    final subsequent = stockMovementsAfterHistoricalReturn(
       history: moves,
       original: original,
       returnedAt: header.createdAt,
       reconciledAt: DateTime.now(),
       purchaseLine: (move) => purchaseLines[move.referenceId]?.singleOrNull,
+      isVerifiedReturn: (move) => verified.returns.contains(move.id),
+      isVerifiedReturnCredit: (move) => verified.credits.contains(move.id),
     );
-    if (subsequentPurchases == null) {
+    if (subsequent == null) {
       throw StateError('ترتيب حركات المخزون بعد المرتجع يحتاج مراجعة');
     }
     final stock = await StockQuantity.load(
@@ -297,9 +301,9 @@ class HistoricalReturnCreditReconciliation {
       level.inventoryValue.toString(),
       amount.toString(),
       currency.code,
-      if (subsequentPurchases.isNotEmpty)
+      if (subsequent.isNotEmpty)
         [
-          for (final move in subsequentPurchases)
+          for (final move in subsequent)
             [
               move.id,
               move.quantityValue.toString(),
@@ -316,8 +320,158 @@ class HistoricalReturnCreditReconciliation {
       ),
       original: original,
       item: returned,
-      subsequentPurchases: subsequentPurchases,
+      subsequentMovements: subsequent,
     );
+  }
+
+  Future<({Set<String> returns, Set<String> credits})> _verifyFollowingReturns(
+    StockMovementEntry original,
+    List<StockMovementEntry> moves,
+    Iterable<StockMovementEntry> following,
+  ) async {
+    final returns = <String>{};
+    final credits = <String>{};
+    final adjustments = following.where(
+      (move) => move.movementType == saleReturnPriceCreditMovement,
+    );
+    final notes = following
+        .where((move) => move.movementType == 'return')
+        .map((move) => move.referenceId)
+        .toSet();
+    if (notes.isEmpty && adjustments.isEmpty) {
+      return (returns: returns, credits: credits);
+    }
+    final item = _db.returnItems;
+    final note = _db.returns;
+    final saleLine = _db.saleItems;
+    final sale = _db.sales;
+    final rows =
+        await (_db.select(item).join([
+                innerJoin(note, note.id.equalsExp(item.returnId)),
+                innerJoin(
+                  saleLine,
+                  saleLine.id.equalsExp(item.sourceInvoiceItemId),
+                ),
+                innerJoin(sale, sale.id.equalsExp(saleLine.saleId)),
+              ])
+              ..where(
+                note.returnType.equals('sale_return') &
+                    note.merchantId.equals(original.merchantId) &
+                    note.branchId.equals(original.branchId) &
+                    item.productId.equals(original.productId) &
+                    saleLine.productId.equalsExp(item.productId) &
+                    sale.id.equalsExp(note.sourceInvoiceId) &
+                    sale.merchantId.equalsExp(note.merchantId) &
+                    sale.branchId.equalsExp(note.branchId) &
+                    sale.status.isNotValue('cancelled'),
+              )
+              ..orderBy([OrderingTerm.asc(item.rowId)]))
+            .get();
+    final documents = [
+      for (final row in rows)
+        (
+          note: row.readTable(note),
+          item: row.readTable(item),
+          sale: row.readTable(saleLine),
+        ),
+    ];
+    final adjustmentItems = adjustments.map((move) => move.referenceId).toSet();
+    notes.addAll(
+      documents
+          .where((row) => adjustmentItems.contains(row.item.id))
+          .map((row) => row.note.id),
+    );
+    final sourceMoves = <String, StockMovementEntry>{};
+    final verifiedDocuments = <String, HistoricalSaleReturn>{};
+    for (final move in moves) {
+      if (move.movementType != 'return' || !notes.contains(move.referenceId)) {
+        continue;
+      }
+      final verified = verifyHistoricalSaleReturn(move, moves, documents);
+      if (verified != null) {
+        returns.add(move.id);
+        sourceMoves[verified.item.id] = move;
+        verifiedDocuments[verified.item.id] = verified;
+      }
+    }
+    for (final offset in adjustments) {
+      final source = sourceMoves[offset.referenceId];
+      final document = verifiedDocuments[offset.referenceId];
+      if (source == null ||
+          document == null ||
+          !await _verifyReturnOffset(offset, source, document, moves)) {
+        continue;
+      }
+      credits.add(offset.id);
+    }
+    return (returns: returns, credits: credits);
+  }
+
+  Future<bool> _verifyReturnOffset(
+    StockMovementEntry offset,
+    StockMovementEntry source,
+    HistoricalSaleReturn document,
+    List<StockMovementEntry> moves,
+  ) async {
+    final from = moves.indexOf(source);
+    final to = moves.indexOf(offset);
+    final delta = offset.inventoryValueDelta;
+    if (from >= to ||
+        offset.id != saleReturnPriceCreditId(document.item.id) ||
+        offset.costPrice != document.item.unitCost ||
+        offset.quantityValue != BigInt.zero ||
+        offset.quantityScale != source.quantityScale ||
+        delta == null ||
+        !delta.isNegative) {
+      return false;
+    }
+    if (offset.referenceType == saleReturnPriceCreditReference) {
+      if (to != from + 1 ||
+          offset.createdAt != document.note.createdAt ||
+          offset.createdByUserId != source.createdByUserId) {
+        return false;
+      }
+    } else if (offset.referenceType == historicalReturnPriceCreditReference) {
+      final audit =
+          await (_db.select(_db.auditLogs)..where(
+                (row) =>
+                    row.merchantId.equals(offset.merchantId) &
+                    row.branchId.equals(offset.branchId) &
+                    row.entityType.equals(postingBundleEntityType) &
+                    row.action.equals(historicalReturnPriceCreditAction) &
+                    row.entityId.equals(
+                      historicalReturnPriceCreditTransactionId(
+                        document.item.id,
+                      ),
+                    ),
+              ))
+              .getSingleOrNull();
+      if (offset.createdAt.isBefore(source.createdAt) ||
+          offset.createdAt.isBefore(document.note.createdAt) ||
+          !historicalReturnAuditMatches(
+            audit: audit?.toJson(),
+            movement: offset,
+            note: document.note,
+            original: source,
+            subsequent: moves.sublist(from + 1, to),
+          )) {
+        return false;
+      }
+    } else {
+      return false;
+    }
+    final expected = await saleReturnPriceCredit(
+      db: _db,
+      merchantId: offset.merchantId,
+      branchId: offset.branchId,
+      saleId: document.sale.saleId,
+      saleItemId: document.sale.id,
+      returnItemId: document.item.id,
+      productId: document.item.productId,
+      returnedValue: document.item.allocatedInventoryValue!,
+      returnedAt: document.note.createdAt,
+    );
+    return expected == -delta;
   }
 
   Future<Map<String, List<PurchaseItemEntry>>> _loadPurchaseLines(

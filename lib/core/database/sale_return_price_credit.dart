@@ -15,6 +15,7 @@ const saleReturnPriceCreditReference = 'sale_return_item_price_credit';
 const historicalReturnPriceCreditReference =
     'historical_sale_return_item_price_credit';
 const historicalReturnPurchaseProofKey = 'subsequent_purchase_movement_ids';
+const historicalReturnStockProofKey = 'subsequent_stock_movement_ids';
 
 String saleReturnPriceCreditId(String returnItemId) =>
     '$saleReturnPriceCreditMovement/$returnItemId';
@@ -97,13 +98,20 @@ bool historicalReturnStockIsVerified(
           );
 }
 
-/// A receipt adds fixed invoice value and leaves all returned units on hand.
-List<StockMovementEntry>? purchasesAfterHistoricalReturn({
+String historicalStockProofKey(List<StockMovementEntry> movements) =>
+    movements.every((move) => move.movementType == 'purchase')
+    ? historicalReturnPurchaseProofKey
+    : historicalReturnStockProofKey;
+
+/// Verified receipts and value adjustments leave the returned units on hand.
+List<StockMovementEntry>? stockMovementsAfterHistoricalReturn({
   required List<StockMovementEntry> history,
   required StockMovementEntry original,
   required DateTime returnedAt,
   required DateTime reconciledAt,
   required PurchaseItemEntry? Function(StockMovementEntry) purchaseLine,
+  required bool Function(StockMovementEntry) isVerifiedReturn,
+  required bool Function(StockMovementEntry) isVerifiedReturnCredit,
 }) {
   final originalIndex = history.indexWhere((move) => move.id == original.id);
   if (originalIndex < 0 ||
@@ -131,35 +139,59 @@ List<StockMovementEntry>? purchasesAfterHistoricalReturn({
       ? returnedAt
       : original.createdAt;
   for (final move in subsequent) {
-    final invoiceId = move.referenceId;
-    if (move.movementType != 'purchase' ||
-        invoiceId == null ||
-        !receiptIds.add(invoiceId) ||
+    final delta = move.inventoryValueDelta;
+    if (delta == null ||
         move.merchantId != original.merchantId ||
         move.branchId != original.branchId ||
         move.productId != original.productId ||
         move.quantityScale != original.quantityScale ||
-        move.createdAt.isBefore(previousDate) ||
         move.createdAt.isAfter(reconciledAt)) {
       return null;
     }
-    final line = purchaseLine(move);
-    final before = StockValuation.unitCostMinor(
-      value,
-      quantity,
-      move.quantityScale,
-    );
-    if (line == null ||
-        !matchesPurchaseStockReceipt(move, line) ||
-        line.previousAverageCost != before) {
+    if (move.movementType == saleReturnPriceCreditMovement) {
+      // A native credit uses the return document's date, which can precede
+      // the adjacent stock movement's database timestamp.
+      if (move.quantityValue != BigInt.zero ||
+          !delta.isNegative ||
+          move.createdAt.isBefore(returnedAt) ||
+          !isVerifiedReturnCredit(move)) {
+        return null;
+      }
+      value += delta;
+      if (value.isNegative) return null;
+      continue;
+    }
+    if (move.createdAt.isBefore(previousDate) ||
+        move.quantityValue <= BigInt.zero ||
+        delta.isNegative) {
+      return null;
+    }
+    if (move.movementType == 'purchase') {
+      final invoiceId = move.referenceId;
+      final line = purchaseLine(move);
+      if (invoiceId == null ||
+          !receiptIds.add(invoiceId) ||
+          line == null ||
+          !matchesPurchaseStockReceipt(move, line) ||
+          line.previousAverageCost !=
+              StockValuation.unitCostMinor(
+                value,
+                quantity,
+                move.quantityScale,
+              ) ||
+          move.costPrice !=
+              StockValuation.unitCostMinor(
+                value + delta,
+                quantity + move.quantityValue,
+                move.quantityScale,
+              )) {
+        return null;
+      }
+    } else if (move.movementType != 'return' || !isVerifiedReturn(move)) {
       return null;
     }
     quantity += move.quantityValue;
-    value += move.inventoryValueDelta!;
-    if (move.costPrice !=
-        StockValuation.unitCostMinor(value, quantity, move.quantityScale)) {
-      return null;
-    }
+    value += delta;
     previousDate = move.createdAt;
   }
   return subsequent;
@@ -261,6 +293,14 @@ Future<BigInt> saleReturnPriceCredit({
   if (soldCredit == BigInt.zero) return BigInt.zero;
   final returned = db.returnItems;
   final note = db.returns;
+  final position = returned.rowId;
+  final currentPosition =
+      await (db.selectOnly(returned)
+            ..addColumns([position])
+            ..where(returned.id.equals(returnItemId)))
+          .map((row) => row.read(position)!)
+          .getSingleOrNull();
+  if (currentPosition == null) throw _creditNeedsReview();
   final rows =
       await (db.select(returned).join([
             innerJoin(note, note.id.equalsExp(returned.returnId)),
@@ -269,7 +309,7 @@ Future<BigInt> saleReturnPriceCredit({
                 note.branchId.equals(branchId) &
                 note.returnType.equals('sale_return') &
                 note.sourceInvoiceId.equals(saleId) &
-                returned.id.isNotValue(returnItemId) &
+                position.isSmallerThanValue(currentPosition) &
                 returned.sourceInvoiceItemId.equals(saleItemId) &
                 returned.condition.equals('resaleable'),
           ))

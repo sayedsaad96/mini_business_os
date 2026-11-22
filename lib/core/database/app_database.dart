@@ -100,7 +100,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 30;
+  int get schemaVersion => 31;
 
   String? _backupPath;
   String? _databasePath;
@@ -139,7 +139,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 29 || to != 30) {
+          if (currentVersion != from || from < 1 || from > 30 || to != 31) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -296,8 +296,8 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          // Version 30 records receipts that preserve eligibility for a historical return adjustment.
-          await customStatement('PRAGMA user_version = 30');
+          // Version 31 records verified sales returns and their price adjustments.
+          await customStatement('PRAGMA user_version = 31');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
