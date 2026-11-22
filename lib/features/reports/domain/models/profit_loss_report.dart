@@ -7,6 +7,7 @@ class ProfitLossReport extends Equatable {
 
   final Money netSalesRevenue;
   final Money costOfGoodsSold;
+  final Money purchasePriceCostCredit;
   final Money grossProfit;
   final Money operatingExpenses;
   final Money netProfit;
@@ -19,6 +20,7 @@ class ProfitLossReport extends Equatable {
     required this.endDate,
     required this.netSalesRevenue,
     required this.costOfGoodsSold,
+    this.purchasePriceCostCredit = const Money(0),
     required this.grossProfit,
     required this.operatingExpenses,
     required this.netProfit,
@@ -31,10 +33,19 @@ class ProfitLossReport extends Equatable {
     required DateTime endDate,
     required Money netSalesRevenue,
     required Money costOfGoodsSold,
+    Money purchasePriceCostCredit = const Money(0),
     required Money operatingExpenses,
   }) {
-    final grossProfit = Money(netSalesRevenue.minorUnits - costOfGoodsSold.minorUnits);
-    final netProfit = Money(grossProfit.minorUnits - operatingExpenses.minorUnits);
+    final grossProfit = Money(
+      netSalesRevenue.minorUnits -
+          costOfGoodsSold.minorUnits +
+          purchasePriceCostCredit.minorUnits,
+      currency: netSalesRevenue.currency,
+    );
+    final netProfit = Money(
+      grossProfit.minorUnits - operatingExpenses.minorUnits,
+      currency: grossProfit.currency,
+    );
 
     final grossMargin = netSalesRevenue.minorUnits > 0
         ? (grossProfit.minorUnits / netSalesRevenue.minorUnits) * 100
@@ -49,6 +60,7 @@ class ProfitLossReport extends Equatable {
       endDate: endDate,
       netSalesRevenue: netSalesRevenue,
       costOfGoodsSold: costOfGoodsSold,
+      purchasePriceCostCredit: purchasePriceCostCredit,
       grossProfit: grossProfit,
       operatingExpenses: operatingExpenses,
       netProfit: netProfit,
@@ -76,14 +88,15 @@ class ProfitLossReport extends Equatable {
 
   @override
   List<Object?> get props => [
-        startDate,
-        endDate,
-        netSalesRevenue,
-        costOfGoodsSold,
-        grossProfit,
-        operatingExpenses,
-        netProfit,
-        grossMarginPercent,
-        netMarginPercent,
-      ];
+    startDate,
+    endDate,
+    netSalesRevenue,
+    costOfGoodsSold,
+    purchasePriceCostCredit,
+    grossProfit,
+    operatingExpenses,
+    netProfit,
+    grossMarginPercent,
+    netMarginPercent,
+  ];
 }

@@ -1,8 +1,10 @@
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/database/purchase_stock_price_credit.dart';
 import '../../../../core/quantity/stock_valuation.dart';
 import '../../domain/models/backup_package.dart';
+import 'backup_value_serializer.dart';
 
 List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
   final data = package.data;
@@ -66,7 +68,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     return const [];
   }
 
-  final sources = {
+  final sources = <(String, Object?), Map<String, dynamic>>{
     for (final row in data['sales'] ?? const []) ('sale', row['id']): row,
     for (final row in data['purchases'] ?? const [])
       ('purchase', row['id']): row,
@@ -135,7 +137,11 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
   }
   final receipts =
       <(Object?, Object?, Object?, Object?), List<Map<String, dynamic>>>{};
+  final stockHistory =
+      <(Object?, Object?, Object?), List<Map<String, dynamic>>>{};
   for (final row in data['stockMovements'] ?? const []) {
+    final scope = (row['merchantId'], row['branchId'], row['productId']);
+    (stockHistory[scope] ??= []).add(row);
     if (row['movementType'] == 'purchase' &&
         row['referenceType'] == 'purchase_invoice') {
       final key = (
@@ -153,6 +159,14 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     final prior = heads[key];
     final before = InvoiceRevisionSnapshot.decode(row.beforeSnapshot);
     final after = InvoiceRevisionSnapshot.decode(row.afterSnapshot);
+    final stockIssueIds = after.purchaseStockIssueIds;
+    if (before.purchaseStockIssueIds.isNotEmpty ||
+        (stockIssueIds.isNotEmpty &&
+            (package.manifest.schemaVersion < 25 ||
+                row.invoiceKind != 'purchase' ||
+                row.creditAmount == null))) {
+      throw StateError('Invalid purchase stock correction evidence.');
+    }
     final expectedNote = prior == null ? (source?['notes']) : prior.$2;
     if (row.merchantId != package.manifest.merchantId ||
         branches[row.branchId] != row.merchantId ||
@@ -275,6 +289,21 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
           original,
           receipt,
           revaluations.remove(row.businessTransactionId),
+          saleIssues: stockIssueIds.isEmpty
+              ? BigInt.zero
+              : _validatePurchaseSaleIssues(
+                  row,
+                  receipt,
+                  stockIssueIds.toSet(),
+                  stockHistory[(
+                        row.merchantId,
+                        row.branchId,
+                        original['productId'],
+                      )] ??
+                      const [],
+                  sources,
+                  originalLines,
+                ),
         );
       }
       priceHeads[key] = after;
@@ -560,8 +589,9 @@ void _validatePurchaseStockCredit(
   InvoiceRevisionEntry row,
   Map<String, Object?> original,
   Map<String, dynamic>? receipt,
-  Map<String, dynamic>? movement,
-) {
+  Map<String, dynamic>? movement, {
+  required BigInt saleIssues,
+}) {
   final netCredit = row.creditAmount! - row.taxCreditAmount!;
   final receiptCost =
       (original['lineNetAmount'] as int?) ??
@@ -574,6 +604,7 @@ void _validatePurchaseStockCredit(
   if (receipt == null ||
       receiptQuantity == null ||
       receiptQuantity <= BigInt.zero ||
+      saleIssues > receiptQuantity ||
       receiptQuantity * BigInt.from(original['quantityScale'] as int) !=
           invoiceQuantity * BigInt.from(receipt['quantityScale'] as int) ||
       BigInt.tryParse('${receipt['inventoryValueDelta']}') !=
@@ -590,11 +621,75 @@ void _validatePurchaseStockCredit(
       movement['quantityScale'] != receipt['quantityScale'] ||
       BigInt.tryParse('${movement['quantityValue']}') != BigInt.zero ||
       BigInt.tryParse('${movement['inventoryValueDelta']}') !=
-          -StockValuation.fromMinorUnits(netCredit)) {
+          -inventoryShareOfPurchaseCredit(
+            netCredit: netCredit,
+            received: receiptQuantity,
+            issued: saleIssues,
+          )) {
     throw StateError(
       'Purchase price revision does not match its stock revaluation.',
     );
   }
+}
+
+BigInt _validatePurchaseSaleIssues(
+  InvoiceRevisionEntry row,
+  Map<String, dynamic>? receipt,
+  Set<String> issueIds,
+  List<Map<String, dynamic>> history,
+  Map<(String, Object?), Map<String, dynamic>> sources,
+  Map<(String, Object?), List<Map<String, Object?>>> lines,
+) {
+  const serializer = BackupValueSerializer();
+  final receiptAt = receipt?['createdAt'] as int?;
+  final postedAt = row.toJson()['createdAt'] as int;
+  var issued = BigInt.zero;
+  final references = <String>{};
+  for (final raw in history) {
+    final id = raw['id'] as String;
+    if (id == receipt?['id'] ||
+        raw['movementType'] == purchasePriceRevaluationMovement) {
+      continue;
+    }
+    final createdAt = raw['createdAt'] as int;
+    if (!issueIds.remove(id)) {
+      if (createdAt < postedAt) {
+        throw StateError(
+          'Purchase stock correction omits an earlier movement.',
+        );
+      }
+      continue;
+    }
+    final move = StockMovementEntry.fromJson(raw, serializer: serializer);
+    final reference = move.referenceId;
+    final sale = sources[('sale', reference)];
+    final line = lines[('sale', reference)]
+        ?.where((item) => item['productId'] == move.productId)
+        .singleOrNull;
+    if (reference == null ||
+        !references.add(reference) ||
+        receiptAt == null ||
+        createdAt < receiptAt ||
+        createdAt > postedAt ||
+        move.quantityScale != receipt!['quantityScale'] ||
+        sale == null ||
+        sale['status'] == 'cancelled' ||
+        sale['merchantId'] != row.merchantId ||
+        sale['branchId'] != row.branchId ||
+        sale['createdAt'] != createdAt ||
+        line == null ||
+        !matchesPurchaseStockSale(
+          move,
+          SaleItemEntry.fromJson(line, serializer: serializer),
+        )) {
+      throw StateError('Purchase stock correction does not match its sale.');
+    }
+    issued -= move.quantityValue;
+  }
+  if (issueIds.isNotEmpty) {
+    throw StateError('Purchase stock correction is missing linked sales.');
+  }
+  return issued;
 }
 
 bool _sameLine(Map<String, Object?> a, Map<String, Object?>? b) =>

@@ -700,7 +700,7 @@ class ReportRepositoryImpl implements ReportRepository {
     String? branchId,
     required DateTime startDate,
     required DateTime endDate,
-  }) async {
+  }) => _db.transaction(() async {
     // 1. Fetch Sales
     final salesQuery = _db.select(_db.sales)
       ..where((s) {
@@ -722,16 +722,19 @@ class ReportRepositoryImpl implements ReportRepository {
     }
 
     // 2. Fetch Cost of Goods Sold
-    var cogsMinor = 0;
+    var postedCogs = BigInt.zero;
     if (saleIds.isNotEmpty) {
       final itemsQuery = _db.select(_db.saleItems)
         ..where((i) => i.saleId.isIn(saleIds));
       final itemsList = await itemsQuery.get();
 
       for (final it in itemsList) {
-        if (it.costPriceSnapshot > 0 && it.quantityScale > 0) {
-          final lineCost = (it.costPriceSnapshot * it.quantityValue) ~/ it.quantityScale;
-          cogsMinor += lineCost;
+        if (it.issuedInventoryValue case final issued?) {
+          postedCogs += issued;
+        } else if (it.costPriceSnapshot > 0 && it.quantityScale > 0) {
+          final lineCost =
+              (it.costPriceSnapshot * it.quantityValue) ~/ it.quantityScale;
+          postedCogs += StockValuation.fromMinorUnits(lineCost);
         }
       }
     }
@@ -760,14 +763,54 @@ class ReportRepositoryImpl implements ReportRepository {
       start: startDate,
       end: endDate,
     );
+    final revisions = _db.invoiceRevisions;
+    final revaluation = _db.stockMovements;
+    final costCredits =
+        await (_db.select(revisions).join([
+              innerJoin(
+                revaluation,
+                revaluation.id.equalsExp(revisions.businessTransactionId),
+              ),
+            ])..where(
+              revisions.merchantId.equals(merchantId) &
+                  revisions.invoiceKind.equals('purchase') &
+                  revisions.createdAt.isBetweenValues(startDate, endDate) &
+                  revisions.creditAmount.isNotNull() &
+                  revisions.taxCreditAmount.isNotNull() &
+                  revaluation.merchantId.equalsExp(revisions.merchantId) &
+                  revaluation.branchId.equalsExp(revisions.branchId) &
+                  revaluation.movementType.equals(
+                    purchasePriceRevaluationMovement,
+                  ) &
+                  revaluation.referenceType.equals('invoice_price_revision') &
+                  revaluation.referenceId.equalsExp(revisions.id) &
+                  revaluation.inventoryValueDelta.isNotNull() &
+                  (branchId == null
+                      ? const Constant(true)
+                      : revisions.branchId.equals(branchId)),
+            ))
+            .get();
+    var soldCostCredit = BigInt.zero;
+    for (final result in costCredits) {
+      final revision = result.readTable(revisions);
+      final movement = result.readTable(revaluation);
+      soldCostCredit +=
+          StockValuation.fromMinorUnits(
+            revision.creditAmount! - revision.taxCreditAmount!,
+          ) +
+          movement.inventoryValueDelta!;
+    }
     return ProfitLossReport.calculate(
       startDate: startDate,
       endDate: endDate,
       netSalesRevenue: Money(netSalesMinor - priceCredits),
-      costOfGoodsSold: Money(cogsMinor),
+      costOfGoodsSold: Money(StockValuation.toMinorUnits(postedCogs)),
+      purchasePriceCostCredit: Money(
+        StockValuation.toMinorUnits(soldCostCredit),
+      ),
       operatingExpenses: Money(expensesMinor),
     );
-  }
+  });
 }
 
 class _ProductAggregation {

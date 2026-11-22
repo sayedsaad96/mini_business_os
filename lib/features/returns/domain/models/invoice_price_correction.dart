@@ -43,6 +43,8 @@ class InvoicePriceCorrectionQuote {
     required this.refundAmount,
     this.refundAccountName,
     this.installmentAdjustments = const [],
+    this.inventoryPriceCredit,
+    this.soldCostPriceCredit,
   });
 
   final String? previousRevisionId;
@@ -57,5 +59,7 @@ class InvoicePriceCorrectionQuote {
       supplierBalanceCredit,
       refundAmount;
   final String? refundAccountName;
+  final Money? inventoryPriceCredit;
+  final Money? soldCostPriceCredit;
   final List<InvoiceInstallmentAdjustment> installmentAdjustments;
 }

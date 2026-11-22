@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/database/invoice_revision_snapshot.dart';
+import '../../../../core/database/purchase_stock_price_credit.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -12,12 +14,16 @@ class PurchasePriceRevaluation {
     required this.level,
     required this.valueChange,
     required this.lastCost,
+    required this.soldCostCredit,
+    required this.stockIssueIds,
     required this.evidence,
   });
 
   final StockLevelEntry level;
   final StockValueChange valueChange;
   final int lastCost;
+  final BigInt soldCostCredit;
+  final List<String> stockIssueIds;
   final List<Object?> evidence;
 
   static Future<PurchasePriceRevaluation> prepare(
@@ -102,6 +108,21 @@ class PurchasePriceRevaluation {
       for (final revision in priorCredits)
         revision.businessTransactionId: revision,
     };
+    final sales = {
+      for (final move in moves)
+        if (move.movementType == 'sale') move.id: move,
+    };
+    if (sales.isNotEmpty) {
+      if (moves.any(
+        (move) =>
+            move.id != receipt.id &&
+            !sales.containsKey(move.id) &&
+            move.movementType != purchasePriceRevaluationMovement,
+      )) {
+        throw StateError('تعذّر فصل الكمية المباعة عن دفعات المخزون الأخرى');
+      }
+      await _verifySales(db, target, receipt, sales.values);
+    }
     var quantity = receipt.quantityValue;
     var value = originalValue;
     var receiptValue = originalValue;
@@ -117,19 +138,37 @@ class PurchasePriceRevaluation {
             move.referenceType != 'invoice_price_revision' ||
             move.referenceId != revision.id ||
             move.createdAt != revision.createdAt ||
-            move.quantityValue != BigInt.zero ||
-            delta !=
-                -StockValuation.fromMinorUnits(
-                  revision.creditAmount! - revision.taxCreditAmount!,
-                )) {
+            move.quantityValue != BigInt.zero) {
           throw StateError(
             'حركة تقييم لاحقة تحتاج مراجعة قبل تصحيح سعر الشراء',
           );
         }
-        receiptValue += delta;
-      } else if (!move.createdAt.isBefore(receipt.createdAt) ||
-          move.quantityValue <= BigInt.zero ||
-          delta.isNegative) {
+        final previousNet = revision.creditAmount! - revision.taxCreditAmount!;
+        final issueIds = InvoiceRevisionSnapshot.decode(revision.afterSnapshot)
+            .purchaseStockIssueIds;
+        var previouslyIssued = BigInt.zero;
+        for (final id in issueIds) {
+          final issue = sales[id];
+          if (issue == null || issue.createdAt.isAfter(revision.createdAt)) {
+            throw StateError(
+              'حركات البيع المرتبطة بالتصحيح السابق تحتاج مراجعة',
+            );
+          }
+          previouslyIssued -= issue.quantityValue;
+        }
+        if (delta !=
+            -inventoryShareOfPurchaseCredit(
+              netCredit: previousNet,
+              received: receipt.quantityValue,
+              issued: previouslyIssued,
+            )) {
+          throw StateError('قيمة تصحيح المخزون السابق تحتاج مراجعة');
+        }
+        receiptValue -= StockValuation.fromMinorUnits(previousNet);
+      } else if (!sales.containsKey(move.id) &&
+          (!move.createdAt.isBefore(receipt.createdAt) ||
+              move.quantityValue <= BigInt.zero ||
+              delta.isNegative)) {
         throw StateError('صدرت كمية من الصنف أو تغيّر مخزونه بعد الاستلام');
       }
       quantity += move.quantityValue;
@@ -148,14 +187,27 @@ class PurchasePriceRevaluation {
       receipt.quantityValue,
       received.scale,
     );
+    final issued = sales.values.fold(
+      BigInt.zero,
+      (sum, sale) => sum - sale.quantityValue,
+    );
+    final inventoryCredit = inventoryShareOfPurchaseCredit(
+      netCredit: netCredit,
+      received: receipt.quantityValue,
+      issued: issued,
+    );
+    final soldCostCredit =
+        StockValuation.fromMinorUnits(netCredit) - inventoryCredit;
     final change = stock.valueChange(
       Quantity.zero(scale: received.scale),
-      valueDelta: revisedReceiptValue - receiptValue,
+      valueDelta: -inventoryCredit,
     );
     return PurchasePriceRevaluation(
       level: level,
       valueChange: change,
       lastCost: lastCost,
+      soldCostCredit: soldCostCredit,
+      stockIssueIds: sales.keys.toList(growable: false),
       evidence: [
         level.id,
         received.scale,
@@ -165,8 +217,69 @@ class PurchasePriceRevaluation {
         level.averageCost,
         level.lastCost,
         [for (final move in moves) move.id],
+        if (sales.isNotEmpty) ...[
+          [
+            for (final move in sales.values)
+              [
+                move.id,
+                move.referenceId,
+                move.quantityValue.toString(),
+                move.inventoryValueDelta.toString(),
+                move.createdAt.toIso8601String(),
+              ],
+          ],
+          inventoryCredit.toString(),
+          soldCostCredit.toString(),
+        ],
       ],
     );
+  }
+
+  static Future<void> _verifySales(
+    AppDatabase db,
+    InvoiceRevisionTarget target,
+    StockMovementEntry receipt,
+    Iterable<StockMovementEntry> moves,
+  ) async {
+    final now = DateTime.now();
+    final sale = db.sales;
+    final item = db.saleItems;
+    final issue = db.stockMovements;
+    final saleIds = db.selectOnly(issue)
+      ..addColumns([issue.referenceId])
+      ..where(
+        issue.merchantId.equals(target.merchantId) &
+            issue.branchId.equals(target.branchId) &
+            issue.productId.equals(receipt.productId) &
+            issue.movementType.equals('sale') &
+            issue.referenceType.equals('sale_invoice'),
+      );
+    final references = moves.map((move) => move.referenceId).nonNulls.toSet();
+    final rows =
+        await (db.select(item).join([
+              innerJoin(sale, sale.id.equalsExp(item.saleId)),
+            ])..where(
+              sale.merchantId.equals(target.merchantId) &
+                  sale.branchId.equals(target.branchId) &
+                  sale.status.equals('completed') &
+                  sale.id.isInQuery(saleIds) &
+                  item.productId.equals(receipt.productId),
+            ))
+            .get();
+    if (references.length != moves.length || rows.length != references.length) {
+      throw StateError('حركات البيع المرتبطة بالشراء تحتاج مراجعة');
+    }
+    final lines = {for (final row in rows) row.readTable(sale).id: row};
+    for (final move in moves) {
+      final row = lines[move.referenceId];
+      if (row == null ||
+          move.createdAt.isBefore(receipt.createdAt) ||
+          move.createdAt.isAfter(now) ||
+          row.readTable(sale).createdAt != move.createdAt ||
+          !matchesPurchaseStockSale(move, row.readTable(item))) {
+        throw StateError('حركة البيع لا تطابق كمية وتكلفة الفاتورة المرحلة');
+      }
+    }
   }
 
   Future<Map<String, Object?>> post(
@@ -189,7 +302,9 @@ class PurchasePriceRevaluation {
       db.products,
     )..where((row) => row.id.equals(level.productId))).write(
       ProductsCompanion(
-        purchaseCost: Value(average),
+        purchaseCost: Value(
+          valueChange.quantityRaw == BigInt.zero ? lastCost : average,
+        ),
         updatedAt: Value(effectiveAt),
       ),
     );
@@ -219,6 +334,7 @@ class PurchasePriceRevaluation {
       'inventoryValueDelta': move.inventoryValueDelta?.toString(),
       'inventoryValue': valueChange.inventoryValue?.toString(),
       'lastCost': lastCost,
+      if (stockIssueIds.isNotEmpty) 'soldCostCredit': soldCostCredit.toString(),
     };
   }
 }

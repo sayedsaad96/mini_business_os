@@ -379,6 +379,14 @@ class _InvoicePriceCorrectionDialogState
                       ),
                   ],
                   _amount('المتبقي بعد التخفيض', quote.remainingAfter),
+                  if (quote.soldCostPriceCredit case final soldCost?
+                      when soldCost.isPositive) ...[
+                    _amount(
+                      'تخفيض قيمة المخزون المتبقي',
+                      quote.inventoryPriceCredit!,
+                    ),
+                    _amount('تخفيض تكلفة البضاعة المباعة', soldCost),
+                  ],
                   if (quote.installmentAdjustments.isNotEmpty) ...[
                     const Divider(),
                     Text(

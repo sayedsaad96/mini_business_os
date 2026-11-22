@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
+import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
@@ -1662,6 +1663,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
     if (linkedRevision != null) {
       throw StateError('لا يمكن إلغاء فاتورة لها تصحيح مسجّل');
     }
+    if (isSale) {
+      await _ensureNoPurchasePriceCredit(merchantId, branchId, invoiceId);
+    }
     final linkedReturn =
         await (_db.select(_db.returns)
               ..where(
@@ -1713,6 +1717,45 @@ class ReturnRepositoryImpl implements ReturnRepository {
       throw StateError(
         'الفاتورة لها دفعة لاحقة. استخدم المرتجع أو التصحيح المرتبط.',
       );
+    }
+  }
+
+  Future<void> _ensureNoPurchasePriceCredit(
+    String merchantId,
+    String branchId,
+    String saleId,
+  ) async {
+    final movements = _db.stockMovements;
+    final issues = await (_db.selectOnly(movements)
+          ..addColumns([movements.id])
+          ..where(
+            movements.merchantId.equals(merchantId) &
+                movements.branchId.equals(branchId) &
+                movements.movementType.equals('sale') &
+                movements.referenceType.equals('sale_invoice') &
+                movements.referenceId.equals(saleId),
+          ))
+        .map((row) => row.read(movements.id)!)
+        .get();
+    if (issues.isEmpty) return;
+    final issueIds = issues.toSet();
+    final revisions = _db.invoiceRevisions;
+    final snapshots = await (_db.selectOnly(revisions)
+          ..addColumns([revisions.afterSnapshot])
+          ..where(
+            revisions.merchantId.equals(merchantId) &
+                revisions.branchId.equals(branchId) &
+                revisions.invoiceKind.equals('purchase') &
+                revisions.afterSnapshot.like(
+                  '%"${InvoiceRevisionSnapshot.purchaseStockIssueKey}":%',
+                ),
+          ))
+        .map((row) => InvoiceRevisionSnapshot.decode(
+          row.read(revisions.afterSnapshot)!,
+        ))
+        .get();
+    if (snapshots.any((snapshot) => snapshot.purchaseStockIssueIds.any(issueIds.contains))) {
+      throw StateError('الفاتورة مرتبطة بتصحيح سعر شراء. استخدم المرتجع المرتبط.');
     }
   }
 

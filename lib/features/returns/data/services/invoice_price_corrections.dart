@@ -7,6 +7,7 @@ import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
+import '../../../../core/quantity/stock_valuation.dart';
 import '../../../auth/data/services/local_posting_authorizer.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../../parties/domain/models/party_transaction.dart';
@@ -156,6 +157,9 @@ class InvoicePriceCorrections {
         'تخفيض سعر $invoiceDescription $invoiceNumber',
         if (plan != null && plan.quote.installmentAdjustments.isNotEmpty)
           'تعديل ${plan.quote.installmentAdjustments.length} من الأقساط المتبقية',
+        if (plan?.quote.soldCostPriceCredit case final cost?
+            when cost.isPositive)
+          'تخفيض تكلفة البضاعة المباعة ${cost.formatArabic()}',
         if (accountCredit.isPositive)
           '${purchase ? 'رصيد على حساب المورد' : 'رصيد للعميل'} ${accountCredit.formatArabic()}',
         if (refundAmount.isPositive)
@@ -214,6 +218,8 @@ class InvoicePriceCorrections {
                   beforeSnapshot: plan.before.encode(notes: plan.before.notes),
                   afterSnapshot: plan.change.after.encode(
                     notes: plan.before.notes,
+                    purchaseStockIssueIds:
+                        plan.revaluation?.stockIssueIds ?? const [],
                   ),
                   reason: reason,
                   actorId: context.actorId,
@@ -512,6 +518,13 @@ class InvoicePriceCorrections {
             )..where((row) => row.creditAmount.isNotNull())).get(),
           )
         : null;
+    final soldCostCredit = revaluation == null
+        ? null
+        : Money(
+            StockValuation.toMinorUnits(revaluation.soldCostCredit),
+            currency: unitPrice.currency,
+          );
+    final netCredit = Money(change.netCredit, currency: unitPrice.currency);
     final quote = InvoicePriceCorrectionQuote(
       previousRevisionId: head?.id,
       previewId: ReturnPosting.hash([
@@ -554,7 +567,7 @@ class InvoicePriceCorrections {
         currency: unitPrice.currency,
       ),
       newUnitPrice: unitPrice,
-      netCredit: Money(change.netCredit, currency: unitPrice.currency),
+      netCredit: netCredit,
       taxCredit: Money(change.taxCredit, currency: unitPrice.currency),
       creditAmount: credit,
       remainingAfter: debt.outstanding - debtCredit,
@@ -562,6 +575,10 @@ class InvoicePriceCorrections {
       supplierBalanceCredit: purchase ? balanceCredit : zero,
       refundAmount: refund?.amount ?? zero,
       refundAccountName: refund?.account.name,
+      inventoryPriceCredit: soldCostCredit == null
+          ? null
+          : netCredit - soldCostCredit,
+      soldCostPriceCredit: soldCostCredit,
       installmentAdjustments: List.unmodifiable(
         schedule?.adjustments ?? const [],
       ),

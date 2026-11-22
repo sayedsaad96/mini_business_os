@@ -25,6 +25,7 @@ import 'package:mini_business_os/features/backup/data/services/backup_serializer
 import 'package:mini_business_os/features/backup/domain/models/backup_package.dart';
 import 'package:mini_business_os/features/expenses/domain/models/expense.dart';
 import 'package:mini_business_os/features/expenses/domain/repositories/expense_repository.dart';
+import 'package:mini_business_os/features/inventory/domain/repositories/inventory_repository.dart';
 import 'package:mini_business_os/features/parties/domain/models/payment_allocation.dart';
 import 'package:mini_business_os/features/parties/domain/models/party_transaction.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
@@ -2518,6 +2519,189 @@ void main() {
     expect((await db.select(db.stockLevels).getSingle()).inventoryValue, BigInt.from(150000));
   });
 
+  for (final sold in [1, 2]) {
+    test(
+      'purchase price credit posts the stock and sold-cost shares after $sold sales',
+      () async {
+        await enter(await createStaff(UserRole.owner));
+        await receiveTaxedPurchase();
+        await post();
+        if (sold == 2) await post(id: 'sale-2');
+        final postedLines = await db.select(db.saleItems).get();
+        final originalMovements = await db.select(db.stockMovements).get();
+        final revisions = getIt<InvoiceRevisionRepository>();
+        final quote = await revisions.previewPurchasePriceCorrection(
+          target: purchaseTarget,
+          itemId: 'purchase-line',
+          unitPrice: const Money(750),
+        );
+        final onHand = 2 - sold;
+        expect(quote.inventoryPriceCredit, Money(onHand * 250));
+        expect(quote.soldCostPriceCredit, Money(sold * 250));
+        expect(quote.remainingAfter, const Money(1150));
+        final command = InvoicePriceCorrection(
+          id: 'price-credit-after-sale',
+          target: purchaseTarget,
+          itemId: 'purchase-line',
+          unitPrice: quote.newUnitPrice,
+          previousRevisionId: quote.previousRevisionId,
+          previewId: quote.previewId,
+          reason: 'Apply the supplier credit after the stock was sold',
+        );
+        await revisions.correctPurchasePrice(command);
+        await revisions.correctPurchasePrice(command);
+
+        expect(
+          await db.select(db.saleItems).get(),
+          unorderedEquals(postedLines),
+        );
+        final movements = await db.select(db.stockMovements).get();
+        expect(movements, containsAll(originalMovements));
+        final adjustment = movements.singleWhere(
+          (row) => row.id == 'invoice-revision/${command.id}',
+        );
+        expect(adjustment.quantityValue, BigInt.zero);
+        expect(adjustment.inventoryValueDelta, BigInt.from(-onHand * 25000));
+        final stock = await db.select(db.stockLevels).getSingle();
+        expect(stock.currentQuantityValue, BigInt.from(onHand));
+        expect(stock.inventoryValue, BigInt.from(onHand * 75000));
+        expect(
+          (await db.select(db.suppliers).getSingle()).currentBalance,
+          1150,
+        );
+
+        await expectLater(
+          getIt<ReturnRepository>().cancelSaleInvoice(
+            saleId: 'sale',
+            merchantId: 'merchant',
+            branchId: 'branch',
+            reason: 'Attempt to cancel a sale linked to a purchase price credit',
+          ),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'reason',
+              contains('تصحيح سعر شراء'),
+            ),
+          ),
+        );
+
+        final reports = getIt<ReportRepository>();
+        final reportStart = DateTime(2026, 11, 19);
+        final date = adjustment.createdAt;
+        final report = await reports.getProfitLossReport(
+          merchantId: 'merchant',
+          branchId: 'branch',
+          startDate: reportStart,
+          endDate: date,
+        );
+        expect(report.costOfGoodsSold, Money(sold * 1000));
+        expect(report.purchasePriceCostCredit, Money(sold * 250));
+        expect(report.grossProfit, Money(sold * 1250));
+        final beforeCorrection = await reports.getProfitLossReport(
+          merchantId: 'merchant',
+          branchId: 'branch',
+          startDate: reportStart,
+          endDate: date.subtract(const Duration(seconds: 1)),
+        );
+        expect(beforeCorrection.purchasePriceCostCredit, Money.zero());
+
+        final backup = await BackupSerializer(db)
+            .serialize(merchantId: 'merchant');
+        await getIt<BackupDeserializer>().restore(backup);
+        expect(
+          await db.select(db.saleItems).get(),
+          unorderedEquals(postedLines),
+        );
+        final restored = await reports.getProfitLossReport(
+          merchantId: 'merchant',
+          branchId: 'branch',
+          startDate: reportStart,
+          endDate: date,
+        );
+        expect(restored, report);
+
+        if (sold == 1) {
+          final data = {
+            ...backup.data,
+            'invoiceRevisions': [
+              for (final row in backup.data['invoiceRevisions']!)
+                {
+                  ...row,
+                  'afterSnapshot': jsonEncode({
+                    ...jsonDecode(row['afterSnapshot'] as String)
+                        as Map<String, dynamic>,
+                    'purchaseStockIssueIds': ['missing-issue'],
+                  }),
+                },
+            ],
+          };
+          final invalid = BackupPackage.fromJson({
+            'manifest': {
+              ...backup.manifest.toJson(),
+              'checksum': BackupPackage.computeChecksum(data),
+            },
+            'data': data,
+          });
+          await expectLater(
+            getIt<BackupDeserializer>().restore(invalid),
+            throwsStateError,
+          );
+          expect(await db.select(db.stockLevels).getSingle(), stock);
+
+          final secondQuote = await revisions.previewPurchasePriceCorrection(
+            target: purchaseTarget,
+            itemId: 'purchase-line',
+            unitPrice: const Money(650),
+          );
+          expect(secondQuote.inventoryPriceCredit, const Money(100));
+          expect(secondQuote.soldCostPriceCredit, const Money(100));
+          await revisions.correctPurchasePrice(
+            InvoicePriceCorrection(
+              id: 'another-price-credit-after-sale',
+              target: purchaseTarget,
+              itemId: 'purchase-line',
+              unitPrice: secondQuote.newUnitPrice,
+              previousRevisionId: secondQuote.previousRevisionId,
+              previewId: secondQuote.previewId,
+              reason: 'Apply the second supplier price reduction',
+            ),
+          );
+          expect(
+            (await db.select(db.stockLevels).getSingle()).inventoryValue,
+            BigInt.from(65000),
+          );
+        }
+      },
+    );
+  }
+
+  test('sold stock cannot be assigned to the purchase after an intervening adjustment', () async {
+    final owner = await createStaff(UserRole.owner);
+    await enter(owner);
+    await receiveTaxedPurchase();
+    await post();
+    await getIt<InventoryRepository>().adjustStock(
+      branchId: 'branch',
+      productId: 'product',
+      actualQuantity: const Quantity(2),
+      reason: 'Record additional stock from a separate source',
+      userId: owner,
+    );
+    final stock = await db.select(db.stockLevels).getSingle();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    await expectLater(
+      revisions.previewPurchasePriceCorrection(
+        target: purchaseTarget, itemId: 'purchase-line', unitPrice: const Money(750),
+      ),
+      throwsA(isA<StateError>().having(
+        (error) => error.message, 'reason', contains('دفعات المخزون الأخرى'),
+      )),
+    );
+    expect(await revisions.history(purchaseTarget), isEmpty);
+    expect(await db.select(db.stockLevels).getSingle(), stock);
+  });
+
   test('stock issued after preview invalidates owner approval for the purchase credit', () async {
     await createStaff(UserRole.owner, pin: '9062');
     await enter(await createStaff(UserRole.manager));
@@ -2547,9 +2731,17 @@ void main() {
 
     await expectLater(
       revisions.correctPurchasePrice(command, approvalId: approval),
-      throwsA(isA<StateError>().having(
-        (error) => error.message, 'reason', contains('صدرت كمية'),
-      )),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'reason',
+          contains('تغيّرت الفاتورة'),
+        ),
+      ),
+    );
+    expect(
+      (await db.select(db.postingApprovals).getSingle()).consumedAtMillis,
+      isNull,
     );
     expect((await db.select(db.postingApprovals).getSingle()).consumedAtMillis, isNull);
     expect(await revisions.history(purchaseTarget), isEmpty);
