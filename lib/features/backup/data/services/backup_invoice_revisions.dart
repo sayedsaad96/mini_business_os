@@ -95,6 +95,9 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     });
   }).toList()..sort((a, b) => a.revisionNumber.compareTo(b.revisionNumber));
   final heads = <(String, String), (InvoiceRevisionEntry, String?)>{};
+  final revisionsByTransaction = {
+    for (final row in rows) row.businessTransactionId: row,
+  };
   final refundedByVoucher = <String, BigInt>{};
   final priceHeads = <(String, String), InvoiceRevisionSnapshot>{};
   final originalLines = <(String, Object?), List<Map<String, Object?>>>{};
@@ -160,7 +163,10 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     final before = InvoiceRevisionSnapshot.decode(row.beforeSnapshot);
     final after = InvoiceRevisionSnapshot.decode(row.afterSnapshot);
     final stockIssueIds = after.purchaseStockIssueIds;
+    final restockMovementId = after.purchaseRestockMovementId;
     if (before.purchaseStockIssueIds.isNotEmpty ||
+        before.purchaseRestockMovementId != null ||
+        (restockMovementId != null && package.manifest.schemaVersion < 26) ||
         (stockIssueIds.isNotEmpty &&
             (package.manifest.schemaVersion < 25 ||
                 row.invoiceKind != 'purchase' ||
@@ -284,6 +290,31 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
                   original['productId'],
                 )]
                 ?.singleOrNull;
+        var inventoryHistory =
+            stockHistory[(
+              row.merchantId,
+              row.branchId,
+              original['productId'],
+            )] ??
+            const [];
+        if (stockIssueIds.isNotEmpty && package.manifest.schemaVersion >= 26) {
+          inventoryHistory = inventoryHistory
+              .takeWhile(
+                (movement) => movement['id'] != row.businessTransactionId,
+              )
+              .toList();
+        }
+        if (restockMovementId != null) {
+          inventoryHistory = _stockHistoryBeforeRestock(
+            row,
+            receipt: receipt,
+            restockId: restockMovementId,
+            history: inventoryHistory,
+            sources: sources,
+            lines: originalLines,
+            revisionsByTransaction: revisionsByTransaction,
+          );
+        }
         _validatePurchaseStockCredit(
           row,
           original,
@@ -295,12 +326,7 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
                   row,
                   receipt,
                   stockIssueIds.toSet(),
-                  stockHistory[(
-                        row.merchantId,
-                        row.branchId,
-                        original['productId'],
-                      )] ??
-                      const [],
+                  inventoryHistory,
                   sources,
                   originalLines,
                 ),
@@ -630,6 +656,92 @@ void _validatePurchaseStockCredit(
       'Purchase price revision does not match its stock revaluation.',
     );
   }
+}
+
+List<Map<String, dynamic>> _stockHistoryBeforeRestock(
+  InvoiceRevisionEntry row, {
+  required Map<String, dynamic>? receipt,
+  required String restockId,
+  required List<Map<String, dynamic>> history,
+  required Map<(String, Object?), Map<String, dynamic>> sources,
+  required Map<(String, Object?), List<Map<String, Object?>>> lines,
+  required Map<String, InvoiceRevisionEntry> revisionsByTransaction,
+}) {
+  const serializer = BackupValueSerializer();
+  final restockIndex = history.indexWhere(
+    (movement) => movement['id'] == restockId,
+  );
+  if (receipt == null ||
+      restockIndex <= 1 ||
+      history.first['id'] != receipt['id']) {
+    throw StateError(
+      'Purchase stock correction is missing its replacement receipt.',
+    );
+  }
+  final replacement = StockMovementEntry.fromJson(
+    history[restockIndex],
+    serializer: serializer,
+  );
+  final source = sources[('purchase', replacement.referenceId)];
+  final line = lines[('purchase', replacement.referenceId)]
+      ?.where((item) => item['productId'] == replacement.productId)
+      .singleOrNull;
+  if (source == null ||
+      line == null ||
+      replacement.referenceId == row.invoiceId ||
+      source['merchantId'] != row.merchantId ||
+      source['branchId'] != row.branchId ||
+      source['createdAt'] != history[restockIndex]['createdAt'] ||
+      replacement.createdAt.isAfter(row.createdAt) ||
+      !matchesEmptyStockRestock(
+        replacement,
+        PurchaseItemEntry.fromJson(line, serializer: serializer),
+      )) {
+    throw StateError(
+      'Purchase stock correction has an invalid replacement receipt.',
+    );
+  }
+
+  bool isPriorPriceCredit(Map<String, dynamic> movement) {
+    final prior = revisionsByTransaction[movement['id']];
+    return movement['movementType'] == purchasePriceRevaluationMovement &&
+        prior != null &&
+        prior.invoiceKind == 'purchase' &&
+        prior.invoiceId == row.invoiceId &&
+        prior.merchantId == row.merchantId &&
+        prior.branchId == row.branchId &&
+        prior.revisionNumber < row.revisionNumber;
+  }
+
+  final originalHistory = history.sublist(0, restockIndex);
+  final originalChanges = originalHistory.skip(1);
+  final restockedAt = history[restockIndex]['createdAt'] as int;
+  if (originalChanges.any(
+        (movement) =>
+            movement['movementType'] != 'sale' && !isPriorPriceCredit(movement),
+      ) ||
+      !purchaseStockWasDepleted(
+        StockMovementEntry.fromJson(receipt, serializer: serializer),
+        replacement,
+        originalChanges.map(
+          (movement) =>
+              StockMovementEntry.fromJson(movement, serializer: serializer),
+        ),
+      ) ||
+      history
+          .skip(restockIndex)
+          .any(
+            (movement) => isPriorPriceCredit(movement)
+                ? false
+                : (movement['movementType'] != 'purchase' &&
+                        movement['movementType'] != 'sale') ||
+                    (movement['createdAt'] as int) < restockedAt,
+          )) {
+    throw StateError(
+      'The original purchase stock was not verified as depleted.',
+    );
+  }
+  return originalHistory;
 }
 
 BigInt _validatePurchaseSaleIssues(

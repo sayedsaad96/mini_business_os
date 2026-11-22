@@ -72,8 +72,14 @@ class BackupSerializer {
         ));
     await collect(_db.stockLevels, 'stockLevels',
         _db.select(_db.stockLevels)..where((t) => t.merchantId.equals(merchantId)));
-    await collect(_db.stockMovements, 'stockMovements',
-        _db.select(_db.stockMovements)..where((t) => t.merchantId.equals(merchantId)));
+    // Restore inserts these movements in order to preserve the depletion evidence.
+    await collect(
+      _db.stockMovements,
+      'stockMovements',
+      _db.select(_db.stockMovements)
+        ..where((t) => t.merchantId.equals(merchantId))
+        ..orderBy([(t) => OrderingTerm.asc(t.rowId)]),
+    );
     await collect(
       _db.stockCounts,
       'stockCounts',

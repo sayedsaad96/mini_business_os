@@ -220,6 +220,8 @@ class InvoicePriceCorrections {
                     notes: plan.before.notes,
                     purchaseStockIssueIds:
                         plan.revaluation?.stockIssueIds ?? const [],
+                    purchaseRestockMovementId:
+                        plan.revaluation?.restockMovementId,
                   ),
                   reason: reason,
                   actorId: context.actorId,

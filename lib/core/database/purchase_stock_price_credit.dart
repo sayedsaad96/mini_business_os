@@ -31,3 +31,62 @@ bool matchesPurchaseStockSale(StockMovementEntry move, SaleItemEntry line) {
       line.issuedInventoryValue == -delta &&
       line.costPriceSnapshot == move.costPrice;
 }
+
+bool matchesEmptyStockRestock(StockMovementEntry move, PurchaseItemEntry line) {
+  final quantity =
+      BigInt.from(line.quantityValue) * BigInt.from(line.baseUnitMultiplier);
+  final value = StockValuation.fromMinorUnits(
+    line.lineNetAmount ?? line.totalCost - (line.invoiceDiscountShare ?? 0),
+  );
+  return move.movementType == 'purchase' &&
+      move.referenceType == 'purchase_invoice' &&
+      move.referenceId == line.purchaseId &&
+      move.productId == line.productId &&
+      move.createdAt == line.createdAt &&
+      move.quantityValue > BigInt.zero &&
+      move.quantityScale > 0 &&
+      line.quantityScale > 0 &&
+      quantity > BigInt.zero &&
+      move.quantityValue * BigInt.from(line.quantityScale) ==
+          quantity * BigInt.from(move.quantityScale) &&
+      value >= BigInt.zero &&
+      move.inventoryValueDelta == value &&
+      line.previousAverageCost == 0 &&
+      move.costPrice == line.newAverageCost &&
+      move.costPrice ==
+          StockValuation.unitCostMinor(
+            value,
+            move.quantityValue,
+            move.quantityScale,
+          );
+}
+
+bool purchaseStockWasDepleted(
+  StockMovementEntry receipt,
+  StockMovementEntry restock,
+  Iterable<StockMovementEntry> intervening,
+) {
+  var quantity = receipt.quantityValue;
+  final receiptValue = receipt.inventoryValueDelta;
+  if (receiptValue == null || !restock.createdAt.isAfter(receipt.createdAt)) {
+    return false;
+  }
+  var value = receiptValue;
+  for (final move in intervening) {
+    final delta = move.inventoryValueDelta;
+    if (delta == null ||
+        move.quantityScale != receipt.quantityScale ||
+        move.createdAt.isBefore(receipt.createdAt) ||
+        !move.createdAt.isBefore(restock.createdAt)) {
+      return false;
+    }
+    quantity += move.quantityValue;
+    value += delta;
+    if (quantity.isNegative ||
+        value.isNegative ||
+        (quantity == BigInt.zero && value != BigInt.zero)) {
+      return false;
+    }
+  }
+  return quantity == BigInt.zero && value == BigInt.zero;
+}

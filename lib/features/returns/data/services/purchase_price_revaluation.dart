@@ -16,6 +16,7 @@ class PurchasePriceRevaluation {
     required this.lastCost,
     required this.soldCostCredit,
     required this.stockIssueIds,
+    required this.restockMovementId,
     required this.evidence,
   });
 
@@ -24,6 +25,7 @@ class PurchasePriceRevaluation {
   final int lastCost;
   final BigInt soldCostCredit;
   final List<String> stockIssueIds;
+  final String? restockMovementId;
   final List<Object?> evidence;
 
   static Future<PurchasePriceRevaluation> prepare(
@@ -76,7 +78,8 @@ class PurchasePriceRevaluation {
       Quantity(item.quantityValue, scale: item.quantityScale),
       multiplier: item.baseUnitMultiplier,
     );
-    final moves =
+    // Document dates alone cannot tell whether a receipt preceded the last sale.
+    final orderedMoves =
         await (db.select(db.stockMovements)
               ..where(
                 (row) =>
@@ -84,8 +87,9 @@ class PurchasePriceRevaluation {
                     row.branchId.equals(target.branchId) &
                     row.productId.equals(item.productId),
               )
-              ..orderBy([(row) => OrderingTerm.asc(row.id)]))
+              ..orderBy([(row) => OrderingTerm.asc(row.rowId)]))
             .get();
+    final moves = orderedMoves.toList()..sort((a, b) => a.id.compareTo(b.id));
     final receipt = moves
         .where(
           (row) =>
@@ -108,20 +112,51 @@ class PurchasePriceRevaluation {
       for (final revision in priorCredits)
         revision.businessTransactionId: revision,
     };
+    final nextPurchaseIndex = orderedMoves.indexWhere(
+      (move) => move.id != receipt.id && move.movementType == 'purchase',
+    );
+    final beforeRestock =
+        orderedMoves.first.id == receipt.id && nextPurchaseIndex > 0
+        ? orderedMoves.sublist(1, nextPurchaseIndex)
+        : const <StockMovementEntry>[];
+    final restock = beforeRestock.any((move) => move.movementType == 'sale')
+        ? orderedMoves[nextPurchaseIndex]
+        : null;
+    if (restock != null &&
+        (!purchaseStockWasDepleted(receipt, restock, beforeRestock) ||
+            !await _verifyRestock(db, restock))) {
+      throw StateError('تعذّر فصل الكمية المباعة عن دفعات المخزون الأخرى');
+    }
+    final replacementActivity = <String>{
+      if (restock != null)
+        for (final move in orderedMoves.skip(nextPurchaseIndex))
+          if (move.movementType == 'purchase' || move.movementType == 'sale')
+            move.id,
+    };
+    if (restock != null &&
+        moves.any(
+          (move) =>
+              replacementActivity.contains(move.id) &&
+              move.createdAt.isBefore(restock.createdAt),
+        )) {
+      throw StateError('ترتيب حركات الدفعة الجديدة يحتاج مراجعة');
+    }
+    final allSales = moves.where((move) => move.movementType == 'sale');
     final sales = {
-      for (final move in moves)
-        if (move.movementType == 'sale') move.id: move,
+      for (final move in allSales)
+        if (!replacementActivity.contains(move.id)) move.id: move,
     };
     if (sales.isNotEmpty) {
       if (moves.any(
         (move) =>
             move.id != receipt.id &&
             !sales.containsKey(move.id) &&
+            !replacementActivity.contains(move.id) &&
             move.movementType != purchasePriceRevaluationMovement,
       )) {
         throw StateError('تعذّر فصل الكمية المباعة عن دفعات المخزون الأخرى');
       }
-      await _verifySales(db, target, receipt, sales.values);
+      await _verifySales(db, target, receipt, allSales);
     }
     var quantity = receipt.quantityValue;
     var value = originalValue;
@@ -166,6 +201,7 @@ class PurchasePriceRevaluation {
         }
         receiptValue -= StockValuation.fromMinorUnits(previousNet);
       } else if (!sales.containsKey(move.id) &&
+          !replacementActivity.contains(move.id) &&
           (!move.createdAt.isBefore(receipt.createdAt) ||
               move.quantityValue <= BigInt.zero ||
               delta.isNegative)) {
@@ -182,11 +218,13 @@ class PurchasePriceRevaluation {
         revisedReceiptValue.isNegative) {
       throw StateError('رصيد المخزون لا يطابق حركاته الموثقة');
     }
-    final lastCost = StockValuation.unitCostMinor(
-      revisedReceiptValue,
-      receipt.quantityValue,
-      received.scale,
-    );
+    final lastCost = restock != null
+        ? level.lastCost
+        : StockValuation.unitCostMinor(
+            revisedReceiptValue,
+            receipt.quantityValue,
+            received.scale,
+          );
     final issued = sales.values.fold(
       BigInt.zero,
       (sum, sale) => sum - sale.quantityValue,
@@ -208,6 +246,7 @@ class PurchasePriceRevaluation {
       lastCost: lastCost,
       soldCostCredit: soldCostCredit,
       stockIssueIds: sales.keys.toList(growable: false),
+      restockMovementId: restock?.id,
       evidence: [
         level.id,
         received.scale,
@@ -231,8 +270,39 @@ class PurchasePriceRevaluation {
           inventoryCredit.toString(),
           soldCostCredit.toString(),
         ],
+        if (restock != null) ...[
+          restock.id,
+          [for (final move in beforeRestock) move.id],
+        ],
       ],
     );
+  }
+
+  static Future<bool> _verifyRestock(
+    AppDatabase db,
+    StockMovementEntry move,
+  ) async {
+    final reference = move.referenceId;
+    if (reference == null || move.createdAt.isAfter(DateTime.now())) {
+      return false;
+    }
+    final purchase = db.purchases;
+    final item = db.purchaseItems;
+    final matches =
+        await (db.select(item).join([
+              innerJoin(purchase, purchase.id.equalsExp(item.purchaseId)),
+            ])..where(
+              purchase.id.equals(reference) &
+                  purchase.merchantId.equals(move.merchantId) &
+                  purchase.branchId.equals(move.branchId) &
+                  purchase.status.equals('received') &
+                  purchase.createdAt.equals(move.createdAt) &
+                  item.productId.equals(move.productId),
+            ))
+            .get();
+    final match = matches.singleOrNull;
+    return match != null &&
+        matchesEmptyStockRestock(move, match.readTable(item));
   }
 
   static Future<void> _verifySales(
@@ -287,27 +357,31 @@ class PurchasePriceRevaluation {
     InvoiceRevisionEntry revision,
     DateTime effectiveAt,
   ) async {
-    final average = valueChange.averageCost(level.quantityScale)!;
-    await (db.update(
-      db.stockLevels,
-    )..where((row) => row.id.equals(level.id))).write(
-      StockLevelsCompanion(
-        inventoryValue: Value(valueChange.inventoryValue),
-        averageCost: Value(average),
-        lastCost: Value(lastCost),
-        updatedAt: Value(effectiveAt),
-      ),
-    );
-    await (db.update(
-      db.products,
-    )..where((row) => row.id.equals(level.productId))).write(
-      ProductsCompanion(
-        purchaseCost: Value(
-          valueChange.quantityRaw == BigInt.zero ? lastCost : average,
+    final average = restockMovementId == null
+        ? valueChange.averageCost(level.quantityScale)!
+        : level.averageCost;
+    if (restockMovementId == null) {
+      await (db.update(
+        db.stockLevels,
+      )..where((row) => row.id.equals(level.id))).write(
+        StockLevelsCompanion(
+          inventoryValue: Value(valueChange.inventoryValue),
+          averageCost: Value(average),
+          lastCost: Value(lastCost),
+          updatedAt: Value(effectiveAt),
         ),
-        updatedAt: Value(effectiveAt),
-      ),
-    );
+      );
+      await (db.update(
+        db.products,
+      )..where((row) => row.id.equals(level.productId))).write(
+        ProductsCompanion(
+          purchaseCost: Value(
+            valueChange.quantityRaw == BigInt.zero ? lastCost : average,
+          ),
+          updatedAt: Value(effectiveAt),
+        ),
+      );
+    }
     final move = await db
         .into(db.stockMovements)
         .insertReturning(
