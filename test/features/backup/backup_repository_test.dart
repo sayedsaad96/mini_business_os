@@ -613,7 +613,7 @@ void main() {
       }
 
       final backup = await serializer.serialize(merchantId: 'm-1');
-      expect(backup.manifest.schemaVersion, 26);
+      expect(backup.manifest.schemaVersion, 27);
       final backedUpLine = backup.data['saleItems']!.single;
       expect(backedUpLine['id'], 'sale-1-line');
       expect(backedUpLine['invoiceDiscountShare'], 10);

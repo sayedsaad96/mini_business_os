@@ -222,6 +222,8 @@ class InvoicePriceCorrections {
                         plan.revaluation?.stockIssueIds ?? const [],
                     purchaseRestockMovementId:
                         plan.revaluation?.restockMovementId,
+                    purchasePoolMovementIds:
+                        plan.revaluation?.poolMovementIds ?? const [],
                   ),
                   reason: reason,
                   actorId: context.actorId,

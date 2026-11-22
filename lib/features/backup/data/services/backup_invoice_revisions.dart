@@ -1,6 +1,7 @@
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/database/purchase_cost_pool.dart';
 import '../../../../core/database/purchase_stock_price_credit.dart';
 import '../../../../core/quantity/stock_valuation.dart';
 import '../../domain/models/backup_package.dart';
@@ -163,9 +164,15 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
     final before = InvoiceRevisionSnapshot.decode(row.beforeSnapshot);
     final after = InvoiceRevisionSnapshot.decode(row.afterSnapshot);
     final stockIssueIds = after.purchaseStockIssueIds;
+    final poolIds = after.purchasePoolMovementIds;
     final restockMovementId = after.purchaseRestockMovementId;
     if (before.purchaseStockIssueIds.isNotEmpty ||
+        before.purchasePoolMovementIds.isNotEmpty ||
         before.purchaseRestockMovementId != null ||
+        (poolIds.isNotEmpty &&
+            (package.manifest.schemaVersion < 27 ||
+                row.invoiceKind != 'purchase' ||
+                row.creditAmount == null)) ||
         (restockMovementId != null && package.manifest.schemaVersion < 26) ||
         (stockIssueIds.isNotEmpty &&
             (package.manifest.schemaVersion < 25 ||
@@ -297,7 +304,8 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
               original['productId'],
             )] ??
             const [];
-        if (stockIssueIds.isNotEmpty && package.manifest.schemaVersion >= 26) {
+        if ((stockIssueIds.isNotEmpty || poolIds.isNotEmpty) &&
+            package.manifest.schemaVersion >= 26) {
           inventoryHistory = inventoryHistory
               .takeWhile(
                 (movement) => movement['id'] != row.businessTransactionId,
@@ -320,7 +328,23 @@ List<InvoiceRevisionEntry> readBackupInvoiceRevisions(BackupPackage package) {
           original,
           receipt,
           revaluations.remove(row.businessTransactionId),
-          saleIssues: stockIssueIds.isEmpty
+          inventoryCredit: poolIds.isEmpty
+              ? null
+              : _validatePurchaseCostPool(
+                  row,
+                  receipt: receipt,
+                  history: inventoryHistory,
+                  poolIds: poolIds,
+                  saleIds: stockIssueIds,
+                  previousNet:
+                      (changed['lineNetAmount'] as int) +
+                      row.creditAmount! -
+                      row.taxCreditAmount!,
+                  sources: sources,
+                  lines: originalLines,
+                  revisions: revisionsByTransaction,
+                ),
+          saleIssues: stockIssueIds.isEmpty || poolIds.isNotEmpty
               ? BigInt.zero
               : _validatePurchaseSaleIssues(
                   row,
@@ -617,6 +641,7 @@ void _validatePurchaseStockCredit(
   Map<String, dynamic>? receipt,
   Map<String, dynamic>? movement, {
   required BigInt saleIssues,
+  required BigInt? inventoryCredit,
 }) {
   final netCredit = row.creditAmount! - row.taxCreditAmount!;
   final receiptCost =
@@ -647,15 +672,88 @@ void _validatePurchaseStockCredit(
       movement['quantityScale'] != receipt['quantityScale'] ||
       BigInt.tryParse('${movement['quantityValue']}') != BigInt.zero ||
       BigInt.tryParse('${movement['inventoryValueDelta']}') !=
-          -inventoryShareOfPurchaseCredit(
-            netCredit: netCredit,
-            received: receiptQuantity,
-            issued: saleIssues,
-          )) {
+          -(inventoryCredit ??
+              inventoryShareOfPurchaseCredit(
+                netCredit: netCredit,
+                received: receiptQuantity,
+                issued: saleIssues,
+              ))) {
     throw StateError(
       'Purchase price revision does not match its stock revaluation.',
     );
   }
+}
+
+BigInt _validatePurchaseCostPool(
+  InvoiceRevisionEntry row, {
+  required Map<String, dynamic>? receipt,
+  required List<Map<String, dynamic>> history,
+  required List<String> poolIds,
+  required List<String> saleIds,
+  required int previousNet,
+  required Map<(String, Object?), Map<String, dynamic>> sources,
+  required Map<(String, Object?), List<Map<String, Object?>>> lines,
+  required Map<String, InvoiceRevisionEntry> revisions,
+}) {
+  if (receipt == null ||
+      history.length != poolIds.length ||
+      history.indexed.any((entry) => entry.$2['id'] != poolIds[entry.$1])) {
+    throw StateError(
+      'Purchase cost pool does not match its ordered stock history.',
+    );
+  }
+  const serializer = BackupValueSerializer();
+  final replay = replayPurchaseCostPool(
+    receipt: StockMovementEntry.fromJson(receipt, serializer: serializer),
+    history: history.map((raw) {
+      final move = StockMovementEntry.fromJson(raw, serializer: serializer);
+      final key = (move.movementType, move.referenceId);
+      Map<String, Object?>? line;
+      if (move.movementType == 'sale' || move.movementType == 'purchase') {
+        final source = sources[key];
+        if (source == null ||
+            source['merchantId'] != row.merchantId ||
+            source['branchId'] != row.branchId ||
+            source['status'] == 'cancelled' ||
+            source['createdAt'] != raw['createdAt']) {
+          throw StateError(
+            'Purchase cost pool movement has an invalid source document.',
+          );
+        }
+        line = lines[key]
+            ?.where((entry) => entry['productId'] == move.productId)
+            .singleOrNull;
+        if (line?['createdAt'] != raw['createdAt']) {
+          throw StateError(
+            'Purchase cost pool movement has an invalid source line.',
+          );
+        }
+      }
+      final credit = revisions[move.id];
+      return (
+        movement: move,
+        purchase: line != null && move.movementType == 'purchase'
+            ? PurchaseItemEntry.fromJson(line, serializer: serializer)
+            : null,
+        sale: line != null && move.movementType == 'sale'
+            ? SaleItemEntry.fromJson(line, serializer: serializer)
+            : null,
+        credit: credit != null && credit.revisionNumber < row.revisionNumber
+            ? credit
+            : null,
+      );
+    }),
+    previousNet: previousNet,
+    netCredit: row.creditAmount! - row.taxCreditAmount!,
+    asOf: row.createdAt,
+  );
+  if (saleIds.length != replay.saleMovementIds.length ||
+      saleIds.indexed.any(
+        (entry) => entry.$2 != replay.saleMovementIds[entry.$1],
+      )) {
+    throw StateError('Purchase cost pool has inconsistent sale references.');
+  }
+  return replay.inventoryCredit;
 }
 
 List<Map<String, dynamic>> _stockHistoryBeforeRestock(

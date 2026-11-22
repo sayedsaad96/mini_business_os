@@ -1663,9 +1663,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
     if (linkedRevision != null) {
       throw StateError('لا يمكن إلغاء فاتورة لها تصحيح مسجّل');
     }
-    if (isSale) {
-      await _ensureNoPurchasePriceCredit(merchantId, branchId, invoiceId);
-    }
+    await _ensureNoPurchasePriceCredit(
+      merchantId,
+      branchId,
+      invoiceId,
+      isSale: isSale,
+    );
     final linkedReturn =
         await (_db.select(_db.returns)
               ..where(
@@ -1723,39 +1726,51 @@ class ReturnRepositoryImpl implements ReturnRepository {
   Future<void> _ensureNoPurchasePriceCredit(
     String merchantId,
     String branchId,
-    String saleId,
-  ) async {
+    String invoiceId, {
+    required bool isSale,
+  }) async {
+    final kind = isSale ? 'sale' : 'purchase';
     final movements = _db.stockMovements;
-    final issues = await (_db.selectOnly(movements)
-          ..addColumns([movements.id])
-          ..where(
-            movements.merchantId.equals(merchantId) &
-                movements.branchId.equals(branchId) &
-                movements.movementType.equals('sale') &
-                movements.referenceType.equals('sale_invoice') &
-                movements.referenceId.equals(saleId),
-          ))
-        .map((row) => row.read(movements.id)!)
-        .get();
+    final issues =
+        await (_db.selectOnly(movements)
+              ..addColumns([movements.id])
+              ..where(
+                movements.merchantId.equals(merchantId) &
+                    movements.branchId.equals(branchId) &
+                    movements.movementType.equals(kind) &
+                    movements.referenceType.equals('${kind}_invoice') &
+                    movements.referenceId.equals(invoiceId),
+              ))
+            .map((row) => row.read(movements.id)!)
+            .get();
     if (issues.isEmpty) return;
     final issueIds = issues.toSet();
     final revisions = _db.invoiceRevisions;
-    final snapshots = await (_db.selectOnly(revisions)
-          ..addColumns([revisions.afterSnapshot])
-          ..where(
-            revisions.merchantId.equals(merchantId) &
-                revisions.branchId.equals(branchId) &
-                revisions.invoiceKind.equals('purchase') &
-                revisions.afterSnapshot.like(
-                  '%"${InvoiceRevisionSnapshot.purchaseStockIssueKey}":%',
-                ),
-          ))
-        .map((row) => InvoiceRevisionSnapshot.decode(
-          row.read(revisions.afterSnapshot)!,
-        ))
-        .get();
-    if (snapshots.any((snapshot) => snapshot.purchaseStockIssueIds.any(issueIds.contains))) {
-      throw StateError('الفاتورة مرتبطة بتصحيح سعر شراء. استخدم المرتجع المرتبط.');
+    final snapshots =
+        await (_db.selectOnly(revisions)
+              ..addColumns([revisions.afterSnapshot])
+              ..where(
+                revisions.merchantId.equals(merchantId) &
+                    revisions.branchId.equals(branchId) &
+                    revisions.invoiceKind.equals('purchase') &
+                    revisions.creditAmount.isNotNull(),
+              ))
+            .map(
+              (row) => InvoiceRevisionSnapshot.decode(
+                row.read(revisions.afterSnapshot)!,
+              ),
+            )
+            .get();
+    if (snapshots.any(
+      (snapshot) =>
+          (isSale
+                  ? snapshot.purchaseStockIssueIds
+                  : snapshot.purchasePoolMovementIds)
+              .any(issueIds.contains),
+    )) {
+      throw StateError(
+        'الفاتورة مرتبطة بتصحيح سعر شراء. استخدم المرتجع المرتبط.',
+      );
     }
   }
 

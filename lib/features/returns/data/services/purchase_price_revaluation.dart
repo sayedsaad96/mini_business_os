@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
+import '../../../../core/database/purchase_cost_pool.dart';
 import '../../../../core/database/purchase_stock_price_credit.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -17,6 +18,8 @@ class PurchasePriceRevaluation {
     required this.soldCostCredit,
     required this.stockIssueIds,
     required this.restockMovementId,
+    this.poolMovementIds = const [],
+    required this.preserveStock,
     required this.evidence,
   });
 
@@ -26,6 +29,8 @@ class PurchasePriceRevaluation {
   final BigInt soldCostCredit;
   final List<String> stockIssueIds;
   final String? restockMovementId;
+  final List<String> poolMovementIds;
+  final bool preserveStock;
   final List<Object?> evidence;
 
   static Future<PurchasePriceRevaluation> prepare(
@@ -119,13 +124,31 @@ class PurchasePriceRevaluation {
         orderedMoves.first.id == receipt.id && nextPurchaseIndex > 0
         ? orderedMoves.sublist(1, nextPurchaseIndex)
         : const <StockMovementEntry>[];
-    final restock = beforeRestock.any((move) => move.movementType == 'sale')
+    final replacement = beforeRestock.any((move) => move.movementType == 'sale')
         ? orderedMoves[nextPurchaseIndex]
         : null;
-    if (restock != null &&
-        (!purchaseStockWasDepleted(receipt, restock, beforeRestock) ||
-            !await _verifyRestock(db, restock))) {
-      throw StateError('تعذّر فصل الكمية المباعة عن دفعات المخزون الأخرى');
+    final restock =
+        replacement != null &&
+            purchaseStockWasDepleted(receipt, replacement, beforeRestock) &&
+            await _verifyRestock(db, replacement)
+        ? replacement
+        : null;
+    if (restock == null &&
+        nextPurchaseIndex >= 0 &&
+        (orderedMoves
+                .skip(orderedMoves.indexOf(receipt) + 1)
+                .any((move) => move.movementType == 'purchase') ||
+            orderedMoves.any((move) => move.movementType == 'sale'))) {
+      return _prepareCostPool(
+        db,
+        stock,
+        level,
+        receipt,
+        orderedMoves,
+        priorById,
+        previousNet: originalNet,
+        netCredit: netCredit,
+      );
     }
     final replacementActivity = <String>{
       if (restock != null)
@@ -247,6 +270,7 @@ class PurchasePriceRevaluation {
       soldCostCredit: soldCostCredit,
       stockIssueIds: sales.keys.toList(growable: false),
       restockMovementId: restock?.id,
+      preserveStock: restock != null,
       evidence: [
         level.id,
         received.scale,
@@ -274,6 +298,125 @@ class PurchasePriceRevaluation {
           restock.id,
           [for (final move in beforeRestock) move.id],
         ],
+      ],
+    );
+  }
+
+  static Future<PurchasePriceRevaluation> _prepareCostPool(
+    AppDatabase db,
+    StockQuantity stock,
+    StockLevelEntry level,
+    StockMovementEntry receipt,
+    List<StockMovementEntry> movements,
+    Map<String, InvoiceRevisionEntry> priorCredits, {
+    required int previousNet,
+    required int netCredit,
+  }) async {
+    final stockMoves = db.stockMovements;
+    BaseSelectStatement references(String type) => db.selectOnly(stockMoves)
+      ..addColumns([stockMoves.referenceId])
+      ..where(
+        stockMoves.merchantId.equals(receipt.merchantId) &
+            stockMoves.branchId.equals(receipt.branchId) &
+            stockMoves.productId.equals(receipt.productId) &
+            stockMoves.movementType.equals(type),
+      );
+    final purchase = db.purchases;
+    final purchaseItem = db.purchaseItems;
+    final purchaseRows =
+        await (db.select(purchaseItem).join([
+              innerJoin(
+                purchase,
+                purchase.id.equalsExp(purchaseItem.purchaseId),
+              ),
+            ])..where(
+              purchase.merchantId.equals(receipt.merchantId) &
+                  purchase.branchId.equals(receipt.branchId) &
+                  purchase.status.equals('received') &
+                  purchase.createdAt.equalsExp(purchaseItem.createdAt) &
+                  purchaseItem.productId.equals(receipt.productId) &
+                  purchase.id.isInQuery(references('purchase')),
+            ))
+            .get();
+    final sale = db.sales;
+    final saleItem = db.saleItems;
+    final saleRows =
+        await (db.select(saleItem).join([
+              innerJoin(sale, sale.id.equalsExp(saleItem.saleId)),
+            ])..where(
+              sale.merchantId.equals(receipt.merchantId) &
+                  sale.branchId.equals(receipt.branchId) &
+                  sale.status.equals('completed') &
+                  sale.createdAt.equalsExp(saleItem.createdAt) &
+                  saleItem.productId.equals(receipt.productId) &
+                  sale.id.isInQuery(references('sale')),
+            ))
+            .get();
+    final purchases = <String, List<PurchaseItemEntry>>{};
+    for (final row in purchaseRows) {
+      final line = row.readTable(purchaseItem);
+      (purchases[line.purchaseId] ??= []).add(line);
+    }
+    final sales = <String, List<SaleItemEntry>>{};
+    for (final row in saleRows) {
+      final line = row.readTable(saleItem);
+      (sales[line.saleId] ??= []).add(line);
+    }
+    final replay = replayPurchaseCostPool(
+      receipt: receipt,
+      history: movements.map(
+        (move) => (
+          movement: move,
+          purchase: purchases[move.referenceId]?.singleOrNull,
+          sale: sales[move.referenceId]?.singleOrNull,
+          credit: priorCredits[move.id],
+        ),
+      ),
+      previousNet: previousNet,
+      netCredit: netCredit,
+      asOf: DateTime.now(),
+    );
+    if (replay.quantity != level.currentQuantityValue ||
+        replay.value != level.inventoryValue ||
+        level.averageCost !=
+            StockValuation.unitCostMinor(
+              replay.value,
+              replay.quantity,
+              level.quantityScale,
+            )) {
+      throw StateError('رصيد المخزون لا يطابق حركاته الموثقة');
+    }
+    final updatesLastCost = replay.lastReceiptId == receipt.id;
+    final lastCost = updatesLastCost
+        ? StockValuation.unitCostMinor(
+            StockValuation.fromMinorUnits(previousNet - netCredit),
+            receipt.quantityValue,
+            receipt.quantityScale,
+          )
+        : level.lastCost;
+    final poolMovementIds = [for (final move in movements) move.id];
+    return PurchasePriceRevaluation(
+      level: level,
+      valueChange: stock.valueChange(
+        Quantity.zero(scale: level.quantityScale),
+        valueDelta: -replay.inventoryCredit,
+      ),
+      lastCost: lastCost,
+      soldCostCredit:
+          StockValuation.fromMinorUnits(netCredit) - replay.inventoryCredit,
+      stockIssueIds: replay.saleMovementIds,
+      restockMovementId: null,
+      poolMovementIds: poolMovementIds,
+      preserveStock: !updatesLastCost && replay.inventoryCredit == BigInt.zero,
+      evidence: [
+        'moving-average',
+        level.id,
+        replay.quantity.toString(),
+        replay.value.toString(),
+        level.averageCost,
+        level.lastCost,
+        replay.inventoryCredit.toString(),
+        poolMovementIds,
       ],
     );
   }
@@ -357,10 +500,10 @@ class PurchasePriceRevaluation {
     InvoiceRevisionEntry revision,
     DateTime effectiveAt,
   ) async {
-    final average = restockMovementId == null
-        ? valueChange.averageCost(level.quantityScale)!
-        : level.averageCost;
-    if (restockMovementId == null) {
+    final average = preserveStock
+        ? level.averageCost
+        : valueChange.averageCost(level.quantityScale)!;
+    if (!preserveStock) {
       await (db.update(
         db.stockLevels,
       )..where((row) => row.id.equals(level.id))).write(

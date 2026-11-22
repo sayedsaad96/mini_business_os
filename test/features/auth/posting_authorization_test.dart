@@ -157,8 +157,9 @@ void main() {
     int paid = 0,
     int tax = 0,
     InvoiceTaxRule? taxRule,
+    DateTime? createdAt,
   }) {
-    final now = DateTime(2026, 11, 20);
+    final now = createdAt ?? DateTime(2026, 11, 20);
     final subtotal = Money(2000 - priceCut);
     final total = Money(2000 - priceCut - discount + tax);
     return getIt<SaleRepository>().checkoutSale(
@@ -2853,8 +2854,146 @@ void main() {
     expect(await revisions.history(purchaseTarget), hasLength(2));
   });
 
+  test('purchase price credit follows weighted average through overlapping receipts', () async {
+    await enter(await createStaff(UserRole.owner));
+    await receiveTaxedPurchase();
+    await post();
+    await receiveReplacementPurchase();
+    await post(id: 'sale-after-receipt', createdAt: DateTime(2026, 11, 22));
+    final originalLines = await db.select(db.saleItems).get();
+    final originalMovements = await db.select(db.stockMovements).get();
+    final originalStock = await db.select(db.stockLevels).getSingle();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    final quote = await revisions.previewPurchasePriceCorrection(
+      target: purchaseTarget,
+      itemId: 'purchase-line',
+      unitPrice: const Money(700),
+    );
+    expect(quote.inventoryPriceCredit, const Money(200));
+    expect(quote.soldCostPriceCredit, const Money(400));
+    final command = InvoicePriceCorrection(
+      id: 'overlapping-purchase-credit',
+      target: purchaseTarget,
+      itemId: 'purchase-line',
+      unitPrice: quote.newUnitPrice,
+      previousRevisionId: quote.previousRevisionId,
+      previewId: quote.previewId,
+      reason: 'Supplier corrected the original price',
+    );
+    await revisions.correctPurchasePrice(command);
+    await revisions.correctPurchasePrice(command);
+    expect(await db.select(db.saleItems).get(), unorderedEquals(originalLines));
+    final movements = await db.select(db.stockMovements).get();
+    expect(movements, containsAll(originalMovements));
+    expect(movements, hasLength(originalMovements.length + 1));
+    final adjustment = movements.singleWhere(
+      (row) => row.id == 'invoice-revision/${command.id}',
+    );
+    expect(adjustment.inventoryValueDelta, BigInt.from(-20000));
+    final stock = await db.select(db.stockLevels).getSingle();
+    expect(
+      stock.inventoryValue,
+      originalStock.inventoryValue! - BigInt.from(20000),
+    );
+    expect(stock.lastCost, 1600);
+    expect(await revisions.history(purchaseTarget), hasLength(1));
+    final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
+      final formattedData = {
+        ...backup.data,
+        'invoiceRevisions': [
+          for (final row in backup.data['invoiceRevisions']!)
+            {
+              ...row,
+              'afterSnapshot': (row['afterSnapshot'] as String).replaceFirst(
+                '"purchasePoolMovementIds":', '"purchasePoolMovementIds" : ',
+              ),
+            },
+        ],
+      };
+      final formatted = BackupPackage.fromJson({
+        'manifest': {...backup.manifest.toJson(), 'checksum': BackupPackage.computeChecksum(formattedData)},
+        'data': formattedData,
+      });
+      await getIt<BackupDeserializer>().restore(formatted);
+    expect(await db.select(db.stockLevels).getSingle(), stock);
+    expect(await revisions.history(purchaseTarget), hasLength(1));
+
+    await expectLater(
+      getIt<ReturnRepository>().cancelPurchaseInvoice(
+        purchaseId: 'replacement-purchase',
+        merchantId: 'merchant',
+        branchId: 'branch',
+        reason: 'The other purchase is part of the cost pool proof',
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'reason',
+          contains('مرتبطة بتصحيح سعر شراء'),
+        ),
+      ),
+    );
+
+    final next = await revisions.previewPurchasePriceCorrection(
+      target: purchaseTarget,
+      itemId: 'purchase-line',
+      unitPrice: const Money(550),
+    );
+    expect(next.inventoryPriceCredit, const Money(100));
+    expect(next.soldCostPriceCredit, const Money(200));
+    await revisions.correctPurchasePrice(
+      InvoicePriceCorrection(
+        id: 'second-overlapping-purchase-credit',
+        target: purchaseTarget,
+        itemId: 'purchase-line',
+        unitPrice: next.newUnitPrice,
+        previousRevisionId: next.previousRevisionId,
+        previewId: next.previewId,
+        reason: 'Apply a further price reduction from the same supplier',
+      ),
+    );
+    final twiceCorrected = await db.select(db.stockLevels).getSingle();
+    expect(twiceCorrected.inventoryValue, BigInt.from(250000));
+    expect(twiceCorrected.lastCost, 1600);
+    final laterBackup = await BackupSerializer(db)
+        .serialize(merchantId: 'merchant');
+    await getIt<BackupDeserializer>().restore(laterBackup);
+    expect(await db.select(db.stockLevels).getSingle(), twiceCorrected);
+    final report = await getIt<ReportRepository>().getProfitLossReport(
+      merchantId: 'merchant',
+      branchId: 'branch',
+      startDate: DateTime(2026, 11, 19),
+      endDate: DateTime.now(),
+    );
+    expect(report.costOfGoodsSold, const Money(2400));
+    expect(report.purchasePriceCostCredit, const Money(600));
+
+    final alteredData = {
+      ...laterBackup.data,
+      'stockMovements': [
+        for (final row in laterBackup.data['stockMovements']!)
+          if (row['referenceId'] == 'sale-after-receipt')
+            {...row, 'inventoryValueDelta': '-139999'}
+          else
+            row,
+      ],
+    };
+    final invalid = BackupPackage.fromJson({
+      'manifest': {
+        ...laterBackup.manifest.toJson(),
+        'checksum': BackupPackage.computeChecksum(alteredData),
+      },
+      'data': alteredData,
+    });
+    await expectLater(
+      getIt<BackupDeserializer>().restore(invalid),
+      throwsStateError,
+    );
+    expect(await db.select(db.stockLevels).getSingle(), twiceCorrected);
+  });
+
   test(
-    'overlapping purchase receipts still block an ambiguous price credit',
+    'a backdated sale amid overlapping receipts blocks a price credit',
     () async {
       await enter(await createStaff(UserRole.owner));
       await receiveTaxedPurchase();

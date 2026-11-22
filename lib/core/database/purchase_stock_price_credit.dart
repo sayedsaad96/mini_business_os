@@ -32,7 +32,10 @@ bool matchesPurchaseStockSale(StockMovementEntry move, SaleItemEntry line) {
       line.costPriceSnapshot == move.costPrice;
 }
 
-bool matchesEmptyStockRestock(StockMovementEntry move, PurchaseItemEntry line) {
+bool matchesPurchaseStockReceipt(
+  StockMovementEntry move,
+  PurchaseItemEntry line,
+) {
   final quantity =
       BigInt.from(line.quantityValue) * BigInt.from(line.baseUnitMultiplier);
   final value = StockValuation.fromMinorUnits(
@@ -51,15 +54,21 @@ bool matchesEmptyStockRestock(StockMovementEntry move, PurchaseItemEntry line) {
           quantity * BigInt.from(move.quantityScale) &&
       value >= BigInt.zero &&
       move.inventoryValueDelta == value &&
-      line.previousAverageCost == 0 &&
-      move.costPrice == line.newAverageCost &&
-      move.costPrice ==
-          StockValuation.unitCostMinor(
-            value,
-            move.quantityValue,
-            move.quantityScale,
-          );
+      move.costPrice == line.newAverageCost;
 }
+
+bool matchesEmptyStockRestock(
+  StockMovementEntry move,
+  PurchaseItemEntry line,
+) =>
+    matchesPurchaseStockReceipt(move, line) &&
+    line.previousAverageCost == 0 &&
+    move.costPrice ==
+        StockValuation.unitCostMinor(
+          move.inventoryValueDelta!,
+          move.quantityValue,
+          move.quantityScale,
+        );
 
 bool purchaseStockWasDepleted(
   StockMovementEntry receipt,

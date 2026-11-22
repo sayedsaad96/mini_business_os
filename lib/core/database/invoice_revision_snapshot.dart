@@ -2,6 +2,7 @@ import 'dart:convert';
 
 class InvoiceRevisionSnapshot {
   static const purchaseStockIssueKey = 'purchaseStockIssueIds';
+  static const purchasePoolMovementKey = 'purchasePoolMovementIds';
   static const _purchaseRestockKey = 'purchaseRestockMovementId';
 
   const InvoiceRevisionSnapshot({
@@ -10,6 +11,7 @@ class InvoiceRevisionSnapshot {
     required this.notes,
     this.purchaseStockIssueIds = const [],
     this.purchaseRestockMovementId,
+    this.purchasePoolMovementIds = const [],
   });
 
   factory InvoiceRevisionSnapshot.decode(String value) {
@@ -21,27 +23,23 @@ class InvoiceRevisionSnapshot {
         (json['notes'] != null && json['notes'] is! String)) {
       throw const FormatException('Invalid invoice revision snapshot');
     }
-    final issues = json[purchaseStockIssueKey];
-    if (json.containsKey(purchaseStockIssueKey) &&
-        (issues is! List ||
-            issues.isEmpty ||
-            issues.any((id) => id is! String || id.isEmpty) ||
-            issues.toSet().length != issues.length)) {
-      throw const FormatException('Invalid purchase stock issues');
-    }
+    final issues = _movementIds(json, purchaseStockIssueKey);
+    final pool = _movementIds(json, purchasePoolMovementKey);
     final restock = json[_purchaseRestockKey];
     if (json.containsKey(_purchaseRestockKey) &&
-        (restock is! String || restock.isEmpty || issues == null)) {
+        (restock is! String ||
+            restock.isEmpty ||
+            issues.isEmpty ||
+            pool.isNotEmpty)) {
       throw const FormatException('Invalid purchase stock restock evidence');
     }
     return InvoiceRevisionSnapshot(
       invoice: json['invoice'] as Map<String, dynamic>,
       lines: (json['lines'] as List).cast<Map<String, dynamic>>(),
       notes: json['notes'] as String?,
-      purchaseStockIssueIds: issues == null
-          ? const []
-          : List<String>.unmodifiable(issues as List),
+      purchaseStockIssueIds: issues,
       purchaseRestockMovementId: restock as String?,
+      purchasePoolMovementIds: pool,
     );
   }
 
@@ -50,12 +48,26 @@ class InvoiceRevisionSnapshot {
   final String? notes;
   final List<String> purchaseStockIssueIds;
   final String? purchaseRestockMovementId;
+  final List<String> purchasePoolMovementIds;
+
+  static List<String> _movementIds(Map<String, dynamic> json, String key) {
+    if (!json.containsKey(key)) return const [];
+    final ids = json[key];
+    if (ids is! List ||
+        ids.isEmpty ||
+        ids.any((id) => id is! String || id.isEmpty) ||
+        ids.toSet().length != ids.length) {
+      throw const FormatException('Invalid purchase stock movements');
+    }
+    return List<String>.unmodifiable(ids);
+  }
 
   // A new revision includes only the movement IDs verified for that revision.
   String encode({
     required String? notes,
     List<String> purchaseStockIssueIds = const [],
     String? purchaseRestockMovementId,
+    List<String> purchasePoolMovementIds = const [],
   }) => jsonEncode({
     'invoice': invoice,
     'lines': lines,
@@ -63,5 +75,7 @@ class InvoiceRevisionSnapshot {
     if (purchaseStockIssueIds.isNotEmpty)
       purchaseStockIssueKey: purchaseStockIssueIds,
     _purchaseRestockKey: ?purchaseRestockMovementId,
+    if (purchasePoolMovementIds.isNotEmpty)
+      purchasePoolMovementKey: purchasePoolMovementIds,
   });
 }
