@@ -40,6 +40,7 @@ typedef _Reconciliation = ({
   StockValueChange change,
   StockMovementEntry original,
   ReturnItemEntry item,
+  List<StockMovementEntry> subsequentPurchases,
 });
 
 class HistoricalReturnCreditReconciliation {
@@ -144,6 +145,10 @@ class HistoricalReturnCreditReconciliation {
           'stock_revaluation_id': movement.id,
           'inventory_credit': plan.quote.accountingUnits.toString(),
           'reason': explanation,
+          if (plan.subsequentPurchases.isNotEmpty)
+            historicalReturnPurchaseProofKey: [
+              for (final move in plan.subsequentPurchases) move.id,
+            ],
         },
       );
     });
@@ -250,11 +255,19 @@ class HistoricalReturnCreditReconciliation {
     final original = moves
         .where((row) => matchesResaleableReturnMovement(row, header, returned))
         .singleOrNull;
-    if (records.length != 1 ||
-        original == null ||
-        moves.last.id != original.id ||
-        DateTime.now().isBefore(header.createdAt) ||
-        DateTime.now().isBefore(original.createdAt)) {
+    if (records.length != 1 || original == null) {
+      throw StateError('ترتيب حركات المخزون بعد المرتجع يحتاج مراجعة');
+    }
+    final following = moves.skip(moves.indexOf(original) + 1);
+    final purchaseLines = await _loadPurchaseLines(original, following);
+    final subsequentPurchases = purchasesAfterHistoricalReturn(
+      history: moves,
+      original: original,
+      returnedAt: header.createdAt,
+      reconciledAt: DateTime.now(),
+      purchaseLine: (move) => purchaseLines[move.referenceId]?.singleOrNull,
+    );
+    if (subsequentPurchases == null) {
       throw StateError('ترتيب حركات المخزون بعد المرتجع يحتاج مراجعة');
     }
     final stock = await StockQuantity.load(
@@ -284,6 +297,15 @@ class HistoricalReturnCreditReconciliation {
       level.inventoryValue.toString(),
       amount.toString(),
       currency.code,
+      if (subsequentPurchases.isNotEmpty)
+        [
+          for (final move in subsequentPurchases)
+            [
+              move.id,
+              move.quantityValue.toString(),
+              move.inventoryValueDelta.toString(),
+            ],
+        ],
     ]);
     return (
       quote: HistoricalReturnCreditQuote(hash, amount, currency),
@@ -294,6 +316,39 @@ class HistoricalReturnCreditReconciliation {
       ),
       original: original,
       item: returned,
+      subsequentPurchases: subsequentPurchases,
     );
+  }
+
+  Future<Map<String, List<PurchaseItemEntry>>> _loadPurchaseLines(
+    StockMovementEntry original,
+    Iterable<StockMovementEntry> following,
+  ) async {
+    final receiptIds = following
+        .where((move) => move.movementType == 'purchase')
+        .map((move) => move.referenceId)
+        .nonNulls
+        .toSet();
+    if (receiptIds.isEmpty) return {};
+    final purchase = _db.purchases;
+    final item = _db.purchaseItems;
+    final rows =
+        await (_db.select(item).join([
+              innerJoin(purchase, purchase.id.equalsExp(item.purchaseId)),
+            ])..where(
+              purchase.id.isIn(receiptIds) &
+                  purchase.merchantId.equals(original.merchantId) &
+                  purchase.branchId.equals(original.branchId) &
+                  purchase.status.equals('received') &
+                  purchase.createdAt.equalsExp(item.createdAt) &
+                  item.productId.equals(original.productId),
+            ))
+            .get();
+    final result = <String, List<PurchaseItemEntry>>{};
+    for (final row in rows) {
+      final line = row.readTable(item);
+      (result[line.purchaseId] ??= []).add(line);
+    }
+    return result;
   }
 }

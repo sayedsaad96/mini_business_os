@@ -2680,8 +2680,8 @@ void main() {
     );
   }
 
-  Future<void> receiveReplacementPurchase() async {
-    final date = DateTime(2026, 11, 21);
+  Future<void> receiveReplacementPurchase({DateTime? createdAt}) async {
+    final date = createdAt ?? DateTime(2026, 11, 21);
     await getIt<PurchaseRepository>().receivePurchase(
       purchase: PurchaseInvoice(
         id: 'replacement-purchase',
@@ -3135,85 +3135,88 @@ void main() {
     await verifyReturn();
   });
 
+  Future<DateTime> seedHistoricalSaleReturn() async {
+    await receiveTaxedPurchase();
+    await post();
+    final revisions = getIt<InvoiceRevisionRepository>();
+    final purchaseQuote = await revisions.previewPurchasePriceCorrection(
+      target: purchaseTarget,
+      itemId: 'purchase-line',
+      unitPrice: const Money(750),
+    );
+    expect(purchaseQuote.inventoryPriceCredit, const Money(250));
+    expect(purchaseQuote.soldCostPriceCredit, const Money(250));
+    await revisions.correctPurchasePrice(
+      InvoicePriceCorrection(
+        id: 'historical-purchase-credit',
+        target: purchaseTarget,
+        itemId: 'purchase-line',
+        unitPrice: purchaseQuote.newUnitPrice,
+        previousRevisionId: purchaseQuote.previousRevisionId,
+        previewId: purchaseQuote.previewId,
+        reason: 'Supplier corrected the price',
+      ),
+    );
+    final beforeReturn = await db.select(db.stockMovements).get();
+    final revision = (await revisions.history(purchaseTarget)).single;
+    final returnDate = revision.createdAt.add(const Duration(milliseconds: 1));
+    await getIt<ReturnRepository>().processSaleReturn(
+      returnRecord: ReturnRecord(
+        id: 'historical-return',
+        merchantId: 'merchant',
+        branchId: 'branch',
+        returnNumber: '',
+        sourceInvoiceId: 'sale',
+        returnType: ReturnType.saleReturn,
+        partyId: 'customer',
+        subtotal: const Money(2000),
+        totalAmount: const Money(2000),
+        refundMethod: RefundMethod.customerBalance,
+        createdAt: returnDate,
+      ),
+      items: const [
+        ReturnItemRecord(
+          id: 'historical-return-line',
+          returnId: 'historical-return',
+          sourceInvoiceItemId: 'line-sale',
+          productId: 'product',
+          productName: 'Product',
+          unitId: 'unit',
+          quantity: Quantity(1),
+          unitCost: Money(1000),
+          unitPrice: Money(2000),
+          totalAmount: Money(2000),
+          condition: ReturnCondition.resaleable,
+        ),
+      ],
+    );
+    final afterReturn = await db.select(db.stockMovements).get();
+    final offset = afterReturn.singleWhere(
+      (row) =>
+          !beforeReturn.contains(row) &&
+          row.quantityValue == BigInt.zero &&
+          row.inventoryValueDelta == BigInt.from(-25000),
+    );
+    await (db.delete(
+      db.stockMovements,
+    )..where((row) => row.id.equals(offset.id))).go();
+    await db
+        .update(db.stockLevels)
+        .write(
+          StockLevelsCompanion(
+            inventoryValue: Value(BigInt.from(175000)),
+            averageCost: const Value(875),
+          ),
+        );
+    return returnDate;
+  }
+
   test(
     'owner reconciles a historical return credit once across backup restore',
     () async {
       final owner = await createStaff(UserRole.owner);
       await enter(owner);
-      await receiveTaxedPurchase();
-      await post();
-      final revisions = getIt<InvoiceRevisionRepository>();
-      final purchaseQuote = await revisions.previewPurchasePriceCorrection(
-        target: purchaseTarget,
-        itemId: 'purchase-line',
-        unitPrice: const Money(750),
-      );
-      expect(purchaseQuote.inventoryPriceCredit, const Money(250));
-      expect(purchaseQuote.soldCostPriceCredit, const Money(250));
-      await revisions.correctPurchasePrice(
-        InvoicePriceCorrection(
-          id: 'historical-purchase-credit',
-          target: purchaseTarget,
-          itemId: 'purchase-line',
-          unitPrice: purchaseQuote.newUnitPrice,
-          previousRevisionId: purchaseQuote.previousRevisionId,
-          previewId: purchaseQuote.previewId,
-          reason: 'Supplier corrected the price',
-        ),
-      );
-      final beforeReturn = await db.select(db.stockMovements).get();
-      final revision = (await revisions.history(purchaseTarget)).single;
-      final returnDate = revision.createdAt.add(
-        const Duration(milliseconds: 1),
-      );
-      await getIt<ReturnRepository>().processSaleReturn(
-        returnRecord: ReturnRecord(
-          id: 'historical-return',
-          merchantId: 'merchant',
-          branchId: 'branch',
-          returnNumber: '',
-          sourceInvoiceId: 'sale',
-          returnType: ReturnType.saleReturn,
-          partyId: 'customer',
-          subtotal: const Money(2000),
-          totalAmount: const Money(2000),
-          refundMethod: RefundMethod.customerBalance,
-          createdAt: returnDate,
-        ),
-        items: const [
-          ReturnItemRecord(
-            id: 'historical-return-line',
-            returnId: 'historical-return',
-            sourceInvoiceItemId: 'line-sale',
-            productId: 'product',
-            productName: 'Product',
-            unitId: 'unit',
-            quantity: Quantity(1),
-            unitCost: Money(1000),
-            unitPrice: Money(2000),
-            totalAmount: Money(2000),
-            condition: ReturnCondition.resaleable,
-          ),
-        ],
-      );
-      final afterReturn = await db.select(db.stockMovements).get();
-      final offset = afterReturn.singleWhere(
-        (row) =>
-            !beforeReturn.contains(row) &&
-            row.quantityValue == BigInt.zero &&
-            row.inventoryValueDelta == BigInt.from(-25000),
-      );
-      await (db.delete(
-        db.stockMovements,
-      )..where((row) => row.id.equals(offset.id))).go();
-      await db
-          .update(db.stockLevels)
-          .write(
-            StockLevelsCompanion(
-              inventoryValue: Value(BigInt.from(175000)),
-              averageCost: const Value(875),
-            ),
-          );
+      final returnDate = await seedHistoricalSaleReturn();
       final purchase = await db.select(db.purchases).get();
       final purchaseItems = await db.select(db.purchaseItems).get();
       final sale = await db.select(db.sales).get();
@@ -3342,6 +3345,99 @@ void main() {
       );
       await getIt<BackupDeserializer>().restore(laterBackup);
       expect(await db.select(db.stockLevels).getSingle(), laterStock);
+    },
+  );
+
+  test(
+    'owner reconciles historical return credit after a replacement purchase',
+    () async {
+      await enter(await createStaff(UserRole.owner));
+      await seedHistoricalSaleReturn();
+      final reconciliation = getIt<HistoricalReturnCreditReconciliation>();
+      Future<HistoricalReturnCreditQuote?> preview() => reconciliation.preview(
+        merchantId: 'merchant',
+        branchId: 'branch',
+        returnId: 'historical-return',
+        returnItemId: 'historical-return-line',
+      );
+      Future<void> reconcile(HistoricalReturnCreditQuote quote) =>
+          reconciliation.post(
+            merchantId: 'merchant',
+            branchId: 'branch',
+            returnId: 'historical-return',
+            returnItemId: 'historical-return-line',
+            previewId: quote.id,
+            reason: 'Correct historical return inventory value after a receipt',
+          );
+
+      final beforePurchase = (await preview())!;
+      await receiveReplacementPurchase(createdAt: DateTime.now());
+      await expectLater(reconcile(beforePurchase), throwsStateError);
+      final receipt =
+          await (db.select(
+                db.stockMovements,
+              )..where((row) => row.referenceId.equals('replacement-purchase')))
+              .getSingle();
+      final rollback = Object();
+      await expectLater(
+        db.transaction(() async {
+          await (db.update(
+            db.stockMovements,
+          )..where((row) => row.id.equals(receipt.id))).write(
+            StockMovementsCompanion(costPrice: Value(receipt.costPrice + 1)),
+          );
+          await expectLater(preview(), throwsStateError);
+          throw rollback;
+        }),
+        throwsA(same(rollback)),
+      );
+
+      final quote = (await preview())!;
+      expect(quote.accountingUnits, beforePurchase.accountingUnits);
+      expect(quote.id, isNot(beforePurchase.id));
+      await reconcile(quote);
+      final stock = await db.select(db.stockLevels).getSingle();
+      expect(stock.currentQuantityValue, BigInt.from(4));
+      expect(stock.inventoryValue, BigInt.from(470000));
+      expect(stock.averageCost, 1175);
+
+      final backup = await BackupSerializer(db)
+          .serialize(merchantId: 'merchant');
+      await getIt<BackupDeserializer>().restore(backup);
+      await reconcile(quote);
+      expect(await db.select(db.stockLevels).getSingle(), stock);
+      final movements = backup.data['stockMovements']!.toList();
+      final receiptRow = movements.removeAt(
+        movements.indexWhere((row) => row['id'] == receipt.id),
+      );
+      movements.add(receiptRow);
+      final reordered = {...backup.data, 'stockMovements': movements};
+      final invalid = BackupPackage.fromJson({
+        'manifest': {
+          ...backup.manifest.toJson(),
+          'checksum': BackupPackage.computeChecksum(reordered),
+        },
+        'data': reordered,
+      });
+      await expectLater(
+        getIt<BackupDeserializer>().restore(invalid),
+        throwsStateError,
+      );
+      expect(await db.select(db.stockLevels).getSingle(), stock);
+
+      await getIt<ReturnRepository>().cancelPurchaseInvoice(
+        purchaseId: 'replacement-purchase',
+        merchantId: 'merchant',
+        branchId: 'branch',
+        reason: 'Cancel independent replacement purchase after the adjustment',
+      );
+      final afterCancellation = await db.select(db.stockLevels).getSingle();
+      expect(afterCancellation.currentQuantityValue, BigInt.from(2));
+      expect(afterCancellation.inventoryValue, BigInt.from(150000));
+      final laterBackup = await BackupSerializer(db)
+          .serialize(merchantId: 'merchant');
+      await getIt<BackupDeserializer>().restore(laterBackup);
+      expect(await db.select(db.stockLevels).getSingle(), afterCancellation);
     },
   );
 

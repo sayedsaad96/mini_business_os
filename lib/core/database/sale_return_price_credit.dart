@@ -14,6 +14,7 @@ const saleReturnPriceCreditMovement = 'sale_return_price_revaluation';
 const saleReturnPriceCreditReference = 'sale_return_item_price_credit';
 const historicalReturnPriceCreditReference =
     'historical_sale_return_item_price_credit';
+const historicalReturnPurchaseProofKey = 'subsequent_purchase_movement_ids';
 
 String saleReturnPriceCreditId(String returnItemId) =>
     '$saleReturnPriceCreditMovement/$returnItemId';
@@ -94,6 +95,74 @@ bool historicalReturnStockIsVerified(
             balance.quantity,
             level.quantityScale,
           );
+}
+
+/// A receipt adds fixed invoice value and leaves all returned units on hand.
+List<StockMovementEntry>? purchasesAfterHistoricalReturn({
+  required List<StockMovementEntry> history,
+  required StockMovementEntry original,
+  required DateTime returnedAt,
+  required DateTime reconciledAt,
+  required PurchaseItemEntry? Function(StockMovementEntry) purchaseLine,
+}) {
+  final originalIndex = history.indexWhere((move) => move.id == original.id);
+  if (originalIndex < 0 ||
+      reconciledAt.isBefore(original.createdAt) ||
+      reconciledAt.isBefore(returnedAt)) {
+    return null;
+  }
+  final subsequent = history.sublist(originalIndex + 1);
+  if (subsequent.isEmpty) return subsequent;
+
+  final throughReturn = history.take(originalIndex + 1);
+  final balance = historicalReturnStockBalance(
+    throughReturn,
+    original.quantityScale,
+  );
+  if (balance == null) return null;
+  final receiptIds = {
+    for (final move in throughReturn)
+      if (move.movementType == 'purchase' && move.referenceId != null)
+        move.referenceId!,
+  };
+  var quantity = balance.quantity;
+  var value = balance.value;
+  var previousDate = returnedAt.isAfter(original.createdAt)
+      ? returnedAt
+      : original.createdAt;
+  for (final move in subsequent) {
+    final invoiceId = move.referenceId;
+    if (move.movementType != 'purchase' ||
+        invoiceId == null ||
+        !receiptIds.add(invoiceId) ||
+        move.merchantId != original.merchantId ||
+        move.branchId != original.branchId ||
+        move.productId != original.productId ||
+        move.quantityScale != original.quantityScale ||
+        move.createdAt.isBefore(previousDate) ||
+        move.createdAt.isAfter(reconciledAt)) {
+      return null;
+    }
+    final line = purchaseLine(move);
+    final before = StockValuation.unitCostMinor(
+      value,
+      quantity,
+      move.quantityScale,
+    );
+    if (line == null ||
+        !matchesPurchaseStockReceipt(move, line) ||
+        line.previousAverageCost != before) {
+      return null;
+    }
+    quantity += move.quantityValue;
+    value += move.inventoryValueDelta!;
+    if (move.costPrice !=
+        StockValuation.unitCostMinor(value, quantity, move.quantityScale)) {
+      return null;
+    }
+    previousDate = move.createdAt;
+  }
+  return subsequent;
 }
 
 Future<BigInt> saleReturnPriceCredit({

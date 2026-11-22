@@ -104,10 +104,10 @@ void validateBackupSaleReturnPriceCredits(
         !usedReturnItems.add(returned.id)) {
       throw _invalidCredit();
     }
-    final history =
-        histories[(offset.merchantId, offset.branchId, offset.productId)]!
-            .takeWhile((move) => move.id != offset.id)
-            .toList();
+    final stockHistory =
+        histories[(offset.merchantId, offset.branchId, offset.productId)]!;
+    final offsetIndex = stockHistory.indexWhere((move) => move.id == offset.id);
+    final history = stockHistory.sublist(0, offsetIndex);
     final originalReturn = history
         .where(
           (move) =>
@@ -185,13 +185,32 @@ void validateBackupSaleReturnPriceCredits(
         returned.id,
       );
       final audit = historicalAudits.remove(transactionId)?.singleOrNull;
-      if (history.last.id != originalReturn.id ||
-          offset.createdAt.isBefore(originalReturn.createdAt) ||
+      final subsequent = purchasesAfterHistoricalReturn(
+        history: history,
+        original: originalReturn,
+        returnedAt: note.createdAt,
+        reconciledAt: offset.createdAt,
+        purchaseLine: (move) => _historicalPurchaseLine(
+          move,
+          purchaseHeaders[move.referenceId],
+          purchaseLines[(move.referenceId, move.productId)]?.singleOrNull,
+          stockHistory.skip(offsetIndex + 1),
+          offset.createdAt,
+        ),
+      );
+      if (subsequent == null ||
+          (subsequent.isNotEmpty && package.manifest.schemaVersion < 30) ||
           others.length != 1 ||
           balance == null ||
           balance.quantity <= BigInt.zero ||
           balance.value < expected ||
-          !_matchesHistoricalAudit(audit, offset, note, originalReturn)) {
+          !_matchesHistoricalAudit(
+            audit,
+            offset,
+            note,
+            originalReturn,
+            subsequent,
+          )) {
         throw _invalidCredit();
       }
     }
@@ -199,11 +218,46 @@ void validateBackupSaleReturnPriceCredits(
   if (historicalAudits.isNotEmpty) throw _invalidCredit();
 }
 
+PurchaseItemEntry? _historicalPurchaseLine(
+  StockMovementEntry receipt,
+  Map<String, dynamic>? header,
+  PurchaseItemEntry? line,
+  Iterable<StockMovementEntry> afterReconciliation,
+  DateTime reconciledAt,
+) {
+  if (header == null ||
+      line == null ||
+      header['merchantId'] != receipt.merchantId ||
+      header['branchId'] != receipt.branchId ||
+      header['createdAt'] != receipt.toJson()['createdAt']) {
+    return null;
+  }
+  final status = header['status'];
+  if (status == 'received' || status == 'partially_returned') return line;
+  final receiptValue = receipt.inventoryValueDelta;
+  if (status == 'cancelled' &&
+      receiptValue != null &&
+      afterReconciliation.any(
+        (move) =>
+            move.movementType == 'adjustment' &&
+            move.referenceType == 'purchase_cancellation' &&
+            move.referenceId == receipt.referenceId &&
+            move.quantityScale == receipt.quantityScale &&
+            move.quantityValue == -receipt.quantityValue &&
+            move.inventoryValueDelta == -receiptValue &&
+            !move.createdAt.isBefore(reconciledAt),
+      )) {
+    return line;
+  }
+  return null;
+}
+
 bool _matchesHistoricalAudit(
   Map<String, dynamic>? audit,
   StockMovementEntry movement,
   ReturnEntry note,
   StockMovementEntry original,
+  List<StockMovementEntry> subsequent,
 ) {
   final details = audit?['detailsJson'];
   if (details is! String ||
@@ -218,6 +272,16 @@ bool _matchesHistoricalAudit(
   if (payload is! Map) return false;
   final effects = payload['effects'];
   if (effects is! Map || effects['preview_id'] is! String) return false;
+  final recorded = effects[historicalReturnPurchaseProofKey];
+  if (subsequent.isEmpty
+      ? effects.containsKey(historicalReturnPurchaseProofKey)
+      : (recorded is! List ||
+            recorded.length != subsequent.length ||
+            subsequent.indexed.any(
+              (entry) => recorded[entry.$1] != entry.$2.id,
+            ))) {
+    return false;
+  }
   final previewId = effects['preview_id'] as String;
   final date = payload['effective_at'];
   final effective = date is String ? DateTime.tryParse(date) : null;
