@@ -156,5 +156,23 @@ void main() {
       expect(csv?.startsWith('\uFEFF'), isTrue);
       expect(cubit.state.exportedCsv, equals(csv));
     });
+
+    test('profit tab exports the loaded profit and loss figures', () async {
+      final range = cubit.state.dateRange;
+      repo.dummyProfit = ProfitLossReport.calculate(
+        startDate: range.startInclusive,
+        endDate: range.endExclusive,
+        netSalesRevenue: const Money(8000),
+        netTax: const Money(1120),
+        costOfGoodsSold: const Money(3000),
+        operatingExpenses: const Money(1500),
+      );
+      cubit.selectTab(ReportsTab.profit);
+      await cubit.loadReportData(merchantId: merchantId, branchId: branchId);
+
+      final csv = cubit.exportCurrentReportToCsv();
+      expect(csv, contains('تقرير الأرباح والخسائر'));
+      expect(csv, contains('صافي الربح,${repo.dummyProfit!.netProfit.formatted}'));
+    });
   });
 }

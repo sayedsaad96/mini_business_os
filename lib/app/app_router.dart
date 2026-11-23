@@ -877,7 +877,7 @@ class MerchantHomeScreen extends StatelessWidget {
         db,
         merchantId: merchantId,
         start: startOfDay,
-        end: endOfDay,
+        end: DateTime(now.year, now.month, now.day + 1),
       );
       final salesTotal = Money((salesRow.read(salesSum) ?? 0) - saleCredits);
 

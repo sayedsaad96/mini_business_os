@@ -112,8 +112,8 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         firstDate: DateTime(2020),
         lastDate: DateTime.now().add(const Duration(days: 365)),
         initialDateRange: DateTimeRange(
-          start: currentRange.start,
-          end: currentRange.end,
+          start: currentRange.startInclusive,
+          end: currentRange.lastDay,
         ),
         builder: (context, child) {
           return Directionality(
@@ -245,7 +245,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
   Widget _buildFilterBar(ReportsState state) {
     final dateFormat = DateFormat('yyyy/MM/dd');
     final formattedRange =
-        '${dateFormat.format(state.dateRange.start)} - ${dateFormat.format(state.dateRange.end)}';
+        '${dateFormat.format(state.dateRange.startInclusive)} - ${dateFormat.format(state.dateRange.lastDay)}';
 
     final isPointInTimeTab = state.selectedTab == ReportsTab.inventory ||
         state.selectedTab == ReportsTab.debts;
@@ -408,7 +408,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
               DailyClosingSummary.empty(
                 merchantId: _merchantId ?? 'm-default',
                 branchId: _branchId,
-                date: state.dateRange.start,
+                date: state.dateRange.startInclusive,
               ),
         );
 
@@ -416,8 +416,8 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         return SalesProfitView(
           report: state.salesReport ??
               SalesReport.empty(
-                startDate: state.dateRange.start,
-                endDate: state.dateRange.end,
+                startDate: state.dateRange.startInclusive,
+                endDate: state.dateRange.endExclusive,
               ),
         );
 
@@ -425,8 +425,8 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         return ProfitLossView(
           report: state.profitLossReport ??
               ProfitLossReport.empty(
-                startDate: state.dateRange.start,
-                endDate: state.dateRange.end,
+                startDate: state.dateRange.startInclusive,
+                endDate: state.dateRange.endExclusive,
               ),
         );
 

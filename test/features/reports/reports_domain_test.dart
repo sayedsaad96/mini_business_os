@@ -13,19 +13,29 @@ void main() {
 
       // Today
       final todayRange = ReportDateRange.fromType(ReportDateFilterType.today, nowOverride: fixedNow);
-      expect(todayRange.start, DateTime(2026, 9, 10, 0, 0, 0));
-      expect(todayRange.end, DateTime(2026, 9, 10, 23, 59, 59, 999));
+      expect(todayRange.startInclusive, DateTime(2026, 9, 10, 0, 0, 0));
+      expect(todayRange.endExclusive, DateTime(2026, 9, 11));
       expect(todayRange.type.arabicName, 'اليوم');
 
       // Yesterday
       final yesterdayRange = ReportDateRange.fromType(ReportDateFilterType.yesterday, nowOverride: fixedNow);
-      expect(yesterdayRange.start, DateTime(2026, 9, 9, 0, 0, 0));
-      expect(yesterdayRange.end, DateTime(2026, 9, 9, 23, 59, 59, 999));
+      expect(yesterdayRange.startInclusive, DateTime(2026, 9, 9, 0, 0, 0));
+      expect(yesterdayRange.endExclusive, DateTime(2026, 9, 10));
 
       // This Month
       final thisMonthRange = ReportDateRange.fromType(ReportDateFilterType.thisMonth, nowOverride: fixedNow);
-      expect(thisMonthRange.start, DateTime(2026, 9, 1, 0, 0, 0));
-      expect(thisMonthRange.end, DateTime(2026, 9, 10, 23, 59, 59, 999));
+      expect(thisMonthRange.startInclusive, DateTime(2026, 9, 1, 0, 0, 0));
+      expect(thisMonthRange.endExclusive, DateTime(2026, 9, 11));
+    });
+
+    test('custom dates include the whole final calendar day', () {
+      final range = ReportDateRange.fromType(
+        ReportDateFilterType.custom,
+        customStart: DateTime.utc(2024, 2, 28),
+        customEnd: DateTime.utc(2024, 2, 29),
+      );
+      expect(range.startInclusive, DateTime.utc(2024, 2, 28));
+      expect(range.endExclusive, DateTime.utc(2024, 3, 1));
     });
 
     test('ProfitLossReport.calculate computes gross and net profit without floating point errors', () {

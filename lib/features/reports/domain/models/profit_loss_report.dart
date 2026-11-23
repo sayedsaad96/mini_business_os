@@ -7,7 +7,9 @@ class ProfitLossReport extends Equatable {
   final DateTime endDate;
 
   final Money netSalesRevenue;
+  final Money netTax;
   final Money costOfGoodsSold;
+  final bool hasEstimatedCosts;
   final Money purchasePriceCostCredit;
   final Money returnedPurchasePriceCostCredit;
   final Money grossProfit;
@@ -21,7 +23,9 @@ class ProfitLossReport extends Equatable {
     required this.startDate,
     required this.endDate,
     required this.netSalesRevenue,
+    this.netTax = const Money(0),
     required this.costOfGoodsSold,
+    this.hasEstimatedCosts = false,
     this.purchasePriceCostCredit = const Money(0),
     this.returnedPurchasePriceCostCredit = const Money(0),
     required this.grossProfit,
@@ -35,7 +39,9 @@ class ProfitLossReport extends Equatable {
     required DateTime startDate,
     required DateTime endDate,
     required Money netSalesRevenue,
+    Money netTax = const Money(0),
     required Money costOfGoodsSold,
+    bool hasEstimatedCosts = false,
     Money purchasePriceCostCredit = const Money(0),
     Money returnedPurchasePriceCostCredit = const Money(0),
     required Money operatingExpenses,
@@ -64,7 +70,9 @@ class ProfitLossReport extends Equatable {
       startDate: startDate,
       endDate: endDate,
       netSalesRevenue: netSalesRevenue,
+      netTax: netTax,
       costOfGoodsSold: costOfGoodsSold,
+      hasEstimatedCosts: hasEstimatedCosts,
       purchasePriceCostCredit: purchasePriceCostCredit,
       returnedPurchasePriceCostCredit: returnedPurchasePriceCostCredit,
       grossProfit: grossProfit,
@@ -97,7 +105,9 @@ class ProfitLossReport extends Equatable {
     startDate,
     endDate,
     netSalesRevenue,
+    netTax,
     costOfGoodsSold,
+    hasEstimatedCosts,
     purchasePriceCostCredit,
     returnedPurchasePriceCostCredit,
     grossProfit,

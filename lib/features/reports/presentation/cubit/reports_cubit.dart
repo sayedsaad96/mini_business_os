@@ -42,8 +42,8 @@ class ReportsCubit extends Cubit<ReportsState> {
     emit(state.copyWith(isLoading: true, errorMessage: null, clearExportedCsv: true));
 
     try {
-      final start = state.dateRange.start;
-      final end = state.dateRange.end;
+      final start = state.dateRange.startInclusive;
+      final end = state.dateRange.endExclusive;
 
       switch (state.selectedTab) {
         case ReportsTab.dailyClosing:
@@ -121,18 +121,22 @@ class ReportsCubit extends Cubit<ReportsState> {
         final s = state.dailyClosing ??
             DailyClosingSummary.empty(
               merchantId: 'm-default',
-              date: state.dateRange.start,
+              date: state.dateRange.startInclusive,
             );
         csv = _csvExportService.exportDailyClosing(s);
         break;
       case ReportsTab.sales:
-      case ReportsTab.profit:
         final s = state.salesReport ??
             SalesReport.empty(
-              startDate: state.dateRange.start,
-              endDate: state.dateRange.end,
+              startDate: state.dateRange.startInclusive,
+              endDate: state.dateRange.endExclusive,
             );
         csv = _csvExportService.exportSalesReport(s);
+        break;
+      case ReportsTab.profit:
+        final report = state.profitLossReport;
+        if (report == null) return null;
+        csv = _csvExportService.exportProfitLoss(report);
         break;
       case ReportsTab.inventory:
         final s = state.inventoryReport ?? InventoryValuationReport.empty();

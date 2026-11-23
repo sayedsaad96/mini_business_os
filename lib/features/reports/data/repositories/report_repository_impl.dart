@@ -3,6 +3,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
+import '../../../../core/database/tables/returns_table.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -10,6 +11,7 @@ import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
 import '../../domain/models/profit_loss_report.dart';
+import '../../domain/models/report_date_filter.dart';
 import '../../domain/models/sales_report.dart';
 import '../../domain/repositories/report_repository.dart';
 
@@ -23,15 +25,16 @@ class ReportRepositoryImpl implements ReportRepository {
     required String merchantId,
     String? branchId,
     required DateTime date,
-  }) async {
-    final startOfDay = DateTime(date.year, date.month, date.day, 0, 0, 0);
-    final endOfDay = DateTime(date.year, date.month, date.day, 23, 59, 59, 999);
+  }) => _db.transaction(() async {
+    final range = ReportDateRange.fromType(ReportDateFilterType.today, nowOverride: date);
+    final startOfDay = range.startInclusive;
+    final endOfDay = range.endExclusive;
 
     // 1. Fetch Sales for the day
     final salesQuery = _db.select(_db.sales)
       ..where((s) {
         var predicate = s.merchantId.equals(merchantId) &
-            s.createdAt.isBetweenValues(startOfDay, endOfDay) &
+            _within(s.createdAt, startOfDay, endOfDay) &
             s.status.isNotIn(['cancelled']);
         if (branchId != null) {
           predicate = predicate & s.branchId.equals(branchId);
@@ -74,13 +77,12 @@ class ReportRepositoryImpl implements ReportRepository {
       start: startOfDay,
       end: endOfDay,
     );
-    netSalesMinor -= priceAdjustments.credits;
 
     // 2. Payments breakdown
     final paymentsQuery = _db.select(_db.payments)
       ..where((p) {
         var predicate = p.merchantId.equals(merchantId) &
-            p.createdAt.isBetweenValues(startOfDay, endOfDay);
+            _within(p.createdAt, startOfDay, endOfDay);
         if (branchId != null) {
           predicate = predicate & p.branchId.equals(branchId);
         }
@@ -114,7 +116,7 @@ class ReportRepositoryImpl implements ReportRepository {
       ..where((r) {
         var predicate = r.merchantId.equals(merchantId) &
             r.returnType.equals('sale_return') &
-            r.createdAt.isBetweenValues(startOfDay, endOfDay);
+            _within(r.createdAt, startOfDay, endOfDay);
         if (branchId != null) {
           predicate = predicate & r.branchId.equals(branchId);
         }
@@ -132,7 +134,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final expensesQuery = _db.select(_db.expenses)
       ..where((e) {
         var predicate = e.merchantId.equals(merchantId) &
-            e.expenseDate.isBetweenValues(startOfDay, endOfDay);
+            _within(e.expenseDate, startOfDay, endOfDay);
         if (branchId != null) {
           predicate = predicate & e.branchId.equals(branchId);
         }
@@ -150,7 +152,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final shiftsQuery = _db.select(_db.cashShifts)
       ..where((s) {
         var predicate = s.merchantId.equals(merchantId) &
-            s.openedAt.isBetweenValues(startOfDay, endOfDay);
+            _within(s.openedAt, startOfDay, endOfDay);
         if (branchId != null) {
           predicate = predicate & s.branchId.equals(branchId);
         }
@@ -170,30 +172,26 @@ class ReportRepositoryImpl implements ReportRepository {
       cashVarianceMinor += (sh.variance ?? 0);
     }
 
-    // 6. Cost of Goods Sold & Profit Estimation
-    var cogsMinor = 0;
-    if (saleIds.isNotEmpty) {
-      final itemsQuery = _db.select(_db.saleItems)
-        ..where((i) => i.saleId.isIn(saleIds));
-      final itemsList = await itemsQuery.get();
-
-      for (final it in itemsList) {
-        if (it.costPriceSnapshot > 0 && it.quantityScale > 0) {
-          final lineCost = (it.costPriceSnapshot * it.quantityValue) ~/ it.quantityScale;
-          cogsMinor += lineCost;
-        }
-      }
-    }
-
-    final grossProfitMinor = netSalesMinor - cogsMinor;
-    final netProfitMinor = grossProfitMinor - totalExpensesMinor;
+    final net = _netSales(
+      salesList, returnsList, priceAdjustments.credits, priceAdjustments.taxCredits,
+    );
+    final profit = await _calculateProfit(
+      merchantId: merchantId,
+      branchId: branchId,
+      startDate: startOfDay,
+      endDate: endOfDay,
+      saleIds: saleIds,
+      net: net,
+      expensesMinor: totalExpensesMinor,
+    );
 
     return DailyClosingSummary(
       merchantId: merchantId,
       branchId: branchId,
       date: date,
       grossSales: Money(grossSalesMinor),
-      netSales: Money(netSalesMinor),
+      netSales: Money(net.revenue),
+      netTax: Money(net.tax),
       totalDiscounts: Money(discountsMinor),
       salePriceCredits: Money(priceAdjustments.credits),
       salePriceRefunds: Money(priceAdjustments.refunds),
@@ -213,11 +211,12 @@ class ReportRepositoryImpl implements ReportRepository {
       expectedCash: Money(expectedCashMinor),
       actualCash: Money(actualCashMinor),
       cashVariance: Money(cashVarianceMinor),
-      estimatedCostOfGoods: Money(cogsMinor),
-      estimatedGrossProfit: Money(grossProfitMinor),
-      netProfitAfterExpenses: Money(netProfitMinor),
+      estimatedCostOfGoods: profit.costOfGoodsSold - profit.purchasePriceCostCredit + profit.returnedPurchasePriceCostCredit,
+      estimatedGrossProfit: profit.grossProfit,
+      netProfitAfterExpenses: profit.netProfit,
+      hasEstimatedCosts: profit.hasEstimatedCosts,
     );
-  }
+  });
 
   @override
   Future<SalesReport> getSalesReport({
@@ -225,12 +224,12 @@ class ReportRepositoryImpl implements ReportRepository {
     String? branchId,
     required DateTime startDate,
     required DateTime endDate,
-  }) async {
+  }) => _db.transaction(() async {
     // 1. Fetch Sales within date bounds
     final salesQuery = _db.select(_db.sales)
       ..where((s) {
         var predicate = s.merchantId.equals(merchantId) &
-            s.createdAt.isBetweenValues(startDate, endDate) &
+            _within(s.createdAt, startDate, endDate) &
             s.status.isNotIn(['cancelled']);
         if (branchId != null) {
           predicate = predicate & s.branchId.equals(branchId);
@@ -253,7 +252,7 @@ class ReportRepositoryImpl implements ReportRepository {
       saleIds.add(s.id);
 
       final cashier = s.cashierId ?? 'unknown';
-      salesByCashierMap[cashier] = (salesByCashierMap[cashier] ?? 0) + s.totalAmount;
+      salesByCashierMap[cashier] = (salesByCashierMap[cashier] ?? 0) + s.totalAmount - s.taxAmount;
       cashierInvoiceCountMap[cashier] = (cashierInvoiceCountMap[cashier] ?? 0) + 1;
     }
 
@@ -274,22 +273,26 @@ class ReportRepositoryImpl implements ReportRepository {
         revisions.merchantId.equals(merchantId) &
             revisions.invoiceKind.equals('sale') &
             revisions.creditAmount.isNotNull() &
-            revisions.createdAt.isBetweenValues(startDate, endDate) &
+            _within(revisions.createdAt, startDate, endDate) &
             (branchId == null
                 ? const Constant(true)
                 : revisions.branchId.equals(branchId)),
       );
-    final creditsByProduct = <String, _ProductAggregation>{};
+    final adjustmentsByProduct = <String, _ProductAggregation>{};
     var priceCredits = 0;
+    var taxCredits = 0;
     for (final entry in await creditQuery.get()) {
       final revision = entry.readTable(revisions);
       final credit = revision.creditAmount!;
+      final tax = revision.taxCreditAmount ?? 0;
+      final netCredit = credit - tax;
       final cashier = entry.readTable(sales).cashierId ?? 'unknown';
       priceCredits += credit;
+      taxCredits += tax;
       salesByCashierMap.update(
         cashier,
-        (revenue) => revenue - credit,
-        ifAbsent: () => -credit,
+        (revenue) => revenue - netCredit,
+        ifAbsent: () => -netCredit,
       );
 
       final before = InvoiceRevisionSnapshot.decode(revision.beforeSnapshot);
@@ -301,7 +304,7 @@ class ReportRepositoryImpl implements ReportRepository {
         (line) => line['unitPrice'] != oldPrices[line['id']],
       );
       final productId = line['productId'] as String;
-      final product = creditsByProduct.putIfAbsent(
+      final product = adjustmentsByProduct.putIfAbsent(
         productId,
         () => _ProductAggregation(
           productId: productId,
@@ -310,19 +313,18 @@ class ReportRepositoryImpl implements ReportRepository {
           quantityValue: 0,
           quantityScale: line['quantityScale'] as int,
           revenue: 0,
-          cost: 0,
+          cost: BigInt.zero,
         ),
       );
-      product.revenue -= credit - revision.taxCreditAmount!;
+      product.revenue -= netCredit;
     }
-    netSalesMinor -= priceCredits;
 
     // 2. Fetch Returns within range
     final returnsQuery = _db.select(_db.returns)
       ..where((r) {
         var predicate = r.merchantId.equals(merchantId) &
             r.returnType.equals('sale_return') &
-            r.createdAt.isBetweenValues(startDate, endDate);
+            _within(r.createdAt, startDate, endDate);
         if (branchId != null) {
           predicate = predicate & r.branchId.equals(branchId);
         }
@@ -333,13 +335,53 @@ class ReportRepositoryImpl implements ReportRepository {
     for (final r in returnsList) {
       refundsTotalMinor += r.totalAmount;
     }
+    final returnsById = {for (final note in returnsList) note.id: note};
+    if (returnsById.isNotEmpty) {
+      final lines = await (_db.select(_db.returnItems)
+        ..where((line) => line.returnId.isIn(returnsById.keys))).get();
+      for (final line in lines) {
+        final product = adjustmentsByProduct.putIfAbsent(
+          line.productId,
+          () => _ProductAggregation(
+            productId: line.productId,
+            name: line.productName,
+            unitName: line.unitName ?? '',
+            quantityValue: 0,
+            quantityScale: line.quantityScale ?? 1,
+            revenue: 0,
+            cost: BigInt.zero,
+          ),
+        );
+        product.revenue -= line.totalAmount - (line.lineTaxAmount ?? 0);
+        if (line.condition == 'resaleable') {
+          product.cost -= line.allocatedInventoryValue ?? BigInt.zero;
+        }
+      }
+      final returnedSales = await (_db.select(sales)..where(
+        (sale) => sale.merchantId.equals(merchantId) &
+            sale.id.isIn(returnsList.map((note) => note.sourceInvoiceId).nonNulls),
+      )).get();
+      final bySaleId = {for (final sale in returnedSales) sale.id: sale};
+      for (final note in returnsList) {
+        final original = bySaleId[note.sourceInvoiceId];
+        final cashier = original?.branchId == note.branchId
+            ? original?.cashierId ?? 'unknown'
+            : 'unknown';
+        final netReturn = note.totalAmount - note.taxAmount;
+        salesByCashierMap.update(
+          cashier,
+          (revenue) => revenue - netReturn,
+          ifAbsent: () => -netReturn,
+        );
+      }
+    }
 
     // 3. Aggregate Top Products
     final topProducts = <ProductSalesItem>[];
     final categorySalesMap = <String, int>{}; // categoryId -> revenue
     final categoryItemCountMap = <String, int>{};
 
-    if (saleIds.isNotEmpty || creditsByProduct.isNotEmpty) {
+    if (saleIds.isNotEmpty || adjustmentsByProduct.isNotEmpty) {
       final itemsList = saleIds.isEmpty
           ? const <SaleItemEntry>[]
           : await (_db.select(
@@ -351,10 +393,8 @@ class ReportRepositoryImpl implements ReportRepository {
 
       for (final it in itemsList) {
         final existing = productMap[it.productId];
-        final lineRevenue = it.lineNetAmount ?? it.totalPrice;
-        final lineCost = it.costPriceSnapshot > 0 && it.quantityScale > 0
-            ? (it.costPriceSnapshot * it.quantityValue) ~/ it.quantityScale
-            : 0;
+        final lineRevenue = it.lineNetAmount ?? (it.totalPrice - (it.lineTaxAmount ?? 0));
+        final lineCost = it.issuedInventoryValue ?? _estimatedLineCost(it);
 
         if (existing == null) {
           productMap[it.productId] = _ProductAggregation(
@@ -373,12 +413,13 @@ class ReportRepositoryImpl implements ReportRepository {
         }
       }
 
-      for (final adjustment in creditsByProduct.values) {
+      for (final adjustment in adjustmentsByProduct.values) {
         final existing = productMap[adjustment.productId];
         if (existing == null) {
           productMap[adjustment.productId] = adjustment;
         } else {
           existing.revenue += adjustment.revenue;
+          existing.cost += adjustment.cost;
         }
       }
 
@@ -386,6 +427,7 @@ class ReportRepositoryImpl implements ReportRepository {
         ..sort((a, b) => b.revenue.compareTo(a.revenue));
 
       for (final p in sortedProducts.take(20)) {
+        final cost = _costInMinorUnits(p.cost);
         topProducts.add(
           ProductSalesItem(
             productId: p.productId,
@@ -393,8 +435,8 @@ class ReportRepositoryImpl implements ReportRepository {
             unitName: p.unitName,
             quantitySold: Quantity(p.quantityValue, scale: p.quantityScale),
             totalRevenue: Money(p.revenue),
-            estimatedCost: Money(p.cost),
-            estimatedProfit: Money(p.revenue - p.cost),
+            estimatedCost: Money(cost),
+            estimatedProfit: Money(p.revenue - cost),
           ),
         );
       }
@@ -452,7 +494,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final payments = await (_db.select(_db.payments)
           ..where((p) {
             var predicate = p.merchantId.equals(merchantId) &
-                p.createdAt.isBetweenValues(startDate, endDate);
+                _within(p.createdAt, startDate, endDate);
             if (branchId != null) {
               predicate = predicate & p.branchId.equals(branchId);
             }
@@ -467,11 +509,13 @@ class ReportRepositoryImpl implements ReportRepository {
       paymentBreakdown[m] = Money(current.minorUnits + p.amount);
     }
 
+    final net = _netSales(salesList, returnsList, priceCredits, taxCredits);
     return SalesReport(
       startDate: startDate,
       endDate: endDate,
       grossSales: Money(grossSalesMinor),
-      netSales: Money(netSalesMinor),
+      netSales: Money(net.revenue),
+      netTax: Money(net.tax),
       totalDiscounts: Money(discountsMinor),
       salePriceCredits: Money(priceCredits),
       totalRefunds: Money(refundsTotalMinor),
@@ -482,7 +526,7 @@ class ReportRepositoryImpl implements ReportRepository {
       salesByStaff: salesByStaff,
       paymentBreakdown: paymentBreakdown,
     );
-  }
+  });
 
   @override
   Future<InventoryValuationReport> getInventoryValuationReport({
@@ -706,7 +750,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final salesQuery = _db.select(_db.sales)
       ..where((s) {
         var predicate = s.merchantId.equals(merchantId) &
-            s.createdAt.isBetweenValues(startDate, endDate) &
+            _within(s.createdAt, startDate, endDate) &
             s.status.isNotIn(['cancelled']);
         if (branchId != null) {
           predicate = predicate & s.branchId.equals(branchId);
@@ -715,36 +759,11 @@ class ReportRepositoryImpl implements ReportRepository {
       });
     final salesList = await salesQuery.get();
 
-    var netSalesMinor = 0;
-    final saleIds = <String>[];
-    for (final s in salesList) {
-      netSalesMinor += s.totalAmount;
-      saleIds.add(s.id);
-    }
-
-    // 2. Fetch Cost of Goods Sold
-    var postedCogs = BigInt.zero;
-    if (saleIds.isNotEmpty) {
-      final itemsQuery = _db.select(_db.saleItems)
-        ..where((i) => i.saleId.isIn(saleIds));
-      final itemsList = await itemsQuery.get();
-
-      for (final it in itemsList) {
-        if (it.issuedInventoryValue case final issued?) {
-          postedCogs += issued;
-        } else if (it.costPriceSnapshot > 0 && it.quantityScale > 0) {
-          final lineCost =
-              (it.costPriceSnapshot * it.quantityValue) ~/ it.quantityScale;
-          postedCogs += StockValuation.fromMinorUnits(lineCost);
-        }
-      }
-    }
-
     // 3. Fetch Operating Expenses
     final expensesQuery = _db.select(_db.expenses)
       ..where((e) {
         var predicate = e.merchantId.equals(merchantId) &
-            e.expenseDate.isBetweenValues(startDate, endDate);
+            _within(e.expenseDate, startDate, endDate);
         if (branchId != null) {
           predicate = predicate & e.branchId.equals(branchId);
         }
@@ -757,30 +776,62 @@ class ReportRepositoryImpl implements ReportRepository {
       expensesMinor += e.amount;
     }
 
-    final priceCredits = await salePriceCreditsInRange(
+    final priceAdjustments = await invoicePriceAdjustmentsInRange(
       _db,
       merchantId: merchantId,
       branchId: branchId,
+      invoiceKind: 'sale',
       start: startDate,
       end: endDate,
     );
     final returnNote = _db.returns;
+    final salesReturns = await (_db.select(returnNote)..where(
+      (note) => _saleReturnScope(note, merchantId, branchId) & _within(note.createdAt, startDate, endDate),
+    )).get();
+    return _calculateProfit(
+      merchantId: merchantId,
+      branchId: branchId,
+      startDate: startDate,
+      endDate: endDate,
+      saleIds: [for (final sale in salesList) sale.id],
+      net: _netSales(salesList, salesReturns, priceAdjustments.credits, priceAdjustments.taxCredits),
+      expensesMinor: expensesMinor,
+    );
+  });
+
+  Future<ProfitLossReport> _calculateProfit({
+    required String merchantId,
+    required String? branchId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required List<String> saleIds,
+    required ({int revenue, int tax}) net,
+    required int expensesMinor,
+  }) async {
+    // 2. Fetch Cost of Goods Sold
+    var postedCogs = BigInt.zero;
+    var hasEstimatedCosts = false;
+    if (saleIds.isNotEmpty) {
+      final itemsQuery = _db.select(_db.saleItems)
+        ..where((i) => i.saleId.isIn(saleIds));
+      final itemsList = await itemsQuery.get();
+
+      for (final it in itemsList) {
+        if (it.issuedInventoryValue case final issued?) {
+          postedCogs += issued;
+        } else {
+          hasEstimatedCosts = true;
+          postedCogs += _estimatedLineCost(it);
+        }
+      }
+    }
+
+    final returnNote = _db.returns;
     final returnLines = _db.returnItems;
-    final returnBranchScope =
-        returnNote.merchantId.equals(merchantId) &
-        returnNote.returnType.equals('sale_return') &
-        (branchId == null
-            ? const Constant(true)
-            : returnNote.branchId.equals(branchId));
+    final returnBranchScope = _saleReturnScope(returnNote, merchantId, branchId);
     final returnScope =
         returnBranchScope &
-        returnNote.createdAt.isBetweenValues(startDate, endDate);
-    final salesReturns = await (_db.select(
-      returnNote,
-    )..where((_) => returnScope)).get();
-    for (final note in salesReturns) {
-      netSalesMinor -= note.totalAmount;
-    }
+        _within(returnNote.createdAt, startDate, endDate);
     final resaleable =
         await (_db.select(returnLines).join([
               innerJoin(
@@ -789,12 +840,16 @@ class ReportRepositoryImpl implements ReportRepository {
               ),
             ])..where(
               returnScope &
-                  returnLines.condition.equals('resaleable') &
-                  returnLines.allocatedInventoryValue.isNotNull(),
+                  returnLines.condition.equals('resaleable'),
             ))
             .get();
     for (final row in resaleable) {
-      postedCogs -= row.readTable(returnLines).allocatedInventoryValue!;
+      final value = row.readTable(returnLines).allocatedInventoryValue;
+      if (value == null) {
+        hasEstimatedCosts = true;
+      } else {
+        postedCogs -= value;
+      }
     }
     final revisions = _db.invoiceRevisions;
     final revaluation = _db.stockMovements;
@@ -807,7 +862,7 @@ class ReportRepositoryImpl implements ReportRepository {
             ])..where(
               revisions.merchantId.equals(merchantId) &
                   revisions.invoiceKind.equals('purchase') &
-                  revisions.createdAt.isBetweenValues(startDate, endDate) &
+                  _within(revisions.createdAt, startDate, endDate) &
                   revisions.creditAmount.isNotNull() &
                   revisions.taxCreditAmount.isNotNull() &
                   revaluation.merchantId.equalsExp(revisions.merchantId) &
@@ -845,7 +900,7 @@ class ReportRepositoryImpl implements ReportRepository {
               ),
             ])..where(
               returnBranchScope &
-                  revaluation.createdAt.isBetweenValues(startDate, endDate) &
+                  _within(revaluation.createdAt, startDate, endDate) &
                   revaluation.merchantId.equalsExp(returnNote.merchantId) &
                   revaluation.branchId.equalsExp(returnNote.branchId) &
                   revaluation.productId.equalsExp(returnLines.productId) &
@@ -865,12 +920,10 @@ class ReportRepositoryImpl implements ReportRepository {
     return ProfitLossReport.calculate(
       startDate: startDate,
       endDate: endDate,
-      netSalesRevenue: Money(netSalesMinor - priceCredits),
-      costOfGoodsSold: Money(
-        postedCogs.isNegative
-            ? -StockValuation.toMinorUnits(-postedCogs)
-            : StockValuation.toMinorUnits(postedCogs),
-      ),
+      netSalesRevenue: Money(net.revenue),
+      netTax: Money(net.tax),
+      hasEstimatedCosts: hasEstimatedCosts,
+      costOfGoodsSold: Money(_costInMinorUnits(postedCogs)),
       purchasePriceCostCredit: Money(
         StockValuation.toMinorUnits(soldCostCredit),
       ),
@@ -879,7 +932,7 @@ class ReportRepositoryImpl implements ReportRepository {
       ),
       operatingExpenses: Money(expensesMinor),
     );
-  });
+  }
 }
 
 class _ProductAggregation {
@@ -889,7 +942,7 @@ class _ProductAggregation {
   int quantityValue;
   final int quantityScale;
   int revenue;
-  int cost;
+  BigInt cost;
 
   _ProductAggregation({
     required this.productId,
@@ -901,3 +954,45 @@ class _ProductAggregation {
     required this.cost,
   });
 }
+
+Expression<bool> _within(Expression<DateTime> column, DateTime start, DateTime end) =>
+    column.isBiggerOrEqualValue(start.toUtc()) & column.isSmallerThanValue(end.toUtc());
+
+Expression<bool> _saleReturnScope(Returns note, String merchantId, String? branchId) =>
+    note.merchantId.equals(merchantId) &
+    note.returnType.equals('sale_return') &
+    (branchId == null ? const Constant(true) : note.branchId.equals(branchId));
+
+({int revenue, int tax}) _netSales(
+  List<SaleEntry> sales,
+  List<ReturnEntry> returns,
+  int grossCredits,
+  int taxCredits,
+) {
+  var gross = -grossCredits;
+  var tax = -taxCredits;
+  for (final sale in sales) {
+    gross += sale.totalAmount;
+    tax += sale.taxAmount;
+  }
+  for (final returned in returns) {
+    gross -= returned.totalAmount;
+    tax -= returned.taxAmount;
+  }
+  return (revenue: gross - tax, tax: tax);
+}
+
+BigInt _estimatedLineCost(SaleItemEntry line) {
+  if (line.costPriceSnapshot <= 0 || line.quantityScale <= 0 || line.quantityValue <= 0 || line.baseUnitMultiplier <= 0) {
+    return BigInt.zero;
+  }
+  return StockValuation.roundRatio(
+    StockValuation.fromMinorUnits(line.costPriceSnapshot) *
+        BigInt.from(line.quantityValue) * BigInt.from(line.baseUnitMultiplier),
+    BigInt.from(line.quantityScale),
+  );
+}
+
+int _costInMinorUnits(BigInt cost) => cost.isNegative
+    ? -StockValuation.toMinorUnits(-cost)
+    : StockValuation.toMinorUnits(cost);

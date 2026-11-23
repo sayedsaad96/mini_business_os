@@ -72,6 +72,7 @@ class SalesReport extends Equatable {
   final DateTime endDate;
   final Money grossSales;
   final Money netSales;
+  final Money netTax;
   final Money totalDiscounts;
   final Money salePriceCredits;
   final Money totalRefunds;
@@ -87,6 +88,7 @@ class SalesReport extends Equatable {
     required this.endDate,
     required this.grossSales,
     required this.netSales,
+    this.netTax = const Money(0),
     required this.totalDiscounts,
     this.salePriceCredits = const Money(0),
     required this.totalRefunds,
@@ -124,6 +126,7 @@ class SalesReport extends Equatable {
         endDate,
         grossSales,
         netSales,
+        netTax,
         totalDiscounts,
         salePriceCredits,
         totalRefunds,

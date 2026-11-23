@@ -1137,9 +1137,10 @@ void main() {
       startDate: firstDay,
       endDate: DateTime(lastDay.year, lastDay.month, lastDay.day + 1),
     );
-    expect(report.netSales, const Money(1650));
+    expect(report.netSales, const Money(1500));
+    expect(report.netTax, const Money(150));
     expect(report.averageInvoiceValue, const Money(2200));
-    expect(report.salesByStaff.single.totalRevenue, const Money(1650));
+    expect(report.salesByStaff.single.totalRevenue, const Money(1500));
     expect(report.topProducts.single.totalRevenue, const Money(1500));
     expect(report.salesByCategory.single.totalRevenue, const Money(1500));
     final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
@@ -2597,7 +2598,7 @@ void main() {
           merchantId: 'merchant',
           branchId: 'branch',
           startDate: reportStart,
-          endDate: date,
+          endDate: date.add(const Duration(seconds: 1)),
         );
         expect(report.costOfGoodsSold, Money(sold * 1000));
         expect(report.purchasePriceCostCredit, Money(sold * 250));
@@ -2606,7 +2607,7 @@ void main() {
           merchantId: 'merchant',
           branchId: 'branch',
           startDate: reportStart,
-          endDate: date.subtract(const Duration(seconds: 1)),
+          endDate: date,
         );
         expect(beforeCorrection.purchasePriceCostCredit, Money.zero());
 
@@ -2621,7 +2622,7 @@ void main() {
           merchantId: 'merchant',
           branchId: 'branch',
           startDate: reportStart,
-          endDate: date,
+          endDate: date.add(const Duration(seconds: 1)),
         );
         expect(restored, report);
 
@@ -2766,7 +2767,7 @@ void main() {
       merchantId: 'merchant',
       branchId: 'branch',
       startDate: reportStart,
-      endDate: adjustment.createdAt,
+      endDate: adjustment.createdAt.add(const Duration(seconds: 1)),
     );
     expect(report.costOfGoodsSold, const Money(2000));
     expect(report.purchasePriceCostCredit, const Money(500));
@@ -2774,7 +2775,7 @@ void main() {
       merchantId: 'merchant',
       branchId: 'branch',
       startDate: reportStart,
-      endDate: adjustment.createdAt.subtract(const Duration(seconds: 1)),
+      endDate: adjustment.createdAt,
     );
     expect(before.purchasePriceCostCredit, Money.zero());
     final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
@@ -2793,7 +2794,7 @@ void main() {
         merchantId: 'merchant',
         branchId: 'branch',
         startDate: reportStart,
-        endDate: adjustment.createdAt,
+        endDate: adjustment.createdAt.add(const Duration(seconds: 1)),
       ),
       report,
     );
@@ -2966,7 +2967,7 @@ void main() {
       merchantId: 'merchant',
       branchId: 'branch',
       startDate: DateTime(2026, 11, 19),
-      endDate: DateTime.now(),
+      endDate: DateTime.now().add(const Duration(seconds: 1)),
     );
     expect(report.costOfGoodsSold, const Money(2400));
     expect(report.purchasePriceCostCredit, const Money(600));
@@ -3089,7 +3090,7 @@ void main() {
         merchantId: 'merchant',
         branchId: 'branch',
         startDate: DateTime(2026, 11, 19),
-        endDate: record.createdAt,
+        endDate: record.createdAt.add(const Duration(seconds: 1)),
       );
       expect(report.netSalesRevenue, const Money(2000));
       expect(report.costOfGoodsSold, const Money(1000));
@@ -3100,7 +3101,7 @@ void main() {
         merchantId: 'merchant',
         branchId: 'branch',
         startDate: record.createdAt,
-        endDate: record.createdAt,
+        endDate: record.createdAt.add(const Duration(seconds: 1)),
       );
       expect(returnPeriod.costOfGoodsSold, const Money(-1400));
       expect(returnPeriod.purchasePriceCostCredit, Money.zero());
@@ -3304,7 +3305,7 @@ void main() {
             merchantId: 'merchant',
             branchId: 'branch',
             startDate: date,
-            endDate: date,
+            endDate: date.add(const Duration(seconds: 1)),
           )).returnedPurchasePriceCostCredit;
       expect(await offsetOn(returns.single.createdAt), Money.zero());
       expect(await offsetOn(added.single.createdAt), const Money(250));

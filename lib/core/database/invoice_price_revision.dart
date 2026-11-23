@@ -40,7 +40,7 @@ Future<int> salePriceCreditsInRange(
   end: end,
 )).credits;
 
-Future<({int credits, int refunds})> invoicePriceAdjustmentsInRange(
+Future<({int credits, int taxCredits, int refunds})> invoicePriceAdjustmentsInRange(
   AppDatabase db, {
   required String merchantId,
   String? branchId,
@@ -50,20 +50,22 @@ Future<({int credits, int refunds})> invoicePriceAdjustmentsInRange(
 }) async {
   final revisions = db.invoiceRevisions;
   final credits = revisions.creditAmount.sum();
+  final taxCredits = revisions.taxCreditAmount.sum();
   final refunds = revisions.refundAmount.sum();
   final row =
       await (db.selectOnly(revisions)
-            ..addColumns([credits, refunds])
+            ..addColumns([credits, taxCredits, refunds])
             ..where(
               revisions.merchantId.equals(merchantId) &
                   revisions.invoiceKind.equals(invoiceKind) &
-                  revisions.createdAt.isBetweenValues(start, end) &
+                  revisions.createdAt.isBiggerOrEqualValue(start.toUtc()) &
+                  revisions.createdAt.isSmallerThanValue(end.toUtc()) &
                   (branchId == null
                       ? const Constant(true)
                       : revisions.branchId.equals(branchId)),
             ))
           .getSingle();
-  return (credits: row.read(credits) ?? 0, refunds: row.read(refunds) ?? 0);
+  return (credits: row.read(credits) ?? 0, taxCredits: row.read(taxCredits) ?? 0, refunds: row.read(refunds) ?? 0);
 }
 
 Future<({SaleEntry sale, List<SaleItemEntry> items})> loadEffectiveSalePrices(

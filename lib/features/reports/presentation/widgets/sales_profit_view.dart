@@ -56,6 +56,10 @@ class SalesProfitView extends StatelessWidget {
               ),
             ],
           ),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text('صافي ضريبة المبيعات ${report.netTax.formatted}'),
+          ),
           if (report.salePriceCredits.isPositive)
             Padding(
               padding: const EdgeInsets.only(top: 12),

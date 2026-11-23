@@ -48,13 +48,17 @@ class DailyClosingView extends StatelessWidget {
                 accentColor: AppTheme.roseDanger,
               ),
               ReportKpiCard(
-                title: 'مجمل الربح التقديري',
+                title: summary.hasEstimatedCosts ? 'مجمل الربح التقديري' : 'مجمل الربح',
                 value: summary.estimatedGrossProfit.formatted,
                 subtitle: 'صافي بعد المصروفات: ${summary.netProfitAfterExpenses.formatted}',
                 icon: Icons.trending_up_rounded,
                 accentColor: const Color(0xFF0284C7),
               ),
             ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text('صافي ضريبة المبيعات ${summary.netTax.formatted}'),
           ),
           if (summary.salePriceCredits.isPositive)
             Padding(

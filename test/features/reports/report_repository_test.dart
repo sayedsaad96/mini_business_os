@@ -217,6 +217,107 @@ void main() {
   });
 
   group('ReportRepositoryImpl Integration Tests', () {
+    test('reports reconcile taxed sales and returns before next midnight', () async {
+      await db.update(db.sales).write(const SalesCompanion(
+        discountAmount: Value(0),
+        totalAmount: Value(11400),
+        taxAmount: Value(1400),
+      ));
+      final after = DateTime(today.year, today.month, today.day + 1);
+      final original = await db.select(db.sales).getSingle();
+      await db.into(db.sales).insert(original.copyWith(
+        id: 'next-sale',
+        invoiceNumber: 'NEXT',
+        createdAt: after,
+      ));
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'tax-other-branch',
+        merchantId: merchantId,
+        branchCode: 'TAX-OTHER',
+        name: 'Other branch',
+      ));
+      await db.into(db.customers).insert(CustomersCompanion.insert(
+        id: 'other-customer',
+        merchantId: merchantId,
+        branchId: const Value('tax-other-branch'),
+        name: 'Other customer',
+      ));
+      await db.into(db.sales).insert(original.copyWith(
+        id: 'other-sale',
+        invoiceNumber: 'OTHER',
+        branchId: 'tax-other-branch',
+        customerId: 'other-customer',
+      ));
+      await db.update(db.saleItems).write(SaleItemsCompanion(
+        lineNetAmount: const Value(10000),
+        issuedInventoryValue: Value(BigInt.from(600000)),
+      ));
+      await db.into(db.returns).insert(ReturnsCompanion.insert(
+        id: 'return-1',
+        merchantId: merchantId,
+        branchId: branchId,
+        returnNumber: 'RET-1',
+        returnType: 'sale_return',
+        sourceInvoiceId: const Value('sale-1'),
+        subtotal: 2000,
+        taxAmount: const Value(280),
+        totalAmount: 2280,
+        refundMethod: 'customer_balance',
+        createdAt: Value(today),
+      ));
+      await db.into(db.returnItems).insert(ReturnItemsCompanion.insert(
+        id: 'return-line',
+        returnId: 'return-1',
+        productId: 'p-tea',
+        productName: 'Tea',
+        quantity: 1,
+        quantityScale: const Value(1),
+        allocatedInventoryValue: Value(BigInt.from(300000)),
+        unitCost: 3000,
+        unitPrice: 2000,
+        lineTaxAmount: const Value(280),
+        totalAmount: 2280,
+      ));
+      final start = DateTime(today.year, today.month, today.day);
+      final sales = await repo.getSalesReport(
+        merchantId: merchantId, branchId: branchId, startDate: start, endDate: after,
+      );
+      final closing = await repo.getDailyClosingSummary(
+        merchantId: merchantId, branchId: branchId, date: today,
+      );
+      final profit = await repo.getProfitLossReport(
+        merchantId: merchantId, branchId: branchId, startDate: start, endDate: after,
+      );
+      expect(sales.invoicesCount, 1);
+      expect(sales.netSales.minorUnits, 8000);
+      expect(closing.netSales, sales.netSales);
+      expect(profit.netSalesRevenue, sales.netSales);
+      expect(sales.netTax.minorUnits, 1120);
+      expect(closing.netTax, sales.netTax);
+      expect(profit.netTax, sales.netTax);
+      expect(sales.totalRefunds.minorUnits, 2280);
+      expect(sales.salesByStaff.single.totalRevenue, sales.netSales);
+      expect(sales.topProducts.single.totalRevenue, sales.netSales);
+      expect(sales.topProducts.single.estimatedCost, profit.costOfGoodsSold);
+      expect(profit.costOfGoodsSold.minorUnits, 3000);
+      expect(closing.estimatedCostOfGoods, profit.costOfGoodsSold);
+      expect(closing.estimatedGrossProfit, profit.grossProfit);
+      expect(closing.hasEstimatedCosts, isFalse);
+      expect(profit.hasEstimatedCosts, isFalse);
+      final sameWindowUtc = await repo.getProfitLossReport(
+        merchantId: merchantId,
+        branchId: branchId,
+        startDate: start.toUtc(),
+        endDate: after.toUtc(),
+      );
+      expect(sameWindowUtc.netSalesRevenue, profit.netSalesRevenue);
+      expect(sameWindowUtc.netTax, profit.netTax);
+      final taxRow = 'صافي ضريبة المبيعات,${sales.netTax.formatted}';
+      expect(csvService.exportSalesReport(sales), contains(taxRow));
+      expect(csvService.exportDailyClosing(closing), contains(taxRow));
+      expect(csvService.exportProfitLoss(profit), contains(taxRow));
+    });
+
     test('getDailyClosingSummary correctly aggregates sales, cogs, profit, expenses and shift', () async {
       final summary = await repo.getDailyClosingSummary(
         merchantId: merchantId,
@@ -234,6 +335,7 @@ void main() {
 
       // COGS = 2 * 40.00 = 80.00 EGP (8,000 cents)
       expect(summary.estimatedCostOfGoods.minorUnits, 8000);
+      expect(summary.hasEstimatedCosts, isTrue);
       // Gross Profit = 95.00 - 80.00 = 15.00 EGP (1,500 cents)
       expect(summary.estimatedGrossProfit.minorUnits, 1500);
       // Net Profit = 15.00 - 15.00 = 0.00 EGP (0 cents)

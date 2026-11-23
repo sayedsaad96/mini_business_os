@@ -31,14 +31,16 @@ class ProfitLossView extends StatelessWidget {
               ReportKpiCard(
                 title: 'صافي إيراد المبيعات',
                 value: report.netSalesRevenue.formatted,
-                subtitle: 'إجمالي المقبوضات بعد الخصم',
+                subtitle: 'بعد الخصومات والمرتجعات، دون الضريبة',
                 icon: Icons.point_of_sale_rounded,
                 accentColor: AppTheme.slatePrimary,
               ),
               ReportKpiCard(
                 title: 'تكلفة البضاعة المباعة (COGS)',
                 value: report.costOfGoodsSold.formatted,
-                subtitle: 'تكلفة الشراء الفعلية للسلع',
+                subtitle: report.hasEstimatedCosts
+                    ? 'تتضمن تقديرًا لقيود قديمة'
+                    : 'من تكلفة المخزون المسجّلة',
                 icon: Icons.shopping_basket_rounded,
                 accentColor: const Color(0xFF6366F1),
               ),
@@ -95,6 +97,7 @@ class ProfitLossView extends StatelessWidget {
                     isPositive: true,
                     isBold: true,
                   ),
+                  Text('صافي ضريبة المبيعات ${report.netTax.formatted}'),
                   const Divider(height: 16),
 
                   _buildWaterfallRow(

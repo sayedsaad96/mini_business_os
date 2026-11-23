@@ -10,6 +10,7 @@ class DailyClosingSummary extends Equatable {
   // Sales Volume
   final Money grossSales;
   final Money netSales;
+  final Money netTax;
   final Money totalDiscounts;
   final Money salePriceCredits;
   final Money salePriceRefunds;
@@ -40,6 +41,7 @@ class DailyClosingSummary extends Equatable {
   final Money estimatedCostOfGoods;
   final Money estimatedGrossProfit;
   final Money netProfitAfterExpenses;
+  final bool hasEstimatedCosts;
 
   const DailyClosingSummary({
     required this.merchantId,
@@ -47,6 +49,7 @@ class DailyClosingSummary extends Equatable {
     required this.date,
     required this.grossSales,
     required this.netSales,
+    this.netTax = const Money(0),
     required this.totalDiscounts,
     this.salePriceCredits = const Money(0),
     this.salePriceRefunds = const Money(0),
@@ -69,6 +72,7 @@ class DailyClosingSummary extends Equatable {
     required this.estimatedCostOfGoods,
     required this.estimatedGrossProfit,
     required this.netProfitAfterExpenses,
+    this.hasEstimatedCosts = false,
   });
 
   factory DailyClosingSummary.empty({
@@ -111,6 +115,7 @@ class DailyClosingSummary extends Equatable {
         date,
         grossSales,
         netSales,
+        netTax,
         totalDiscounts,
         salePriceCredits,
         salePriceRefunds,
@@ -133,5 +138,6 @@ class DailyClosingSummary extends Equatable {
         estimatedCostOfGoods,
         estimatedGrossProfit,
         netProfitAfterExpenses,
+        hasEstimatedCosts,
       ];
 }

@@ -12,7 +12,7 @@ abstract class ReportRepository {
     required DateTime date,
   });
 
-  /// Fetches sales performance, top products, categories and cashier breakdown
+  /// Fetches sales starting at [startDate] and ending before [endDate].
   Future<SalesReport> getSalesReport({
     required String merchantId,
     String? branchId,
@@ -32,7 +32,7 @@ abstract class ReportRepository {
     String? branchId,
   });
 
-  /// Computes revenue, cost of goods sold, gross profit and net operating profit
+  /// Computes financial results starting at [startDate] and ending before [endDate].
   Future<ProfitLossReport> getProfitLossReport({
     required String merchantId,
     String? branchId,

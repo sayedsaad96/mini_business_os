@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/profit_loss_report.dart';
 import '../../domain/models/sales_report.dart';
 
 /// RFC-4180 compliant CSV generator with UTF-8 Byte Order Mark (BOM)
@@ -47,6 +48,7 @@ class CsvExportService {
       buffer.write(_toCsvLine(['المسترد من تصحيح أسعار الشراء', s.purchasePriceRefunds.formatted]));
     }
     buffer.write(_toCsvLine(['صافي المبيعات (Net)', s.netSales.formatted]));
+    buffer.write(_toCsvLine(['صافي ضريبة المبيعات', s.netTax.formatted]));
     buffer.write(_toCsvLine(['إجمالي المرتجعات', s.totalRefunds.formatted]));
     buffer.write(_toCsvLine(['عدد فواتير البيع', s.salesCount]));
     buffer.write(_toCsvLine(['متوسط قيمة الفاتورة عند الإصدار', s.averageInvoiceValue.formatted]));
@@ -69,9 +71,12 @@ class CsvExportService {
     buffer.write(_toCsvLine(['عجز / زيادة النقدية', s.cashVariance.formatted]));
     buffer.write(_toCsvLine([]));
 
-    buffer.write(_toCsvLine(['مؤشرات الربحية التقديرية', 'المبلغ']));
-    buffer.write(_toCsvLine(['تكلفة البضاعة المباعة التقديرية (COGS)', s.estimatedCostOfGoods.formatted]));
-    buffer.write(_toCsvLine(['مجمل الربح التقديري (Gross Profit)', s.estimatedGrossProfit.formatted]));
+    buffer.write(_toCsvLine(['مؤشرات الربحية', 'المبلغ']));
+    buffer.write(_toCsvLine([
+      s.hasEstimatedCosts ? 'تكلفة البضاعة المباعة (تقديرية)' : 'تكلفة البضاعة المباعة',
+      s.estimatedCostOfGoods.formatted,
+    ]));
+    buffer.write(_toCsvLine(['مجمل الربح', s.estimatedGrossProfit.formatted]));
     buffer.write(_toCsvLine(['صافي الربح بعد المصروفات (Net Profit)', s.netProfitAfterExpenses.formatted]));
 
     return buffer.toString();
@@ -86,7 +91,7 @@ class CsvExportService {
       'الفترة من',
       _dateFormatter.format(report.startDate),
       'إلى',
-      _dateFormatter.format(report.endDate),
+      _dateFormatter.format(report.endDate.subtract(const Duration(microseconds: 1))),
     ]));
     buffer.write(_toCsvLine([]));
 
@@ -97,6 +102,7 @@ class CsvExportService {
       buffer.write(_toCsvLine(['تصحيحات أسعار البيع', report.salePriceCredits.formatted]));
     }
     buffer.write(_toCsvLine(['صافي المبيعات', report.netSales.formatted]));
+    buffer.write(_toCsvLine(['صافي ضريبة المبيعات', report.netTax.formatted]));
     buffer.write(_toCsvLine(['إجمالي المرتجعات', report.totalRefunds.formatted]));
     buffer.write(_toCsvLine(['عدد الفواتير', report.invoicesCount]));
     buffer.write(_toCsvLine(['متوسط الفاتورة عند الإصدار', report.averageInvoiceValue.formatted]));
@@ -128,6 +134,35 @@ class CsvExportService {
       buffer.write(_toCsvLine([staff.staffName, staff.invoicesCount, staff.totalRevenue.formatted]));
     }
 
+    return buffer.toString();
+  }
+
+  String exportProfitLoss(ProfitLossReport report) {
+    final buffer = StringBuffer(utf8Bom)
+      ..write(_toCsvLine(['تقرير الأرباح والخسائر']))
+      ..write(_toCsvLine([
+        'الفترة من',
+        _dateFormatter.format(report.startDate),
+        'إلى',
+        _dateFormatter.format(report.endDate.subtract(const Duration(microseconds: 1))),
+      ]))
+      ..write(_toCsvLine(['البند', 'القيمة']))
+      ..write(_toCsvLine(['صافي إيراد المبيعات', report.netSalesRevenue.formatted]))
+      ..write(_toCsvLine(['صافي ضريبة المبيعات', report.netTax.formatted]))
+      ..write(_toCsvLine([
+        report.hasEstimatedCosts ? 'تكلفة البضاعة المباعة (تقديرية)' : 'تكلفة البضاعة المباعة',
+        report.costOfGoodsSold.formatted,
+      ]));
+    if (report.purchasePriceCostCredit.isPositive) {
+      buffer.write(_toCsvLine(['تخفيض تكلفة البضاعة المباعة', report.purchasePriceCostCredit.formatted]));
+    }
+    if (report.returnedPurchasePriceCostCredit.isPositive) {
+      buffer.write(_toCsvLine(['تسوية تخفيض التكلفة للبضاعة المرتجعة', report.returnedPurchasePriceCostCredit.formatted]));
+    }
+    buffer
+      ..write(_toCsvLine(['مجمل الربح', report.grossProfit.formatted]))
+      ..write(_toCsvLine(['المصروفات التشغيلية', report.operatingExpenses.formatted]))
+      ..write(_toCsvLine(['صافي الربح', report.netProfit.formatted]));
     return buffer.toString();
   }
 

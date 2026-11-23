@@ -30,14 +30,16 @@ extension ReportDateFilterTypeX on ReportDateFilterType {
 
 class ReportDateRange extends Equatable {
   final ReportDateFilterType type;
-  final DateTime start;
-  final DateTime end;
+  final DateTime startInclusive;
+  final DateTime endExclusive;
 
   const ReportDateRange({
     required this.type,
-    required this.start,
-    required this.end,
+    required this.startInclusive,
+    required this.endExclusive,
   });
+
+  DateTime get lastDay => _calendarDay(endExclusive, dayOffset: -1);
 
   factory ReportDateRange.fromType(
     ReportDateFilterType type, {
@@ -46,51 +48,51 @@ class ReportDateRange extends Equatable {
     DateTime? nowOverride,
   }) {
     final now = nowOverride ?? DateTime.now();
+    final firstOfMonth = _calendarDay(now, day: 1);
+    final start = switch (type) {
+      ReportDateFilterType.today => _calendarDay(now),
+      ReportDateFilterType.yesterday => _calendarDay(now, dayOffset: -1),
+      ReportDateFilterType.thisWeek => _calendarDay(
+        now,
+        dayOffset: -(now.weekday % 7),
+      ),
+      ReportDateFilterType.thisMonth => firstOfMonth,
+      ReportDateFilterType.lastMonth => _calendarDay(
+        now,
+        day: 1,
+        monthOffset: -1,
+      ),
+      ReportDateFilterType.custom => _calendarDay(customStart ?? now),
+    };
+    final end = switch (type) {
+      ReportDateFilterType.yesterday => _calendarDay(now),
+      ReportDateFilterType.lastMonth => firstOfMonth,
+      ReportDateFilterType.custom => _calendarDay(
+        customEnd ?? now,
+        dayOffset: 1,
+      ),
+      _ => _calendarDay(now, dayOffset: 1),
+    };
+    return ReportDateRange(
+      type: type,
+      startInclusive: start,
+      endExclusive: end,
+    );
+  }
 
-    switch (type) {
-      case ReportDateFilterType.today:
-        final start = DateTime(now.year, now.month, now.day);
-        final end = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
-        return ReportDateRange(type: type, start: start, end: end);
-
-      case ReportDateFilterType.yesterday:
-        final yesterday = now.subtract(const Duration(days: 1));
-        final start = DateTime(yesterday.year, yesterday.month, yesterday.day);
-        final end = DateTime(yesterday.year, yesterday.month, yesterday.day, 23, 59, 59, 999);
-        return ReportDateRange(type: type, start: start, end: end);
-
-      case ReportDateFilterType.thisWeek:
-        final startOfWeek = DateTime(now.year, now.month, now.day).subtract(Duration(days: (now.weekday % 7)));
-        final end = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
-        return ReportDateRange(type: type, start: startOfWeek, end: end);
-
-      case ReportDateFilterType.thisMonth:
-        final start = DateTime(now.year, now.month, 1);
-        final end = DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
-        return ReportDateRange(type: type, start: start, end: end);
-
-      case ReportDateFilterType.lastMonth:
-        final firstDayOfCurrentMonth = DateTime(now.year, now.month, 1);
-        final lastDayOfLastMonth = firstDayOfCurrentMonth.subtract(const Duration(days: 1));
-        final startOfLastMonth = DateTime(lastDayOfLastMonth.year, lastDayOfLastMonth.month, 1);
-        final endOfLastMonth = DateTime(
-          lastDayOfLastMonth.year,
-          lastDayOfLastMonth.month,
-          lastDayOfLastMonth.day,
-          23,
-          59,
-          59,
-          999,
-        );
-        return ReportDateRange(type: type, start: startOfLastMonth, end: endOfLastMonth);
-
-      case ReportDateFilterType.custom:
-        final start = customStart ?? DateTime(now.year, now.month, now.day);
-        final end = customEnd ?? DateTime(now.year, now.month, now.day, 23, 59, 59, 999);
-        return ReportDateRange(type: type, start: start, end: end);
-    }
+  static DateTime _calendarDay(
+    DateTime date, {
+    int? day,
+    int dayOffset = 0,
+    int monthOffset = 0,
+  }) {
+    final month = date.month + monthOffset;
+    final dayOfMonth = (day ?? date.day) + dayOffset;
+    return date.isUtc
+        ? DateTime.utc(date.year, month, dayOfMonth)
+        : DateTime(date.year, month, dayOfMonth);
   }
 
   @override
-  List<Object?> get props => [type, start, end];
+  List<Object?> get props => [type, startInclusive, endExclusive];
 }
