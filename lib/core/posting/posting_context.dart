@@ -12,6 +12,7 @@ const invoiceNotesCorrectionAction = 'invoice.notes.correct';
 const salePriceCreditAction = 'sale.price.credit';
 const purchasePriceCreditAction = 'purchase.price.credit';
 const historicalReturnPriceCreditAction = 'sale.return.historical_cost_credit';
+const branchBusinessTimeChangeAction = 'branch.business_time.change';
 
 bool isInvoicePriceCreditAction(String action) =>
     action == salePriceCreditAction || action == purchasePriceCreditAction;

@@ -101,7 +101,11 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
         return;
       }
       total += BigInt.from(amount.minorUnits);
-      drafts.add(PaymentInstallmentDraft(amount: amount, dueDate: row.date));
+      drafts.add(PaymentInstallmentDraft(
+        amount: amount,
+        dueDate: row.date,
+        calendarDate: true,
+      ));
     }
     if (total != BigInt.from(target.outstanding.minorUnits)) {
       setState(() => error = 'يجب أن يساوي مجموع الأقساط المبلغ المستحق');

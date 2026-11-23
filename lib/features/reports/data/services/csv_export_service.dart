@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../../../core/time/business_time_zone.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
@@ -12,6 +13,11 @@ class CsvExportService {
 
   final DateFormat _dateFormatter = DateFormat('yyyy-MM-dd');
   final DateFormat _dateTimeFormatter = DateFormat('yyyy-MM-dd HH:mm');
+
+  String _reportDate(DateTime instant, String? zone) =>
+      _dateFormatter.format(
+        zone == null ? instant : BusinessTimeZone.dateAt(instant, zone),
+      );
 
   /// Escapes a cell according to RFC 4180 standards
   String _escape(dynamic value) {
@@ -91,9 +97,9 @@ class CsvExportService {
     buffer.write(_toCsvLine(['تقرير المبيعات والمنتجات']));
     buffer.write(_toCsvLine([
       'الفترة من',
-      _dateFormatter.format(report.startDate),
+      _reportDate(report.startDate, report.businessTimeZoneId),
       'إلى',
-      _dateFormatter.format(report.endDate.subtract(const Duration(microseconds: 1))),
+      _reportDate(report.endDate.subtract(const Duration(microseconds: 1)), report.businessTimeZoneId),
     ]));
     buffer.write(_toCsvLine([]));
 
@@ -144,9 +150,9 @@ class CsvExportService {
       ..write(_toCsvLine(['تقرير الأرباح والخسائر']))
       ..write(_toCsvLine([
         'الفترة من',
-        _dateFormatter.format(report.startDate),
+        _reportDate(report.startDate, report.businessTimeZoneId),
         'إلى',
-        _dateFormatter.format(report.endDate.subtract(const Duration(microseconds: 1))),
+        _reportDate(report.endDate.subtract(const Duration(microseconds: 1)), report.businessTimeZoneId),
       ]))
       ..write(_toCsvLine(['البند', 'القيمة']))
       ..write(_toCsvLine(['صافي إيراد المبيعات', report.netSalesRevenue.formatted]))

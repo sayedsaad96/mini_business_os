@@ -4,7 +4,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/time/business_time_zone.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../data/services/branch_business_time_settings.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
@@ -43,6 +46,14 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
   late TabController _tabController;
   String? _merchantId;
   String? _branchId;
+  String _timeZoneId = BusinessTimeZone.defaultId;
+  static const _zoneLabels = {
+    'Africa/Cairo': 'القاهرة',
+    'Asia/Riyadh': 'الرياض',
+    'Asia/Dubai': 'دبي',
+    'Europe/London': 'لندن',
+    'America/New_York': 'نيويورك',
+  };
 
   final List<ReportsTab> _tabs = [
     ReportsTab.dailyClosing,
@@ -80,8 +91,10 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         setState(() {
           _merchantId = merchant?.id ?? 'm-default';
           _branchId = branch?.id;
+          _timeZoneId = branch?.businessTimeZone ?? BusinessTimeZone.defaultId;
         });
 
+        context.read<ReportsCubit>().configureBranchTimeZone(_timeZoneId);
         context.read<ReportsCubit>().loadReportData(
               merchantId: _merchantId!,
               branchId: _branchId,
@@ -91,12 +104,132 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       if (mounted) {
         setState(() {
           _merchantId = 'm-default';
+          _branchId = null;
+          _timeZoneId = BusinessTimeZone.defaultId;
         });
+        context.read<ReportsCubit>().configureBranchTimeZone(_timeZoneId);
         context.read<ReportsCubit>().loadReportData(
               merchantId: _merchantId!,
               branchId: _branchId,
             );
       }
+    }
+  }
+
+  bool _isCurrentBranchOwner(StaffAuthService auth) {
+    final user = auth.activeUser;
+    final session = auth.activeSession;
+    return !auth.isLocked && user != null && user.isActive && user.isOwner &&
+        session != null && user.id == session.userId &&
+        user.merchantId == _merchantId && session.merchantId == _merchantId &&
+        session.branchId == _branchId &&
+        (user.isAllBranches || user.branchId == _branchId);
+  }
+
+  Widget _buildTimeZoneAction() {
+    if (_branchId == null || !getIt.isRegistered<StaffAuthService>()) {
+      return const SizedBox.shrink();
+    }
+    final auth = getIt<StaffAuthService>();
+    return StreamBuilder<Object?>(
+      stream: auth.activeUserStream,
+      builder: (context, _) => StreamBuilder<bool>(
+        stream: auth.lockStatusStream,
+        builder: (context, _) => _isCurrentBranchOwner(auth)
+            ? IconButton(
+                icon: const Icon(Icons.schedule_rounded),
+                tooltip: 'المنطقة الزمنية للفرع',
+                onPressed: _changeTimeZone,
+              )
+            : const SizedBox.shrink(),
+      ),
+    );
+  }
+
+  Future<void> _changeTimeZone() async {
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        var query = '';
+        var choice = _timeZoneId;
+        return StatefulBuilder(builder: (context, setDialogState) {
+          final search = query.trim().toLowerCase();
+          final zones = BusinessTimeZone.ids
+              .where((id) =>
+                  id.toLowerCase().contains(search) ||
+                  (_zoneLabels[id]?.contains(search) ?? false))
+              .toList();
+          return AlertDialog(
+            title: const Text('المنطقة الزمنية للفرع'),
+            content: SizedBox(
+              width: 400,
+              height: 400,
+              child: Column(children: [
+                TextField(
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'بحث عن منطقة زمنية',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  onChanged: (value) => setDialogState(() => query = value),
+                ),
+                Expanded(child: ListView.builder(
+                  itemCount: zones.length,
+                  itemBuilder: (context, index) {
+                    final zone = zones[index];
+                    final label = _zoneLabels[zone];
+                    return ListTile(
+                      title: Text(
+                        label ?? zone,
+                        textDirection: label == null ? TextDirection.ltr : null,
+                      ),
+                      subtitle: label == null
+                          ? null
+                          : Text(zone, textDirection: TextDirection.ltr),
+                      trailing: zone == choice ? const Icon(Icons.check) : null,
+                      onTap: () => setDialogState(() => choice = zone),
+                    );
+                  },
+                )),
+              ]),
+            ),
+            actions: [TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ), TextButton(
+              onPressed: () => Navigator.pop(dialogContext, choice),
+              child: const Text('حفظ'),
+            )],
+          );
+        });
+      },
+    );
+    if (!mounted || selected == null || selected == _timeZoneId) return;
+    final merchantId = _merchantId;
+    final branchId = _branchId;
+    if (merchantId == null ||
+        branchId == null ||
+        !getIt.isRegistered<StaffAuthService>() ||
+        !_isCurrentBranchOwner(getIt<StaffAuthService>())) {
+      return;
+    }
+    try {
+      await getIt<BranchBusinessTimeSettings>().save(
+        merchantId: merchantId, branchId: branchId, timeZoneId: selected,
+      );
+      if (!mounted) return;
+      setState(() => _timeZoneId = selected);
+      final cubit = context.read<ReportsCubit>();
+      cubit.configureBranchTimeZone(selected);
+      cubit.loadReportData(merchantId: merchantId, branchId: branchId);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حفظ المنطقة الزمنية للفرع')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر حفظ المنطقة الزمنية للفرع')),
+      );
     }
   }
 
@@ -112,7 +245,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         firstDate: DateTime(2020),
         lastDate: DateTime.now().add(const Duration(days: 365)),
         initialDateRange: DateTimeRange(
-          start: currentRange.startInclusive,
+          start: currentRange.firstDay,
           end: currentRange.lastDay,
         ),
         builder: (context, child) {
@@ -195,6 +328,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         appBar: AppBar(
           title: const Text('التقارير والتحليلات واليومية'),
           actions: [
+            _buildTimeZoneAction(),
             IconButton(
               icon: const Icon(Icons.file_download_outlined),
               tooltip: 'تصدير التقرير الحالي إلى CSV (Excel)',
@@ -245,7 +379,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
   Widget _buildFilterBar(ReportsState state) {
     final dateFormat = DateFormat('yyyy/MM/dd');
     final formattedRange =
-        '${dateFormat.format(state.dateRange.startInclusive)} - ${dateFormat.format(state.dateRange.lastDay)}';
+        '${dateFormat.format(state.dateRange.firstDay)} - ${dateFormat.format(state.dateRange.lastDay)}';
 
     final isPointInTimeTab = state.selectedTab == ReportsTab.inventory ||
         state.selectedTab == ReportsTab.debts;
@@ -408,7 +542,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
               DailyClosingSummary.empty(
                 merchantId: _merchantId ?? 'm-default',
                 branchId: _branchId,
-                date: state.dateRange.startInclusive,
+                date: state.dateRange.firstDay,
               ),
         );
 

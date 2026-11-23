@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../time/business_time_zone.dart';
 import 'connection/connection.dart' as impl;
 import 'migrations/database_migration_exception.dart';
 import 'tables/merchants_table.dart';
@@ -100,7 +101,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 31;
+  int get schemaVersion => 32;
 
   String? _backupPath;
   String? _databasePath;
@@ -139,7 +140,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 30 || to != 31) {
+          if (currentVersion != from || from < 1 || from > 31 || to != 32) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -288,6 +289,7 @@ class AppDatabase extends _$AppDatabase {
               await m.addColumn(purchaseItems, column);
             }
           }
+          if (from < 32) await m.addColumn(branches, branches.businessTimeZone);
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -296,8 +298,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          // Version 31 records verified sales returns and their price adjustments.
-          await customStatement('PRAGMA user_version = 31');
+          await customStatement('PRAGMA user_version = 32');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -566,6 +567,7 @@ class AppDatabase extends _$AppDatabase {
         includeV20: version >= 20,
         includeV21: version >= 21,
         includeV22: version >= 22,
+        includeV32: version >= 32,
       );
     }
   }
@@ -655,9 +657,11 @@ class AppDatabase extends _$AppDatabase {
     bool includeV20 = false,
     bool includeV21 = false,
     bool includeV22 = false,
+    bool includeV32 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
+      if (!includeV32 && name == 'branches') 'business_time_zone',
       if (!includeV13 && name == 'policy_limits') 'revision',
       if (!includeV15 && (name == 'sale_items' || name == 'purchase_items')) ...{
         'invoice_discount_share',

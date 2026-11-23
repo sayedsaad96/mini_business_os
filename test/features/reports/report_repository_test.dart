@@ -5,6 +5,7 @@ import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/reports/data/repositories/report_repository_impl.dart';
 import 'package:mini_business_os/features/reports/data/services/csv_export_service.dart';
 import 'package:mini_business_os/features/reports/domain/models/daily_closing_summary.dart';
+import 'package:mini_business_os/features/reports/domain/models/report_date_filter.dart';
 
 void main() {
   late AppDatabase db;
@@ -217,6 +218,59 @@ void main() {
   });
 
   group('ReportRepositoryImpl Integration Tests', () {
+    test('the same posting instant belongs to different branch business dates', () async {
+      final at = DateTime.utc(2026, 9, 10, 2);
+      await db.update(db.sales).write(SalesCompanion(createdAt: Value(at)));
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'new-york-branch',
+        merchantId: merchantId,
+        branchCode: 'NY',
+        name: 'New York',
+        businessTimeZone: const Value('America/New_York'),
+      ));
+      await db.into(db.customers).insert(CustomersCompanion.insert(
+        id: 'ny-customer',
+        merchantId: merchantId,
+        branchId: const Value('new-york-branch'),
+        name: 'Customer',
+      ));
+      final sale = await db.select(db.sales).getSingle();
+      await db.into(db.sales).insert(sale.copyWith(
+        id: 'ny-sale',
+        invoiceNumber: 'NY-01',
+        branchId: 'new-york-branch',
+        customerId: 'ny-customer',
+      ));
+
+      Future<DailyClosingSummary> close(String branch, int day) =>
+          repo.getDailyClosingSummary(
+            merchantId: merchantId,
+            branchId: branch,
+            date: DateTime.utc(2026, 9, day),
+          );
+      expect((await close(branchId, 10)).salesCount, 1);
+      expect((await close('new-york-branch', 10)).salesCount, 0);
+      expect((await close('new-york-branch', 9)).salesCount, 1);
+      final allBranches = await repo.getDailyClosingSummary(
+        merchantId: merchantId,
+        date: DateTime.utc(2026, 9, 10),
+      );
+      expect(allBranches.salesCount, 1);
+      final period = ReportDateRange.fromType(
+        ReportDateFilterType.today,
+        nowOverride: at,
+        businessTimeZoneId: 'America/New_York',
+      );
+      final sales = await repo.getSalesReport(
+        merchantId: merchantId,
+        branchId: 'new-york-branch',
+        startDate: period.startInclusive,
+        endDate: period.endExclusive,
+      );
+      expect(sales.invoicesCount, 1);
+      expect(csvService.exportSalesReport(sales), contains('الفترة من,2026-09-09,إلى,2026-09-09'));
+    });
+
     test('reports reconcile taxed sales and returns before next midnight', () async {
       await db.update(db.sales).write(const SalesCompanion(
         discountAmount: Value(0),

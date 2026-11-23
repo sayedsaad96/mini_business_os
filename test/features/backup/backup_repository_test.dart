@@ -287,6 +287,34 @@ void main() {
     expect((await db.select(db.paymentCheques).getSingle()).partyId, 'cust-1');
   });
   group('BackupRepositoryImpl Integration Tests', () {
+    test('branch timezones survive restore and pre-timezone backups use Cairo', () async {
+      await db.update(db.branches).write(
+        const BranchesCompanion(businessTimeZone: Value('Asia/Riyadh')),
+      );
+      final backup = await serializer.serialize(merchantId: 'm-1');
+      final branch = backup.data['branches']!.single;
+      expect(branch['businessTimeZone'], 'Asia/Riyadh');
+      await deserializer.restore(backup);
+      expect((await db.select(db.branches).getSingle()).businessTimeZone, 'Asia/Riyadh');
+
+      final oldData = {
+        ...backup.data,
+        'branches': [{...branch}..remove('businessTimeZone')],
+      };
+      BackupPackage withoutZone(int version) => BackupPackage(
+        manifest: BackupManifest.fromJson({
+          ...backup.manifest.toJson(),
+          'schemaVersion': version,
+          'checksum': BackupPackage.computeChecksum(oldData),
+        }),
+        data: oldData,
+      );
+      await expectLater(deserializer.restore(withoutZone(32)), throwsStateError);
+      expect((await db.select(db.branches).getSingle()).businessTimeZone, 'Asia/Riyadh');
+      await deserializer.restore(withoutZone(31));
+      expect((await db.select(db.branches).getSingle()).businessTimeZone, 'Africa/Cairo');
+    });
+
     test(
       'round trips payment schedules and allocations including releases',
       () async {
@@ -613,7 +641,7 @@ void main() {
       }
 
       final backup = await serializer.serialize(merchantId: 'm-1');
-      expect(backup.manifest.schemaVersion, 31);
+      expect(backup.manifest.schemaVersion, 32);
       final backedUpLine = backup.data['saleItems']!.single;
       expect(backedUpLine['id'], 'sale-1-line');
       expect(backedUpLine['invoiceDiscountShare'], 10);

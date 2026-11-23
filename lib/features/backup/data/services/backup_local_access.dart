@@ -13,6 +13,7 @@ class BackupLocalAccess {
 
   Future<({List<User> users, List<Device> devices})> prepare(
     BackupPackage package, {
+    required List<Branch> branches,
     StaffSession? restoringOwner,
   }) async {
     final data = package.data;
@@ -37,7 +38,6 @@ class BackupLocalAccess {
     final source = sourceDevices.singleOrNull;
     final merchantId = package.manifest.merchantId;
     final activeBranchId = current?.branchId;
-    final branches = (data['branches'] ?? const []).map(Branch.fromJson);
     if (current == null ||
         source == null ||
         activeBranchId == null ||

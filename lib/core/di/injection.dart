@@ -62,6 +62,7 @@ import '../../features/auth/presentation/cubit/policy_settings_cubit.dart';
 import '../../features/auth/presentation/cubit/approval_audit_cubit.dart';
 import '../../features/reports/domain/repositories/report_repository.dart';
 import '../../features/reports/data/repositories/report_repository_impl.dart';
+import '../../features/reports/data/services/branch_business_time_settings.dart';
 import '../../features/reports/data/services/csv_export_service.dart';
 import '../../features/reports/presentation/cubit/reports_cubit.dart';
 import '../../features/backup/data/services/backup_serializer.dart';
@@ -126,6 +127,9 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   }
   if (getIt.isRegistered<ReportRepository>()) {
     await getIt.unregister<ReportRepository>();
+  }
+  if (getIt.isRegistered<BranchBusinessTimeSettings>()) {
+    await getIt.unregister<BranchBusinessTimeSettings>();
   }
   if (getIt.isRegistered<ApprovalAuditCubit>()) {
     await getIt.unregister<ApprovalAuditCubit>();
@@ -430,6 +434,13 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Reporting, Analytics & Daily Closing
   getIt.registerLazySingleton<CsvExportService>(() => CsvExportService());
+  getIt.registerLazySingleton<BranchBusinessTimeSettings>(
+    () => BranchBusinessTimeSettings(
+      getIt<AppDatabase>(),
+      getIt<PostingGateway>(),
+      getIt<LocalPostingAuthorizer>(),
+    ),
+  );
   getIt.registerLazySingleton<ReportRepository>(
     () => ReportRepositoryImpl(getIt<AppDatabase>()),
   );

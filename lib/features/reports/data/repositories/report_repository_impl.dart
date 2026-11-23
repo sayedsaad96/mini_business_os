@@ -8,12 +8,12 @@ import '../../../../core/database/tables/returns_table.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
+import '../../../../core/time/business_time_zone.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
 import '../../domain/models/profit_loss_report.dart';
-import '../../domain/models/report_date_filter.dart';
 import '../../domain/models/sales_report.dart';
 import '../../domain/repositories/report_repository.dart';
 import '../services/debts_aging_query.dart';
@@ -29,28 +29,54 @@ class ReportRepositoryImpl implements ReportRepository {
     String? branchId,
     required DateTime date,
   }) => _db.transaction(() async {
-    final range = ReportDateRange.fromType(ReportDateFilterType.today, nowOverride: date);
-    final startOfDay = range.startInclusive;
-    final endOfDay = range.endExclusive;
+    final days = await _branchDays(merchantId, branchId, date);
     final currency = await PaymentAllocator(_db).findCurrency(merchantId);
+    var netCollectionMinor = BigInt.zero;
+    var saleCredits = 0;
+    var saleTaxCredits = 0;
+    var saleRefunds = 0;
+    var purchaseRefunds = 0;
+    for (final day in days) {
+      if (currency != null) {
+        final collected = await MoneyAccountLedger(_db).netCustomerCollections(
+          merchantId: merchantId,
+          branchId: day.branchId,
+          currency: currency.code,
+          start: day.start,
+          end: day.end,
+        );
+        netCollectionMinor += BigInt.from(collected);
+      }
+      final sale = await invoicePriceAdjustmentsInRange(
+        _db,
+        merchantId: merchantId,
+        branchId: day.branchId,
+        invoiceKind: 'sale',
+        start: day.start,
+        end: day.end,
+      );
+      saleCredits += sale.credits;
+      saleTaxCredits += sale.taxCredits;
+      saleRefunds += sale.refunds;
+      final purchase = await invoicePriceAdjustmentsInRange(
+        _db,
+        merchantId: merchantId,
+        branchId: day.branchId,
+        invoiceKind: 'purchase',
+        start: day.start,
+        end: day.end,
+      );
+      purchaseRefunds += purchase.refunds;
+    }
     final netCollections = currency == null
         ? Money.zero()
-        : Money(
-            await MoneyAccountLedger(_db).netCustomerCollections(
-              merchantId: merchantId,
-              branchId: branchId,
-              currency: currency.code,
-              start: startOfDay,
-              end: endOfDay,
-            ),
-            currency: currency,
-          );
+        : Money(MoneyAccountLedger.checkedMinorUnits(netCollectionMinor), currency: currency);
 
     // 1. Fetch Sales for the day
     final salesQuery = _db.select(_db.sales)
       ..where((s) {
         var predicate = s.merchantId.equals(merchantId) &
-            _within(s.createdAt, startOfDay, endOfDay) &
+            _onBranchDays(s.createdAt, s.branchId, days) &
             s.status.isNotIn(['cancelled']);
         if (branchId != null) {
           predicate = predicate & s.branchId.equals(branchId);
@@ -77,28 +103,11 @@ class ReportRepositoryImpl implements ReportRepository {
     final averageInvoiceValue = salesCount > 0
         ? Money(netSalesMinor ~/ salesCount)
         : Money.zero();
-    final priceAdjustments = await invoicePriceAdjustmentsInRange(
-      _db,
-      merchantId: merchantId,
-      branchId: branchId,
-      invoiceKind: 'sale',
-      start: startOfDay,
-      end: endOfDay,
-    );
-    final purchasePriceAdjustments = await invoicePriceAdjustmentsInRange(
-      _db,
-      merchantId: merchantId,
-      branchId: branchId,
-      invoiceKind: 'purchase',
-      start: startOfDay,
-      end: endOfDay,
-    );
-
     // 2. Payments breakdown
     final paymentsQuery = _db.select(_db.payments)
       ..where((p) {
         var predicate = p.merchantId.equals(merchantId) &
-            _within(p.createdAt, startOfDay, endOfDay);
+            _onBranchDays(p.createdAt, p.branchId, days);
         if (branchId != null) {
           predicate = predicate & p.branchId.equals(branchId);
         }
@@ -132,7 +141,7 @@ class ReportRepositoryImpl implements ReportRepository {
       ..where((r) {
         var predicate = r.merchantId.equals(merchantId) &
             r.returnType.equals('sale_return') &
-            _within(r.createdAt, startOfDay, endOfDay);
+            _onBranchDays(r.createdAt, r.branchId, days);
         if (branchId != null) {
           predicate = predicate & r.branchId.equals(branchId);
         }
@@ -150,7 +159,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final expensesQuery = _db.select(_db.expenses)
       ..where((e) {
         var predicate = e.merchantId.equals(merchantId) &
-            _within(e.expenseDate, startOfDay, endOfDay);
+            _onBranchDays(e.expenseDate, e.branchId, days);
         if (branchId != null) {
           predicate = predicate & e.branchId.equals(branchId);
         }
@@ -168,7 +177,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final shiftsQuery = _db.select(_db.cashShifts)
       ..where((s) {
         var predicate = s.merchantId.equals(merchantId) &
-            _within(s.openedAt, startOfDay, endOfDay);
+            _onBranchDays(s.openedAt, s.branchId, days);
         if (branchId != null) {
           predicate = predicate & s.branchId.equals(branchId);
         }
@@ -189,13 +198,14 @@ class ReportRepositoryImpl implements ReportRepository {
     }
 
     final net = _netSales(
-      salesList, returnsList, priceAdjustments.credits, priceAdjustments.taxCredits,
+      salesList, returnsList, saleCredits, saleTaxCredits,
     );
     final profit = await _calculateProfit(
       merchantId: merchantId,
       branchId: branchId,
-      startDate: startOfDay,
-      endDate: endOfDay,
+      startDate: days.firstOrNull?.start ?? date,
+      endDate: days.firstOrNull?.end ?? date,
+      branchDays: days,
       saleIds: saleIds,
       net: net,
       expensesMinor: totalExpensesMinor,
@@ -209,9 +219,9 @@ class ReportRepositoryImpl implements ReportRepository {
       netSales: Money(net.revenue),
       netTax: Money(net.tax),
       totalDiscounts: Money(discountsMinor),
-      salePriceCredits: Money(priceAdjustments.credits),
-      salePriceRefunds: Money(priceAdjustments.refunds),
-      purchasePriceRefunds: Money(purchasePriceAdjustments.refunds),
+      salePriceCredits: Money(saleCredits),
+      salePriceRefunds: Money(saleRefunds),
+      purchasePriceRefunds: Money(purchaseRefunds),
       totalRefunds: Money(totalRefundsMinor),
       salesCount: salesCount,
       returnsCount: returnsCount,
@@ -530,6 +540,7 @@ class ReportRepositoryImpl implements ReportRepository {
     return SalesReport(
       startDate: startDate,
       endDate: endDate,
+      businessTimeZoneId: await _branchTimeZone(merchantId, branchId),
       grossSales: Money(grossSalesMinor),
       netSales: Money(net.revenue),
       netTax: Money(net.tax),
@@ -671,6 +682,34 @@ class ReportRepositoryImpl implements ReportRepository {
     String? branchId,
   }) => loadDebtsAgingReport(_db, merchantId: merchantId, branchId: branchId);
 
+  Future<List<_BranchDay>> _branchDays(
+    String merchantId,
+    String? branchId,
+    DateTime date,
+  ) async {
+    final query = _db.select(_db.branches)
+      ..where((row) => row.merchantId.equals(merchantId));
+    if (branchId != null) query.where((row) => row.id.equals(branchId));
+    final branches = await query.get();
+    final nextDay = DateTime.utc(date.year, date.month, date.day + 1);
+    return [
+      for (final branch in branches)
+        (
+          branchId: branch.id,
+          start: BusinessTimeZone.startOfDay(date, branch.businessTimeZone),
+          end: BusinessTimeZone.startOfDay(nextDay, branch.businessTimeZone),
+        ),
+    ];
+  }
+
+  Future<String> _branchTimeZone(String merchantId, String? branchId) async {
+    if (branchId == null) return BusinessTimeZone.defaultId;
+    final branch = await (_db.select(_db.branches)..where(
+      (row) => row.merchantId.equals(merchantId) & row.id.equals(branchId),
+    )).getSingleOrNull();
+    return branch?.businessTimeZone ?? BusinessTimeZone.defaultId;
+  }
+
   @override
   Future<ProfitLossReport> getProfitLossReport({
     required String merchantId,
@@ -728,6 +767,7 @@ class ReportRepositoryImpl implements ReportRepository {
       saleIds: [for (final sale in salesList) sale.id],
       net: _netSales(salesList, salesReturns, priceAdjustments.credits, priceAdjustments.taxCredits),
       expensesMinor: expensesMinor,
+      businessTimeZoneId: await _branchTimeZone(merchantId, branchId),
     );
   });
 
@@ -739,7 +779,14 @@ class ReportRepositoryImpl implements ReportRepository {
     required List<String> saleIds,
     required ({int revenue, int tax}) net,
     required int expensesMinor,
+    String? businessTimeZoneId,
+    List<_BranchDay>? branchDays,
   }) async {
+    Expression<bool> inPeriod(Expression<DateTime> column, Expression<String> branch) =>
+        branchDays == null
+            ? _within(column, startDate, endDate)
+            : _onBranchDays(column, branch, branchDays);
+
     // 2. Fetch Cost of Goods Sold
     var postedCogs = BigInt.zero;
     var hasEstimatedCosts = false;
@@ -763,7 +810,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final returnBranchScope = _saleReturnScope(returnNote, merchantId, branchId);
     final returnScope =
         returnBranchScope &
-        _within(returnNote.createdAt, startDate, endDate);
+        inPeriod(returnNote.createdAt, returnNote.branchId);
     final resaleable =
         await (_db.select(returnLines).join([
               innerJoin(
@@ -794,7 +841,7 @@ class ReportRepositoryImpl implements ReportRepository {
             ])..where(
               revisions.merchantId.equals(merchantId) &
                   revisions.invoiceKind.equals('purchase') &
-                  _within(revisions.createdAt, startDate, endDate) &
+                  inPeriod(revisions.createdAt, revisions.branchId) &
                   revisions.creditAmount.isNotNull() &
                   revisions.taxCreditAmount.isNotNull() &
                   revaluation.merchantId.equalsExp(revisions.merchantId) &
@@ -832,7 +879,7 @@ class ReportRepositoryImpl implements ReportRepository {
               ),
             ])..where(
               returnBranchScope &
-                  _within(revaluation.createdAt, startDate, endDate) &
+                  inPeriod(revaluation.createdAt, revaluation.branchId) &
                   revaluation.merchantId.equalsExp(returnNote.merchantId) &
                   revaluation.branchId.equalsExp(returnNote.branchId) &
                   revaluation.productId.equalsExp(returnLines.productId) &
@@ -852,6 +899,7 @@ class ReportRepositoryImpl implements ReportRepository {
     return ProfitLossReport.calculate(
       startDate: startDate,
       endDate: endDate,
+      businessTimeZoneId: businessTimeZoneId,
       netSalesRevenue: Money(net.revenue),
       netTax: Money(net.tax),
       hasEstimatedCosts: hasEstimatedCosts,
@@ -886,6 +934,17 @@ class _ProductAggregation {
     required this.cost,
   });
 }
+
+typedef _BranchDay = ({String branchId, DateTime start, DateTime end});
+
+Expression<bool> _onBranchDays(
+  Expression<DateTime> column,
+  Expression<String> branch,
+  List<_BranchDay> days,
+) => Expression.or([
+  for (final day in days)
+    branch.equals(day.branchId) & _within(column, day.start, day.end),
+]);
 
 Expression<bool> _within(Expression<DateTime> column, DateTime start, DateTime end) =>
     column.isBiggerOrEqualValue(start.toUtc()) & column.isSmallerThanValue(end.toUtc());

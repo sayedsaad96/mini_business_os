@@ -38,6 +38,32 @@ void main() {
       expect(range.endExclusive, DateTime.utc(2024, 3, 1));
     });
 
+    test('branch calendar boundaries follow daylight saving and a shared instant', () {
+      final instant = DateTime.utc(2026, 3, 8, 4, 30);
+      final cairo = ReportDateRange.fromType(
+        ReportDateFilterType.today,
+        nowOverride: instant,
+        businessTimeZoneId: 'Africa/Cairo',
+      );
+      final newYork = ReportDateRange.fromType(
+        ReportDateFilterType.today,
+        nowOverride: instant,
+        businessTimeZoneId: 'America/New_York',
+      );
+      expect(cairo.lastDay, DateTime.utc(2026, 3, 8));
+      expect(newYork.lastDay, DateTime.utc(2026, 3, 7));
+
+      final springForward = ReportDateRange.fromType(
+        ReportDateFilterType.custom,
+        customStart: DateTime(2026, 3, 8),
+        customEnd: DateTime(2026, 3, 8),
+        businessTimeZoneId: 'America/New_York',
+      );
+      expect(springForward.startInclusive, DateTime.utc(2026, 3, 8, 5));
+      expect(springForward.endExclusive, DateTime.utc(2026, 3, 9, 4));
+      expect(springForward.lastDay, DateTime.utc(2026, 3, 8));
+    });
+
     test('ProfitLossReport.calculate computes gross and net profit without floating point errors', () {
       final start = DateTime(2026, 9, 1);
       final end = DateTime(2026, 9, 10);

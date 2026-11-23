@@ -70,6 +70,7 @@ class StaffSalesPerformance extends Equatable {
 class SalesReport extends Equatable {
   final DateTime startDate;
   final DateTime endDate;
+  final String? businessTimeZoneId;
   final Money grossSales;
   final Money netSales;
   final Money netTax;
@@ -86,6 +87,7 @@ class SalesReport extends Equatable {
   const SalesReport({
     required this.startDate,
     required this.endDate,
+    this.businessTimeZoneId,
     required this.grossSales,
     required this.netSales,
     this.netTax = const Money(0),
@@ -124,6 +126,7 @@ class SalesReport extends Equatable {
   List<Object?> get props => [
         startDate,
         endDate,
+        businessTimeZoneId,
         grossSales,
         netSales,
         netTax,

@@ -7,6 +7,7 @@ import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/time/business_time_zone.dart';
 import '../../domain/models/party_transaction.dart';
 import '../../domain/models/payment_allocation.dart';
 import '../../domain/models/payment_cheque.dart';
@@ -106,8 +107,34 @@ class PaymentAllocator {
       _db.transaction(() async {
         await _requireParty(scope);
         final currency = await currencyFor(scope.merchantId);
-        return _targets(scope, currency, includeReview: true);
+        final targets = await _targets(scope, currency, includeReview: true);
+        if (!targets.any((target) => target.installmentId != null)) {
+          return targets;
+        }
+        final zone = await _branchTimeZone(scope);
+        return [
+          for (final target in targets)
+            if (target.installmentId == null)
+              target
+            else
+              PaymentTarget(
+                invoiceId: target.invoiceId,
+                invoiceNumber: target.invoiceNumber,
+                installmentId: target.installmentId,
+                dueDate: BusinessTimeZone.localTime(target.dueDate, zone),
+                outstanding: target.outstanding,
+                needsReview: target.needsReview,
+                isReopenedBalance: target.isReopenedBalance,
+              ),
+        ];
       });
+
+  Future<String> _branchTimeZone(PaymentScope scope) async {
+    final branch = await (_db.select(_db.branches)..where(
+      (row) => row.id.equals(scope.branchId) & row.merchantId.equals(scope.merchantId),
+    )).getSingle();
+    return branch.businessTimeZone;
+  }
 
   /// Projects dated customer debt without the fallback date used for payment ordering.
   Future<Map<String, List<OutstandingInstallment>>>
@@ -776,6 +803,9 @@ class PaymentAllocator {
         'إجمالي الأقساط يجب أن يساوي المبلغ المتبقي على الفاتورة',
       );
     }
+    final zone = installments.any((draft) => draft.calendarDate)
+        ? await _branchTimeZone(scope)
+        : null;
     final scheduleId = _uuid.v4();
     await _db
         .into(_db.paymentSchedules)
@@ -798,7 +828,9 @@ class PaymentAllocator {
             id: _uuid.v4(),
             scheduleId: scheduleId,
             amount: item.amount.minorUnits,
-            dueDate: item.dueDate,
+            dueDate: item.calendarDate
+                ? BusinessTimeZone.startOfDay(item.dueDate, zone!)
+                : item.dueDate,
           ),
         ),
       ),

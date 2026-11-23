@@ -1,4 +1,5 @@
 import '../../../../core/database/app_database.dart';
+import '../../../../core/time/business_time_zone.dart';
 import '../../../auth/data/services/staff_pin_credentials.dart';
 import '../../../auth/domain/models/staff_session.dart';
 import '../../domain/models/backup_manifest.dart';
@@ -9,6 +10,15 @@ import 'backup_return_line_tax.dart';
 import 'backup_invoice_revisions.dart';
 import 'backup_sale_return_price_credits.dart';
 import 'backup_value_serializer.dart';
+
+Branch _readBranch(Map<String, dynamic> row, int schemaVersion) {
+  final zone = row['businessTimeZone'] ??
+      (schemaVersion < 32 ? BusinessTimeZone.defaultId : null);
+  if (zone is! String || !BusinessTimeZone.isKnown(zone)) {
+    throw StateError('المنطقة الزمنية للفرع في النسخة الاحتياطية غير صالحة.');
+  }
+  return Branch.fromJson({...row, 'businessTimeZone': zone});
+}
 
 class BackupDeserializer {
   final AppDatabase _db;
@@ -69,6 +79,9 @@ class BackupDeserializer {
       throw StateError('Payment cheque data is incomplete.');
     }
     final invoiceRevisions = readBackupInvoiceRevisions(package);
+    final branches = (data['branches'] ?? const [])
+        .map((row) => _readBranch(row, package.manifest.schemaVersion))
+        .toList();
     validateBackupInvoiceLineAmounts(package);
     final returnLines = readBackupReturnLines(package);
     validateBackupSaleReturnPriceCredits(package, invoiceRevisions, returnLines);
@@ -77,7 +90,11 @@ class BackupDeserializer {
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
-      final access = await _localAccess.prepare(package, restoringOwner: session);
+      final access = await _localAccess.prepare(
+        package,
+        branches: branches,
+        restoringOwner: session,
+      );
       // Grants are tied to the exact local draft and are invalid after a restore.
       await _db.delete(_db.postingApprovals).go();
       // Step A: Clear all tables in child-to-parent order
@@ -126,10 +143,7 @@ class BackupDeserializer {
           final rows = data['merchants']!.map((r) => Merchant.fromJson(r));
           batch.insertAll(_db.merchants, rows);
         }
-        if (data.containsKey('branches')) {
-          final rows = data['branches']!.map((r) => Branch.fromJson(r));
-          batch.insertAll(_db.branches, rows);
-        }
+        batch.insertAll(_db.branches, branches);
         batch.insertAll(_db.devices, access.devices);
         batch.insertAll(_db.users, access.users);
 

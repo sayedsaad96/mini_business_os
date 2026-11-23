@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/time/business_time_zone.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../domain/models/debts_aging_report.dart';
 
@@ -23,6 +24,17 @@ Future<DebtsAgingReport> loadDebtsAgingReport(
   final allocator = PaymentAllocator(db);
   final currency = await allocator.findCurrency(merchantId);
   if (currency == null) return DebtsAgingReport.empty();
+  final branches =
+      await (db.select(db.branches)..where(
+            (row) =>
+                row.merchantId.equals(merchantId) &
+                _branchScope(row.id, branchId),
+          ))
+          .get();
+  final zones = {
+    for (final branch in branches) branch.id: branch.businessTimeZone,
+  };
+  String zoneFor(String? id) => zones[id] ?? BusinessTimeZone.defaultId;
   Money money(BigInt amount) =>
       Money(MoneyAccountLedger.checkedMinorUnits(amount), currency: currency);
   final customers =
@@ -80,13 +92,17 @@ Future<DebtsAgingReport> loadDebtsAgingReport(
     branchId: branchId,
     currency: currency,
   );
-  final days = _calendarDay(now);
   final buckets = _AgingBuckets();
   var receivables = BigInt.zero;
   for (final customer in customerDebts) {
     final balance = BigInt.from(customer.amount);
     receivables += balance;
-    buckets.add(balance, installments[customer.id] ?? const [], days);
+    buckets.add(
+      balance,
+      installments[customer.id] ?? const [],
+      now,
+      zoneFor(customer.branchId),
+    );
   }
 
   final topCustomers = customerDebts.take(20).toList();
@@ -102,7 +118,8 @@ Future<DebtsAgingReport> loadDebtsAgingReport(
       _debtor(
         party,
         lastTransactions[(type, party.id, party.branchId)],
-        days,
+        now,
+        zoneFor(party.branchId),
         money,
       ),
   ];
@@ -131,7 +148,7 @@ Future<DebtsAgingReport> loadDebtsAgingReport(
     receivables60Plus: money(buckets.days60Plus),
     receivablesNotDue: money(buckets.notDue),
     receivablesWithoutVerifiedDueDate: money(buckets.withoutVerifiedDate),
-    asOf: now,
+    asOf: BusinessTimeZone.localTime(now, zoneFor(branchId)),
     topDebtorCustomers: toDebtors(topCustomers, 'customer'),
     topCreditorSuppliers: toDebtors(topSuppliers, 'supplier'),
   );
@@ -147,7 +164,8 @@ class _AgingBuckets {
   void add(
     BigInt balance,
     List<OutstandingInstallment> installments,
-    DateTime today,
+    DateTime now,
+    String zone,
   ) {
     final projected = _sum(installments.map((item) => item.minorUnits));
     if (projected > balance) {
@@ -157,8 +175,10 @@ class _AgingBuckets {
       return;
     }
     withoutVerifiedDate += balance - projected;
+    final today = BusinessTimeZone.dateAt(now, zone);
     for (final item in installments) {
-      final overdueDays = today.difference(_calendarDay(item.dueDate)).inDays;
+      final dueDay = BusinessTimeZone.dateAt(item.dueDate, zone);
+      final overdueDays = today.difference(dueDay).inDays;
       final amount = BigInt.from(item.minorUnits);
       switch (overdueDays) {
         case < 0:
@@ -215,27 +235,27 @@ Future<Map<(String, String, String), DateTime>> _lastTransactions(
 DebtorPartyItem _debtor(
   _PartyBalance party,
   DateTime? lastDate,
-  DateTime today,
+  DateTime now,
+  String zone,
   Money Function(BigInt) money,
 ) => DebtorPartyItem(
   partyId: party.id,
   name: party.name,
   phone: party.phone,
   balance: money(BigInt.from(party.amount)),
-  lastTransactionDate: lastDate,
+  lastTransactionDate: lastDate == null
+      ? null
+      : BusinessTimeZone.localTime(lastDate, zone),
   daysSinceLastTransaction: lastDate == null
       ? null
-      : today.difference(_calendarDay(lastDate)).inDays,
+      : BusinessTimeZone.dateAt(
+          now,
+          zone,
+        ).difference(BusinessTimeZone.dateAt(lastDate, zone)).inDays,
 );
 
 Expression<bool> _branchScope(Expression<String> column, String? branchId) =>
     branchId == null ? const Constant(true) : column.equals(branchId);
-
-DateTime _calendarDay(DateTime date) {
-  // Encode calendar dates in UTC so DST does not shorten or lengthen the gap.
-  final local = date.toLocal();
-  return DateTime.utc(local.year, local.month, local.day);
-}
 
 BigInt _sum(Iterable<int> amounts) =>
     amounts.fold(BigInt.zero, (sum, amount) => sum + BigInt.from(amount));

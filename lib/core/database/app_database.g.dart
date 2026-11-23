@@ -553,6 +553,18 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branch> {
     requiredDuringInsert: false,
     defaultValue: const Constant('active'),
   );
+  static const VerificationMeta _businessTimeZoneMeta = const VerificationMeta(
+    'businessTimeZone',
+  );
+  @override
+  late final GeneratedColumn<String> businessTimeZone = GeneratedColumn<String>(
+    'business_time_zone',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(BusinessTimeZone.defaultId),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -574,6 +586,7 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branch> {
     address,
     phone,
     status,
+    businessTimeZone,
     createdAt,
   ];
   @override
@@ -635,6 +648,15 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branch> {
         status.isAcceptableOrUnknown(data['status']!, _statusMeta),
       );
     }
+    if (data.containsKey('business_time_zone')) {
+      context.handle(
+        _businessTimeZoneMeta,
+        businessTimeZone.isAcceptableOrUnknown(
+          data['business_time_zone']!,
+          _businessTimeZoneMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -678,6 +700,10 @@ class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branch> {
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
+      businessTimeZone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}business_time_zone'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -699,6 +725,7 @@ class Branch extends DataClass implements Insertable<Branch> {
   final String? address;
   final String? phone;
   final String status;
+  final String businessTimeZone;
   final DateTime createdAt;
   const Branch({
     required this.id,
@@ -708,6 +735,7 @@ class Branch extends DataClass implements Insertable<Branch> {
     this.address,
     this.phone,
     required this.status,
+    required this.businessTimeZone,
     required this.createdAt,
   });
   @override
@@ -724,6 +752,7 @@ class Branch extends DataClass implements Insertable<Branch> {
       map['phone'] = Variable<String>(phone);
     }
     map['status'] = Variable<String>(status);
+    map['business_time_zone'] = Variable<String>(businessTimeZone);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -741,6 +770,7 @@ class Branch extends DataClass implements Insertable<Branch> {
           ? const Value.absent()
           : Value(phone),
       status: Value(status),
+      businessTimeZone: Value(businessTimeZone),
       createdAt: Value(createdAt),
     );
   }
@@ -758,6 +788,7 @@ class Branch extends DataClass implements Insertable<Branch> {
       address: serializer.fromJson<String?>(json['address']),
       phone: serializer.fromJson<String?>(json['phone']),
       status: serializer.fromJson<String>(json['status']),
+      businessTimeZone: serializer.fromJson<String>(json['businessTimeZone']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -772,6 +803,7 @@ class Branch extends DataClass implements Insertable<Branch> {
       'address': serializer.toJson<String?>(address),
       'phone': serializer.toJson<String?>(phone),
       'status': serializer.toJson<String>(status),
+      'businessTimeZone': serializer.toJson<String>(businessTimeZone),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -784,6 +816,7 @@ class Branch extends DataClass implements Insertable<Branch> {
     Value<String?> address = const Value.absent(),
     Value<String?> phone = const Value.absent(),
     String? status,
+    String? businessTimeZone,
     DateTime? createdAt,
   }) => Branch(
     id: id ?? this.id,
@@ -793,6 +826,7 @@ class Branch extends DataClass implements Insertable<Branch> {
     address: address.present ? address.value : this.address,
     phone: phone.present ? phone.value : this.phone,
     status: status ?? this.status,
+    businessTimeZone: businessTimeZone ?? this.businessTimeZone,
     createdAt: createdAt ?? this.createdAt,
   );
   Branch copyWithCompanion(BranchesCompanion data) {
@@ -808,6 +842,9 @@ class Branch extends DataClass implements Insertable<Branch> {
       address: data.address.present ? data.address.value : this.address,
       phone: data.phone.present ? data.phone.value : this.phone,
       status: data.status.present ? data.status.value : this.status,
+      businessTimeZone: data.businessTimeZone.present
+          ? data.businessTimeZone.value
+          : this.businessTimeZone,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -822,6 +859,7 @@ class Branch extends DataClass implements Insertable<Branch> {
           ..write('address: $address, ')
           ..write('phone: $phone, ')
           ..write('status: $status, ')
+          ..write('businessTimeZone: $businessTimeZone, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -836,6 +874,7 @@ class Branch extends DataClass implements Insertable<Branch> {
     address,
     phone,
     status,
+    businessTimeZone,
     createdAt,
   );
   @override
@@ -849,6 +888,7 @@ class Branch extends DataClass implements Insertable<Branch> {
           other.address == this.address &&
           other.phone == this.phone &&
           other.status == this.status &&
+          other.businessTimeZone == this.businessTimeZone &&
           other.createdAt == this.createdAt);
 }
 
@@ -860,6 +900,7 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
   final Value<String?> address;
   final Value<String?> phone;
   final Value<String> status;
+  final Value<String> businessTimeZone;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const BranchesCompanion({
@@ -870,6 +911,7 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
     this.address = const Value.absent(),
     this.phone = const Value.absent(),
     this.status = const Value.absent(),
+    this.businessTimeZone = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -881,6 +923,7 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
     this.address = const Value.absent(),
     this.phone = const Value.absent(),
     this.status = const Value.absent(),
+    this.businessTimeZone = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -895,6 +938,7 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
     Expression<String>? address,
     Expression<String>? phone,
     Expression<String>? status,
+    Expression<String>? businessTimeZone,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -906,6 +950,7 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
       if (address != null) 'address': address,
       if (phone != null) 'phone': phone,
       if (status != null) 'status': status,
+      if (businessTimeZone != null) 'business_time_zone': businessTimeZone,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -919,6 +964,7 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
     Value<String?>? address,
     Value<String?>? phone,
     Value<String>? status,
+    Value<String>? businessTimeZone,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -930,6 +976,7 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
       address: address ?? this.address,
       phone: phone ?? this.phone,
       status: status ?? this.status,
+      businessTimeZone: businessTimeZone ?? this.businessTimeZone,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -959,6 +1006,9 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
+    if (businessTimeZone.present) {
+      map['business_time_zone'] = Variable<String>(businessTimeZone.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -978,6 +1028,7 @@ class BranchesCompanion extends UpdateCompanion<Branch> {
           ..write('address: $address, ')
           ..write('phone: $phone, ')
           ..write('status: $status, ')
+          ..write('businessTimeZone: $businessTimeZone, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -32914,6 +32965,7 @@ typedef $$BranchesTableCreateCompanionBuilder = BranchesCompanion Function({
   Value<String?> address,
   Value<String?> phone,
   Value<String> status,
+  Value<String> businessTimeZone,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -32925,6 +32977,7 @@ typedef $$BranchesTableUpdateCompanionBuilder = BranchesCompanion Function({
   Value<String?> address,
   Value<String?> phone,
   Value<String> status,
+  Value<String> businessTimeZone,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -33381,6 +33434,11 @@ class $$BranchesTableFilterComposer
 
   ColumnFilters<String> get status => $composableBuilder(
     column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get businessTimeZone => $composableBuilder(
+    column: $table.businessTimeZone,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -33960,6 +34018,11 @@ class $$BranchesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get businessTimeZone => $composableBuilder(
+    column: $table.businessTimeZone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -33999,6 +34062,11 @@ class $$BranchesTableAnnotationComposer
 
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get businessTimeZone => $composableBuilder(
+    column: $table.businessTimeZone,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -34589,6 +34657,7 @@ class $$BranchesTableTableManager
                 Value<String?> address = const Value.absent(),
                 Value<String?> phone = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<String> businessTimeZone = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BranchesCompanion(
@@ -34599,6 +34668,7 @@ class $$BranchesTableTableManager
                 address: address,
                 phone: phone,
                 status: status,
+                businessTimeZone: businessTimeZone,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -34611,6 +34681,7 @@ class $$BranchesTableTableManager
                 Value<String?> address = const Value.absent(),
                 Value<String?> phone = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<String> businessTimeZone = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BranchesCompanion.insert(
@@ -34621,6 +34692,7 @@ class $$BranchesTableTableManager
                 address: address,
                 phone: phone,
                 status: status,
+                businessTimeZone: businessTimeZone,
                 createdAt: createdAt,
                 rowid: rowid,
               ),

@@ -5,6 +5,7 @@ import '../../../../core/money/money.dart';
 class ProfitLossReport extends Equatable {
   final DateTime startDate;
   final DateTime endDate;
+  final String? businessTimeZoneId;
 
   final Money netSalesRevenue;
   final Money netTax;
@@ -22,6 +23,7 @@ class ProfitLossReport extends Equatable {
   const ProfitLossReport({
     required this.startDate,
     required this.endDate,
+    this.businessTimeZoneId,
     required this.netSalesRevenue,
     this.netTax = const Money(0),
     required this.costOfGoodsSold,
@@ -38,6 +40,7 @@ class ProfitLossReport extends Equatable {
   factory ProfitLossReport.calculate({
     required DateTime startDate,
     required DateTime endDate,
+    String? businessTimeZoneId,
     required Money netSalesRevenue,
     Money netTax = const Money(0),
     required Money costOfGoodsSold,
@@ -69,6 +72,7 @@ class ProfitLossReport extends Equatable {
     return ProfitLossReport(
       startDate: startDate,
       endDate: endDate,
+      businessTimeZoneId: businessTimeZoneId,
       netSalesRevenue: netSalesRevenue,
       netTax: netTax,
       costOfGoodsSold: costOfGoodsSold,
@@ -104,6 +108,7 @@ class ProfitLossReport extends Equatable {
   List<Object?> get props => [
     startDate,
     endDate,
+    businessTimeZoneId,
     netSalesRevenue,
     netTax,
     costOfGoodsSold,

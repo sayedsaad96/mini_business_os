@@ -35,8 +35,13 @@ class PaymentTarget {
 class PaymentInstallmentDraft {
   final Money amount;
   final DateTime dueDate;
+  final bool calendarDate;
 
-  const PaymentInstallmentDraft({required this.amount, required this.dueDate});
+  const PaymentInstallmentDraft({
+    required this.amount,
+    required this.dueDate,
+    this.calendarDate = false,
+  });
 }
 
 class InvoiceInstallmentAdjustment {

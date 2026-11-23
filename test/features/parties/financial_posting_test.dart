@@ -703,6 +703,35 @@ void main() {
     );
   });
 
+  test('calendar installments keep the selected date in the branch timezone', () async {
+    await db.update(db.branches).write(
+      const BranchesCompanion(businessTimeZone: Value('Asia/Tokyo')),
+    );
+    await parties.createPaymentSchedule(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+      invoiceId: 'first',
+      installments: [
+        PaymentInstallmentDraft(
+          amount: const Money(10000),
+          dueDate: DateTime.utc(2026, 11, 8),
+          calendarDate: true,
+        ),
+      ],
+    );
+    final target = (await parties.getPaymentTargets(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+    )).singleWhere((target) => target.installmentId != null);
+    expect(target.dueDate.toUtc(), DateTime.utc(2026, 11, 7, 15));
+    expect(target.dueDate.day, 8);
+    expect(target.dueDate.timeZoneOffset, const Duration(hours: 9));
+  });
+
   test('debt aging uses the unpaid installment due date', () async {
     final now = DateTime.now();
     final due = DateTime(now.year, now.month, now.day - 45);

@@ -35,6 +35,7 @@ import 'package:mini_business_os/features/purchases/domain/models/purchase_payme
 import 'package:mini_business_os/features/purchases/domain/repositories/purchase_repository.dart';
 import 'package:mini_business_os/features/purchases/presentation/screens/purchase_detail_screen.dart';
 import 'package:mini_business_os/features/reports/domain/repositories/report_repository.dart';
+import 'package:mini_business_os/features/reports/data/services/branch_business_time_settings.dart';
 import 'package:mini_business_os/features/returns/data/services/historical_return_credit_reconciliation.dart';
 import 'package:mini_business_os/features/returns/domain/models/invoice_revision.dart';
 import 'package:mini_business_os/features/returns/domain/models/invoice_price_correction.dart';
@@ -385,6 +386,28 @@ void main() {
       expect(await db.select(db.syncOutbox).get(), isEmpty);
     },
   );
+
+  test('changing branch time requires its owner and records the setting', () async {
+    final settings = getIt<BranchBusinessTimeSettings>();
+    Future<void> save(String branch, String zone) => settings.save(
+      merchantId: 'merchant',
+      branchId: branch,
+      timeZoneId: zone,
+    );
+    await enter(await createStaff(UserRole.cashier));
+    await expectLater(save('branch', 'Asia/Riyadh'), throwsStateError);
+    await enter(await createStaff(UserRole.owner));
+    await expectLater(save('other-branch', 'Asia/Riyadh'), throwsStateError);
+    await expectLater(save('branch', 'Invalid/Zone'), throwsArgumentError);
+    await save('branch', 'Asia/Riyadh');
+
+    final branch = await (db.select(db.branches)..where((b) => b.id.equals('branch'))).getSingle();
+    expect(branch.businessTimeZone, 'Asia/Riyadh');
+    final audit = await (db.select(db.auditLogs)..where((row) =>
+        row.action.equals(branchBusinessTimeChangeAction))).getSingle();
+    expect(audit.branchId, 'branch');
+    expect(audit.userId, getIt<StaffAuthService>().activeSession!.userId);
+  });
 
   test('a cashier cannot credit a customer return above the refund limit without approval', () async {
     await createStaff(UserRole.manager, pin: '9062');

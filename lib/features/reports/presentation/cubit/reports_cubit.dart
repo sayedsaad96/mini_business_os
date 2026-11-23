@@ -11,12 +11,28 @@ import 'reports_state.dart';
 class ReportsCubit extends Cubit<ReportsState> {
   final ReportRepository _reportRepository;
   final CsvExportService _csvExportService;
+  String? _businessTimeZoneId;
 
   ReportsCubit(this._reportRepository, this._csvExportService)
       : super(ReportsState.initial());
 
   void selectTab(ReportsTab tab) {
     emit(state.copyWith(selectedTab: tab, clearExportedCsv: true));
+  }
+
+  void configureBranchTimeZone(String id) {
+    _businessTimeZoneId = id;
+    final current = state.dateRange;
+    final isCustom = current.type == ReportDateFilterType.custom;
+    emit(state.copyWith(
+      dateRange: ReportDateRange.fromType(
+        current.type,
+        customStart: isCustom ? current.firstDay : null,
+        customEnd: isCustom ? current.lastDay : null,
+        businessTimeZoneId: id,
+      ),
+      clearExportedCsv: true,
+    ));
   }
 
   Future<void> changeDateFilter(
@@ -30,6 +46,7 @@ class ReportsCubit extends Cubit<ReportsState> {
       filter,
       customStart: customStart,
       customEnd: customEnd,
+      businessTimeZoneId: _businessTimeZoneId,
     );
     emit(state.copyWith(dateRange: newRange, clearExportedCsv: true));
     await loadReportData(merchantId: merchantId, branchId: branchId);
@@ -50,7 +67,7 @@ class ReportsCubit extends Cubit<ReportsState> {
           final summary = await _reportRepository.getDailyClosingSummary(
             merchantId: merchantId,
             branchId: branchId,
-            date: start,
+            date: state.dateRange.firstDay,
           );
           emit(state.copyWith(
             isLoading: false,
@@ -121,7 +138,7 @@ class ReportsCubit extends Cubit<ReportsState> {
         final s = state.dailyClosing ??
             DailyClosingSummary.empty(
               merchantId: 'm-default',
-              date: state.dateRange.startInclusive,
+              date: state.dateRange.firstDay,
             );
         csv = _csvExportService.exportDailyClosing(s);
         break;

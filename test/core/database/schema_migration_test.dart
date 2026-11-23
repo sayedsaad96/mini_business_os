@@ -25,6 +25,15 @@ void main() {
 
   tearDown(() async => dir.delete(recursive: true));
 
+  sqlite.Database openLegacyFixture() {
+    final raw = sqlite.sqlite3.open(file.path);
+    final columns = raw.select('PRAGMA table_info(branches)');
+    if (columns.any((column) => column['name'] == 'business_time_zone')) {
+      raw.execute('ALTER TABLE branches DROP COLUMN business_time_zone');
+    }
+    return raw;
+  }
+
   const postingTables = [
     'posting_receipts',
     'document_counters',
@@ -74,14 +83,14 @@ void main() {
     }
   }
 
-  for (final oldVersion in [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]) {
+  for (final oldVersion in [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]) {
     test(
       'v$oldVersion preserves previously posted price reductions',
       () async {
         final initial = AppDatabase.forTesting(NativeDatabase(file));
         await initial.customSelect('SELECT 1').get();
         await initial.close();
-        final raw = sqlite.sqlite3.open(file.path);
+        final raw = openLegacyFixture();
         if (oldVersion == 21) {
           restoreV21InvoiceRevisionShape(raw);
         } else if (oldVersion == 20) {
@@ -116,7 +125,9 @@ void main() {
         addTearDown(db.close);
         final revision = await db.select(db.invoiceRevisions).getSingle();
         final version = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(version.read<int>('user_version'), 31);
+        expect(version.read<int>('user_version'), 32);
+        final branch = await db.select(db.branches).getSingle();
+        expect(branch.businessTimeZone, 'Africa/Cairo');
         expect(revision.creditAmount, 220);
         expect(revision.taxCreditAmount, 20);
         expect(revision.customerBalanceCreditAmount, oldVersion == 20 ? 100 : null);
@@ -130,7 +141,7 @@ void main() {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV17InvoiceRevisionShape(raw);
     raw.execute('PRAGMA user_version = 17');
     raw.execute('''
@@ -148,14 +159,14 @@ void main() {
     expect(revision.reason, 'Old note edit');
     expect(revision.creditAmount, isNull);
     expect(revision.taxCreditAmount, isNull);
-    expect(db.schemaVersion, 31);
+    expect(db.schemaVersion, 32);
   });
 
   test('v16 keeps recorded line tax without guessing its historical rate', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV16InvoiceTaxShape(raw);
     raw.execute('PRAGMA user_version = 16');
     raw.execute('''
@@ -178,7 +189,7 @@ void main() {
     expect(line.taxMode, isNull);
     expect(line.lineNetAmount, isNull);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 31);
+    expect(version.read<int>('user_version'), 32);
   });
 
   void restoreV14InvoiceLineShape(sqlite.Database raw) {
@@ -197,7 +208,7 @@ void main() {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV15ReturnLineShape(raw);
     raw.execute('PRAGMA user_version = 15');
     raw.execute('''
@@ -214,7 +225,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 31);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 32);
     final line = await db.select(db.returnItems).getSingle();
     expect(line.lineTaxAmount, isNull);
     expect(line.totalAmount, 100);
@@ -234,7 +245,7 @@ void main() {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV14InvoiceLineShape(raw);
     raw.execute('PRAGMA user_version = 14');
     raw.execute('''
@@ -258,7 +269,7 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 31);
+    expect(version.read<int>('user_version'), 32);
     for (final (table, valueColumn, originalTotal) in [
       ('sale_items', 'total_price', 105),
       ('purchase_items', 'total_cost', 87),
@@ -276,7 +287,7 @@ void main() {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV14InvoiceLineShape(raw);
     raw.execute('DROP TABLE IF EXISTS invoice_revisions');
     raw.execute('PRAGMA user_version = 13');
@@ -285,7 +296,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 31);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 32);
     expect(await db.customSelect('SELECT * FROM invoice_revisions').get(), isEmpty);
     expect((await db.select(db.policyLimits).getSingle()).revision, 'policy-1');
     expect(await db.select(db.postingApprovals).get(), isEmpty);
@@ -295,7 +306,7 @@ void main() {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV12ApprovalShape(raw);
     raw.execute('PRAGMA user_version = 12');
     raw.execute("INSERT INTO staff_pin_attempts (scope, failures, blocked_until_millis) VALUES ('staff', 5, 2000)");
@@ -309,7 +320,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 31);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 32);
     expect((await db.select(db.staffPinAttempts).getSingle()).failures, 5);
     expect((await db.select(db.policyLimits).getSingle()).revision, isNull);
     expect((await db.select(db.approvalRequests).getSingle()).id, 'legacy');
@@ -320,7 +331,7 @@ void main() {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV12ApprovalShape(raw);
     raw.execute('DROP TABLE IF EXISTS staff_pin_attempts');
     raw.execute('PRAGMA user_version = 11');
@@ -336,7 +347,7 @@ void main() {
 
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 31);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 32);
     expect(await db.customSelect('SELECT * FROM staff_pin_attempts').get(), isEmpty);
     expect((await db.select(db.paymentCheques).getSingle()).amount, 300);
     expect((await db.select(db.users).getSingle()).pinHash, 'legacy-verifier');
@@ -346,7 +357,7 @@ void main() {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV12ApprovalShape(raw);
     raw.execute('DROP TABLE IF EXISTS staff_pin_attempts');
     raw.execute('DROP TABLE IF EXISTS payment_cheques');
@@ -355,13 +366,13 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(db.close);
     expect(await db.customSelect('SELECT * FROM payment_cheques').get(), isEmpty);
-    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 31);
+    expect((await db.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 32);
   });
   test('v9 upgrade preserves unassigned catalog and legacy voucher', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV12ApprovalShape(raw);
     raw.execute('DROP TABLE IF EXISTS staff_pin_attempts');
     raw.execute('DROP TABLE IF EXISTS payment_cheques');
@@ -430,7 +441,7 @@ void main() {
   }
 
   test('v4 scopes only products with unanimous branch evidence and preserves shared legacy units', () async {
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     raw.execute(
       "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b1','m1','B1','One'), ('b2','m1','B2','Two')",
     );
@@ -482,7 +493,7 @@ void main() {
   });
 
   test('v4 infers only unanimous valid typed party evidence', () async {
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     raw.execute(
       "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b1', 'm1', 'B1', 'First'), ('b2', 'm1', 'B2', 'Second')",
     );
@@ -512,7 +523,7 @@ void main() {
       final initial = AppDatabase.forTesting(NativeDatabase(file));
       await initial.customSelect('SELECT 1').get();
       await initial.close();
-      final raw = sqlite.sqlite3.open(file.path);
+      final raw = openLegacyFixture();
       restoreV8CatalogShape(raw);
       raw.execute('PRAGMA user_version = 8');
       raw.execute(
@@ -561,7 +572,7 @@ void main() {
     var db = AppDatabase.forTesting(NativeDatabase(file));
     await db.customSelect('SELECT 1').get();
     await db.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV7PartyShape(raw);
     raw.execute('PRAGMA user_version = 7');
     raw.execute(
@@ -608,7 +619,7 @@ void main() {
     var db = AppDatabase.forTesting(NativeDatabase(file));
     await db.customSelect('SELECT 1').get();
     await db.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV7PartyShape(raw);
     raw.execute(
       "INSERT INTO money_accounts (id, merchant_id, name, type, opening_balance, current_balance) VALUES ('a', 'm1', 'Cash', 'cash', 1200, 3456)",
@@ -629,7 +640,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      31,
+      32,
     );
     expect(
       await db.customSelect('SELECT * FROM money_account_movements').get(),
@@ -646,7 +657,7 @@ void main() {
 
   test('upgrades v4 and flags nonzero legacy stock for review', () async {
     await file.delete();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     raw.execute(
       await File('test/core/database/fixtures/v4.sql').readAsString(),
     );
@@ -695,7 +706,7 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      31,
+      32,
     );
     await db.close();
   });
@@ -704,7 +715,7 @@ void main() {
     var db = AppDatabase.forTesting(NativeDatabase(file));
     await db.customSelect('SELECT 1').get();
     await db.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV7PartyShape(raw);
     raw.execute('DROP TABLE IF EXISTS money_account_movements');
     raw.execute('DROP TABLE stock_count_locks');
@@ -745,7 +756,7 @@ void main() {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();
     await initial.close();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     raw.execute('DROP TABLE IF EXISTS money_account_movements');
     raw.execute('DROP TABLE stock_count_locks');
     raw.execute('DROP TABLE stock_count_items');
@@ -773,7 +784,7 @@ void main() {
     unchanged.close();
   });
   test('rejects an incomplete v4 schema without applying changes', () async {
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     raw.execute('DROP TABLE posting_receipts');
     raw.close();
     final db = AppDatabase.forTesting(NativeDatabase(file));
@@ -797,7 +808,7 @@ void main() {
   test(
     'upgrades v3 atomically without changing queued legacy events',
     () async {
-      final raw = sqlite.sqlite3.open(file.path);
+      final raw = openLegacyFixture();
       restoreV3Shape(raw);
       raw.execute(
         "INSERT INTO sync_outbox (id, merchant_id, entity_type, entity_id, operation, payload, status, retry_count, created_at) VALUES ('old-event', 'm1', 'sale', 's1', 'insert', '{}', 'failed', 3, 42)",
@@ -816,7 +827,7 @@ void main() {
         containsAll(postingTables),
       );
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 31);
+      expect(version.read<int>('user_version'), 32);
       final event = await db.select(db.syncOutbox).getSingle();
       expect(event.id, 'old-event');
       expect(event.status, 'failed');
@@ -825,7 +836,7 @@ void main() {
   );
 
   test('refuses to stamp an incomplete v3 database as migrated', () async {
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     restoreV3Shape(raw);
     raw.execute('DROP TABLE approval_requests');
     raw.close();
@@ -854,7 +865,7 @@ void main() {
   test(
     'repairs v2 stamped with early v1 shape and keeps a WAL snapshot',
     () async {
-      final initial = sqlite.sqlite3.open(file.path);
+      final initial = openLegacyFixture();
       final outboxSql =
           initial
                   .select(
@@ -864,7 +875,7 @@ void main() {
               as String;
       initial.close();
       await file.delete();
-      final raw = sqlite.sqlite3.open(file.path);
+      final raw = openLegacyFixture();
       raw.execute(
         await File('test/core/database/fixtures/v1_early.sql').readAsString(),
       );
@@ -946,7 +957,7 @@ void main() {
 
   test('upgrades the early v1 schema and preserves merchant rows', () async {
     await file.delete();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     raw.execute(
       await File('test/core/database/fixtures/v1_early.sql').readAsString(),
     );
@@ -969,7 +980,7 @@ void main() {
     'upgrades the complete v1 schema without losing merchant rows',
     () async {
       await file.delete();
-      final raw = sqlite.sqlite3.open(file.path);
+      final raw = openLegacyFixture();
       raw.execute(
         await File('test/core/database/fixtures/v1_pre_sync.sql')
             .readAsString(),
@@ -1011,14 +1022,14 @@ void main() {
             .data
             .values
             .single,
-        31,
+        32,
       );
       await db.close();
     },
   );
 
   test('upgrades the complete v2 schema and preserves queued events', () async {
-    final initial = sqlite.sqlite3.open(file.path);
+    final initial = openLegacyFixture();
     final outboxSql =
         initial
                 .select(
@@ -1028,7 +1039,7 @@ void main() {
             as String;
     initial.close();
     await file.delete();
-    final raw = sqlite.sqlite3.open(file.path);
+    final raw = openLegacyFixture();
     raw.execute(
       await File('test/core/database/fixtures/v1_pre_sync.sql').readAsString(),
     );
@@ -1051,7 +1062,7 @@ void main() {
   test(
     'rolls back schema additions when foreign key validation fails',
     () async {
-      final raw = sqlite.sqlite3.open(file.path);
+      final raw = openLegacyFixture();
       final keep = {
         'merchants',
         'branches',
@@ -1110,7 +1121,7 @@ void main() {
 
   for (final version in [0, 999]) {
     test('rejects existing version $version without altering data', () async {
-      final raw = sqlite.sqlite3.open(file.path);
+      final raw = openLegacyFixture();
       raw.execute('PRAGMA user_version = $version');
       raw.close();
       final db = AppDatabase.forTesting(NativeDatabase(file));
@@ -1138,7 +1149,7 @@ void main() {
   test(
     'rejects unknown schema and preserves the original and snapshot',
     () async {
-      final raw = sqlite.sqlite3.open(file.path);
+      final raw = openLegacyFixture();
       raw.execute('ALTER TABLE merchants ADD COLUMN unknown_column TEXT');
       raw.execute('PRAGMA user_version = 2');
       raw.close();

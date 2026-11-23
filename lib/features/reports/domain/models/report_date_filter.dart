@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/time/business_time_zone.dart';
+
 enum ReportDateFilterType {
   today,
   yesterday,
@@ -32,22 +34,41 @@ class ReportDateRange extends Equatable {
   final ReportDateFilterType type;
   final DateTime startInclusive;
   final DateTime endExclusive;
+  final DateTime? _firstDay;
+  final DateTime? _lastDay;
 
   const ReportDateRange({
     required this.type,
     required this.startInclusive,
     required this.endExclusive,
-  });
+  }) : _firstDay = null,
+       _lastDay = null;
 
-  DateTime get lastDay => _calendarDay(endExclusive, dayOffset: -1);
+  const ReportDateRange._civil(
+    this.type,
+    this.startInclusive,
+    this.endExclusive,
+    this._firstDay,
+    this._lastDay,
+  );
+
+  DateTime get firstDay => _firstDay ?? _calendarDay(startInclusive);
+  DateTime get lastDay => _lastDay ?? _calendarDay(endExclusive, dayOffset: -1);
 
   factory ReportDateRange.fromType(
     ReportDateFilterType type, {
     DateTime? customStart,
     DateTime? customEnd,
     DateTime? nowOverride,
+    String? businessTimeZoneId,
   }) {
-    final now = nowOverride ?? DateTime.now();
+    final currentInstant = nowOverride ?? DateTime.now();
+    final now = businessTimeZoneId == null
+        ? currentInstant
+        : BusinessTimeZone.dateAt(currentInstant, businessTimeZoneId);
+    DateTime civil(DateTime input) => businessTimeZoneId == null
+        ? input
+        : DateTime.utc(input.year, input.month, input.day);
     final firstOfMonth = _calendarDay(now, day: 1);
     final start = switch (type) {
       ReportDateFilterType.today => _calendarDay(now),
@@ -62,17 +83,26 @@ class ReportDateRange extends Equatable {
         day: 1,
         monthOffset: -1,
       ),
-      ReportDateFilterType.custom => _calendarDay(customStart ?? now),
+      ReportDateFilterType.custom => _calendarDay(civil(customStart ?? now)),
     };
     final end = switch (type) {
       ReportDateFilterType.yesterday => _calendarDay(now),
       ReportDateFilterType.lastMonth => firstOfMonth,
       ReportDateFilterType.custom => _calendarDay(
-        customEnd ?? now,
+        civil(customEnd ?? now),
         dayOffset: 1,
       ),
       _ => _calendarDay(now, dayOffset: 1),
     };
+    if (businessTimeZoneId != null) {
+      return ReportDateRange._civil(
+        type,
+        BusinessTimeZone.startOfDay(start, businessTimeZoneId),
+        BusinessTimeZone.startOfDay(end, businessTimeZoneId),
+        start,
+        _calendarDay(end, dayOffset: -1),
+      );
+    }
     return ReportDateRange(
       type: type,
       startInclusive: start,
@@ -94,5 +124,11 @@ class ReportDateRange extends Equatable {
   }
 
   @override
-  List<Object?> get props => [type, startInclusive, endExclusive];
+  List<Object?> get props => [
+    type,
+    startInclusive,
+    endExclusive,
+    firstDay,
+    lastDay,
+  ];
 }
