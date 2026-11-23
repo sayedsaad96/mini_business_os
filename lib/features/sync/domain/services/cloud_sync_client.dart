@@ -6,14 +6,14 @@ abstract class CloudSyncClient {
   /// Checks if the cloud backend is currently reachable
   Future<bool> checkConnection();
 
-  /// Pushes a batch of outbox sync events to the cloud.
-  /// Implementations must guarantee idempotent upsert.
+  /// Pushes legacy events, returning exactly one outcome per submitted ID.
+  /// A retry must reuse the same event ID and must be idempotent on the server.
   Future<SyncPushResult> pushEvents(List<SyncEvent> events);
 
-  /// Pulls remote delta updates (approvals, master data changes) since last sync
+  /// Reads the legacy update batch for the requested scope.
+  /// Durable pagination requires a separate, server-issued cursor contract.
   Future<List<SyncRemoteUpdate>> pullDelta({
     required String merchantId,
     String? branchId,
-    DateTime? since,
   });
 }

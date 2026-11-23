@@ -41,7 +41,7 @@ class ConnectivityService {
   void _startPolling() {
     _pollingTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
       final online = await checkOnline();
-      _controller.add(online);
+      if (!_controller.isClosed) _controller.add(online);
     });
   }
 

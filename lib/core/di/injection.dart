@@ -70,8 +70,6 @@ import '../../features/backup/data/services/backup_deserializer.dart';
 import '../../features/backup/domain/repositories/backup_repository.dart';
 import '../../features/backup/data/repositories/backup_repository_impl.dart';
 import '../../features/backup/presentation/cubit/backup_cubit.dart';
-import '../../features/sync/domain/services/cloud_sync_client.dart';
-import '../../features/sync/data/services/mock_cloud_sync_client.dart';
 import '../../features/sync/data/services/connectivity_service.dart';
 import '../../features/sync/domain/repositories/sync_repository.dart';
 import '../../features/sync/data/repositories/sync_repository_impl.dart';
@@ -103,9 +101,6 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   }
   if (getIt.isRegistered<ConnectivityService>()) {
     await getIt.unregister<ConnectivityService>();
-  }
-  if (getIt.isRegistered<CloudSyncClient>()) {
-    await getIt.unregister<CloudSyncClient>();
   }
   if (getIt.isRegistered<BackupCubit>()) {
     await getIt.unregister<BackupCubit>();
@@ -470,12 +465,14 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   );
 
   // Feature: Cloud Sync & Outbox Pattern
-  getIt.registerLazySingleton<CloudSyncClient>(() => MockCloudSyncClient());
-  getIt.registerLazySingleton<ConnectivityService>(() => ConnectivityService(autoStart: testDb == null));
+  getIt.registerLazySingleton<ConnectivityService>(
+    () => ConnectivityService(autoStart: testDb == null),
+    dispose: (service) => service.dispose(),
+  );
   getIt.registerLazySingleton<SyncRepository>(
     () => SyncRepositoryImpl(
       getIt<AppDatabase>(),
-      getIt<CloudSyncClient>(),
+      null,
       getIt<ConnectivityService>(),
     ),
   );

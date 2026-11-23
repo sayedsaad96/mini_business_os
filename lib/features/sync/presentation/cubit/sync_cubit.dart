@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../domain/repositories/sync_repository.dart';
 import '../../data/services/connectivity_service.dart';
 import 'sync_state.dart';
@@ -12,21 +14,25 @@ class SyncCubit extends Cubit<SyncState> {
 
   StreamSubscription<bool>? _connectivitySub;
   StreamSubscription<int>? _pendingCountSub;
+  bool _receivedConnectivityUpdate = false;
+  bool _closing = false;
 
   SyncCubit({
     required SyncRepository syncRepository,
     required ConnectivityService connectivityService,
     required this._merchantId,
     this._branchId,
-  })  : _syncRepo = syncRepository,
-        _connectivity = connectivityService,
-        super(const SyncState()) {
+  }) : _syncRepo = syncRepository,
+       _connectivity = connectivityService,
+       super(const SyncState()) {
     _initialize();
   }
 
   void _initialize() {
     // 1. Listen to connectivity changes
     _connectivitySub = _connectivity.onConnectivityChanged.listen((online) {
+      if (_closing || isClosed) return;
+      _receivedConnectivityUpdate = true;
       final wasOffline = !state.isOnline;
       emit(state.copyWith(isOnline: online));
       if (wasOffline && online) {
@@ -37,78 +43,89 @@ class SyncCubit extends Cubit<SyncState> {
 
     // 2. Initial connectivity check
     _connectivity.checkOnline().then((online) {
-      if (!isClosed) {
+      if (!_closing && !isClosed && !_receivedConnectivityUpdate) {
         emit(state.copyWith(isOnline: online));
       }
     });
 
     // 3. Watch pending outbox count
-    _pendingCountSub = _syncRepo.watchPendingEventsCount(_merchantId).listen((count) {
-      if (!isClosed) {
-        emit(state.copyWith(pendingCount: count));
-      }
-    });
+    _pendingCountSub = _syncRepo
+        .watchPendingEventsCount(_merchantId, branchId: _branchId)
+        .listen((count) {
+          if (!_closing && !isClosed) {
+            emit(state.copyWith(pendingCount: count));
+          }
+        });
   }
 
-  Future<void> sync({bool force = false}) async {
-    if (state.isSyncing) return;
+  Future<void> sync({bool force = false}) => _runSync(force: force);
 
-    emit(state.copyWith(
-      status: SyncStatus.syncing,
-      clearLastError: true,
-    ));
+  Future<void> _runSync({required bool force, bool resetFailed = false}) async {
+    if (_closing || isClosed || state.isSyncing) return;
+
+    emit(state.copyWith(status: SyncStatus.syncing, clearLastError: true));
 
     try {
+      if (resetFailed) {
+        await _syncRepo.retryFailedEvents(_merchantId, branchId: _branchId);
+        if (_closing || isClosed) return;
+      }
       final result = await _syncRepo.syncAll(
         merchantId: _merchantId,
         branchId: _branchId,
         force: force,
       );
 
-      if (!isClosed) {
-        if (result.errorMessage != null && !result.isConnected) {
-          emit(state.copyWith(
-            status: SyncStatus.error,
-            isOnline: false,
-            lastError: result.errorMessage,
-            lastSessionResult: result,
-          ));
-        } else if (result.errorMessage != null) {
-          emit(state.copyWith(
-            status: SyncStatus.error,
-            lastError: result.errorMessage,
-            lastSessionResult: result,
-          ));
+      if (!_closing && !isClosed) {
+        if (!result.isSuccess) {
+          emit(
+            state.copyWith(
+              status: SyncStatus.error,
+              lastError:
+                  result.errorMessage ?? 'تعذر إكمال المزامنة. حاول مرة أخرى.',
+              lastSessionResult: result,
+            ),
+          );
         } else {
-          final remainingPending = await _syncRepo.getPendingEventsCount(_merchantId);
-          emit(state.copyWith(
-            status: SyncStatus.success,
-            pendingCount: remainingPending,
-            lastSyncedAt: result.timestamp,
-            lastSessionResult: result,
-            clearLastError: true,
-          ));
+          final remainingPending = await _syncRepo.getPendingEventsCount(
+            _merchantId,
+            branchId: _branchId,
+          );
+          if (_closing || isClosed) return;
+          emit(
+            state.copyWith(
+              status: SyncStatus.success,
+              pendingCount: remainingPending,
+              lastSyncedAt: result.timestamp,
+              lastSessionResult: result,
+              clearLastError: true,
+            ),
+          );
         }
       }
-    } catch (e) {
-      if (!isClosed) {
-        emit(state.copyWith(
-          status: SyncStatus.error,
-          lastError: e.toString(),
-        ));
+    } catch (_) {
+      if (!_closing && !isClosed) {
+        emit(
+          state.copyWith(
+            status: SyncStatus.error,
+            lastError: 'تعذر إكمال المزامنة. حاول مرة أخرى.',
+          ),
+        );
       }
     }
   }
 
-  Future<void> retryFailed() async {
-    await _syncRepo.retryFailedEvents(_merchantId);
-    await sync(force: true);
-  }
+  Future<void> retryFailed() => _runSync(force: true, resetFailed: true);
 
   @override
   Future<void> close() async {
-    await _connectivitySub?.cancel();
-    await _pendingCountSub?.cancel();
-    return super.close();
+    _closing = true;
+    final connectivity = _connectivitySub;
+    final pendingCount = _pendingCountSub;
+    await Future.wait<void>([
+      super.close(),
+      if (connectivity != null) connectivity.cancel(),
+      if (pendingCount != null) pendingCount.cancel(),
+    ]);
   }
 }

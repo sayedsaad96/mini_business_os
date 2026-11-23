@@ -94,6 +94,8 @@ void main() {
       expect(find.text('الملخص المالي للفاتورة'), findsOneWidget);
       expect(find.text('طريقة السداد وتوزيع المبلغ'), findsOneWidget);
       expect(find.text('حفظ وتوريد الفاتورة'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
 
     testWidgets('fills purchase form and submits cash purchase successfully', (tester) async {
@@ -175,6 +177,8 @@ void main() {
       final line = await db.select(db.purchaseItems).getSingle();
       expect(line.taxMode, 'exclusive');
       expect(line.lineNetAmount, 3200);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
 
     testWidgets('tap invoice on purchases list opens PurchaseDetailScreen', (tester) async {

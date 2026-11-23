@@ -22,6 +22,8 @@ class SyncStatusSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<SyncCubit>();
+    final events = outboxEventsStream ??
+        getIt<SyncRepository>().watchOutboxEvents(merchantId, branchId: branchId, limit: 10);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -61,7 +63,7 @@ class SyncStatusSheet extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(
-                        state.isOnline ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
+                        state.isOnline ? Icons.wifi_rounded : Icons.wifi_off_rounded,
                         color: state.isOnline ? AppTheme.emeraldAction : AppTheme.slateSecondary,
                         size: 24,
                       ),
@@ -81,7 +83,7 @@ class SyncStatusSheet extends StatelessWidget {
                           ),
                           Text(
                             state.isOnline
-                                ? 'متصل بالسحابة • الوضع التلقائي نشط'
+                                ? 'متصل بالإنترنت • تحقق من حالة المزامنة أدناه'
                                 : 'غير متصل بالإنترنت • العمليات تسجل محلياً بأمان',
                             style: TextStyle(
                               fontSize: 12,
@@ -232,7 +234,7 @@ class SyncStatusSheet extends StatelessWidget {
                 SizedBox(
                   height: 180,
                   child: StreamBuilder<List<SyncEvent>>(
-                    stream: outboxEventsStream ?? getIt<SyncRepository>().watchOutboxEvents(merchantId, limit: 10),
+                    stream: events,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
                         return const Center(child: CircularProgressIndicator(strokeWidth: 2));

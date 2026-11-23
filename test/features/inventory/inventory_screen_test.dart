@@ -113,6 +113,8 @@ void main() {
       expect(find.text('رصيد افتتاحي'), findsOneWidget);
       expect(find.text('+80'), findsOneWidget);
       expect(find.text('السبب: رصيد افتتاحي أولي'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
   });
 }

@@ -14,13 +14,17 @@ abstract class SyncRepository {
   });
 
   /// Returns count of pending unsynced events in outbox
-  Future<int> getPendingEventsCount(String merchantId);
+  Future<int> getPendingEventsCount(String merchantId, {String? branchId});
 
   /// Streams pending events count in real-time
-  Stream<int> watchPendingEventsCount(String merchantId);
+  Stream<int> watchPendingEventsCount(String merchantId, {String? branchId});
 
   /// Streams recent outbox events
-  Stream<List<SyncEvent>> watchOutboxEvents(String merchantId, {int limit = 50});
+  Stream<List<SyncEvent>> watchOutboxEvents(
+    String merchantId, {
+    String? branchId,
+    int limit = 50,
+  });
 
   /// Executes full sync cycle (push pending outbox + pull remote updates)
   Future<SyncSessionResult> syncAll({
@@ -30,5 +34,5 @@ abstract class SyncRepository {
   });
 
   /// Retries all previously failed events
-  Future<void> retryFailedEvents(String merchantId);
+  Future<void> retryFailedEvents(String merchantId, {String? branchId});
 }

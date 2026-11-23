@@ -143,6 +143,8 @@ void main() {
 
       // Cart is reset to empty
       expect(find.text('السلة فارغة - اضغط على صنف للإضافة'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
 
     testWidgets('a cashier discount prompts for a manager PIN before posting', (tester) async {
@@ -234,6 +236,8 @@ void main() {
       expect(find.text('سجل المبيعات والفواتير'), findsOneWidget);
       expect(find.text('إجمالي المبيعات'), findsOneWidget);
       expect(find.text('بيع جديد (POS)'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
   });
 }

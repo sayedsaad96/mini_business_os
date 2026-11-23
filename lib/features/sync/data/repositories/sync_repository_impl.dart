@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/database/app_database.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/sync_event.dart';
@@ -12,18 +14,17 @@ import '../services/connectivity_service.dart';
 
 class SyncRepositoryImpl implements SyncRepository {
   final AppDatabase _db;
-  final CloudSyncClient _client;
+  final CloudSyncClient? _client;
   final ConnectivityService _connectivity;
   final Uuid _uuid;
 
-  DateTime? _lastPulledAt;
+  Future<void> _outboxWork = Future<void>.value();
+  static const _unfinishedStatuses = ['pending', 'syncing', 'failed'];
+  static const _unconfirmedPush = 'تعذّر تأكيد استلام العمليات المرسلة.';
+  static const _eventRejected = 'لم يؤكد الخادم استلام هذه العملية.';
 
-  SyncRepositoryImpl(
-    this._db,
-    this._client,
-    this._connectivity, [
-    Uuid? uuid,
-  ]) : _uuid = uuid ?? const Uuid();
+  SyncRepositoryImpl(this._db, this._client, this._connectivity, [Uuid? uuid])
+    : _uuid = uuid ?? const Uuid();
 
   @override
   Future<void> enqueueEvent({
@@ -36,7 +37,9 @@ class SyncRepositoryImpl implements SyncRepository {
     int version = 1,
   }) async {
     final eventId = _uuid.v4();
-    await _db.into(_db.syncOutbox).insert(
+    await _db
+        .into(_db.syncOutbox)
+        .insert(
           SyncOutboxCompanion.insert(
             id: eventId,
             merchantId: merchantId,
@@ -53,34 +56,83 @@ class SyncRepositoryImpl implements SyncRepository {
   }
 
   @override
-  Future<int> getPendingEventsCount(String merchantId) async {
-    final query = _db.selectOnly(_db.syncOutbox)
-      ..addColumns([_db.syncOutbox.id.count()])
-      ..where(_db.syncOutbox.merchantId.equals(merchantId))
-      ..where(_db.syncOutbox.status.isIn(const ['pending', 'syncing', 'failed']));
-
-    final result = await query.getSingle();
-    return result.read(_db.syncOutbox.id.count()) ?? 0;
+  Future<int> getPendingEventsCount(
+    String merchantId, {
+    String? branchId,
+  }) async {
+    final count = _db.syncOutbox.id.count();
+    final row = await _unfinishedEvents(
+      merchantId,
+      branchId,
+      count,
+    ).getSingle();
+    return row.read(count) ?? 0;
   }
 
   @override
-  Stream<int> watchPendingEventsCount(String merchantId) {
-    final query = _db.selectOnly(_db.syncOutbox)
-      ..addColumns([_db.syncOutbox.id.count()])
-      ..where(_db.syncOutbox.merchantId.equals(merchantId))
-      ..where(_db.syncOutbox.status.isIn(const ['pending', 'syncing', 'failed']));
-
-    return query.watchSingle().map((row) => row.read(_db.syncOutbox.id.count()) ?? 0);
+  Stream<int> watchPendingEventsCount(String merchantId, {String? branchId}) {
+    final count = _db.syncOutbox.id.count();
+    return _unfinishedEvents(
+      merchantId,
+      branchId,
+      count,
+    ).watchSingle().map((row) => row.read(count) ?? 0);
   }
 
+  JoinedSelectStatement<$SyncOutboxTable, SyncOutboxEntry> _unfinishedEvents(
+    String merchantId,
+    String? branchId,
+    Expression<int> count,
+  ) => _db.selectOnly(_db.syncOutbox)
+    ..addColumns([count])
+    ..where(_outboxScope(merchantId, branchId))
+    ..where(_db.syncOutbox.status.isIn(_unfinishedStatuses));
+
   @override
-  Stream<List<SyncEvent>> watchOutboxEvents(String merchantId, {int limit = 50}) {
+  Stream<List<SyncEvent>> watchOutboxEvents(
+    String merchantId, {
+    String? branchId,
+    int limit = 50,
+  }) {
     final query = _db.select(_db.syncOutbox)
-      ..where((tbl) => tbl.merchantId.equals(merchantId))
+      ..where((_) => _outboxScope(merchantId, branchId))
       ..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAt)])
       ..limit(limit);
 
     return query.watch().map((rows) => rows.map(SyncEvent.fromEntry).toList());
+  }
+
+  Expression<bool> _outboxScope(String merchantId, String? branchId) => _scope(
+    _db.syncOutbox.merchantId,
+    _db.syncOutbox.branchId,
+    merchantId,
+    branchId,
+  );
+
+  Expression<bool> _legacyEventsInScope(String merchantId, String? branchId) =>
+      _outboxScope(merchantId, branchId) &
+      _db.syncOutbox.entityType.equals(postingBundleEntityType).not();
+
+  Expression<bool> _scope(
+    TextColumn merchant,
+    TextColumn branch,
+    String merchantId,
+    String? branchId,
+  ) {
+    final matchesMerchant = merchant.equals(merchantId);
+    return branchId == null
+        ? matchesMerchant
+        : matchesMerchant & branch.equals(branchId);
+  }
+
+  // Views share this repository, including branch and merchant-wide sessions.
+  Future<T> _serialize<T>(Future<T> Function() work) {
+    final result = _outboxWork.then((_) => work());
+    _outboxWork = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
   }
 
   @override
@@ -88,199 +140,259 @@ class SyncRepositoryImpl implements SyncRepository {
     required String merchantId,
     String? branchId,
     bool force = false,
+  }) => _serialize(() => _sync(merchantId, branchId, force: force));
+
+  Future<SyncSessionResult> _sync(
+    String merchantId,
+    String? branchId, {
+    required bool force,
   }) async {
-    // 1. Connectivity Check
-    final isOnline = (await _connectivity.checkOnline()) && (await _client.checkConnection());
-    if (!isOnline) {
-      return SyncSessionResult(
-        pushedCount: 0,
-        failedPushCount: 0,
-        pulledCount: 0,
+    final client = _client;
+    if (client == null) {
+      return _session(
         isConnected: false,
-        errorMessage: 'لا يوجد اتصال بالإنترنت أو تعذر الوصول للسيرفر السحابي',
-        timestamp: DateTime.now(),
+        error: 'خدمة المزامنة السحابية غير مهيأة.',
+      );
+    }
+    if (!await _connectivity.checkOnline()) {
+      return _session(isConnected: false, error: 'لا يوجد اتصال بالإنترنت.');
+    }
+    if (!await _isCloudReachable(client)) {
+      return _session(
+        isConnected: false,
+        error: 'تعذّر الوصول إلى خدمة المزامنة.',
       );
     }
 
-    // 2. Fetch pending events
+    final eligibleScope = _legacyEventsInScope(merchantId, branchId);
+    final entries = await _findLegacyBatch(eligibleScope, force: force);
+
+    var pushResult = const SyncPushResult();
+    if (entries.isNotEmpty) {
+      final acknowledgement = await _sendLegacyBatch(client, entries);
+      if (acknowledgement == null) {
+        await (_db.update(_db.syncOutbox)..where(
+              (tbl) =>
+                  eligibleScope & tbl.id.isIn(entries.map((row) => row.id)),
+            ))
+            .write(
+              const SyncOutboxCompanion(lastError: Value(_unconfirmedPush)),
+            );
+        return _session(failed: entries.length, error: _unconfirmedPush);
+      }
+      pushResult = acknowledgement;
+      await _recordPushOutcomes(entries, pushResult);
+    }
+
+    return _pullWithPushOutcome(client, merchantId, branchId, pushResult);
+  }
+
+  Future<List<SyncOutboxEntry>> _findLegacyBatch(
+    Expression<bool> eligibleScope, {
+    required bool force,
+  }) async {
+    // Recover markers left by older versions. New sends leave events pending
+    // until the acknowledgement is committed.
+    await (_db.update(_db.syncOutbox)
+          ..where((tbl) => eligibleScope & tbl.status.equals('syncing')))
+        .write(const SyncOutboxCompanion(status: Value('pending')));
+
     final statuses = force ? const ['pending', 'failed'] : const ['pending'];
-    final pendingQuery = _db.select(_db.syncOutbox)
-      ..where((tbl) => tbl.merchantId.equals(merchantId))
+    final query = _db.select(_db.syncOutbox)
+      ..where((_) => eligibleScope)
       ..where((tbl) => tbl.status.isIn(statuses))
-      // Posting bundles remain queued until the production transport supports them.
-      ..where((tbl) => tbl.entityType.equals(postingBundleEntityType).not())
-      ..orderBy([(tbl) => OrderingTerm.asc(tbl.createdAt)])
+      ..orderBy([
+        (tbl) => OrderingTerm.asc(tbl.createdAt),
+        (tbl) => OrderingTerm.asc(tbl.rowId),
+      ])
       ..limit(50);
+    return query.get();
+  }
 
-    final entries = await pendingQuery.get();
-    if (entries.isEmpty) {
-      // Still pull updates even if outbox is empty
-      final pulledCount = await _pullAndApplyDelta(merchantId: merchantId, branchId: branchId);
-      return SyncSessionResult(
-        pushedCount: 0,
-        failedPushCount: 0,
-        pulledCount: pulledCount,
-        isConnected: true,
-        timestamp: DateTime.now(),
-      );
-    }
-
-    final events = entries.map(SyncEvent.fromEntry).toList();
-    final eventIds = events.map((e) => e.id).toList();
-
-    // 3. Mark as syncing
-    await (_db.update(_db.syncOutbox)..where((tbl) => tbl.id.isIn(eventIds))).write(
-      const SyncOutboxCompanion(status: Value('syncing')),
-    );
-
-    // 4. Push to Cloud
-    SyncPushResult pushResult;
+  Future<SyncSessionResult> _pullWithPushOutcome(
+    CloudSyncClient client,
+    String merchantId,
+    String? branchId,
+    SyncPushResult pushOutcome,
+  ) async {
+    final pushed = pushOutcome.successfulEventIds.length;
+    final failed = pushOutcome.failedEventErrors.length;
     try {
-      pushResult = await _client.pushEvents(events);
-    } catch (e) {
-      // Revert batch to pending/failed on network exception
-      await (_db.update(_db.syncOutbox)..where((tbl) => tbl.id.isIn(eventIds))).write(
-        SyncOutboxCompanion(
-          status: const Value('pending'),
-          lastError: Value(e.toString()),
-        ),
+      final updates = await client.pullDelta(
+        merchantId: merchantId,
+        branchId: branchId,
       );
-      return SyncSessionResult(
-        pushedCount: 0,
-        failedPushCount: events.length,
-        pulledCount: 0,
-        isConnected: true,
-        errorMessage: 'فشل إرسال الأحداث للسحابة: $e',
-        timestamp: DateTime.now(),
+      final pulled = await _db.transaction(() async {
+        var applied = 0;
+        for (final update in updates) {
+          applied += await _applyRemoteUpdate(update, merchantId, branchId);
+        }
+        return applied;
+      });
+      return _session(pushed: pushed, failed: failed, pulled: pulled);
+    } catch (_) {
+      return _session(
+        pushed: pushed,
+        failed: failed,
+        error: 'تعذّر تطبيق تحديثات المزامنة الواردة.',
       );
     }
+  }
 
-    // 5. Update successfully synced events
-    if (pushResult.successfulEventIds.isNotEmpty) {
-      final now = DateTime.now();
-      await (_db.update(_db.syncOutbox)..where((tbl) => tbl.id.isIn(pushResult.successfulEventIds))).write(
+  Future<bool> _isCloudReachable(CloudSyncClient client) async {
+    try {
+      return await client.checkConnection();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // A missing or invalid response leaves all submitted IDs eligible to retry.
+  Future<SyncPushResult?> _sendLegacyBatch(
+    CloudSyncClient client,
+    List<SyncOutboxEntry> entries,
+  ) async {
+    final events = entries.map(SyncEvent.fromEntry).toList();
+    final sentIds = events.map((event) => event.id);
+    try {
+      final response = await client.pushEvents(events);
+      final acknowledgedIds = [
+        ...response.successfulEventIds,
+        ...response.failedEventErrors.keys,
+      ];
+      if (acknowledgedIds.length == events.length &&
+          acknowledgedIds.toSet().containsAll(sentIds)) {
+        return response;
+      }
+    } catch (_) {
+      // A network error is ambiguous. Keep the same event identity for retry.
+    }
+    return null;
+  }
+
+  Future<void> _recordPushOutcomes(
+    List<SyncOutboxEntry> entries,
+    SyncPushResult result,
+  ) => _db.transaction(() async {
+    final syncedAt = DateTime.now();
+    if (result.successfulEventIds.isNotEmpty) {
+      await (_db.update(
+        _db.syncOutbox,
+      )..where((tbl) => tbl.id.isIn(result.successfulEventIds))).write(
         SyncOutboxCompanion(
           status: const Value('synced'),
-          syncedAt: Value(now),
+          syncedAt: Value(syncedAt),
           lastError: const Value(null),
         ),
       );
     }
 
-    // 6. Update failed events
-    for (final entry in pushResult.failedEventErrors.entries) {
-      final eventId = entry.key;
-      final errorMsg = entry.value;
-
-      final existing = entries.firstWhere((e) => e.id == eventId);
-      final newRetryCount = existing.retryCount + 1;
-      final newStatus = newRetryCount >= 5 ? 'failed' : 'pending';
-
-      await (_db.update(_db.syncOutbox)..where((tbl) => tbl.id.equals(eventId))).write(
+    for (final entry in entries) {
+      if (!result.failedEventErrors.containsKey(entry.id)) continue;
+      final retries = entry.retryCount + 1;
+      await (_db.update(
+        _db.syncOutbox,
+      )..where((tbl) => tbl.id.equals(entry.id))).write(
         SyncOutboxCompanion(
-          status: Value(newStatus),
-          retryCount: Value(newRetryCount),
-          lastError: Value(errorMsg),
+          status: Value(retries >= 5 ? 'failed' : 'pending'),
+          retryCount: Value(retries),
+          lastError: const Value(_eventRejected),
         ),
       );
     }
+  });
 
-    // 7. Pull and apply remote updates
-    final pulledCount = await _pullAndApplyDelta(merchantId: merchantId, branchId: branchId);
+  SyncSessionResult _session({
+    int pushed = 0,
+    int failed = 0,
+    int pulled = 0,
+    bool isConnected = true,
+    String? error,
+  }) => SyncSessionResult(
+    pushedCount: pushed,
+    failedPushCount: failed,
+    pulledCount: pulled,
+    isConnected: isConnected,
+    errorMessage: error,
+    timestamp: DateTime.now(),
+  );
 
-    return SyncSessionResult(
-      pushedCount: pushResult.successfulEventIds.length,
-      failedPushCount: pushResult.failedEventErrors.length,
-      pulledCount: pulledCount,
-      isConnected: true,
-      timestamp: DateTime.now(),
-    );
-  }
-
-  Future<int> _pullAndApplyDelta({
-    required String merchantId,
+  Future<int> _applyRemoteUpdate(
+    SyncRemoteUpdate update,
+    String merchantId,
     String? branchId,
-  }) async {
-    try {
-      final remoteUpdates = await _client.pullDelta(
-        merchantId: merchantId,
-        branchId: branchId,
-        since: _lastPulledAt,
-      );
-
-      for (final update in remoteUpdates) {
-        await _applyRemoteUpdate(update, merchantId: merchantId, branchId: branchId);
-      }
-
-      _lastPulledAt = DateTime.now();
-      return remoteUpdates.length;
-    } catch (_) {
-      return 0;
-    }
-  }
-
-  Future<void> _applyRemoteUpdate(SyncRemoteUpdate update, {
-    required String merchantId, required String? branchId,
-  }) async {
-    switch (update.action) {
-      case 'approval':
-        // Update ApprovalRequest table locally
-        if (update.entityType == 'approval_request') {
-          final status = update.data['status'] as String?;
-          final notes = update.data['decision_notes'] as String?;
-          if (status != null) {
-            await (_db.update(_db.approvalRequests)
-                  ..where((tbl) => tbl.id.equals(update.entityId)))
-                .write(
+  ) {
+    switch ((update.entityType, update.action)) {
+      case ('approval_request', 'approval'):
+        final status = update.data['status'];
+        if (status is! String ||
+            (status != 'approvedLocally' && status != 'rejected')) {
+          throw const FormatException('Unsupported approval decision');
+        }
+        return (_db.update(_db.approvalRequests)..where(
+              (row) =>
+                  _scope(row.merchantId, row.branchId, merchantId, branchId) &
+                  row.id.equals(update.entityId) &
+                  row.status.equals('pending'),
+            ))
+            .write(
               ApprovalRequestsCompanion(
                 status: Value(status),
-                reason: Value(notes),
-                resolvedAt: Value(DateTime.now()),
+                reason: Value(update.data['decision_notes'] as String?),
+                resolvedAt: Value(update.timestamp),
               ),
             );
-          }
-        }
-        break;
 
-      case 'revocation':
-        // If staff member disabled remotely, deactivate user locally
-        if (update.entityType == 'user') {
-          await (_db.update(_db.users)..where((tbl) => tbl.id.equals(update.entityId))).write(
-            const UsersCompanion(isActive: Value(false)),
-          );
-        }
-        break;
+      case ('user', 'revocation'):
+        return (_db.update(_db.users)..where(
+              (row) =>
+                  _scope(row.merchantId, row.branchId, merchantId, branchId) &
+                  row.id.equals(update.entityId) &
+                  row.isActive.equals(true),
+            ))
+            .write(const UsersCompanion(isActive: Value(false)));
 
-      case 'upsert':
-        if (update.entityType == 'product' && branchId != null) {
-          final name = update.data['name'] as String?;
-          final defaultPrice = update.data['default_selling_price'] as int?;
-          if (name != null || defaultPrice != null) {
-            await (_db.update(_db.products)..where((tbl) =>
-              tbl.id.equals(update.entityId) & tbl.merchantId.equals(merchantId) &
-              tbl.branchId.equals(branchId))).write(
+      case ('product', 'upsert'):
+        final name = update.data['name'] as String?;
+        final price = update.data['default_selling_price'] as int?;
+        return (_db.update(_db.products)..where(
+              (row) =>
+                  _scope(row.merchantId, row.branchId, merchantId, branchId) &
+                  row.id.equals(update.entityId) &
+                  row.updatedAt.isSmallerOrEqualValue(update.timestamp) &
+                  ((name == null
+                          ? const Constant(false)
+                          : row.name.equals(name).not()) |
+                      (price == null
+                          ? const Constant(false)
+                          : row.defaultSellingPrice.equals(price).not())),
+            ))
+            .write(
               ProductsCompanion(
-                name: name != null ? Value(name) : const Value.absent(),
-                defaultSellingPrice: defaultPrice != null ? Value(defaultPrice) : const Value.absent(),
-                updatedAt: Value(DateTime.now()),
+                name: name == null ? const Value.absent() : Value(name),
+                defaultSellingPrice: price == null
+                    ? const Value.absent()
+                    : Value(price),
+                updatedAt: Value(update.timestamp),
               ),
             );
-          }
-        }
-        break;
+
+      default:
+        throw const FormatException('Unsupported sync update');
     }
   }
 
   @override
-  Future<void> retryFailedEvents(String merchantId) async {
-    await (_db.update(_db.syncOutbox)
-          ..where((tbl) => tbl.merchantId.equals(merchantId))
-          ..where((tbl) => tbl.status.equals('failed')))
-        .write(
-      const SyncOutboxCompanion(
-        status: Value('pending'),
-        retryCount: Value(0),
-      ),
-    );
-  }
+  Future<void> retryFailedEvents(String merchantId, {String? branchId}) =>
+      _serialize(() async {
+        await (_db.update(_db.syncOutbox)
+              ..where((_) => _legacyEventsInScope(merchantId, branchId))
+              ..where((tbl) => tbl.status.equals('failed')))
+            .write(
+              const SyncOutboxCompanion(
+                status: Value('pending'),
+                retryCount: Value(0),
+              ),
+            );
+      });
 }

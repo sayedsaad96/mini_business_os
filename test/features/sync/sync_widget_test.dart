@@ -53,7 +53,7 @@ void main() {
   });
 
   tearDown(() async {
-    await cubit.close();
+    if (!cubit.isClosed) await cubit.close();
     connectivityService.dispose();
     await db.close();
   });
@@ -77,12 +77,17 @@ void main() {
   }
 
   group('SyncStatusBadge & SyncStatusSheet Widget Tests', () {
-    testWidgets('renders "متزامن" when state is healthy synced', (tester) async {
-      cubit.emitState(const SyncState(
-        status: SyncStatus.success,
-        isOnline: true,
-        pendingCount: 0,
-      ));
+    testWidgets('renders "متزامن" when state is healthy synced', (
+      tester,
+    ) async {
+      cubit.emitState(
+        SyncState(
+          lastSyncedAt: DateTime(2025),
+          status: SyncStatus.success,
+          isOnline: true,
+          pendingCount: 0,
+        ),
+      );
 
       await tester.pumpWidget(buildTestWidget());
       await tester.pump(const Duration(milliseconds: 50));
@@ -91,11 +96,19 @@ void main() {
       expect(find.byIcon(Icons.cloud_done_rounded), findsOneWidget);
     });
 
-    testWidgets('renders pending count badge when pending events exist', (tester) async {
-      cubit.emitState(const SyncState(
-        isOnline: true,
-        pendingCount: 3,
-      ));
+    testWidgets('initial state does not claim a completed sync', (
+      tester,
+    ) async {
+      cubit.emitState(const SyncState());
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pump();
+      expect(find.text('لم تتم المزامنة'), findsOneWidget);
+      expect(find.text('متزامن'), findsNothing);
+    });
+    testWidgets('renders pending count badge when pending events exist', (
+      tester,
+    ) async {
+      cubit.emitState(const SyncState(isOnline: true, pendingCount: 3));
 
       await tester.pumpWidget(buildTestWidget());
       await tester.pump(const Duration(milliseconds: 50));
@@ -105,11 +118,13 @@ void main() {
     });
 
     testWidgets('renders "مزامنة..." when state is syncing', (tester) async {
-      cubit.emitState(const SyncState(
-        status: SyncStatus.syncing,
-        isOnline: true,
-        pendingCount: 1,
-      ));
+      cubit.emitState(
+        const SyncState(
+          status: SyncStatus.syncing,
+          isOnline: true,
+          pendingCount: 1,
+        ),
+      );
 
       await tester.pumpWidget(buildTestWidget());
       await tester.pump(const Duration(milliseconds: 50));
@@ -119,11 +134,13 @@ void main() {
     });
 
     testWidgets('renders "خطأ مزامنة" when state has error', (tester) async {
-      cubit.emitState(const SyncState(
-        status: SyncStatus.error,
-        lastError: 'تعذر الاتصال بالسيرفر',
-        pendingCount: 0,
-      ));
+      cubit.emitState(
+        const SyncState(
+          status: SyncStatus.error,
+          lastError: 'تعذر الاتصال بالسيرفر',
+          pendingCount: 0,
+        ),
+      );
 
       await tester.pumpWidget(buildTestWidget());
       await tester.pump(const Duration(milliseconds: 50));
@@ -132,19 +149,43 @@ void main() {
       expect(find.byIcon(Icons.sync_problem_rounded), findsOneWidget);
     });
 
-    testWidgets('tapping badge opens SyncStatusSheet bottom sheet', (tester) async {
+    testWidgets('closing the owner removes only the sync sheet', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        buildTestWidget(outboxStream: Stream.value(<SyncEvent>[])),
+      );
+      await tester.tap(find.byType(SyncStatusBadge));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      final context = tester.element(find.byType(SyncStatusSheet));
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(content: Text('Other dialog')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.runAsync(() => cubit.close());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Other dialog'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Other dialog'))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(SyncStatusSheet), findsNothing);
+    });
+    testWidgets('tapping badge opens SyncStatusSheet bottom sheet', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
-      cubit.emitState(const SyncState(
-        isOnline: true,
-        pendingCount: 2,
-      ));
+      cubit.emitState(const SyncState(isOnline: true, pendingCount: 2));
 
-      await tester.pumpWidget(buildTestWidget(
-        outboxStream: Stream.value(<SyncEvent>[]),
-      ));
+      await tester.pumpWidget(
+        buildTestWidget(outboxStream: Stream.value(<SyncEvent>[])),
+      );
       await tester.pump();
 
       await tester.tap(find.byType(SyncStatusBadge));

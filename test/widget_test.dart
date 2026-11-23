@@ -7,16 +7,38 @@ import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
 import 'package:mini_business_os/features/auth/presentation/widgets/active_staff_badge.dart';
+import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
+import 'package:mini_business_os/features/sync/domain/repositories/sync_repository.dart';
+import 'package:mini_business_os/features/sync/presentation/cubit/sync_cubit.dart';
 import 'package:mini_business_os/features/sync/presentation/widgets/sync_status_badge.dart';
+import 'package:mini_business_os/features/sync/presentation/widgets/sync_status_sheet.dart';
 import 'package:mini_business_os/features/owner/presentation/widgets/app_mode_switcher.dart';
 
 import 'support/staff_pin_fixture.dart';
 
 void main() {
-  testWidgets('MiniBusinessOSApp renders and navigates to home shell when activated', (tester) async {
+  testWidgets('activated home reuses its sync controller across layouts', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 1000);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     await setupTestInjection(testDb: db);
     await getIt<ActivationRepository>().activateDevice(activationCode: 'ACT-GARMENT-2026', deviceName: 'جهاز الكاشير الرئيسي', ownerPin: '7416');
+    final controllers = <SyncCubit>[];
+    await getIt.unregister<SyncCubit>();
+    getIt.registerFactoryParam<SyncCubit, String?, String?>((merchant, branch) {
+      final controller = SyncCubit(
+        syncRepository: getIt<SyncRepository>(),
+        connectivityService: getIt<ConnectivityService>(),
+        merchantId: merchant!,
+        branchId: branch,
+      );
+      controllers.add(controller);
+      return controller;
+    });
     resetAppRouter();
     await tester.pumpWidget(const MiniBusinessOSApp());
     await tester.pumpAndSettle();
@@ -25,7 +47,30 @@ void main() {
     for (final action in ['بعت', 'اشتريت', 'قبضت', 'دفعت', 'صرفت']) {
       expect(find.text(action), findsOneWidget);
     }
+    expect(find.byType(SyncStatusBadge), findsOneWidget);
+    final controller = controllers.single;
+    tester.view.physicalSize = const Size(600, 1000);
+    await tester.pump();
+    await tester.tap(find.byTooltip('إجراءات المتجر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byType(SyncStatusBadge));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(SyncStatusSheet), findsOneWidget);
+    expect(controllers, [controller]);
+
+    final syncSheet = tester.element(find.byType(SyncStatusSheet));
+    Navigator.of(syncSheet).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final compactBadge = tester.element(find.byType(SyncStatusBadge));
+    Navigator.of(compactBadge).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(controller.isClosed, isTrue);
     await db.close();
   });
 

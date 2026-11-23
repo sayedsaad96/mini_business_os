@@ -1,13 +1,29 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
-import 'package:mini_business_os/features/sync/data/services/mock_cloud_sync_client.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_event.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_remote_update.dart';
+import 'package:mini_business_os/features/sync/domain/models/sync_result.dart';
+import 'package:mini_business_os/features/sync/domain/repositories/sync_repository.dart';
 import 'package:uuid/uuid.dart';
+
+import '../../support/mock_cloud_sync_client.dart';
+
+class _ControlledCloudClient extends MockCloudSyncClient {
+  final Future<SyncPushResult> Function(List<SyncEvent>) push;
+
+  _ControlledCloudClient(this.push);
+
+  @override
+  Future<SyncPushResult> pushEvents(List<SyncEvent> events) => push(events);
+}
 
 void main() {
   late AppDatabase db;
@@ -19,7 +35,7 @@ void main() {
   final merchantId = uuid.v4();
   final branchId = uuid.v4();
 
-  setUp(() async {
+  Future<void> setUpRepository() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     cloudClient = MockCloudSyncClient();
     connectivityService = ConnectivityService(autoStart: false);
@@ -46,14 +62,252 @@ void main() {
             createdAt: Value(DateTime.now()),
           ),
         );
-  });
+  }
 
-  tearDown(() async {
-    connectivityService.dispose();
-    await db.close();
-  });
+  Future<void> queueSale(String id, {String? inBranch}) =>
+      repository.enqueueEvent(
+        merchantId: merchantId,
+        branchId: inBranch,
+        entityType: 'sale',
+        entityId: id,
+        operation: 'insert',
+        payload: {'id': id},
+      );
+
+  Future<void> insertUser(String id, String owner, String branch) =>
+      db.into(db.users).insert(
+        UsersCompanion.insert(
+          id: id,
+          merchantId: owner,
+          branchId: Value(branch),
+          name: id,
+          role: 'cashier',
+          pinHash: 'unused-test-hash',
+        ),
+      );
+
+  SyncRemoteUpdate revocation(String userId) => SyncRemoteUpdate(
+    id: 'revoke-$userId',
+    entityType: 'user',
+    entityId: userId,
+    action: 'revocation',
+    data: const {'is_active': false},
+    timestamp: DateTime.utc(2026, 11, 23),
+  );
 
   group('SyncRepositoryImpl Tests', () {
+    setUp(setUpRepository);
+    tearDown(() async {
+      connectivityService.dispose();
+      await db.close();
+    });
+
+    test('app configuration leaves the outbox intact without a cloud service',
+        () async {
+      await setupInjection(testDb: db);
+      addTearDown(getIt.reset);
+      await queueSale('local-sale', inBranch: branchId);
+      final appRepository = getIt<SyncRepository>();
+
+      final result = await appRepository.syncAll(
+        merchantId: merchantId,
+        branchId: branchId,
+        force: true,
+      );
+
+      expect(result.isSuccess, isFalse);
+      expect(result.isConnected, isFalse);
+      expect(result.errorMessage, 'خدمة المزامنة السحابية غير مهيأة.');
+      final event = (await appRepository.watchOutboxEvents(merchantId).first).single;
+      expect(event.status, SyncEventStatus.pending);
+      expect(event.syncedAt, isNull);
+    });
+
+    test('a branch session only sends events belonging to that branch', () async {
+      await queueSale('branch-sale', inBranch: branchId);
+      await queueSale('other-branch-sale', inBranch: 'other-branch');
+      await queueSale('merchant-only-sale');
+
+      final result = await repository.syncAll(
+        merchantId: merchantId,
+        branchId: branchId,
+        force: true,
+      );
+
+      expect(result.pushedCount, 1);
+      expect(cloudClient.receivedEvents.single.entityId, 'branch-sale');
+      expect(await repository.getPendingEventsCount(merchantId), 2);
+      expect(await repository.getPendingEventsCount(merchantId, branchId: branchId), 0);
+      expect(await repository.watchPendingEventsCount(merchantId, branchId: branchId).first, 0);
+      final branchEvents =
+          await repository.watchOutboxEvents(merchantId, branchId: branchId).first;
+      expect(branchEvents.single.entityId, 'branch-sale');
+    });
+
+    test('an omitted acknowledgement preserves the event for retry', () async {
+      await queueSale('omitted');
+      final incompleteClient = _ControlledCloudClient(
+        (_) async => const SyncPushResult(),
+      );
+      final incompleteRepository = SyncRepositoryImpl(
+        db, incompleteClient, connectivityService,
+      );
+
+      final result = await incompleteRepository.syncAll(merchantId: merchantId);
+
+      expect(result.isSuccess, isFalse);
+      expect(result.failedPushCount, 1);
+      final event = (await repository.watchOutboxEvents(merchantId).first).single;
+      expect(event.status, SyncEventStatus.pending);
+      expect(event.syncedAt, isNull);
+    });
+
+    test('acknowledgements for a different merchant cannot change the outbox',
+        () async {
+      await queueSale('ours');
+      await repository.enqueueEvent(
+        merchantId: 'other-merchant',
+        entityType: 'sale',
+        entityId: 'theirs',
+        operation: 'insert',
+        payload: {'id': 'theirs'},
+      );
+      final theirEvent =
+          (await repository.watchOutboxEvents('other-merchant').first).single;
+      final incorrectClient = _ControlledCloudClient(
+        (events) async => SyncPushResult(
+          successfulEventIds: [events.single.id, theirEvent.id],
+        ),
+      );
+      final incorrectRepository = SyncRepositoryImpl(
+        db, incorrectClient, connectivityService,
+      );
+
+      final result = await incorrectRepository.syncAll(merchantId: merchantId);
+
+      expect(result.isSuccess, isFalse);
+      expect(await repository.getPendingEventsCount(merchantId), 1);
+      expect(
+        (await repository.watchOutboxEvents('other-merchant').first).single,
+        theirEvent,
+      );
+    });
+
+    test('an overlapping call does not resend an in-flight event', () async {
+      await queueSale('in-flight', inBranch: branchId);
+      final started = Completer<void>();
+      final acknowledge = Completer<void>();
+      final sentSales = <String>[];
+      final slowClient = _ControlledCloudClient((events) async {
+        sentSales.add(events.single.entityId);
+        if (!started.isCompleted) started.complete();
+        await acknowledge.future;
+        return SyncPushResult(successfulEventIds: [events.single.id]);
+      });
+      final slowRepository = SyncRepositoryImpl(db, slowClient, connectivityService);
+
+      final branchSync = slowRepository.syncAll(merchantId: merchantId, branchId: branchId);
+      await started.future;
+      await queueSale('queued-during-send', inBranch: branchId);
+      final merchantSync = slowRepository.syncAll(merchantId: merchantId);
+      try {
+        expect(
+          (await repository.watchOutboxEvents(merchantId).first)
+              .singleWhere((event) => event.entityId == 'in-flight').status,
+          SyncEventStatus.pending,
+        );
+        expect(sentSales, ['in-flight']);
+      } finally {
+        acknowledge.complete();
+        await Future.wait([branchSync, merchantSync]);
+      }
+      expect(sentSales, ['in-flight', 'queued-during-send']);
+      expect(await repository.getPendingEventsCount(merchantId), 0);
+    });
+
+    test('a lost response leaves the event eligible with its original identity',
+        () async {
+      await queueSale('response-lost');
+      final attempts = <SyncEvent>[];
+      final lostResponseClient = _ControlledCloudClient((events) async {
+        attempts.add(events.single);
+        if (attempts.length == 1) throw StateError('lost response with internal details');
+        return SyncPushResult(successfulEventIds: [events.single.id]);
+      });
+      final retryingRepository = SyncRepositoryImpl(
+        db, lostResponseClient, connectivityService,
+      );
+
+      final first = await retryingRepository.syncAll(merchantId: merchantId);
+      expect(first.isSuccess, isFalse);
+      expect(first.errorMessage, isNot(contains('internal details')));
+      final second = await retryingRepository.syncAll(merchantId: merchantId);
+
+      expect(second.pushedCount, 1);
+      expect(attempts.last.id, attempts.first.id);
+      expect(attempts.last.payload, attempts.first.payload);
+    });
+
+    test('a failed pull batch rolls back earlier updates and reports failure',
+        () async {
+      await insertUser('active-staff', merchantId, branchId);
+      await queueSale('fully-acknowledged', inBranch: branchId);
+      cloudClient.pendingRemoteUpdates.addAll([
+        revocation('active-staff'),
+        SyncRemoteUpdate(
+          id: 'invalid-update',
+          entityType: 'product',
+          entityId: 'unneeded-product-id',
+          action: 'upsert',
+          data: const {'default_selling_price': 'wrong field type'},
+          timestamp: DateTime.utc(2026, 11, 23),
+        ),
+      ]);
+
+      final result = await repository.syncAll(merchantId: merchantId, branchId: branchId);
+
+      expect(result.pushedCount, 1);
+      expect(result.isSuccess, isFalse);
+      expect(result.pulledCount, 0);
+      expect((await db.select(db.users).getSingle()).isActive, isTrue);
+      expect(await repository.getPendingEventsCount(merchantId), 0);
+    });
+
+    test('branch sync does not apply revocations outside its tenant or branch',
+        () async {
+      await insertUser('other-branch-staff', merchantId, 'other-branch');
+      await insertUser('other-tenant-staff', 'other-merchant', branchId);
+      await insertUser('assigned-staff', merchantId, branchId);
+      cloudClient.pendingRemoteUpdates.addAll([
+        revocation('other-branch-staff'),
+        revocation('other-tenant-staff'),
+        revocation('assigned-staff'),
+      ]);
+
+      final result = await repository.syncAll(merchantId: merchantId, branchId: branchId);
+
+      expect(result.pulledCount, 1);
+      final users = await db.select(db.users).get();
+      expect(users.where((user) => !user.isActive).map((user) => user.id),
+          ['assigned-staff']);
+    });
+
+    test('a pull in one branch does not skip an older update in another', () async {
+      const anotherBranch = 'another-branch';
+      await insertUser('branch-one-staff', merchantId, branchId);
+      await insertUser('branch-two-staff', merchantId, anotherBranch);
+      cloudClient.pendingRemoteUpdates.add(revocation('branch-one-staff'));
+      await repository.syncAll(merchantId: merchantId, branchId: branchId);
+      cloudClient.pendingRemoteUpdates
+        ..clear()
+        ..add(revocation('branch-two-staff'));
+
+      final result = await repository.syncAll(merchantId: merchantId, branchId: anotherBranch);
+
+      expect(result.pulledCount, 1);
+      expect((await db.select(db.users).get()).every((user) => !user.isActive), isTrue);
+    });
+
     test('legacy sync keeps posting bundles pending even during forced sync', () async {
       await repository.enqueueEvent(
         merchantId: merchantId,
@@ -223,7 +477,7 @@ void main() {
       expect(okEventAfter.status, equals(SyncEventStatus.synced));
       expect(failEventAfter.status, equals(SyncEventStatus.pending)); // retryCount is 1 (< 5)
       expect(failEventAfter.retryCount, equals(1));
-      expect(failEventAfter.lastError, contains('Item-specific cloud sync error'));
+      expect(failEventAfter.lastError, 'لم يؤكد الخادم استلام هذه العملية.');
     });
 
     test('syncAll marks event as failed when retryCount reaches 5', () async {
@@ -302,6 +556,7 @@ void main() {
             UsersCompanion.insert(
               id: userId,
               merchantId: merchantId,
+              branchId: Value(branchId),
               name: 'كاشير 1',
               role: 'cashier',
               pinHash: 'hash123',
@@ -389,5 +644,47 @@ void main() {
       expect(approval.status, equals('approvedLocally'));
       expect(approval.reason, equals('موافق من المدير'));
     });
+  });
+
+  test('a restarted session retries an abandoned event with its original ID',
+      () async {
+    final directory = await Directory.systemTemp.createTemp('mbos-sync-');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File.fromUri(directory.uri.resolve('outbox.sqlite'));
+    const eventId = 'persisted-event-id';
+    final originalDb = AppDatabase.forTesting(NativeDatabase(file));
+    try {
+      await originalDb.into(originalDb.syncOutbox).insert(
+        SyncOutboxCompanion.insert(
+          id: eventId,
+          merchantId: merchantId,
+          branchId: Value(branchId),
+          entityType: 'sale',
+          entityId: 'interrupted',
+          operation: 'insert',
+          payload: '{"id":"interrupted"}',
+          status: const Value('syncing'),
+          createdAt: DateTime.utc(2020),
+        ),
+      );
+    } finally {
+      await originalDb.close();
+    }
+    final restartedDb = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(restartedDb.close);
+    final client = MockCloudSyncClient();
+    final connectivity = ConnectivityService(autoStart: false);
+    addTearDown(connectivity.dispose);
+    final restarted = SyncRepositoryImpl(restartedDb, client, connectivity);
+
+    final session = await restarted.syncAll(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+
+    expect(session.pushedCount, 1);
+    expect(client.receivedEvents.single.id, eventId);
+    expect(client.receivedEvents.single.payload, {'id': 'interrupted'});
+    expect(await restarted.getPendingEventsCount(merchantId), 0);
   });
 }

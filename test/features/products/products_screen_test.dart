@@ -71,6 +71,8 @@ void main() {
       expect(find.text('إضافة صنف جديد'), findsWidgets);
       expect(find.text('1. البيانات الأساسية للصنف'), findsOneWidget);
       expect(find.text('2. التسعير والتكلفة (بالجنيه المصري)'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
 
     testWidgets('can create a new product and see it in products list', (tester) async {
@@ -115,6 +117,8 @@ void main() {
       expect(find.text('خيط أبيض 40/2 تركي'), findsOneWidget);
       expect(find.text('15.00 ج.م'), findsOneWidget);
       expect(find.text('التكلفة: 10.00 ج.م'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
   });
 }

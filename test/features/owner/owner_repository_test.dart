@@ -10,9 +10,9 @@ import 'package:mini_business_os/features/owner/data/repositories/owner_remote_r
 import 'package:mini_business_os/features/owner/domain/models/decision_item.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
-import 'package:mini_business_os/features/sync/data/services/mock_cloud_sync_client.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../support/mock_cloud_sync_client.dart';
 import '../../support/staff_pin_fixture.dart';
 
 void main() {

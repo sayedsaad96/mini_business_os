@@ -4,10 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
-import 'package:mini_business_os/features/sync/data/services/mock_cloud_sync_client.dart';
 import 'package:mini_business_os/features/sync/presentation/cubit/sync_cubit.dart';
 import 'package:mini_business_os/features/sync/presentation/cubit/sync_state.dart';
 import 'package:uuid/uuid.dart';
+
+import '../../support/mock_cloud_sync_client.dart';
 
 void main() {
   late AppDatabase db;
@@ -67,6 +68,7 @@ void main() {
     test('updates pendingCount as outbox events are enqueued', () async {
       await syncRepo.enqueueEvent(
         merchantId: merchantId,
+        branchId: branchId,
         entityType: 'sale',
         entityId: 's-1',
         operation: 'insert',
@@ -83,6 +85,7 @@ void main() {
     test('sync() emits syncing then success on successful sync', () async {
       await syncRepo.enqueueEvent(
         merchantId: merchantId,
+        branchId: branchId,
         entityType: 'sale',
         entityId: 's-1',
         operation: 'insert',
@@ -115,6 +118,7 @@ void main() {
     test('retryFailed() resets failed events and runs sync', () async {
       await syncRepo.enqueueEvent(
         merchantId: merchantId,
+        branchId: branchId,
         entityType: 'sale',
         entityId: 's-fail',
         operation: 'insert',

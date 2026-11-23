@@ -79,6 +79,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('درج الكاشير الرئيسي'), findsOneWidget);
       expect(find.text('محفظة إنستاباي / كاش'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
 
     testWidgets('shows a legacy unassigned account without offering it for transfers', (tester) async {
@@ -103,6 +105,8 @@ void main() {
       await tester.pumpAndSettle();
       final dialog = tester.widget<MoneyTransferDialog>(find.byType(MoneyTransferDialog));
       expect(dialog.moneyAccounts.map((account) => account.id), isNot(contains('legacy')));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
 
     testWidgets('can create a new customer and see it in customers list', (tester) async {
@@ -147,6 +151,8 @@ void main() {
       expect(find.text('أتيليه مروة للأزياء'), findsOneWidget);
       expect(find.text('1500.00 ج.م'), findsWidgets); // on customer card and in KPI
       expect(find.text('مستحق عليه'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
 
     testWidgets('can open party details commercial memory and see statement of account', (tester) async {
@@ -203,6 +209,8 @@ void main() {
       expect(find.text('كشف الحساب وسجل الحركات (Statement of Account)'), findsOneWidget);
       expect(find.text('رصيد افتتاحي'), findsOneWidget);
       expect(find.text('رصيد افتتاحي أولي للعميل'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
 
     testWidgets('can record collection from customer inside party detail screen', (tester) async {
@@ -279,6 +287,8 @@ void main() {
       // New transaction should be in the list
       expect(find.text('دفعة نقدية تحت الحساب'), findsOneWidget);
       expect(find.text('-400.00 ج.م'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
   });
 }

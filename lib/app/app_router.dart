@@ -394,7 +394,7 @@ class MerchantHomeScreen extends StatelessWidget {
         final titleText = merchant != null ? merchant.businessName : 'Mini Business OS';
         final subtitleText = branch != null ? branch.name : 'الفرع التشغيلي';
 
-        return Scaffold(
+        final scaffold = Builder(builder: (context) => Scaffold(
           appBar: AppBar(
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -410,7 +410,11 @@ class MerchantHomeScreen extends StatelessWidget {
             actions: [
               if (isDesktop && MediaQuery.textScalerOf(context).scale(1) <= 1.3) ...[
                 if (merchant != null) ConstrainedBox(constraints: const BoxConstraints(maxWidth: 220), child: ActiveStaffBadge(merchantId: merchant.id, branchId: branch?.id)),
-                if (merchant != null) SyncStatusBadge(merchantId: merchant.id, branchId: branch?.id),
+                if (merchant != null)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 132),
+                    child: SyncStatusBadge(merchantId: merchant.id, branchId: branch?.id),
+                  ),
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -438,18 +442,13 @@ class MerchantHomeScreen extends StatelessWidget {
                             children: [
                               if (merchant != null) Align(alignment: AlignmentDirectional.centerStart,
                                 child: ActiveStaffBadge(merchantId: merchant.id, branchId: branch?.id)),
-                              if (merchant != null)
+                              if (merchant != null && getIt.isRegistered<SyncCubit>())
                                 Align(
                                   alignment: AlignmentDirectional.centerStart,
-                                  child: BlocProvider<SyncCubit>(
-                                    create: (_) => getIt<SyncCubit>(
-                                      param1: merchant.id,
-                                      param2: branch?.id,
-                                    ),
-                                    child: SyncStatusBadge(
-                                      merchantId: merchant.id,
-                                      branchId: branch?.id,
-                                    ),
+                                  child: SyncStatusBadge(
+                                    merchantId: merchant.id,
+                                    branchId: branch?.id,
+                                    cubit: context.read<SyncCubit>(),
                                   ),
                                 ),
                               Container(color: AppTheme.slatePrimary,
@@ -502,7 +501,13 @@ class MerchantHomeScreen extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
+        if (merchant == null || !getIt.isRegistered<SyncCubit>()) return scaffold;
+        return BlocProvider<SyncCubit>(
+          key: ValueKey((merchant.id, branch?.id)),
+          create: (_) => getIt<SyncCubit>(param1: merchant.id, param2: branch?.id),
+          child: scaffold,
+        );
   },
 );
   }

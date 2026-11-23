@@ -43,6 +43,9 @@ production activation screen in a debug build. Profile and release builds use
 that screen by default. Operational screens require server-verified activation,
 which is currently unconfigured.
 
+Cloud sync also requires a configured backend. The app keeps outgoing changes
+in its local queue and reports that the service is unavailable.
+
 See the [project documentation](docs/00_README.md) for the product scope and
 [business integrity contract](docs/18_BUSINESS_INTEGRITY_CONTRACT.md) for release
 requirements.
