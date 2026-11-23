@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../core/config/activation_mode.dart';
 import '../core/database/app_database.dart';
 import '../core/database/migrations/database_migration_exception.dart';
 import '../core/database/invoice_price_revision.dart';
@@ -51,9 +52,17 @@ import '../core/money/money.dart';
 import 'app_theme.dart';
 import 'database_recovery_screen.dart';
 
-GoRouter createAppRouter({String initialLocation = '/'}) {
+GoRouter createAppRouter({
+  String initialLocation = '/',
+  ActivationMode activationMode = buildActivationMode,
+}) {
   return GoRouter(
     initialLocation: initialLocation,
+    redirect: (context, state) {
+      if (buildActivationMode.allowsDemo && activationMode.allowsDemo) return null;
+      final location = state.uri.path;
+      return location == '/activation' ? null : '/activation';
+    },
     routes: [
       GoRoute(
         path: '/',
@@ -61,7 +70,7 @@ GoRouter createAppRouter({String initialLocation = '/'}) {
       ),
       GoRoute(
         path: '/activation',
-        builder: (context, state) => const ActivationScreen(),
+        builder: (context, state) => ActivationScreen(mode: activationMode),
       ),
       GoRoute(
         path: '/home',

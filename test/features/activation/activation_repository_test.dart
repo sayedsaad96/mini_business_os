@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/config/activation_mode.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
@@ -20,6 +21,48 @@ void main() {
   });
 
   group('ActivationRepositoryImpl', () {
+    test('demo storage is separated from existing production files and credentials', () {
+      const demo = ActivationMode.demo;
+      const production = ActivationMode.production;
+      expect(demo.databaseFileName, isNot(production.databaseFileName));
+      expect(demo.backupsDirectory, isNot(production.backupsDirectory));
+      expect(demo.staffPinStorageKey, isNot(production.staffPinStorageKey));
+      expect(production.databaseFileName, 'mini_business_os.sqlite');
+      expect(production.staffPinStorageKey, 'staff.pin.installation.v1');
+    });
+
+    test('production activation refuses local codes and previously saved demo access', () async {
+      await repository.activateDevice(
+        activationCode: 'ACT-GARMENT-2026',
+        deviceName: 'Existing demo',
+        ownerPin: '7416',
+      );
+      final existing = await db.select(db.devices).getSingle();
+      final production = ActivationRepositoryImpl(db, mode: ActivationMode.production);
+      expect(await production.isDeviceActivated(), isFalse);
+      expect(await production.getActiveDevice(), isNull);
+      expect(await production.getActiveMerchant(), isNull);
+      expect(await production.getActiveBranch(), isNull);
+
+      for (final code in ['ACT-GARMENT-2026', 'unverified-production-value']) {
+        await expectLater(
+          production.activateDevice(
+            activationCode: code,
+            deviceName: 'Register',
+            ownerPin: '7416',
+          ),
+          throwsA(isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            productionActivationUnavailableMessage,
+          )),
+        );
+      }
+      expect(await db.select(db.devices).getSingle(), existing);
+      expect(await db.select(db.users).get(), hasLength(1));
+      expect(await db.select(db.auditLogs).get(), hasLength(1));
+    });
+
     test('initially reports unactivated device', () async {
       final isActivated = await repository.isDeviceActivated();
       expect(isActivated, isFalse);
@@ -98,7 +141,7 @@ void main() {
         );
         await expectLater(
           repository.activateDevice(
-            activationCode: 'ACT-GROCERY-2026',
+            activationCode: 'ACT-SUPERMARKET-2026',
             deviceName: 'Second',
             ownerPin: '2264',
           ),
@@ -187,6 +230,22 @@ void main() {
 
       final isActivated = await repository.isDeviceActivated();
       expect(isActivated, isFalse);
+    });
+
+    test('an unrecognized code cannot create a local business or owner', () async {
+      await expectLater(
+        repository.activateDevice(
+          activationCode: 'unrecognized-code-with-enough-characters',
+          deviceName: 'Register',
+          ownerPin: '7416',
+        ),
+        throwsArgumentError,
+      );
+      expect(await db.select(db.merchants).get(), isEmpty);
+      expect(await db.select(db.branches).get(), isEmpty);
+      expect(await db.select(db.devices).get(), isEmpty);
+      expect(await db.select(db.users).get(), isEmpty);
+      expect(await db.select(db.auditLogs).get(), isEmpty);
     });
   });
 }

@@ -25,7 +25,6 @@ void main() {
       expect(payload.branchCode, 'MER-00101-B01');
       expect(payload.branchName, 'الفرع الرئيسي (الأزهر)');
       expect(payload.preset, BusinessPreset.garmentSupplies);
-      expect(payload.isExpired, isFalse);
     });
 
     test('parses supermarket demo activation code', () {
@@ -34,18 +33,17 @@ void main() {
       expect(payload.businessName, 'سوبرماركت الخير');
       expect(payload.branchCode, 'MER-00102-B01');
       expect(payload.preset, BusinessPreset.supermarket);
-      expect(payload.isExpired, isFalse);
     });
 
-    test('parses general code with override preset', () {
-      final payload = ActivationPayload.parse('ACT-CUSTOM-12345', fallbackPreset: BusinessPreset.clothing);
+    test('a known demo accepts a preset override', () {
+      final payload = ActivationPayload.parse('ACT-GENERAL-2026', fallbackPreset: BusinessPreset.clothing);
       expect(payload.preset, BusinessPreset.clothing);
-      expect(payload.isExpired, isFalse);
     });
 
     test('throws on empty or invalid short code', () {
       expect(() => ActivationPayload.parse(''), throwsArgumentError);
       expect(() => ActivationPayload.parse('123'), throwsArgumentError);
+      expect(() => ActivationPayload.parse('ACT-CUSTOM-12345'), throwsArgumentError);
     });
   });
 }

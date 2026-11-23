@@ -3,16 +3,39 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/app_theme.dart';
+import '../../../../core/config/activation_mode.dart';
 import '../../../../core/di/injection.dart';
 import '../../domain/models/business_preset.dart';
 import '../cubit/activation_cubit.dart';
 import '../cubit/activation_state.dart';
 
 class ActivationScreen extends StatelessWidget {
-  const ActivationScreen({super.key});
+  const ActivationScreen({super.key, this.mode = buildActivationMode});
+
+  final ActivationMode mode;
 
   @override
   Widget build(BuildContext context) {
+    if (!buildActivationMode.allowsDemo || !mode.allowsDemo) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('تفعيل النشاط والجهاز التشغيلي'),
+          centerTitle: true,
+        ),
+        body: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                productionActivationUnavailableMessage,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return BlocProvider(
       create: (_) => getIt<ActivationCubit>()..checkStatus(),
       child: const _ActivationView(),
@@ -28,7 +51,7 @@ class _ActivationView extends StatefulWidget {
 }
 
 class _ActivationViewState extends State<_ActivationView> {
-  final _codeController = TextEditingController(text: 'ACT-GARMENT-2026');
+  final _codeController = TextEditingController();
   final _deviceController = TextEditingController(text: 'كاشير الفرع 1');
   final _pinController = TextEditingController();
   BusinessPreset _selectedPreset = BusinessPreset.garmentSupplies;
@@ -128,7 +151,7 @@ class _ActivationViewState extends State<_ActivationView> {
                       const SizedBox(height: 6),
                       const Center(
                         child: Text(
-                          'أدخل رمز التفعيل الممنوح من إدارة المنصة وحدد نوع نشاطك للبدء في أقل من دقيقة',
+                          'اختر رمز عرض لتجربة تفعيل نقطة البيع',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
                         ),
@@ -208,7 +231,7 @@ class _ActivationViewState extends State<_ActivationView> {
                         controller: _codeController,
                         textCapitalization: TextCapitalization.characters,
                         decoration: const InputDecoration(
-                          hintText: 'مثال: ACT-GARMENT-2026 أو رمز التفعيل الممنوح',
+                          hintText: 'مثال: ACT-GARMENT-2026',
                           prefixIcon: Icon(Icons.vpn_key_rounded),
                         ),
                       ),

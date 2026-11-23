@@ -23,8 +23,8 @@ class ActivationCubit extends Cubit<ActivationState> {
         }
       }
       emit(const ActivationInitial());
-    } catch (e) {
-      emit(ActivationFailure('حدث خطأ أثناء فحص حالة الجهاز: $e'));
+    } catch (_) {
+      emit(const ActivationFailure('تعذر فحص حالة تفعيل الجهاز'));
     }
   }
 
@@ -66,8 +66,10 @@ class ActivationCubit extends Cubit<ActivationState> {
         branch: branch,
         device: device,
       ));
-    } catch (e) {
-      emit(ActivationFailure('تعذر تفعيل الجهاز: ${e is ArgumentError ? e.message : e.toString()}'));
+    } on ArgumentError {
+      emit(const ActivationFailure('تحقق من رمز العرض ورقم PIN للمالك'));
+    } catch (_) {
+      emit(const ActivationFailure('تعذر تفعيل الجهاز'));
     }
   }
 }

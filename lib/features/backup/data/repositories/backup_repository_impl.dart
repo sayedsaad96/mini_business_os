@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../../../../core/config/activation_mode.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import '../../domain/models/backup_validation_result.dart';
@@ -29,7 +30,7 @@ class BackupRepositoryImpl implements BackupRepository {
     }
 
     final supportDir = await getApplicationSupportDirectory();
-    final backupsDir = Directory(p.join(supportDir.path, 'backups'));
+    final backupsDir = Directory(p.join(supportDir.path, buildActivationMode.backupsDirectory));
     if (!await backupsDir.exists()) {
       await backupsDir.create(recursive: true);
     }

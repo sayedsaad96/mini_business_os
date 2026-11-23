@@ -31,6 +31,18 @@ The [Flutter CI workflow](.github/workflows/ci.yml) runs analysis and tests on
 Windows before building Windows and Android artifacts. The Android artifact is a
 debug APK. Production signing and distribution have a separate release process.
 
+### Activation during development
+
+Debug builds can activate the built-in demos from the activation screen. Demo
+activity uses `mini_business_os_demo.sqlite` and a separate backup directory and
+staff credential key. The original `mini_business_os.sqlite` stays at its
+existing path.
+
+Use `flutter run --dart-define=MBOS_ENABLE_DEMO=false` to exercise the
+production activation screen in a debug build. Profile and release builds use
+that screen by default. Operational screens require server-verified activation,
+which is currently unconfigured.
+
 See the [project documentation](docs/00_README.md) for the product scope and
 [business integrity contract](docs/18_BUSINESS_INTEGRITY_CONTRACT.md) for release
 requirements.

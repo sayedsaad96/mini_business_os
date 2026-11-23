@@ -18,7 +18,7 @@ void main() {
 
     final actRepo = getIt<ActivationRepository>();
     await actRepo.activateDevice(
-      activationCode: 'ACT-REPORTS-2026',
+      activationCode: 'ACT-GENERAL-2026',
       deviceName: 'Main Register',
         ownerPin: '7416',
       customPreset: BusinessPreset.supermarket,

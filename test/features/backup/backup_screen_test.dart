@@ -129,7 +129,7 @@ void main() {
 
     final actRepo = getIt<ActivationRepository>();
     await actRepo.activateDevice(
-      activationCode: 'ACT-BACKUP-2026',
+      activationCode: 'ACT-GENERAL-2026',
       deviceName: 'Main POS Device',
         ownerPin: '7416',
       customPreset: BusinessPreset.clothing,

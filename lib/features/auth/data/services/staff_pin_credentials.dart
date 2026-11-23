@@ -7,6 +7,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:pointycastle/key_derivators/api.dart';
 import 'package:pointycastle/key_derivators/argon2.dart';
 
+import '../../../../core/config/activation_mode.dart';
+
 typedef StaffPinKdf = Future<Uint8List> Function(
   Uint8List password,
   Uint8List salt,
@@ -17,9 +19,13 @@ typedef StaffPinKdf = Future<Uint8List> Function(
 class StaffPinCredentials {
   StaffPinCredentials()
     : this.withStorage(
-        readSecret: () => const FlutterSecureStorage().read(key: _storageKey),
-        writeSecret: (value) =>
-            const FlutterSecureStorage().write(key: _storageKey, value: value),
+        readSecret: () => const FlutterSecureStorage().read(
+          key: buildActivationMode.staffPinStorageKey,
+        ),
+        writeSecret: (value) => const FlutterSecureStorage().write(
+          key: buildActivationMode.staffPinStorageKey,
+          value: value,
+        ),
       );
 
   StaffPinCredentials.withStorage({
@@ -29,7 +35,6 @@ class StaffPinCredentials {
   }) : _kdf = kdf ?? _derivePinInBackground;
 
   static const modernPrefix = r'$argon2id$v=19$m=19456,t=2,p=1$';
-  static const _storageKey = 'staff.pin.installation.v1';
   static const _saltLength = 16;
   static const _keyLength = 32;
   static final _legacyPattern = RegExp(r'^[a-f0-9]{64}$');

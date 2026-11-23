@@ -8,6 +8,20 @@ import 'package:mini_business_os/features/activation/presentation/cubit/activati
 
 import '../../support/staff_pin_fixture.dart';
 
+class _FailingActivationRepository extends ActivationRepositoryImpl {
+  _FailingActivationRepository(super.db);
+
+  @override
+  Future<void> activateDevice({
+    required String activationCode,
+    required String deviceName,
+    BusinessPreset? customPreset,
+    required String ownerPin,
+  }) async {
+    throw StateError('Internal request failure: $activationCode $ownerPin');
+  }
+}
+
 void main() {
   late AppDatabase db;
   late ActivationRepositoryImpl repository;
@@ -77,6 +91,17 @@ void main() {
 
       final state = cubit.state as ActivationFailure;
       expect(state.message, isNotEmpty);
+    });
+
+    test('activation failures do not echo the submitted code or PIN', () async {
+      final failed = ActivationCubit(_FailingActivationRepository(db));
+      addTearDown(failed.close);
+      const code = 'test-only-private-activation-value';
+      const pin = '9461';
+      await failed.activate(code: code, deviceName: 'POS', ownerPin: pin);
+      final state = failed.state as ActivationFailure;
+      expect(state.message, isNot(contains(code)));
+      expect(state.message, isNot(contains(pin)));
     });
   });
 }

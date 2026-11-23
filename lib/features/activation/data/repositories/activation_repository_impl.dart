@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/config/activation_mode.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../auth/data/repositories/staff_repository_impl.dart';
 import '../../../auth/data/services/staff_pin_credentials.dart';
@@ -15,12 +16,16 @@ class ActivationRepositoryImpl implements ActivationRepository {
   final AppDatabase _db;
   final Uuid _uuid;
   final StaffPinCredentials? _credentials;
+  final ActivationMode mode;
 
   ActivationRepositoryImpl(
     this._db, {
     Uuid? uuid,
     this._credentials,
+    this.mode = buildActivationMode,
   }) : _uuid = uuid ?? const Uuid();
+
+  bool get _allowsDemo => buildActivationMode.allowsDemo && mode.allowsDemo;
 
   @override
   Future<bool> isDeviceActivated() async {
@@ -29,6 +34,7 @@ class ActivationRepositoryImpl implements ActivationRepository {
 
   @override
   Future<Device?> getActiveDevice() async {
+    if (!_allowsDemo) return null;
     final devices =
         await (_db.select(_db.devices)
               ..where((d) => d.isActive.equals(true))
@@ -68,14 +74,13 @@ class ActivationRepositoryImpl implements ActivationRepository {
     BusinessPreset? customPreset,
     required String ownerPin,
   }) async {
+    if (!_allowsDemo) {
+      throw StateError(productionActivationUnavailableMessage);
+    }
     final payload = ActivationPayload.parse(
       activationCode,
       fallbackPreset: customPreset,
     );
-    if (payload.isExpired) {
-      throw StateError('رمز التفعيل منتهي الصلاحية');
-    }
-
     final platformName = _resolvePlatform();
     final merchantId = _uuid.v4();
     final branchId = _uuid.v4();
@@ -156,7 +161,9 @@ class ActivationRepositoryImpl implements ActivationRepository {
               action: 'device_activated',
               entityType: 'device',
               entityId: deviceId,
-              detailsJson: Value('{"preset":"${payload.preset.code}"}'),
+              detailsJson: Value(
+                '{"mode":"demo","preset":"${payload.preset.code}"}',
+              ),
               createdAt: Value(now),
             ),
           );
