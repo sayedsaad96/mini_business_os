@@ -20,6 +20,59 @@ class MoneyAccountLedger {
     return value.toInt();
   }
 
+  /// Sums confirmed customer money movements by their effective time.
+  Future<int> netCustomerCollections({
+    required String merchantId,
+    required String? branchId,
+    required String currency,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          '''
+      SELECT m.signed_amount
+      FROM money_account_movements m
+      WHERE m.merchant_id = ? AND m.currency = ?
+        AND m.effective_at >= ? AND m.effective_at < ?
+        ${branchId == null ? '' : 'AND m.branch_id = ?'}
+        AND (
+          (m.kind IN ('sale', 'customer_receipt') AND m.signed_amount > 0)
+          OR (m.kind IN ('sale_cancellation', 'customer_refund') AND m.signed_amount < 0)
+          OR (
+            m.kind IN ('$chequeClearance', '$chequeReversal') AND EXISTS (
+              SELECT 1 FROM payment_cheques c
+              WHERE c.merchant_id = m.merchant_id AND c.branch_id = m.branch_id
+                AND c.account_id = m.account_id AND c.currency = m.currency
+                AND c.party_type = 'customer'
+                AND (
+                  (m.kind = '$chequeClearance' AND c.clearing_payment_id = m.transaction_id
+                    AND c.cleared_at = m.effective_at AND m.signed_amount = c.amount)
+                  OR (m.kind = '$chequeReversal' AND c.reversal_payment_id = m.transaction_id
+                    AND c.reversed_at = m.effective_at AND m.signed_amount = -c.amount)
+                )
+            )
+          )
+        )
+      ''',
+          variables: [
+            Variable(merchantId),
+            Variable(currency),
+            Variable(start.toUtc()),
+            Variable(end.toUtc()),
+            if (branchId != null) Variable(branchId),
+          ],
+          readsFrom: {_db.moneyAccountMovements, _db.paymentCheques},
+        )
+        .get();
+    return checkedMinorUnits(
+      rows.fold(
+        BigInt.zero,
+        (total, row) => total + BigInt.from(row.read<int>('signed_amount')),
+      ),
+    );
+  }
+
   Future<void> post({
     required String merchantId,
     required String branchId,

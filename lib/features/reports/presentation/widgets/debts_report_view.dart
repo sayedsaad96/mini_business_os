@@ -12,8 +12,8 @@ class DebtsReportView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width >= 800;
-    final netDebtPosition = Money(report.totalCustomerReceivables.minorUnits -
-        report.totalSupplierPayables.minorUnits);
+    final netDebtPosition =
+        report.totalCustomerReceivables - report.totalSupplierPayables;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -32,14 +32,12 @@ class DebtsReportView extends StatelessWidget {
               ReportKpiCard(
                 title: 'مستحقات على العملاء (لنا بالخارج)',
                 value: report.totalCustomerReceivables.formatted,
-                subtitle: '${report.topDebtorCustomers.length} عميل مسجل عليهم أرصدة',
                 icon: Icons.person_search_rounded,
                 accentColor: AppTheme.amberWarning,
               ),
               ReportKpiCard(
                 title: 'التزامات للموردين (علينا للموردين)',
                 value: report.totalSupplierPayables.formatted,
-                subtitle: '${report.topCreditorSuppliers.length} مورد مسجل لهم أرصدة',
                 icon: Icons.local_shipping_rounded,
                 accentColor: AppTheme.roseDanger,
               ),
@@ -53,6 +51,16 @@ class DebtsReportView extends StatelessWidget {
                 accentColor: netDebtPosition.isNegative
                     ? AppTheme.roseDanger
                     : AppTheme.emeraldAction,
+              ),
+              ReportKpiCard(
+                title: 'أرصدة دائنة للعملاء',
+                value: report.customerCredits.formatted,
+                icon: Icons.account_balance_wallet_outlined,
+              ),
+              ReportKpiCard(
+                title: 'دفعات مقدّمة للموردين',
+                value: report.supplierAdvances.formatted,
+                icon: Icons.payments_outlined,
               ),
             ],
           ),
@@ -90,7 +98,7 @@ class DebtsReportView extends StatelessWidget {
                       Expanded(
                         child: _buildAgingBucketCard(
                           title: '0 - 30 يوم',
-                          subtitle: 'ديون جارية/حديثة',
+                          subtitle: 'مستحقة أو متأخرة',
                           amount: report.receivables0To30,
                           color: AppTheme.emeraldAction,
                           backgroundColor: const Color(0xFFECFDF5),
@@ -110,13 +118,19 @@ class DebtsReportView extends StatelessWidget {
                       Expanded(
                         child: _buildAgingBucketCard(
                           title: '+60 يوم',
-                          subtitle: 'ديون راكدة/حرجة',
+                          subtitle: 'ديون متأخرة',
                           amount: report.receivables60Plus,
                           color: AppTheme.roseDanger,
                           backgroundColor: const Color(0xFFFEF2F2),
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  _balanceLine('أقساط لم يحل موعدها', report.receivablesNotDue),
+                  _balanceLine(
+                    'ديون بلا موعد استحقاق مؤكد',
+                    report.receivablesWithoutVerifiedDueDate,
                   ),
                 ],
               ),
@@ -143,6 +157,23 @@ class DebtsReportView extends StatelessWidget {
       ),
     );
   }
+
+  Widget _balanceLine(String label, Money amount) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        const SizedBox(width: 8),
+        Text(amount.formatted),
+      ],
+    ),
+  );
+
+  String _contactAndActivity(DebtorPartyItem party) => [
+    party.phone ?? 'بدون هاتف',
+    if (party.daysSinceLastTransaction case final days? when days >= 0)
+      'آخر حركة منذ $days يوم',
+  ].join(' • ');
 
   Widget _buildAgingBucketCard({
     required String title,
@@ -251,7 +282,7 @@ class DebtsReportView extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     subtitle: Text(
-                      '${customer.phone ?? 'بدون هاتف'} • منذ ${customer.daysSinceLastTransaction} يوم',
+                      _contactAndActivity(customer),
                       style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
                     ),
                     trailing: Text(
@@ -331,7 +362,7 @@ class DebtsReportView extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     subtitle: Text(
-                      '${supplier.phone ?? 'بدون هاتف'} • منذ ${supplier.daysSinceLastTransaction} يوم',
+                      _contactAndActivity(supplier),
                       style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
                     ),
                     trailing: Text(

@@ -54,7 +54,9 @@ class CsvExportService {
     buffer.write(_toCsvLine(['متوسط قيمة الفاتورة عند الإصدار', s.averageInvoiceValue.formatted]));
     buffer.write(_toCsvLine([]));
 
-    buffer.write(_toCsvLine(['تفصيل المقبوضات حسب وسيلة الدفع', 'المبلغ']));
+    buffer.write(_toCsvLine(['صافي التحصيل المؤكد', s.netCollections.formatted]));
+    buffer.write(_toCsvLine([]));
+    buffer.write(_toCsvLine(['تفصيل دفعات البيع حسب وسيلة الدفع', 'المبلغ']));
     buffer.write(_toCsvLine(['نقداً (كاش)', s.cashSales.formatted]));
     buffer.write(_toCsvLine(['بطاقة بنكية', s.cardSales.formatted]));
     buffer.write(_toCsvLine(['انستاباي (InstaPay)', s.instaPaySales.formatted]));
@@ -213,15 +215,21 @@ class CsvExportService {
     final buffer = StringBuffer(utf8Bom);
 
     buffer.write(_toCsvLine(['تقرير الديون والآجل وأعمار الحسابات']));
-    buffer.write(_toCsvLine(['تاريخ التقرير', _dateTimeFormatter.format(DateTime.now())]));
+    if (report.asOf case final date?) {
+      buffer.write(_toCsvLine(['تاريخ التقرير', _dateTimeFormatter.format(date)]));
+    }
     buffer.write(_toCsvLine([]));
 
     buffer.write(_toCsvLine(['المؤشر', 'المبلغ']));
     buffer.write(_toCsvLine(['إجمالي ديون العملاء (مستحقات لنا)', report.totalCustomerReceivables.formatted]));
     buffer.write(_toCsvLine(['إجمالي مستحقات الموردين (التزامات علينا)', report.totalSupplierPayables.formatted]));
-    buffer.write(_toCsvLine(['ديون حديثة (0 - 30 يوماً)', report.receivables0To30.formatted]));
-    buffer.write(_toCsvLine(['ديون متوسطة (31 - 60 يوماً)', report.receivables31To60.formatted]));
-    buffer.write(_toCsvLine(['ديون متأخرة (+60 يوماً)', report.receivables60Plus.formatted]));
+    buffer.write(_toCsvLine(['أرصدة دائنة للعملاء', report.customerCredits.formatted]));
+    buffer.write(_toCsvLine(['دفعات مقدّمة للموردين', report.supplierAdvances.formatted]));
+    buffer.write(_toCsvLine(['مستحقة أو متأخرة (0 - 30 يوماً)', report.receivables0To30.formatted]));
+    buffer.write(_toCsvLine(['متأخرة (31 - 60 يوماً)', report.receivables31To60.formatted]));
+    buffer.write(_toCsvLine(['متأخرة (+60 يوماً)', report.receivables60Plus.formatted]));
+    buffer.write(_toCsvLine(['أقساط لم يحل موعدها', report.receivablesNotDue.formatted]));
+    buffer.write(_toCsvLine(['ديون بلا موعد استحقاق مؤكد', report.receivablesWithoutVerifiedDueDate.formatted]));
     buffer.write(_toCsvLine([]));
 
     buffer.write(_toCsvLine(['أعلى العملاء مديونية']));

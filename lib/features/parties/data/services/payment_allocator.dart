@@ -18,6 +18,8 @@ typedef PaymentScope = ({
   String partyId,
 });
 
+typedef OutstandingInstallment = ({DateTime dueDate, int minorUnits});
+
 class InvoiceSettlement {
   final BigInt allocated;
   final BigInt credited;
@@ -67,7 +69,11 @@ class PaymentAllocator {
     String allocationId,
   ) => '$reversalPaymentId/$scheduleId/$allocationId';
 
-  Future<Currency> currencyFor(String merchantId) async {
+  Future<Currency> currencyFor(String merchantId) async =>
+      await findCurrency(merchantId) ??
+      (throw StateError('عملة النشاط غير متاحة للتخصيص'));
+
+  Future<Currency?> findCurrency(String merchantId) async {
     final merchant = await (_db.select(
       _db.merchants,
     )..where((m) => m.id.equals(merchantId))).getSingleOrNull();
@@ -75,6 +81,7 @@ class PaymentAllocator {
       'EGP' => Currency.egp,
       'USD' => Currency.usd,
       'SAR' => Currency.sar,
+      null => null,
       _ => throw StateError('عملة النشاط غير متاحة للتخصيص'),
     };
   }
@@ -101,6 +108,143 @@ class PaymentAllocator {
         final currency = await currencyFor(scope.merchantId);
         return _targets(scope, currency, includeReview: true);
       });
+
+  /// Projects dated customer debt without the fallback date used for payment ordering.
+  Future<Map<String, List<OutstandingInstallment>>>
+  customerInstallmentsForAging({
+    required String merchantId,
+    required String? branchId,
+    required Currency currency,
+  }) async {
+    const kind = _InvoiceKind(PartyType.customer);
+    final rows = await _db
+        .customSelect(
+          '''
+      SELECT s.id AS invoice_id, s.customer_id, s.remaining_amount,
+        item.id AS item_id, item.schedule_id, item.due_date, item.amount,
+        a.signed_amount
+      FROM payment_schedules schedule
+      JOIN payment_schedule_items item ON item.schedule_id = schedule.id
+      JOIN sales s ON s.id = schedule.invoice_id AND s.merchant_id = schedule.merchant_id
+        AND s.branch_id = schedule.branch_id AND s.customer_id = schedule.party_id
+      JOIN customers c ON c.id = s.customer_id AND c.merchant_id = s.merchant_id
+        AND c.branch_id = s.branch_id AND c.current_balance > 0 AND c.is_walk_in = 0
+      LEFT JOIN payment_allocations a ON a.installment_id = item.id
+        AND a.invoice_id = s.id AND a.merchant_id = s.merchant_id AND a.branch_id = s.branch_id
+        AND a.party_type = schedule.party_type AND a.party_id = s.customer_id
+        AND a.currency = schedule.currency
+      WHERE schedule.merchant_id = ? AND schedule.party_type = 'customer'
+        AND schedule.currency = ? AND s.remaining_amount > 0
+        AND s.status IN ('${kind.openStatus}', 'partially_returned')
+        AND c.id <> 'cust-general-cash'
+        ${branchId == null ? '' : 'AND schedule.branch_id = ?'}
+        AND NOT EXISTS (
+          SELECT 1 FROM party_transactions p
+          WHERE p.merchant_id = s.merchant_id AND p.branch_id = s.branch_id
+            AND p.party_id = s.customer_id AND p.party_type = 'customer'
+            AND p.transaction_type IN (?, ?) AND p.direction = 'credit'
+            AND p.amount > 0 AND p.payment_request_hash IS NULL
+            AND p.created_at >= s.created_at
+        )
+      ORDER BY item.due_date, item.id
+      ''',
+          variables: [
+            Variable(merchantId),
+            Variable(currency.code),
+            if (branchId != null) Variable(branchId),
+            ...kind.voucherNames.map(Variable.new),
+          ],
+          readsFrom: {
+            _db.paymentSchedules,
+            _db.paymentScheduleItems,
+            _db.sales,
+            _db.customers,
+            _db.paymentAllocations,
+            _db.partyTransactions,
+          },
+        )
+        .get();
+    final invoices =
+        <
+          String,
+          ({
+            String customerId,
+            int issuedDebt,
+            List<PaymentScheduleItemEntry> installments,
+          })
+        >{};
+    final allocated = <String, BigInt>{};
+    final listed = <String>{};
+    for (final row in rows) {
+      final invoice = invoices.putIfAbsent(
+        row.read<String>('invoice_id'),
+        () => (
+          customerId: row.read<String>('customer_id'),
+          issuedDebt: row.read<int>('remaining_amount'),
+          installments: [],
+        ),
+      );
+      final itemId = row.read<String>('item_id');
+      if (listed.add(itemId)) {
+        invoice.installments.add(
+          PaymentScheduleItemEntry(
+            id: itemId,
+            scheduleId: row.read<String>('schedule_id'),
+            amount: row.read<int>('amount'),
+            dueDate: row.read<DateTime>('due_date'),
+          ),
+        );
+      }
+      final signed = row.readNullable<int>('signed_amount');
+      if (signed != null) {
+        allocated[itemId] =
+            (allocated[itemId] ?? BigInt.zero) + BigInt.from(signed);
+      }
+    }
+    final settlements = await invoiceSettlements(
+      PartyType.customer,
+      invoices.keys,
+    );
+    final byCustomer = <String, List<OutstandingInstallment>>{};
+    for (final entry in invoices.entries) {
+      final invoice = entry.value;
+      final remaining =
+          settlements[entry.key]?.outstanding(invoice.issuedDebt) ??
+          invoice.issuedDebt;
+      final dated = _verifiedInstallments(
+        invoice.installments,
+        allocated,
+        remaining,
+      );
+      if (dated.isNotEmpty) {
+        (byCustomer[invoice.customerId] ??= []).addAll(dated);
+      }
+    }
+    return byCustomer;
+  }
+
+  List<OutstandingInstallment> _verifiedInstallments(
+    List<PaymentScheduleItemEntry> installments,
+    Map<String, BigInt> allocated,
+    int invoiceRemaining,
+  ) {
+    var available = BigInt.from(invoiceRemaining);
+    final dated = <OutstandingInstallment>[];
+    for (final item in installments) {
+      final applied = allocated[item.id] ?? BigInt.zero;
+      final amount = BigInt.from(item.amount);
+      final outstanding = amount - applied;
+      // Excess scheduled debt can be an invoice-level credit with no due-date assignment.
+      if (applied.isNegative || outstanding.isNegative || outstanding > available) {
+        return const [];
+      }
+      if (outstanding > BigInt.zero) {
+        dated.add((dueDate: item.dueDate, minorUnits: outstanding.toInt()));
+        available -= outstanding;
+      }
+    }
+    return dated;
+  }
 
   Future<DateTime?> _legacyPaymentCutoff(PaymentScope scope) async {
     final kind = _InvoiceKind(scope.partyType);

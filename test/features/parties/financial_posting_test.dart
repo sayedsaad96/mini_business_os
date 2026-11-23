@@ -13,6 +13,7 @@ import 'package:mini_business_os/features/parties/domain/models/payment_cheque.d
 import 'package:mini_business_os/features/parties/domain/models/party_transaction.dart';
 import 'package:mini_business_os/features/parties/presentation/cubit/receipt_voucher_cubit.dart';
 import 'package:mini_business_os/features/purchases/data/repositories/purchase_repository_impl.dart';
+import 'package:mini_business_os/features/reports/data/repositories/report_repository_impl.dart';
 import 'package:mini_business_os/features/returns/data/repositories/return_repository_impl.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_enums.dart';
 import 'package:mini_business_os/features/returns/domain/models/return_item_record.dart';
@@ -117,6 +118,13 @@ void main() {
         referenceId: chequeNumber,
         createdAt: DateTime.utc(2026, 10, 3),
       );
+
+  Future<Money> collectionsOn(DateTime date) async =>
+      (await ReportRepositoryImpl(db).getDailyClosingSummary(
+        merchantId: merchant,
+        branchId: branch,
+        date: date,
+      )).netCollections;
 
   test(
     'one 250 receipt settles two invoices and retains the 30 advance',
@@ -240,6 +248,7 @@ void main() {
       expect(await balance(), 22000);
       expect(await db.select(db.paymentAllocations).get(), isEmpty);
       expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
+      expect(await collectionsOn(DateTime.now()), Money.zero());
       await expectLater(
         parties.recordPartyTransaction(cheque),
         throwsStateError,
@@ -264,6 +273,15 @@ void main() {
         const Money(0),
       );
       expect(await balance(), -3000);
+      final clearedOn = (await db.select(db.paymentCheques).getSingle()).clearedAt!;
+      expect(await collectionsOn(clearedOn), const Money(25000));
+      expect(
+        (await ReportRepositoryImpl(db).getDebtsAgingReport(
+          merchantId: merchant,
+          branchId: branch,
+        )).customerCredits,
+        const Money(3000),
+      );
       expect(
         (await parties.getMoneyAccountById(account))!.currentBalance,
         const Money(25000),
@@ -291,6 +309,10 @@ void main() {
           .write(const MoneyAccountsCompanion(isActive: Value(false)));
       await Future.wait([reverse(), reverse()]);
       await expectLater(clear(), throwsStateError);
+      final reversedOn = (await db.select(db.paymentCheques).getSingle()).reversedAt!;
+      final sameDay = (clearedOn.year, clearedOn.month, clearedOn.day) ==
+          (reversedOn.year, reversedOn.month, reversedOn.day);
+      expect(await collectionsOn(reversedOn), Money(sameDay ? 0 : -25000));
 
       expect(await balance(), 22000);
       expect(
@@ -455,6 +477,8 @@ void main() {
       branchId: branch,
       chequeId: id,
     );
+    final clearedOn = (await db.select(db.paymentCheques).getSingle()).clearedAt!;
+    expect(await collectionsOn(clearedOn), Money.zero());
     expect(
       (await parties.getMoneyAccountById(account))!.currentBalance,
       const Money(-1000),
@@ -472,6 +496,8 @@ void main() {
       branchId: branch,
       chequeId: id,
     );
+    final reversedOn = (await db.select(db.paymentCheques).getSingle()).reversedAt!;
+    expect(await collectionsOn(reversedOn), Money.zero());
     expect(
       (await parties.getMoneyAccountById(account))!.currentBalance,
       const Money(0),
@@ -677,6 +703,85 @@ void main() {
     );
   });
 
+  test('debt aging uses the unpaid installment due date', () async {
+    final now = DateTime.now();
+    final due = DateTime(now.year, now.month, now.day - 45);
+    await parties.createPaymentSchedule(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+      invoiceId: 'first',
+      installments: [
+        PaymentInstallmentDraft(amount: const Money(10000), dueDate: due),
+      ],
+    );
+    final installment = (await parties.getPaymentTargets(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+    )).singleWhere((target) => target.invoiceId == 'first');
+    await parties.recordPartyTransaction(
+      receipt('aging-payment', 3000),
+      allocations: [
+        PaymentAllocationRequest(
+          invoiceId: 'first',
+          installmentId: installment.installmentId,
+          amount: const Money(3000),
+        ),
+      ],
+    );
+
+    final report = await ReportRepositoryImpl(db).getDebtsAgingReport(
+      merchantId: merchant,
+      branchId: branch,
+    );
+    expect(report.totalCustomerReceivables, const Money(19000));
+    expect(report.receivables31To60, const Money(7000));
+    expect(report.receivables0To30, const Money(0));
+    expect(report.receivables60Plus, const Money(0));
+    expect(report.receivablesWithoutVerifiedDueDate, const Money(12000));
+    expect(report.topDebtorCustomers.single.lastTransactionDate, isNotNull);
+
+    await parties.createPaymentSchedule(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+      invoiceId: 'second',
+      installments: [
+        PaymentInstallmentDraft(amount: const Money(3000), dueDate: now),
+        PaymentInstallmentDraft(
+          amount: const Money(9000),
+          dueDate: DateTime(now.year, now.month, now.day + 15),
+        ),
+      ],
+    );
+    final scheduled = await ReportRepositoryImpl(db).getDebtsAgingReport(
+      merchantId: merchant,
+      branchId: branch,
+    );
+    expect(scheduled.totalCustomerReceivables, const Money(19000));
+    expect(scheduled.receivables0To30, const Money(3000));
+    expect(scheduled.receivables31To60, const Money(7000));
+    expect(scheduled.receivablesNotDue, const Money(9000));
+    expect(scheduled.receivablesWithoutVerifiedDueDate, const Money(0));
+
+    await parties.recordPartyTransaction(
+      receipt('aging-unallocated', 15000),
+      allocations: const [],
+    );
+    final review = await ReportRepositoryImpl(db).getDebtsAgingReport(
+      merchantId: merchant,
+      branchId: branch,
+    );
+    expect(review.totalCustomerReceivables, const Money(4000));
+    expect(review.receivables31To60, const Money(0));
+    expect(review.receivablesNotDue, const Money(0));
+    expect(review.receivablesWithoutVerifiedDueDate, const Money(4000));
+  });
+
   test('foreign branch, party, and currency selections roll back the complete voucher', () async {
     await db
         .into(db.branches)
@@ -838,80 +943,88 @@ void main() {
     expect(rows.every((entry) => entry.reversesAllocationId == null), isTrue);
   });
 
+  Future<void> seedReturnableSaleLine() async {
+    await db
+        .into(db.units)
+        .insert(
+          UnitsCompanion.insert(
+            id: 'unit',
+            merchantId: merchant,
+            branchId: const Value(branch),
+            name: 'Piece',
+            symbol: 'ea',
+          ),
+        );
+    await db
+        .into(db.products)
+        .insert(
+          ProductsCompanion.insert(
+            id: 'product',
+            merchantId: merchant,
+            branchId: const Value(branch),
+            name: 'Product',
+            baseUnitId: 'unit',
+            defaultSellingPrice: 1000,
+            purchaseCost: 0,
+            trackStock: const Value(false),
+          ),
+        );
+    await db
+        .into(db.saleItems)
+        .insert(
+          SaleItemsCompanion.insert(
+            id: 'line',
+            saleId: 'first',
+            productId: 'product',
+            productName: 'Product',
+            unitId: 'unit',
+            unitName: 'Piece',
+            quantityValue: 10,
+            quantityScale: 1,
+            unitPrice: 1000,
+            totalPrice: 10000,
+          ),
+        );
+  }
+
+  Future<void> returnToCustomerBalance() async {
+    await ReturnRepositoryImpl.forTesting(db, sales).processSaleReturn(
+      returnRecord: ReturnRecord(
+        id: 'return',
+        merchantId: merchant,
+        branchId: branch,
+        returnNumber: 'RET',
+        returnType: ReturnType.saleReturn,
+        subtotal: const Money(3000),
+        totalAmount: const Money(3000),
+        refundMethod: RefundMethod.customerBalance,
+        createdAt: DateTime.utc(2026, 10, 4),
+      ),
+      sourceSaleId: 'first',
+      items: [
+        ReturnItemRecord(
+          id: 'returned-line',
+          returnId: 'return',
+          productId: 'product',
+          productName: 'Product',
+          sourceInvoiceItemId: 'line',
+          unitId: 'unit',
+          unitName: 'Piece',
+          quantity: const Quantity(3),
+          unitCost: const Money(0),
+          unitPrice: const Money(1000),
+          totalAmount: const Money(3000),
+        ),
+      ],
+    );
+  }
+
   test(
     'a balance return releases only excess allocation from its voucher',
     () async {
-      await db
-          .into(db.units)
-          .insert(
-            UnitsCompanion.insert(
-              id: 'unit',
-              merchantId: merchant,
-              branchId: const Value(branch),
-              name: 'Piece',
-              symbol: 'ea',
-            ),
-          );
-      await db
-          .into(db.products)
-          .insert(
-            ProductsCompanion.insert(
-              id: 'product',
-              merchantId: merchant,
-              branchId: const Value(branch),
-              name: 'Product',
-              baseUnitId: 'unit',
-              defaultSellingPrice: 1000,
-              purchaseCost: 0,
-              trackStock: const Value(false),
-            ),
-          );
-      await db
-          .into(db.saleItems)
-          .insert(
-            SaleItemsCompanion.insert(
-              id: 'line',
-              saleId: 'first',
-              productId: 'product',
-              productName: 'Product',
-              unitId: 'unit',
-              unitName: 'Piece',
-              quantityValue: 10,
-              quantityScale: 1,
-              unitPrice: 1000,
-              totalPrice: 10000,
-            ),
-          );
+      await seedReturnableSaleLine();
       await parties.recordPartyTransaction(receipt('collection', 9000));
-      await ReturnRepositoryImpl.forTesting(db, sales).processSaleReturn(
-        returnRecord: ReturnRecord(
-          id: 'return',
-          merchantId: merchant,
-          branchId: branch,
-          returnNumber: 'RET',
-          returnType: ReturnType.saleReturn,
-          subtotal: const Money(3000),
-          totalAmount: const Money(3000),
-          refundMethod: RefundMethod.customerBalance,
-          createdAt: DateTime.utc(2026, 10, 4),
-        ),
-        sourceSaleId: 'first',
-        items: [
-          ReturnItemRecord(
-            id: 'returned-line',
-            returnId: 'return',
-            productId: 'product',
-            productName: 'Product',
-            sourceInvoiceItemId: 'line',
-            unitId: 'unit',
-            unitName: 'Piece',
-            quantity: const Quantity(3),
-            unitCost: const Money(0),
-            unitPrice: const Money(1000),
-            totalAmount: const Money(3000),
-          ),
-        ],
-      );
+      await returnToCustomerBalance();
 
       final summary = (await parties.getPaymentAllocationSummary(
         'collection',
@@ -929,6 +1042,40 @@ void main() {
       );
     },
   );
+
+  test('debt aging excludes invoice credits with no installment assignment', () async {
+    await seedReturnableSaleLine();
+    final today = DateTime.now();
+    await parties.createPaymentSchedule(
+      merchantId: merchant,
+      branchId: branch,
+      partyType: PartyType.customer,
+      partyId: customer,
+      invoiceId: 'first',
+      installments: [
+        PaymentInstallmentDraft(
+          amount: const Money(5000),
+          dueDate: DateTime(today.year, today.month, today.day - 45),
+        ),
+        PaymentInstallmentDraft(
+          amount: const Money(5000),
+          dueDate: DateTime(today.year, today.month, today.day + 15),
+        ),
+      ],
+    );
+
+    final reports = ReportRepositoryImpl(db);
+    final before = await reports.getDebtsAgingReport(merchantId: merchant, branchId: branch);
+    expect(before.receivables31To60, const Money(5000));
+    expect(before.receivablesNotDue, const Money(5000));
+    await returnToCustomerBalance();
+
+    final report = await reports.getDebtsAgingReport(merchantId: merchant, branchId: branch);
+    expect(report.totalCustomerReceivables, const Money(19000));
+    expect(report.receivables31To60, Money.zero());
+    expect(report.receivablesNotDue, Money.zero());
+    expect(report.receivablesWithoutVerifiedDueDate, const Money(19000));
+  });
 
   test('supplier voucher respects the purchase due date rather than creation order', () async {
     await db

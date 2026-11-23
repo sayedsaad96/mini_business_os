@@ -21,6 +21,7 @@ class DailyClosingSummary extends Equatable {
   final Money averageInvoiceValue;
 
   // Payments Breakdown
+  final Money netCollections;
   final Money cashSales;
   final Money cardSales;
   final Money instaPaySales;
@@ -58,6 +59,7 @@ class DailyClosingSummary extends Equatable {
     required this.salesCount,
     required this.returnsCount,
     required this.averageInvoiceValue,
+    this.netCollections = const Money(0),
     required this.cashSales,
     required this.cardSales,
     required this.instaPaySales,
@@ -124,6 +126,7 @@ class DailyClosingSummary extends Equatable {
         salesCount,
         returnsCount,
         averageInvoiceValue,
+        netCollections,
         cashSales,
         cardSales,
         instaPaySales,

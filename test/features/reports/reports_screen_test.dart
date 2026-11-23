@@ -64,7 +64,8 @@ void main() {
     // Verify Daily Closing default view items
     expect(find.text('صافي مبيعات اليوم'), findsOneWidget);
     expect(find.text('عدد فواتير البيع'), findsOneWidget);
-    expect(find.text('تفصيل المقبوضات ومصادر الدخل'), findsOneWidget);
+    expect(find.text('التحصيل ودفعات البيع'), findsOneWidget);
+    expect(find.text('صافي التحصيل المؤكد'), findsOneWidget);
   });
 
   testWidgets('Switching tabs displays respective report views',
@@ -104,6 +105,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('مستحقات على العملاء (لنا بالخارج)'), findsOneWidget);
     expect(find.text('أعمار ديون العملاء (مخاطر التحصيل)'), findsOneWidget);
+    expect(find.text('أرصدة دائنة للعملاء'), findsOneWidget);
+    expect(find.text('دفعات مقدّمة للموردين'), findsOneWidget);
+    expect(find.text('ديون بلا موعد استحقاق مؤكد'), findsOneWidget);
   });
 
   testWidgets('Export CSV triggers clipboard copy and snackbar feedback',

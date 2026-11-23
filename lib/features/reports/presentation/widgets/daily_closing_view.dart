@@ -94,10 +94,17 @@ class DailyClosingView extends StatelessWidget {
                       Icon(Icons.account_balance_wallet_rounded, color: AppTheme.slatePrimary, size: 20),
                       SizedBox(width: 8),
                       Text(
-                        'تفصيل المقبوضات ومصادر الدخل',
+                        'التحصيل ودفعات البيع',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                       ),
                     ],
+                  ),
+                  const Divider(height: 20),
+                  _buildPaymentRow(
+                    'صافي التحصيل المؤكد',
+                    summary.netCollections.formatted,
+                    Icons.account_balance_wallet_outlined,
+                    AppTheme.emeraldAction,
                   ),
                   const Divider(height: 20),
                   _buildPaymentRow('نقداً (كاش بالدرج)', summary.cashSales.formatted, Icons.payments_rounded, AppTheme.emeraldAction),

@@ -2,11 +2,13 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/database/tables/returns_table.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
+import '../../../parties/data/services/payment_allocator.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
@@ -14,6 +16,7 @@ import '../../domain/models/profit_loss_report.dart';
 import '../../domain/models/report_date_filter.dart';
 import '../../domain/models/sales_report.dart';
 import '../../domain/repositories/report_repository.dart';
+import '../services/debts_aging_query.dart';
 
 class ReportRepositoryImpl implements ReportRepository {
   final AppDatabase _db;
@@ -29,6 +32,19 @@ class ReportRepositoryImpl implements ReportRepository {
     final range = ReportDateRange.fromType(ReportDateFilterType.today, nowOverride: date);
     final startOfDay = range.startInclusive;
     final endOfDay = range.endExclusive;
+    final currency = await PaymentAllocator(_db).findCurrency(merchantId);
+    final netCollections = currency == null
+        ? Money.zero()
+        : Money(
+            await MoneyAccountLedger(_db).netCustomerCollections(
+              merchantId: merchantId,
+              branchId: branchId,
+              currency: currency.code,
+              start: startOfDay,
+              end: endOfDay,
+            ),
+            currency: currency,
+          );
 
     // 1. Fetch Sales for the day
     final salesQuery = _db.select(_db.sales)
@@ -200,6 +216,7 @@ class ReportRepositoryImpl implements ReportRepository {
       salesCount: salesCount,
       returnsCount: returnsCount,
       averageInvoiceValue: averageInvoiceValue,
+      netCollections: netCollections,
       cashSales: Money(cashSalesMinor),
       cardSales: Money(cardSalesMinor),
       instaPaySales: Money(instaPaySalesMinor),
@@ -652,92 +669,7 @@ class ReportRepositoryImpl implements ReportRepository {
   Future<DebtsAgingReport> getDebtsAgingReport({
     required String merchantId,
     String? branchId,
-  }) async {
-    final now = DateTime.now();
-
-    // 1. Fetch Customers with positive balance (debtors)
-    final customersQuery = _db.select(_db.customers)
-      ..where((c) => c.merchantId.equals(merchantId) & c.currentBalance.isBiggerThanValue(0) & c.isActive.equals(true))
-      ..orderBy([(c) => OrderingTerm.desc(c.currentBalance)]);
-    if (branchId != null) customersQuery.where((c) => c.branchId.equals(branchId));
-    final customers = await customersQuery.get();
-
-    var totalCustomerReceivablesMinor = 0;
-    var receivables0To30Minor = 0;
-    var receivables31To60Minor = 0;
-    var receivables60PlusMinor = 0;
-    final topDebtorCustomers = <DebtorPartyItem>[];
-
-    for (final c in customers) {
-      final bal = c.currentBalance;
-      totalCustomerReceivablesMinor += bal;
-
-      final lastDate = c.updatedAt;
-      final days = now.difference(lastDate).inDays;
-
-      if (days <= 30) {
-        receivables0To30Minor += bal;
-      } else if (days <= 60) {
-        receivables31To60Minor += bal;
-      } else {
-        receivables60PlusMinor += bal;
-      }
-
-      if (topDebtorCustomers.length < 20) {
-        topDebtorCustomers.add(
-          DebtorPartyItem(
-            partyId: c.id,
-            name: c.name,
-            phone: c.phone,
-            balance: Money(bal),
-            lastTransactionDate: lastDate,
-            daysSinceLastTransaction: days,
-          ),
-        );
-      }
-    }
-
-    // 2. Fetch Suppliers with positive balance (payables)
-    final suppliersQuery = _db.select(_db.suppliers)
-      ..where((s) => s.merchantId.equals(merchantId) & s.currentBalance.isBiggerThanValue(0) & s.isActive.equals(true))
-      ..orderBy([(s) => OrderingTerm.desc(s.currentBalance)]);
-    if (branchId != null) suppliersQuery.where((s) => s.branchId.equals(branchId));
-    final suppliers = await suppliersQuery.get();
-
-    var totalSupplierPayablesMinor = 0;
-    final topCreditorSuppliers = <DebtorPartyItem>[];
-
-    for (final s in suppliers) {
-      final bal = s.currentBalance;
-      totalSupplierPayablesMinor += bal;
-
-      final lastDate = s.updatedAt;
-      final days = now.difference(lastDate).inDays;
-
-      if (topCreditorSuppliers.length < 20) {
-        topCreditorSuppliers.add(
-          DebtorPartyItem(
-            partyId: s.id,
-            name: s.name,
-            phone: s.phone,
-            balance: Money(bal),
-            lastTransactionDate: lastDate,
-            daysSinceLastTransaction: days,
-          ),
-        );
-      }
-    }
-
-    return DebtsAgingReport(
-      totalCustomerReceivables: Money(totalCustomerReceivablesMinor),
-      totalSupplierPayables: Money(totalSupplierPayablesMinor),
-      receivables0To30: Money(receivables0To30Minor),
-      receivables31To60: Money(receivables31To60Minor),
-      receivables60Plus: Money(receivables60PlusMinor),
-      topDebtorCustomers: topDebtorCustomers,
-      topCreditorSuppliers: topCreditorSuppliers,
-    );
-  }
+  }) => loadDebtsAgingReport(_db, merchantId: merchantId, branchId: branchId);
 
   @override
   Future<ProfitLossReport> getProfitLossReport({

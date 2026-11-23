@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' hide Column;
+import 'package:drift/drift.dart' hide Column, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
@@ -347,6 +347,47 @@ void main() {
       expect(summary.cashVariance.minorUnits, 0);
     });
 
+    test('daily net collections count posted customer money once and exclude transfers', () async {
+      await db.into(db.moneyAccounts).insert(MoneyAccountsCompanion.insert(
+        id: 'acc-bank',
+        merchantId: merchantId,
+        branchId: const Value(branchId),
+        name: 'Bank',
+        type: 'bank',
+      ));
+      final nextDay = DateTime(today.year, today.month, today.day + 1);
+      for (final (id, kind, amount, account, date) in [
+        ('sale-1', 'sale', 9500, 'acc-drawer', today),
+        ('receipt', 'customer_receipt', 2500, 'acc-bank', today),
+        ('refund', 'customer_refund', -1500, 'acc-bank', today),
+        ('cancelled-sale', 'sale_cancellation', -500, 'acc-bank', today),
+        ('supplier', 'supplier_refund', 8000, 'acc-bank', today),
+        ('transfer-out', 'transfer', -2000, 'acc-drawer', today),
+        ('transfer-in', 'transfer', 2000, 'acc-bank', today),
+        ('next-sale', 'sale', 5000, 'acc-drawer', nextDay),
+      ]) {
+        await db.into(db.moneyAccountMovements).insert(MoneyAccountMovementsCompanion.insert(
+          id: id,
+          merchantId: merchantId,
+          branchId: branchId,
+          accountId: account,
+          transactionId: id.startsWith('transfer-') ? 'transfer' : id,
+          kind: kind,
+          signedAmount: amount,
+          currency: 'EGP',
+          effectiveAt: date,
+        ));
+      }
+      final report = await repo.getDailyClosingSummary(
+        merchantId: merchantId,
+        branchId: branchId,
+        date: today,
+      );
+      expect(report.cashSales.minorUnits, 9500);
+      expect(report.netCollections.minorUnits, 10000);
+      expect(csvService.exportDailyClosing(report), contains('صافي التحصيل المؤكد,${report.netCollections.formatted}'));
+    });
+
     test('getSalesReport aggregates top products, category breakdown, and staff cashier performance', () async {
       final start = today.subtract(const Duration(days: 1));
       final end = today.add(const Duration(days: 1));
@@ -416,10 +457,54 @@ void main() {
       expect(report.totalCustomerReceivables.minorUnits, 15000); // 150.00 EGP
       expect(report.topDebtorCustomers.length, 1);
       expect(report.topDebtorCustomers.first.name, 'عميل آجل ممتاز');
+      expect(report.topDebtorCustomers.first.lastTransactionDate, isNull);
+      expect(report.receivables0To30.minorUnits, 0);
+      expect(report.receivablesWithoutVerifiedDueDate.minorUnits, 15000);
 
       expect(report.totalSupplierPayables.minorUnits, 30000); // 300.00 EGP
       expect(report.topCreditorSuppliers.length, 1);
       expect(report.topCreditorSuppliers.first.name, 'شركة الأغذية المتحدة');
+    });
+
+    test('debts and advances stay separate within a branch even for inactive parties', () async {
+      await db.update(db.merchants).write(const MerchantsCompanion(currency: Value('USD')));
+      await db.update(db.customers).write(const CustomersCompanion(isActive: Value(false)));
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'advance-branch',
+        merchantId: merchantId,
+        branchCode: 'ADV',
+        name: 'Other branch',
+      ));
+      for (final (id, branch, amount) in [('local', branchId, -2500), ('other', 'advance-branch', -9000)]) {
+        await db.into(db.customers).insert(CustomersCompanion.insert(
+          id: 'advance-customer-$id',
+          merchantId: merchantId,
+          branchId: Value(branch),
+          name: 'Customer credit',
+          currentBalance: Value(amount),
+        ));
+        await db.into(db.suppliers).insert(SuppliersCompanion.insert(
+          id: 'advance-supplier-$id',
+          merchantId: merchantId,
+          branchId: Value(branch),
+          name: 'Supplier advance',
+          currentBalance: Value(amount * 2),
+          isActive: const Value(false),
+        ));
+      }
+      final report = await repo.getDebtsAgingReport(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      expect(report.totalCustomerReceivables.minorUnits, 15000);
+      expect(report.totalSupplierPayables.minorUnits, 30000);
+      expect(report.customerCredits.minorUnits, 2500);
+      expect(report.supplierAdvances.minorUnits, 5000);
+      expect(report.customerCredits.currency.code, 'USD');
+      final csv = csvService.exportDebtsAging(report);
+      expect(csv, contains('أرصدة دائنة للعملاء,${report.customerCredits.formatted}'));
+      expect(csv, contains('دفعات مقدّمة للموردين,${report.supplierAdvances.formatted}'));
+      expect(csv, contains('ديون بلا موعد استحقاق مؤكد,${report.receivablesWithoutVerifiedDueDate.formatted}'));
     });
 
     test('getProfitLossReport computes P&L accurately', () async {
