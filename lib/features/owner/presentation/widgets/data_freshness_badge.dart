@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../../app/app_theme.dart';
 import '../../domain/models/data_freshness.dart';
 
@@ -16,20 +17,20 @@ class DataFreshnessBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = !freshness.isOnline
+    final statusColor = freshness.isLocalOnly
+        ? AppTheme.slatePrimary
+        : !freshness.isOnline
         ? AppTheme.roseDanger
         : freshness.isLive
-            ? AppTheme.emeraldAction
-            : AppTheme.amberWarning;
+        ? AppTheme.emeraldAction
+        : AppTheme.amberWarning;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: statusColor.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: statusColor.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: statusColor.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

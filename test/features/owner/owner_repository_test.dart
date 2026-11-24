@@ -1,13 +1,17 @@
-import 'package:drift/drift.dart' hide isNotNull;
+import 'dart:async';
+
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/database/money_account_ledger.dart';
 import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/owner/data/repositories/owner_remote_repository_impl.dart';
 import 'package:mini_business_os/features/owner/domain/models/decision_item.dart';
+import 'package:mini_business_os/features/reports/data/repositories/report_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
 import 'package:uuid/uuid.dart';
@@ -25,7 +29,7 @@ void main() {
   final merchantId = uuid.v4();
   final branch1Id = uuid.v4();
   final branch2Id = uuid.v4();
-  final ownerId = uuid.v4();
+  late String ownerId;
   final cashier1Id = uuid.v4();
   final customer1Id = uuid.v4();
 
@@ -41,6 +45,7 @@ void main() {
       db: db,
       staffAuth: staffAuthService,
       syncRepo: syncRepo,
+      reports: ReportRepositoryImpl(db),
     );
 
     // Seed Merchant & Branches
@@ -80,6 +85,7 @@ void main() {
       role: UserRole.owner,
       pin: '1234',
     );
+    ownerId = owner.id;
     expect(await staffAuthService.switchActiveUser(userId: owner.id, pin: '1234'), isTrue);
 
     // Seed Cashier
@@ -160,10 +166,190 @@ void main() {
   });
 
   tearDown(() async {
+    staffAuthService.dispose();
     await db.close();
   });
 
+  Future<String> seedRequest({
+    String? forMerchant,
+    String? forBranch,
+    String requestedValue = '100',
+  }) async {
+    final id = uuid.v4();
+    await db.into(db.approvalRequests).insert(
+      ApprovalRequestsCompanion.insert(
+        id: id,
+        merchantId: forMerchant ?? merchantId,
+        branchId: forBranch ?? branch1Id,
+        requestedByUserId: cashier1Id,
+        actionType: 'discount',
+        targetEntityId: 'sale-$id',
+        targetEntityDescription: 'طلب خصم',
+        requestedValue: requestedValue,
+        policyLimit: '100',
+        status: 'pending',
+      ),
+    );
+    return id;
+  }
+
   group('OwnerRemoteRepositoryImpl Tests', () {
+    test('competing decisions preserve the first outcome and enqueue once', () async {
+      final id = await seedRequest();
+      final results = await Future.wait([
+        repository.approveDecision(
+          merchantId: merchantId,
+          decisionId: id,
+
+        ).then((_) => true, onError: (Object _) => false),
+        repository.rejectDecision(
+          merchantId: merchantId,
+          decisionId: id,
+
+          reason: 'راجع السعر',
+        ).then((_) => true, onError: (Object _) => false),
+      ]);
+      expect(results.where((result) => result), hasLength(1));
+      final request = await db.select(db.approvalRequests).getSingle();
+      final event = await db.select(db.syncOutbox).getSingle();
+      expect(event.payload, contains(request.status));
+      expect(request.approvedByUserId, ownerId);
+      expect(await db.select(db.postingApprovals).get(), isEmpty);
+    });
+
+    test('an owner cannot decide for another branch or merchant', () async {
+      final otherBranch = await seedRequest(forBranch: branch2Id);
+      const anotherMerchant = 'another-merchant';
+      final otherTenant = await seedRequest(forMerchant: anotherMerchant);
+      for (final id in [otherBranch, otherTenant]) {
+        await expectLater(
+          repository.approveDecision(
+            merchantId: merchantId,
+            decisionId: id,
+
+          ),
+          throwsStateError,
+        );
+      }
+      await expectLater(
+        repository.rejectDecision(
+          merchantId: anotherMerchant,
+          decisionId: otherTenant,
+
+          reason: 'راجع السعر',
+        ),
+        throwsStateError,
+      );
+      expect((await db.select(db.approvalRequests).get()).map((row) => row.status),
+          everyElement('pending'));
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    });
+
+    test('a locked or deactivated owner cannot record a decision', () async {
+      final id = await seedRequest();
+      staffAuthService.lockSession();
+      await expectLater(
+        repository.rejectDecision(
+          merchantId: merchantId,
+          decisionId: id,
+
+          reason: 'راجع السعر',
+        ),
+        throwsStateError,
+      );
+      expect(await staffAuthService.unlockSession('1234'), isTrue);
+      await db.update(db.devices).write(const DevicesCompanion(isActive: Value(false)));
+      await expectLater(
+        repository.approveDecision(merchantId: merchantId, decisionId: id),
+        throwsStateError,
+      );
+      await db.update(db.devices).write(const DevicesCompanion(isActive: Value(true)));
+      await (db.update(db.users)..where((row) => row.id.equals(ownerId)))
+          .write(const UsersCompanion(isActive: Value(false)));
+      await expectLater(
+        repository.approveDecision(
+          merchantId: merchantId,
+          decisionId: id,
+
+        ),
+        throwsStateError,
+      );
+      expect((await db.select(db.approvalRequests).getSingle()).status, 'pending');
+      expect(await db.select(db.syncOutbox).get(), isEmpty);
+    });
+
+    test('a sensitive persisted request cannot be approved without a PIN', () async {
+      final id = await seedRequest(requestedValue: '25000');
+      await expectLater(
+        repository.approveDecision(
+          merchantId: merchantId,
+          decisionId: id,
+
+        ),
+        throwsStateError,
+      );
+      expect((await db.select(db.approvalRequests).getSingle()).status, 'pending');
+    });
+
+    test('pulse only reports confirmed collections and reacts to expense and shift changes', () async {
+      final updates = StreamIterator(repository.watchPulseMetrics(merchantId, branchId: branch1Id));
+      addTearDown(updates.cancel);
+      expect(await updates.moveNext(), isTrue);
+      expect(updates.current.totalCollectionsToday, 0);
+      expect(updates.current.totalExpensesToday, 0);
+      expect(updates.current.freshness.lastSyncedAt, isNull);
+
+      final expensesChanged = updates.moveNext();
+      await db.into(db.moneyAccounts).insert(
+        MoneyAccountsCompanion.insert(
+          id: 'owner-pulse-cash',
+          merchantId: merchantId,
+          branchId: Value(branch1Id),
+          name: 'خزينة الاختبار',
+          type: 'cash',
+        ),
+      );
+      await db.into(db.expenses).insert(
+        ExpensesCompanion.insert(
+          id: 'owner-pulse-expense',
+          merchantId: merchantId,
+          branchId: branch1Id,
+          moneyAccountId: 'owner-pulse-cash',
+          categoryId: 'rent',
+          categoryName: 'إيجار',
+          amount: 7070,
+          expenseDate: DateTime.now(),
+        ),
+      );
+      expect(await expensesChanged.timeout(const Duration(seconds: 3)), isTrue);
+      while (updates.current.totalExpensesToday == 0) {
+        expect(await updates.moveNext().timeout(const Duration(seconds: 3)), isTrue);
+      }
+      expect(updates.current.totalExpensesToday, 7070);
+
+      final collectionsChanged = updates.moveNext();
+      await MoneyAccountLedger(db).post(
+        merchantId: merchantId,
+        branchId: branch1Id,
+        accountId: 'owner-pulse-cash',
+        transactionId: 'owner-pulse-receipt',
+        kind: 'customer_receipt',
+        signedAmount: 3020,
+        effectiveAt: DateTime.now(),
+      );
+      expect(await collectionsChanged.timeout(const Duration(seconds: 3)), isTrue);
+      expect(updates.current.totalCollectionsToday, 3020);
+
+      final shiftChanged = updates.moveNext();
+      await (db.update(db.cashShifts)..where((row) => row.branchId.equals(branch1Id)))
+          .write(const CashShiftsCompanion(status: Value('closed')));
+      expect(await shiftChanged.timeout(const Duration(seconds: 3)), isTrue);
+      while (updates.current.branchSummaries.singleWhere((branch) => branch.branchId == branch1Id).hasActiveShift) {
+        expect(await updates.moveNext().timeout(const Duration(seconds: 3)), isTrue);
+      }
+      expect(updates.current.totalCashInDrawers, 0);
+    });
+
     test('getPulseMetrics returns aggregated multi-branch metrics and branch summaries', () async {
       final pulse = await repository.getPulseMetrics(merchantId);
 
@@ -263,7 +449,7 @@ void main() {
       await repository.approveDecision(
         merchantId: merchantId,
         decisionId: reqId,
-        approvedByUserId: ownerId,
+
         note: 'موافق مع الخصم',
       );
 
@@ -307,7 +493,7 @@ void main() {
       await repository.rejectDecision(
         merchantId: merchantId,
         decisionId: reqId,
-        rejectedByUserId: ownerId,
+
         reason: 'المبلغ غير معتمد هذا الشهر',
       );
 
@@ -321,12 +507,17 @@ void main() {
       expect(event.payload['reason'], equals('المبلغ غير معتمد هذا الشهر'));
     });
 
-    test('verifyOwnerPin returns true for correct owner PIN and false otherwise', () async {
-      final isValid = await repository.verifyOwnerPin(merchantId, '1234');
-      expect(isValid, isTrue);
-
-      final isWrong = await repository.verifyOwnerPin(merchantId, '9999');
-      expect(isWrong, isFalse);
+    test('a sensitive request records the authenticated owner after PIN confirmation', () async {
+      final id = await seedRequest(requestedValue: '25000');
+      await expectLater(
+        repository.approveDecision(merchantId: merchantId, decisionId: id, pin: '9999'),
+        throwsStateError,
+      );
+      await repository.approveDecision(merchantId: merchantId, decisionId: id, pin: '1234');
+      final request = await db.select(db.approvalRequests).getSingle();
+      expect(request.status, 'approved');
+      expect(request.approvedByUserId, ownerId);
+      expect(await db.select(db.postingApprovals).get(), isEmpty);
     });
   });
 }

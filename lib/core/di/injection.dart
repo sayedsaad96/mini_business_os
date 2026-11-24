@@ -491,6 +491,7 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
       db: getIt<AppDatabase>(),
       staffAuth: getIt<StaffAuthService>(),
       syncRepo: getIt<SyncRepository>(),
+      reports: getIt<ReportRepository>(),
     ),
   );
   getIt.registerFactoryParam<OwnerPulseCubit, String?, String?>(

@@ -11,6 +11,7 @@ import 'package:mini_business_os/features/owner/presentation/cubit/owner_pulse_s
 
 class MockOwnerRemoteRepository implements OwnerRemoteRepository {
   OwnerPulseMetrics metricsToReturn = OwnerPulseMetrics.empty();
+  Future<OwnerPulseMetrics> Function(String? branchId)? loadPulse;
   List<DecisionItem> pendingDecisions = [];
   List<DecisionItem> resolvedDecisions = [];
   bool pinIsValid = true;
@@ -27,6 +28,7 @@ class MockOwnerRemoteRepository implements OwnerRemoteRepository {
 
   @override
   Future<OwnerPulseMetrics> getPulseMetrics(String merchantId, {String? branchId}) async {
+    if (loadPulse case final load?) return load(branchId);
     return metricsToReturn;
   }
 
@@ -46,7 +48,7 @@ class MockOwnerRemoteRepository implements OwnerRemoteRepository {
   }
 
   @override
-  Future<List<DecisionItem>> getResolvedDecisions(String merchantId, {int limit = 30}) async {
+  Future<List<DecisionItem>> getResolvedDecisions(String merchantId, {String? branchId, int limit = 30}) async {
     return resolvedDecisions;
   }
 
@@ -54,9 +56,12 @@ class MockOwnerRemoteRepository implements OwnerRemoteRepository {
   Future<void> approveDecision({
     required String merchantId,
     required String decisionId,
-    required String approvedByUserId,
+    String? pin,
     String? note,
   }) async {
+    if (pendingDecisions.any((item) => item.id == decisionId && item.isSensitive) && !pinIsValid) {
+      throw StateError('رمز PIN غير صحيح، تعذر إتمام الموافقة');
+    }
     lastApprovedId = decisionId;
     pendingDecisions.removeWhere((d) => d.id == decisionId);
   }
@@ -65,17 +70,12 @@ class MockOwnerRemoteRepository implements OwnerRemoteRepository {
   Future<void> rejectDecision({
     required String merchantId,
     required String decisionId,
-    required String rejectedByUserId,
     required String reason,
   }) async {
     lastRejectedId = decisionId;
     pendingDecisions.removeWhere((d) => d.id == decisionId);
   }
 
-  @override
-  Future<bool> verifyOwnerPin(String merchantId, String pin) async {
-    return pinIsValid;
-  }
 }
 
 void main() {
@@ -102,6 +102,19 @@ void main() {
   });
 
   group('OwnerPulseCubit Tests', () {
+    test('a late result from the previous branch cannot replace the current view', () async {
+      final earlier = Completer<OwnerPulseMetrics>();
+      final current = OwnerPulseMetrics.empty().copyWith(totalSalesToday: 200);
+      repository.loadPulse = (branch) =>
+          branch == 'earlier' ? earlier.future : Future.value(current);
+      final firstSelection = pulseCubit.selectBranch('earlier');
+      await pulseCubit.selectBranch('current');
+      earlier.complete(OwnerPulseMetrics.empty().copyWith(totalSalesToday: 100));
+      await firstSelection;
+      expect(pulseCubit.state.selectedBranchId, 'current');
+      expect(pulseCubit.state.metrics?.totalSalesToday, 200);
+    });
+
     test('initial state has default values', () {
       expect(pulseCubit.state.status, equals(OwnerPulseStatus.initial));
       expect(pulseCubit.state.metrics, isNull);
@@ -177,9 +190,8 @@ void main() {
       repository.pendingDecisions = [item];
       await inboxCubit.loadDecisions();
 
-      await inboxCubit.approveDecision(
-        decision: item,
-        approvedByUserId: 'owner-1',
+      await inboxCubit.approve(
+        item.id,
       );
 
       expect(repository.lastApprovedId, equals('dec-routine'));
@@ -204,9 +216,8 @@ void main() {
       repository.pinIsValid = true;
       await inboxCubit.loadDecisions();
 
-      await inboxCubit.approveDecision(
-        decision: item,
-        approvedByUserId: 'owner-1',
+      await inboxCubit.approve(
+        item.id,
         pin: '1234',
       );
 
@@ -232,9 +243,8 @@ void main() {
       repository.pinIsValid = false;
       await inboxCubit.loadDecisions();
 
-      await inboxCubit.approveDecision(
-        decision: item,
-        approvedByUserId: 'owner-1',
+      await inboxCubit.approve(
+        item.id,
         pin: '9999',
       );
 
@@ -259,9 +269,8 @@ void main() {
       repository.pendingDecisions = [item];
       await inboxCubit.loadDecisions();
 
-      await inboxCubit.rejectDecision(
-        decisionId: 'dec-reject',
-        rejectedByUserId: 'owner-1',
+      await inboxCubit.reject(
+        'dec-reject',
         reason: 'غير مسموح هذا الشهر',
       );
 

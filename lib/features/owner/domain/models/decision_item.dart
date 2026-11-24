@@ -1,4 +1,4 @@
-﻿enum DecisionCategory {
+enum DecisionCategory {
   discountOverride,
   creditLimitOverride,
   largeExpense,
@@ -6,11 +6,7 @@
   shiftVariance,
 }
 
-enum DecisionStatus {
-  pending,
-  approved,
-  rejected,
-}
+enum DecisionStatus { pending, approved, rejected }
 
 class DecisionItem {
   final String id;
@@ -50,10 +46,17 @@ class DecisionItem {
   });
 
   /// Evaluates whether this item exceeds routine thresholds and warrants Owner PIN confirmation.
-  bool get isSensitive {
+  bool get isSensitive =>
+      requiresOwnerPin(category, requestedValue, percentage: percentage);
+
+  static bool requiresOwnerPin(
+    DecisionCategory category,
+    int requestedValue, {
+    double? percentage,
+  }) {
     switch (category) {
       case DecisionCategory.discountOverride:
-        final highPercentage = percentage != null && percentage! > 15.0;
+        final highPercentage = percentage != null && percentage > 15.0;
         final highAmount = requestedValue > 20000; // > 200.00 EGP
         return highPercentage || highAmount;
       case DecisionCategory.creditLimitOverride:

@@ -280,8 +280,8 @@ class OwnerPulseView extends StatelessWidget {
                           accentColor: AppTheme.roseDanger,
                         ),
                         _buildMetricCard(
-                          title: 'الخزينة والبنك',
-                          subtitle: 'إجمالي النقدية بالأدراج',
+                          title: 'عهد الورديات',
+                          subtitle: 'عهد افتتاح الورديات المفتوحة',
                           amount: metrics.totalCashInDrawers,
                           icon: Icons.account_balance_rounded,
                           accentColor: AppTheme.amberWarning,

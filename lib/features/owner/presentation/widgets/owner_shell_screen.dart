@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
@@ -16,11 +17,15 @@ import 'owner_pulse_view.dart';
 class OwnerShellScreen extends StatelessWidget {
   final String? businessName;
   final int initialTab;
+  final String? merchantId;
+  final String? decisionBranchId;
 
   const OwnerShellScreen({
     super.key,
     this.businessName,
     this.initialTab = 0,
+    this.merchantId,
+    this.decisionBranchId,
   });
 
   @override
@@ -47,13 +52,17 @@ class OwnerShellScreen extends StatelessWidget {
           BlocProvider<OwnerPulseCubit>.value(value: existingPulse)
         else
           BlocProvider<OwnerPulseCubit>(
-            create: (_) => getIt<OwnerPulseCubit>()..loadMetrics(),
+            create: (_) =>
+                getIt<OwnerPulseCubit>(param1: merchantId)..loadMetrics(),
           ),
         if (existingInbox != null)
           BlocProvider<DecisionInboxCubit>.value(value: existingInbox)
         else
           BlocProvider<DecisionInboxCubit>(
-            create: (_) => getIt<DecisionInboxCubit>()..loadDecisions(),
+            create: (_) => getIt<DecisionInboxCubit>(
+              param1: merchantId,
+              param2: decisionBranchId,
+            )..loadDecisions(),
           ),
       ],
       child: _OwnerShellView(
@@ -68,10 +77,7 @@ class _OwnerShellView extends StatefulWidget {
   final String? businessName;
   final int initialTab;
 
-  const _OwnerShellView({
-    this.businessName,
-    this.initialTab = 0,
-  });
+  const _OwnerShellView({this.businessName, this.initialTab = 0});
 
   @override
   State<_OwnerShellView> createState() => _OwnerShellViewState();
@@ -104,7 +110,8 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width >= 800;
     final isMobile = MediaQuery.of(context).size.width < 600;
-    final displayName = widget.businessName ?? _loadedBusinessName ?? 'Mini Business OS';
+    final displayName =
+        widget.businessName ?? _loadedBusinessName ?? 'Mini Business OS';
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -122,7 +129,10 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
                 final freshness = state.metrics?.freshness;
                 if (freshness == null) return const SizedBox.shrink();
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 4,
+                  ),
                   child: DataFreshnessBadge(
                     freshness: freshness,
                     isRefreshing: state.isRefreshing,
@@ -133,10 +143,7 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-              child: AppModeSwitcher(
-                isOwnerMode: true,
-                compact: isMobile,
-              ),
+              child: AppModeSwitcher(isOwnerMode: true, compact: isMobile),
             ),
           ],
         ),

@@ -233,15 +233,15 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/owner',
-        builder: (context, state) => _ownerAccess((_) => const OwnerShellScreen(initialTab: 0)),
+        builder: (context, state) => _ownerAccess((session) => _ownerShell(session, 0)),
       ),
       GoRoute(
         path: '/owner/decisions',
-        builder: (context, state) => _ownerAccess((_) => const OwnerShellScreen(initialTab: 1)),
+        builder: (context, state) => _ownerAccess((session) => _ownerShell(session, 1)),
       ),
       GoRoute(
         path: '/owner/branches',
-        builder: (context, state) => _ownerAccess((_) => const OwnerShellScreen(initialTab: 2)),
+        builder: (context, state) => _ownerAccess((session) => _ownerShell(session, 2)),
       ),
     ],
   );
@@ -251,6 +251,13 @@ GoRouter appRouter = createAppRouter();
 
 Widget _ownerAccess(Widget Function(StaffSession) builder) => _StaffAccessScreen(
   roles: const {UserRole.owner}, prompt: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة', builder: builder,
+);
+
+Widget _ownerShell(StaffSession session, int tab) => OwnerShellScreen(
+  key: ValueKey(session.id),
+  merchantId: session.merchantId,
+  decisionBranchId: session.branchId,
+  initialTab: tab,
 );
 
 class _StaffAccessScreen extends StatefulWidget {

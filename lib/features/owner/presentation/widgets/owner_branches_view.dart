@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../../app/app_theme.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/branch_pulse_summary.dart';
@@ -50,22 +51,28 @@ class OwnerBranchesView extends StatelessWidget {
       itemBuilder: (context, index) {
         final branch = branches[index];
         final isOnline = branch.isOnline;
-        final freshness = DataFreshness(
-          lastSyncedAt: branch.lastSyncAt,
-          isOnline: isOnline,
-        );
+        final freshness = branch.isLocalOnly
+            ? const DataFreshness.local()
+            : DataFreshness(
+                lastSyncedAt: branch.lastSyncAt,
+                isOnline: isOnline,
+              );
 
+        final statusColor = branch.isLocalOnly
+            ? AppTheme.slatePrimary
+            : isOnline
+            ? AppTheme.emeraldAction
+            : AppTheme.roseDanger;
         return Card(
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: Colors.grey.shade200,
-              width: 1,
-            ),
+            side: BorderSide(color: Colors.grey.shade200, width: 1),
           ),
           child: InkWell(
-            onTap: onBranchSelected != null ? () => onBranchSelected!(branch.branchId) : null,
+            onTap: onBranchSelected != null
+                ? () => onBranchSelected!(branch.branchId)
+                : null,
             borderRadius: BorderRadius.circular(16),
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -82,7 +89,9 @@ class OwnerBranchesView extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: AppTheme.slatePrimary.withValues(alpha: 0.06),
+                                color: AppTheme.slatePrimary.withValues(
+                                  alpha: 0.06,
+                                ),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Icon(
@@ -106,35 +115,44 @@ class OwnerBranchesView extends StatelessWidget {
                           ],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isOnline
-                              ? AppTheme.emeraldAction.withValues(alpha: 0.1)
-                              : AppTheme.roseDanger.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: isOnline ? AppTheme.emeraldAction : AppTheme.roseDanger,
-                                shape: BoxShape.circle,
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: statusColor,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              isOnline ? 'متصل' : 'غير متصل',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: isOnline ? AppTheme.emeraldAction : AppTheme.roseDanger,
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  branch.isLocalOnly
+                                      ? 'حالة الاتصال غير معروفة'
+                                      : isOnline
+                                      ? 'متصل'
+                                      : 'غير متصل',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: statusColor,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -208,7 +226,10 @@ class OwnerBranchesView extends StatelessWidget {
                   if (branch.pendingApprovalsCount > 0) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: AppTheme.amberWarning.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(8),
@@ -243,10 +264,7 @@ class OwnerBranchesView extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     freshness.label,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.grey.shade500,
-                    ),
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
                   ),
                 ],
               ),

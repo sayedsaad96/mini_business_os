@@ -1,12 +1,17 @@
 import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../domain/models/owner_pulse_metrics.dart';
 import '../../domain/repositories/owner_remote_repository.dart';
 import 'owner_pulse_state.dart';
 
 class OwnerPulseCubit extends Cubit<OwnerPulseState> {
   final OwnerRemoteRepository repository;
   final String merchantId;
-  StreamSubscription? _metricsSub;
+  StreamSubscription<OwnerPulseMetrics>? _metricsSub;
+  int _branchGeneration = 0;
+  bool _closing = false;
 
   OwnerRemoteRepository get _repository => repository;
   String get _merchantId => merchantId;
@@ -20,33 +25,40 @@ class OwnerPulseCubit extends Cubit<OwnerPulseState> {
   }
 
   void _initStream() {
-    _metricsSub?.cancel();
+    final generation = _branchGeneration;
+    unawaited(_metricsSub?.cancel());
     _metricsSub = _repository
         .watchPulseMetrics(_merchantId, branchId: state.selectedBranchId)
         .listen(
-      (metrics) {
-        if (!isClosed) {
-          emit(state.copyWith(
-            status: OwnerPulseStatus.loaded,
-            metrics: metrics,
-            isRefreshing: false,
-            clearError: true,
-          ));
-        }
-      },
-      onError: (e) {
-        if (!isClosed) {
-          emit(state.copyWith(
-            status: OwnerPulseStatus.error,
-            errorMessage: e.toString(),
-            isRefreshing: false,
-          ));
-        }
-      },
-    );
+          (metrics) {
+            if (_isCurrent(generation)) {
+              emit(
+                state.copyWith(
+                  status: OwnerPulseStatus.loaded,
+                  metrics: metrics,
+                  isRefreshing: false,
+                  clearError: true,
+                ),
+              );
+            }
+          },
+          onError: (Object _) {
+            if (_isCurrent(generation)) {
+              emit(
+                state.copyWith(
+                  status: OwnerPulseStatus.error,
+                  errorMessage: 'تعذّر قراءة مؤشرات النشاط.',
+                  isRefreshing: false,
+                ),
+              );
+            }
+          },
+        );
   }
 
   Future<void> loadMetrics({bool isRefresh = false}) async {
+    if (_closing || isClosed) return;
+    final generation = _branchGeneration;
     if (isRefresh) {
       emit(state.copyWith(isRefreshing: true, clearError: true));
     } else {
@@ -58,30 +70,40 @@ class OwnerPulseCubit extends Cubit<OwnerPulseState> {
         _merchantId,
         branchId: state.selectedBranchId,
       );
-      if (!isClosed) {
-        emit(state.copyWith(
-          status: OwnerPulseStatus.loaded,
-          metrics: metrics,
-          isRefreshing: false,
-          clearError: true,
-        ));
+      if (_isCurrent(generation)) {
+        emit(
+          state.copyWith(
+            status: OwnerPulseStatus.loaded,
+            metrics: metrics,
+            isRefreshing: false,
+            clearError: true,
+          ),
+        );
       }
-    } catch (e) {
-      if (!isClosed) {
-        emit(state.copyWith(
-          status: OwnerPulseStatus.error,
-          errorMessage: e.toString(),
-          isRefreshing: false,
-        ));
+    } catch (_) {
+      if (_isCurrent(generation)) {
+        emit(
+          state.copyWith(
+            status: OwnerPulseStatus.error,
+            errorMessage: 'تعذّر قراءة مؤشرات النشاط.',
+            isRefreshing: false,
+          ),
+        );
       }
     }
   }
 
   Future<void> selectBranch(String? branchId) async {
-    emit(state.copyWith(
-      selectedBranchId: branchId,
-      clearSelectedBranch: branchId == null,
-    ));
+    if (_closing || isClosed) return;
+    if (state.selectedBranchId == branchId) return loadMetrics();
+    _branchGeneration++;
+    emit(
+      state.copyWith(
+        selectedBranchId: branchId,
+        clearSelectedBranch: branchId == null,
+        clearMetrics: true,
+      ),
+    );
     _initStream();
     await loadMetrics();
   }
@@ -90,9 +112,16 @@ class OwnerPulseCubit extends Cubit<OwnerPulseState> {
     await loadMetrics(isRefresh: true);
   }
 
+  bool _isCurrent(int generation) =>
+      !_closing && !isClosed && _branchGeneration == generation;
+
   @override
   Future<void> close() async {
-    await _metricsSub?.cancel();
-    return super.close();
+    _closing = true;
+    final metrics = _metricsSub;
+    await Future.wait<void>([
+      super.close(),
+      if (metrics != null) metrics.cancel(),
+    ]);
   }
 }

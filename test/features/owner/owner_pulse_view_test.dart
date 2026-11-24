@@ -18,9 +18,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: DataFreshnessBadge(freshness: freshness),
-          ),
+          home: Scaffold(body: DataFreshnessBadge(freshness: freshness)),
         ),
       );
 
@@ -32,16 +30,16 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: DataFreshnessBadge(freshness: freshness),
-          ),
+          home: Scaffold(body: DataFreshnessBadge(freshness: freshness)),
         ),
       );
 
       expect(find.text('الفرع غير متصل'), findsOneWidget);
     });
 
-    testWidgets('triggers onRefresh callback when refresh icon is tapped', (tester) async {
+    testWidgets('triggers onRefresh callback when refresh icon is tapped', (
+      tester,
+    ) async {
       bool refreshed = false;
       final freshness = DataFreshness.now();
 
@@ -64,16 +62,15 @@ void main() {
       expect(refreshed, isTrue);
     });
 
-    testWidgets('shows loading spinner when isRefreshing is true', (tester) async {
+    testWidgets('shows loading spinner when isRefreshing is true', (
+      tester,
+    ) async {
       final freshness = DataFreshness.now();
 
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: DataFreshnessBadge(
-              freshness: freshness,
-              isRefreshing: true,
-            ),
+            body: DataFreshnessBadge(freshness: freshness, isRefreshing: true),
           ),
         ),
       );
@@ -123,10 +120,7 @@ void main() {
     setUp(() {
       mockRepo = MockOwnerRemoteRepository();
       mockRepo.metricsToReturn = sampleMetrics;
-      cubit = OwnerPulseCubit(
-        repository: mockRepo,
-        merchantId: 'm-1',
-      );
+      cubit = OwnerPulseCubit(repository: mockRepo, merchantId: 'm-1');
     });
 
     tearDown(() {
@@ -134,7 +128,9 @@ void main() {
       mockRepo.dispose();
     });
 
-    testWidgets('renders loading state when initial or loading without data', (tester) async {
+    testWidgets('renders loading state when initial or loading without data', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -149,71 +145,79 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 
-    testWidgets('renders hero sales card and merchant metrics cards in Arabic', (tester) async {
-      await cubit.loadMetrics();
+    testWidgets(
+      'renders hero sales card and merchant metrics cards in Arabic',
+      (tester) async {
+        await cubit.loadMetrics();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: BlocProvider<OwnerPulseCubit>.value(
-              value: cubit,
-              child: const OwnerPulseView(),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Big sales card
-      expect(find.text('مبيعات اليوم'), findsOneWidget);
-      expect(find.textContaining('2000.00'), findsOneWidget);
-
-      // Merchant language cards
-      expect(find.text('المقبوض'), findsOneWidget);
-      expect(find.textContaining('1800.00'), findsOneWidget);
-
-      expect(find.text('ليا'), findsOneWidget);
-      expect(find.textContaining('4500.00'), findsOneWidget);
-
-      expect(find.text('عليا'), findsOneWidget);
-      expect(find.textContaining('2500.00'), findsOneWidget);
-
-      expect(find.text('الخزينة والبنك'), findsOneWidget);
-      expect(find.textContaining('1500.00'), findsOneWidget);
-    });
-
-    testWidgets('renders "محتاج انتباهك" alert banner when pending approvals exist', (tester) async {
-      await cubit.loadMetrics();
-
-      bool navigatedToDecisions = false;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: BlocProvider<OwnerPulseCubit>.value(
-              value: cubit,
-              child: OwnerPulseView(
-                onTapDecisions: () => navigatedToDecisions = true,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: BlocProvider<OwnerPulseCubit>.value(
+                value: cubit,
+                child: const OwnerPulseView(),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('محتاج انتباهك'), findsOneWidget);
-      expect(find.textContaining('2 قرارات بانتظار موافقتك'), findsOneWidget);
+        // Big sales card
+        expect(find.text('مبيعات اليوم'), findsOneWidget);
+        expect(find.textContaining('2000.00'), findsOneWidget);
 
-      // Tap alert action
-      final actionBtn = find.text('عرض القرارات');
-      expect(actionBtn, findsOneWidget);
-      await tester.tap(actionBtn);
-      await tester.pump();
+        // Merchant language cards
+        expect(find.text('المقبوض'), findsOneWidget);
+        expect(find.textContaining('1800.00'), findsOneWidget);
 
-      expect(navigatedToDecisions, isTrue);
-    });
+        expect(find.text('ليا'), findsOneWidget);
+        expect(find.textContaining('4500.00'), findsOneWidget);
 
-    testWidgets('allows switching branch via branch filter chips', (tester) async {
+        expect(find.text('عليا'), findsOneWidget);
+        expect(find.textContaining('2500.00'), findsOneWidget);
+
+        expect(find.text('عهد الورديات'), findsOneWidget);
+        expect(find.textContaining('1500.00'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'renders "محتاج انتباهك" alert banner when pending approvals exist',
+      (tester) async {
+        await cubit.loadMetrics();
+
+        bool navigatedToDecisions = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: BlocProvider<OwnerPulseCubit>.value(
+                value: cubit,
+                child: OwnerPulseView(
+                  onTapDecisions: () => navigatedToDecisions = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('محتاج انتباهك'), findsOneWidget);
+        expect(find.textContaining('2 قرارات بانتظار موافقتك'), findsOneWidget);
+
+        // Tap alert action
+        final actionBtn = find.text('عرض القرارات');
+        expect(actionBtn, findsOneWidget);
+        await tester.tap(actionBtn);
+        await tester.pump();
+
+        expect(navigatedToDecisions, isTrue);
+      },
+    );
+
+    testWidgets('allows switching branch via branch filter chips', (
+      tester,
+    ) async {
       await cubit.loadMetrics();
 
       await tester.pumpWidget(
@@ -240,6 +244,45 @@ void main() {
     });
   });
 
+  testWidgets('local data shows unknown branch connectivity', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Column(
+              children: [
+                DataFreshnessBadge(freshness: DataFreshness.local()),
+                Expanded(
+                  child: OwnerBranchesView(
+                    branches: [
+                      BranchPulseSummary(
+                        branchId: 'local',
+                        branchName: 'فرع محلي',
+                        salesToday: 10000,
+                        salesCountToday: 1,
+                        isLocalOnly: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('بيانات محلية'), findsNWidgets(2));
+    expect(find.text('حالة الاتصال غير معروفة'), findsOneWidget);
+    expect(find.text('متصل'), findsNothing);
+    expect(find.text('غير متصل'), findsNothing);
+    expect(find.text('محدث الآن'), findsNothing);
+  });
+
   group('OwnerBranchesView Widget Tests', () {
     final sampleBranches = [
       const BranchPulseSummary(
@@ -263,12 +306,12 @@ void main() {
       ),
     ];
 
-    testWidgets('renders branch list with status, sales, and shift info', (tester) async {
+    testWidgets('renders branch list with status, sales, and shift info', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: OwnerBranchesView(branches: sampleBranches),
-          ),
+          home: Scaffold(body: OwnerBranchesView(branches: sampleBranches)),
         ),
       );
 

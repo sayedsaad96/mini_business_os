@@ -1,7 +1,12 @@
 import 'package:drift/drift.dart';
+
 import '../../../../core/database/app_database.dart';
+import '../../../../core/time/business_time_zone.dart';
+import '../../../auth/domain/models/staff_session.dart';
 import '../../../auth/domain/models/user_role.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../reports/domain/models/daily_closing_summary.dart';
+import '../../../reports/domain/repositories/report_repository.dart';
 import '../../../sync/domain/repositories/sync_repository.dart';
 import '../../domain/models/branch_pulse_summary.dart';
 import '../../domain/models/data_freshness.dart';
@@ -13,6 +18,7 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
   final AppDatabase db;
   final StaffAuthService staffAuth;
   final SyncRepository syncRepo;
+  final ReportRepository reports;
 
   AppDatabase get _db => db;
   StaffAuthService get _staffAuth => staffAuth;
@@ -22,121 +28,147 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     required this.db,
     required this.staffAuth,
     required this.syncRepo,
+    required this.reports,
   });
 
   @override
-  Future<OwnerPulseMetrics> getPulseMetrics(String merchantId, {String? branchId}) async {
+  Future<OwnerPulseMetrics> getPulseMetrics(
+    String merchantId, {
+    String? branchId,
+  }) => _db.transaction(() async {
     final now = DateTime.now();
-    final startOfDay = DateTime(now.year, now.month, now.day);
-
-    // 1. Sales Today
-    var salesQuery = _db.select(_db.sales)
-      ..where((tbl) => tbl.merchantId.equals(merchantId))
-      ..where((tbl) => tbl.status.equals('completed'))
-      ..where((tbl) => tbl.createdAt.isBiggerOrEqualValue(startOfDay));
-
-    if (branchId != null) {
-      salesQuery = salesQuery..where((tbl) => tbl.branchId.equals(branchId));
-    }
-
-    final salesList = await salesQuery.get();
-    final totalSalesToday = salesList.fold<int>(0, (sum, s) => sum + s.totalAmount);
-    final salesCountToday = salesList.length;
-
-    // 2. Receivables (Customers) & Payables (Suppliers)
-    final customersList = await (_db.select(_db.customers)
-          ..where((tbl) => tbl.merchantId.equals(merchantId)))
-        .get();
-    final totalReceivables = customersList.fold<int>(
-      0,
-      (sum, c) => c.currentBalance > 0 ? sum + c.currentBalance : sum,
-    );
-
-    final suppliersList = await (_db.select(_db.suppliers)
-          ..where((tbl) => tbl.merchantId.equals(merchantId)))
-        .get();
-    final totalPayables = suppliersList.fold<int>(
-      0,
-      (sum, s) => s.currentBalance > 0 ? sum + s.currentBalance : sum,
-    );
-
-    // 3. Active Shifts & Cash in Drawers
-    var shiftsQuery = _db.select(_db.cashShifts)
-      ..where((tbl) => tbl.merchantId.equals(merchantId))
-      ..where((tbl) => tbl.status.equals('open'));
-
-    if (branchId != null) {
-      shiftsQuery = shiftsQuery..where((tbl) => tbl.branchId.equals(branchId));
-    }
-
-    final activeShifts = await shiftsQuery.get();
-    int totalCashInDrawers = 0;
-    for (final shift in activeShifts) {
-      totalCashInDrawers += shift.openingCash;
-    }
-
-    // 4. Branch Summaries
-    final allBranches = await (_db.select(_db.branches)
-          ..where((tbl) => tbl.merchantId.equals(merchantId)))
-        .get();
-
+    final branches =
+        await (_db.select(_db.branches)
+              ..where((row) => row.merchantId.equals(merchantId))
+              ..orderBy([(row) => OrderingTerm.asc(row.name)]))
+            .get();
+    final shifts =
+        await (_db.select(_db.cashShifts)
+              ..where(
+                (row) =>
+                    row.merchantId.equals(merchantId) &
+                    row.status.equals('open'),
+              )
+              ..orderBy([(row) => OrderingTerm.desc(row.openedAt)]))
+            .get();
+    final daily = <DailyClosingSummary>[];
     final branchSummaries = <BranchPulseSummary>[];
-    for (final b in allBranches) {
-      final bSales = salesList.where((s) => s.branchId == b.id).toList();
-      final bSalesTotal = bSales.fold<int>(0, (sum, s) => sum + s.totalAmount);
-
-      final bShift = activeShifts.where((s) => s.branchId == b.id).firstOrNull;
-      String? cashierName;
-      if (bShift != null && bShift.userId != null) {
-        final cashier = await (_db.select(_db.users)
-              ..where((tbl) => tbl.id.equals(bShift.userId!)))
-            .getSingleOrNull();
-        cashierName = cashier?.name;
-      }
-
-      final pendingCountQuery = _db.selectOnly(_db.approvalRequests)
-        ..addColumns([_db.approvalRequests.id.count()])
-        ..where(_db.approvalRequests.merchantId.equals(merchantId))
-        ..where(_db.approvalRequests.branchId.equals(b.id))
-        ..where(_db.approvalRequests.status.equals('pending'));
-
-      final pendingCountResult = await pendingCountQuery.getSingle();
-      final pendingCount = pendingCountResult.read(_db.approvalRequests.id.count()) ?? 0;
-
-      branchSummaries.add(BranchPulseSummary(
-        branchId: b.id,
-        branchName: b.name,
-        salesToday: bSalesTotal,
-        salesCountToday: bSales.length,
-        activeCashierName: cashierName,
-        hasActiveShift: bShift != null,
-        pendingApprovalsCount: pendingCount,
-        isOnline: true,
-      ));
+    for (final branch in branches) {
+      final summary = await reports.getDailyClosingSummary(
+        merchantId: merchantId,
+        branchId: branch.id,
+        date: BusinessTimeZone.dateAt(now, branch.businessTimeZone),
+      );
+      if (branchId == null || branch.id == branchId) daily.add(summary);
+      branchSummaries.add(
+        await _branchPulse(
+          branch,
+          summary,
+          shifts.where((shift) => shift.branchId == branch.id).firstOrNull,
+        ),
+      );
     }
+    final debts = await reports.getDebtsAgingReport(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
 
     return OwnerPulseMetrics(
-      totalSalesToday: totalSalesToday,
-      salesCountToday: salesCountToday,
-      totalCollectionsToday: totalSalesToday, // Completed cash flow
-      totalExpensesToday: 0,
-      totalReceivables: totalReceivables,
-      totalPayables: totalPayables,
-      totalCashInDrawers: totalCashInDrawers,
+      totalSalesToday: daily.fold(
+        0,
+        (sum, day) => sum + day.netSales.minorUnits,
+      ),
+      salesCountToday: daily.fold(0, (sum, day) => sum + day.salesCount),
+      totalCollectionsToday: daily.fold(
+        0,
+        (sum, day) => sum + day.netCollections.minorUnits,
+      ),
+      totalExpensesToday: daily.fold(
+        0,
+        (sum, day) => sum + day.totalExpenses.minorUnits,
+      ),
+      totalReceivables: debts.totalCustomerReceivables.minorUnits,
+      totalPayables: debts.totalSupplierPayables.minorUnits,
+      totalCashInDrawers: shifts
+          .where((shift) => branchId == null || shift.branchId == branchId)
+          .fold(0, (sum, shift) => sum + shift.openingCash),
       branchSummaries: branchSummaries,
-      freshness: DataFreshness.now(),
+      freshness: const DataFreshness.local(),
+    );
+  });
+
+  Future<BranchPulseSummary> _branchPulse(
+    Branch branch,
+    DailyClosingSummary summary,
+    CashShiftEntry? shift,
+  ) async {
+    final cashierId = shift?.userId;
+    final cashier = cashierId == null
+        ? null
+        : await (_db.select(_db.users)..where(
+                (row) =>
+                    row.id.equals(cashierId) &
+                    row.merchantId.equals(branch.merchantId) &
+                    row.branchId.equals(branch.id),
+              ))
+              .getSingleOrNull();
+    final requests = _db.approvalRequests;
+    final count = requests.id.count();
+    final pending =
+        await (_db.selectOnly(requests)
+              ..addColumns([count])
+              ..where(
+                requests.merchantId.equals(branch.merchantId) &
+                    requests.branchId.equals(branch.id) &
+                    requests.status.equals('pending'),
+              ))
+            .getSingle();
+    return BranchPulseSummary(
+      branchId: branch.id,
+      branchName: branch.name,
+      salesToday: summary.netSales.minorUnits,
+      salesCountToday: summary.salesCount,
+      activeCashierName: cashier?.name,
+      hasActiveShift: shift != null,
+      pendingApprovalsCount: pending.read(count) ?? 0,
+      isOnline: false,
+      isLocalOnly: true,
     );
   }
 
   @override
-  Stream<OwnerPulseMetrics> watchPulseMetrics(String merchantId, {String? branchId}) {
-    return _db.select(_db.sales).watch().asyncMap(
-          (_) => getPulseMetrics(merchantId, branchId: branchId),
-        );
+  Stream<OwnerPulseMetrics> watchPulseMetrics(
+    String merchantId, {
+    String? branchId,
+  }) {
+    return _db
+        .customSelect(
+          'SELECT 1',
+          readsFrom: {
+            _db.merchants,
+            _db.branches,
+            _db.sales,
+            _db.returns,
+            _db.invoiceRevisions,
+            _db.expenses,
+            _db.moneyAccountMovements,
+            _db.paymentCheques,
+            _db.customers,
+            _db.suppliers,
+            _db.cashShifts,
+            _db.users,
+            _db.approvalRequests,
+          },
+        )
+        .watch()
+        .asyncMap((_) => getPulseMetrics(merchantId, branchId: branchId));
   }
 
   @override
-  Future<List<DecisionItem>> getPendingDecisions(String merchantId, {String? branchId}) async {
+  Future<List<DecisionItem>> getPendingDecisions(
+    String merchantId, {
+    String? branchId,
+  }) async {
     var query = _db.select(_db.approvalRequests)
       ..where((tbl) => tbl.merchantId.equals(merchantId))
       ..where((tbl) => tbl.status.equals('pending'))
@@ -151,7 +183,10 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
   }
 
   @override
-  Stream<List<DecisionItem>> watchPendingDecisions(String merchantId, {String? branchId}) {
+  Stream<List<DecisionItem>> watchPendingDecisions(
+    String merchantId, {
+    String? branchId,
+  }) {
     var query = _db.select(_db.approvalRequests)
       ..where((tbl) => tbl.merchantId.equals(merchantId))
       ..where((tbl) => tbl.status.equals('pending'))
@@ -161,115 +196,211 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
       query = query..where((tbl) => tbl.branchId.equals(branchId));
     }
 
-    return query.watch().asyncMap((rows) => _mapRowsToDecisions(merchantId, rows));
+    return query.watch().asyncMap(
+      (rows) => _mapRowsToDecisions(merchantId, rows),
+    );
   }
 
   @override
-  Future<List<DecisionItem>> getResolvedDecisions(String merchantId, {int limit = 30}) async {
+  Future<List<DecisionItem>> getResolvedDecisions(
+    String merchantId, {
+    String? branchId,
+    int limit = 30,
+  }) async {
     final query = _db.select(_db.approvalRequests)
-      ..where((tbl) => tbl.merchantId.equals(merchantId))
-      ..where((tbl) => tbl.status.isIn(const ['approved', 'rejected']))
-      ..orderBy([(tbl) => OrderingTerm.desc(tbl.resolvedAt)])
+      ..where((row) => row.merchantId.equals(merchantId))
+      ..where(
+        (row) => row.status.isIn(const [
+          'approved',
+          'approvedLocally',
+          'emergencyOverride',
+          'rejected',
+        ]),
+      )
+      ..orderBy([(row) => OrderingTerm.desc(row.resolvedAt)])
       ..limit(limit);
+    if (branchId != null) query.where((row) => row.branchId.equals(branchId));
 
-    final rows = await query.get();
-    return _mapRowsToDecisions(merchantId, rows);
+    return _mapRowsToDecisions(merchantId, await query.get());
   }
 
   @override
   Future<void> approveDecision({
     required String merchantId,
     required String decisionId,
-    required String approvedByUserId,
+    String? pin,
     String? note,
   }) async {
-    final resolvedAt = DateTime.now();
-
-    await _db.transaction(() async {
-      final req = await (_db.select(_db.approvalRequests)..where((tbl) => tbl.id.equals(decisionId))).getSingle();
-
-      await (_db.update(_db.approvalRequests)..where((tbl) => tbl.id.equals(decisionId))).write(
-        ApprovalRequestsCompanion(
-          status: const Value('approved'),
-          approvedByUserId: Value(approvedByUserId),
-          reason: Value(note),
-          resolvedAt: Value(resolvedAt),
-        ),
-      );
-
-      await _syncRepo.enqueueEvent(
+    final session = _ownerSession(merchantId);
+    final request = await _loadPendingDecision(session, decisionId);
+    final amount = int.tryParse(request.requestedValue);
+    final needsPin =
+        amount == null ||
+        DecisionItem.requiresOwnerPin(
+          _mapActionTypeToCategory(request.actionType),
+          amount,
+        );
+    if (needsPin) {
+      if (pin == null || pin.isEmpty) {
+        throw StateError('يتطلب هذا الإجراء إدخال رمز PIN المالك');
+      }
+      // Failed PIN attempts must survive an unsuccessful decision transaction.
+      final reviewer = await _staffAuth.verifyOverridePin(
         merchantId: merchantId,
-        branchId: req.branchId,
-        entityType: 'approval_action',
-        entityId: decisionId,
-        operation: 'insert',
-        payload: {
-          'requestId': decisionId,
-          'status': 'approved',
-          'reviewerId': approvedByUserId,
-          'note': note,
-          'resolvedAt': resolvedAt.toIso8601String(),
-        },
+        pin: pin,
+        minimumRole: UserRole.owner,
       );
-    });
+      if (reviewer?.id != session.userId) {
+        throw StateError('رمز PIN غير صحيح، تعذر إتمام الموافقة');
+      }
+    }
+    await _recordDecision(
+      session,
+      request,
+      DecisionStatus.approved,
+      note?.trim(),
+    );
   }
 
   @override
   Future<void> rejectDecision({
     required String merchantId,
     required String decisionId,
-    required String rejectedByUserId,
     required String reason,
   }) async {
-    final resolvedAt = DateTime.now();
-
-    await _db.transaction(() async {
-      final req = await (_db.select(_db.approvalRequests)..where((tbl) => tbl.id.equals(decisionId))).getSingle();
-
-      await (_db.update(_db.approvalRequests)..where((tbl) => tbl.id.equals(decisionId))).write(
-        ApprovalRequestsCompanion(
-          status: const Value('rejected'),
-          approvedByUserId: Value(rejectedByUserId),
-          reason: Value(reason),
-          resolvedAt: Value(resolvedAt),
-        ),
-      );
-
-      await _syncRepo.enqueueEvent(
-        merchantId: merchantId,
-        branchId: req.branchId,
-        entityType: 'approval_action',
-        entityId: decisionId,
-        operation: 'insert',
-        payload: {
-          'requestId': decisionId,
-          'status': 'rejected',
-          'reviewerId': rejectedByUserId,
-          'reason': reason,
-          'resolvedAt': resolvedAt.toIso8601String(),
-        },
-      );
-    });
-  }
-
-  @override
-  Future<bool> verifyOwnerPin(String merchantId, String pin) async {
-    final user = await _staffAuth.verifyOverridePin(
-      merchantId: merchantId,
-      pin: pin,
-      minimumRole: UserRole.owner,
+    final note = reason.trim();
+    if (note.isEmpty) throw StateError('اذكر سبب رفض الطلب');
+    final session = _ownerSession(merchantId);
+    await _recordDecision(
+      session,
+      await _loadPendingDecision(session, decisionId),
+      DecisionStatus.rejected,
+      note,
     );
-    return user != null;
   }
+
+  StaffSession _ownerSession(String merchantId) {
+    final session = _staffAuth.activeSession;
+    if (session == null ||
+        session.merchantId != merchantId ||
+        _staffAuth.activeUser?.role != UserRole.owner) {
+      throw StateError('يلزم تسجيل الدخول بحساب مالك الفرع');
+    }
+    return session;
+  }
+
+  Expression<bool> _pendingDecision(
+    $ApprovalRequestsTable row,
+    StaffSession session,
+    String id,
+  ) =>
+      row.id.equals(id) &
+      row.merchantId.equals(session.merchantId) &
+      row.branchId.equals(session.branchId) &
+      row.status.equals('pending');
+
+  Future<ApprovalRequest> _loadPendingDecision(
+    StaffSession session,
+    String id,
+  ) async {
+    final request = await (_db.select(
+      _db.approvalRequests,
+    )..where((row) => _pendingDecision(row, session, id))).getSingleOrNull();
+    if (request == null) throw StateError('الطلب غير متاح في هذا الفرع');
+    return request;
+  }
+
+  Future<void> _verifyOwnerScope(StaffSession session) async {
+    final owners = _db.users;
+    final branches = _db.branches;
+    final devices = _db.devices;
+    final scope =
+        await (_db.select(owners).join([
+              innerJoin(
+                branches,
+                branches.id.equalsExp(owners.branchId) &
+                    branches.merchantId.equalsExp(owners.merchantId),
+              ),
+              innerJoin(
+                devices,
+                devices.branchId.equalsExp(branches.id) &
+                    devices.merchantId.equalsExp(branches.merchantId),
+              ),
+            ])..where(
+              owners.id.equals(session.userId) &
+                  owners.merchantId.equals(session.merchantId) &
+                  owners.role.equals(UserRole.owner.name) &
+                  owners.isActive.equals(true) &
+                  branches.id.equals(session.branchId) &
+                  branches.status.equals('active') &
+                  devices.id.equals(session.deviceId) &
+                  devices.isActive.equals(true),
+            ))
+            .getSingleOrNull();
+    if (scope == null || _staffAuth.activeSession != session) {
+      throw StateError('تغيّرت صلاحية جلسة المالك');
+    }
+  }
+
+  Future<void> _recordDecision(
+    StaffSession session,
+    ApprovalRequest original,
+    DecisionStatus decision,
+    String? note,
+  ) => _db.transaction(() async {
+    await _verifyOwnerScope(session);
+    final current = await _loadPendingDecision(session, original.id);
+    if (original != current || _staffAuth.activeSession != session) {
+      throw StateError('تغيّر الطلب أو انتهت جلسة المالك');
+    }
+    final resolvedAt = DateTime.now();
+    final written =
+        await (_db.update(
+          _db.approvalRequests,
+        )..where((row) => _pendingDecision(row, session, original.id))).write(
+          ApprovalRequestsCompanion(
+            status: Value(decision.name),
+            approvedByUserId: Value(session.userId),
+            reason: Value(note),
+            resolvedAt: Value(resolvedAt),
+          ),
+        );
+    if (written != 1) throw StateError('سبق البت في هذا الطلب');
+
+    await _syncRepo.enqueueEvent(
+      merchantId: session.merchantId,
+      branchId: session.branchId,
+      entityType: 'approval_action',
+      entityId: original.id,
+      operation: 'insert',
+      payload: {
+        'requestId': original.id,
+        'status': decision.name,
+        'reviewerId': session.userId,
+        if (decision == DecisionStatus.rejected)
+          'reason': note
+        else
+          'note': note,
+        'resolvedAt': resolvedAt.toIso8601String(),
+      },
+    );
+    if (_staffAuth.activeSession != session) {
+      throw StateError('تغيّرت صلاحية جلسة المالك');
+    }
+  });
 
   Future<List<DecisionItem>> _mapRowsToDecisions(
     String merchantId,
     List<ApprovalRequest> rows,
   ) async {
-    final branches = await (_db.select(_db.branches)..where((tbl) => tbl.merchantId.equals(merchantId))).get();
+    final branches = await (_db.select(
+      _db.branches,
+    )..where((tbl) => tbl.merchantId.equals(merchantId))).get();
     final branchMap = {for (final b in branches) b.id: b.name};
 
-    final users = await (_db.select(_db.users)..where((tbl) => tbl.merchantId.equals(merchantId))).get();
+    final users = await (_db.select(
+      _db.users,
+    )..where((tbl) => tbl.merchantId.equals(merchantId))).get();
     final userMap = {for (final u in users) u.id: u.name};
 
     return rows.map((r) {
@@ -278,7 +409,9 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
       final policyLimitInt = int.tryParse(r.policyLimit) ?? 0;
 
       DecisionStatus status = DecisionStatus.pending;
-      if (r.status == 'approved' || r.status == 'approvedLocally' || r.status == 'emergencyOverride') {
+      if (r.status == 'approved' ||
+          r.status == 'approvedLocally' ||
+          r.status == 'emergencyOverride') {
         status = DecisionStatus.approved;
       } else if (r.status == 'rejected') {
         status = DecisionStatus.rejected;
@@ -298,7 +431,9 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         createdAt: r.createdAt,
         status: status,
         resolutionNote: r.reason,
-        resolvedBy: r.approvedByUserId != null ? userMap[r.approvedByUserId!] : null,
+        resolvedBy: r.approvedByUserId != null
+            ? userMap[r.approvedByUserId!]
+            : null,
         resolvedAt: r.resolvedAt,
       );
     }).toList();

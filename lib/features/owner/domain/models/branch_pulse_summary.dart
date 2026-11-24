@@ -1,4 +1,4 @@
-﻿class BranchPulseSummary {
+class BranchPulseSummary {
   final String branchId;
   final String branchName;
   final int salesToday;
@@ -8,6 +8,7 @@
   final int pendingApprovalsCount;
   final DateTime? lastSyncAt;
   final bool isOnline;
+  final bool isLocalOnly;
 
   const BranchPulseSummary({
     required this.branchId,
@@ -19,6 +20,7 @@
     this.pendingApprovalsCount = 0,
     this.lastSyncAt,
     this.isOnline = true,
+    this.isLocalOnly = false,
   });
 
   BranchPulseSummary copyWith({
@@ -31,6 +33,7 @@
     int? pendingApprovalsCount,
     DateTime? lastSyncAt,
     bool? isOnline,
+    bool? isLocalOnly,
   }) {
     return BranchPulseSummary(
       branchId: branchId ?? this.branchId,
@@ -39,9 +42,11 @@
       salesCountToday: salesCountToday ?? this.salesCountToday,
       activeCashierName: activeCashierName ?? this.activeCashierName,
       hasActiveShift: hasActiveShift ?? this.hasActiveShift,
-      pendingApprovalsCount: pendingApprovalsCount ?? this.pendingApprovalsCount,
+      pendingApprovalsCount:
+          pendingApprovalsCount ?? this.pendingApprovalsCount,
       lastSyncAt: lastSyncAt ?? this.lastSyncAt,
       isOnline: isOnline ?? this.isOnline,
+      isLocalOnly: isLocalOnly ?? this.isLocalOnly,
     );
   }
 }

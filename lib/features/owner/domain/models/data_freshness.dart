@@ -1,33 +1,32 @@
-﻿class DataFreshness {
+class DataFreshness {
   final DateTime? lastSyncedAt;
   final bool isOnline;
+  final bool isLocalOnly;
 
-  const DataFreshness({
-    this.lastSyncedAt,
-    this.isOnline = true,
-  });
+  const DataFreshness({this.lastSyncedAt, this.isOnline = true})
+    : isLocalOnly = false;
+
+  const DataFreshness.local()
+    : lastSyncedAt = null,
+      isOnline = false,
+      isLocalOnly = true;
 
   factory DataFreshness.now() {
-    return DataFreshness(
-      lastSyncedAt: DateTime.now(),
-      isOnline: true,
-    );
+    return DataFreshness(lastSyncedAt: DateTime.now(), isOnline: true);
   }
 
   factory DataFreshness.offline({DateTime? lastSyncedAt}) {
-    return DataFreshness(
-      lastSyncedAt: lastSyncedAt,
-      isOnline: false,
-    );
+    return DataFreshness(lastSyncedAt: lastSyncedAt, isOnline: false);
   }
 
   bool get isLive {
-    if (!isOnline || lastSyncedAt == null) return false;
+    if (isLocalOnly || !isOnline || lastSyncedAt == null) return false;
     final diff = DateTime.now().difference(lastSyncedAt!);
     return diff.inSeconds < 60;
   }
 
   String get label {
+    if (isLocalOnly) return 'بيانات محلية';
     if (!isOnline) {
       if (lastSyncedAt != null) {
         return 'غير متصل • آخر مزامنة ${_formatTime(lastSyncedAt!)}';

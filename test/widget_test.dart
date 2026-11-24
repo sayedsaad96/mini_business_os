@@ -6,6 +6,7 @@ import 'package:mini_business_os/app/app_router.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/auth/presentation/widgets/active_staff_badge.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
 import 'package:mini_business_os/features/sync/domain/repositories/sync_repository.dart';
@@ -17,6 +18,31 @@ import 'package:mini_business_os/features/owner/presentation/widgets/app_mode_sw
 import 'support/staff_pin_fixture.dart';
 
 void main() {
+  testWidgets('owner route uses the authenticated merchant and labels local data', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await setupTestInjection(testDb: db);
+    await getIt<ActivationRepository>().activateDevice(
+      activationCode: 'ACT-GARMENT-2026',
+      deviceName: 'جهاز الاختبار',
+      ownerPin: '7416',
+    );
+    final owner = await db.select(db.users).getSingle();
+    expect(
+      await getIt<StaffAuthService>().switchActiveUser(userId: owner.id, pin: '7416'),
+      isTrue,
+    );
+    resetAppRouter(initialLocation: '/owner');
+    await tester.pumpWidget(const MiniBusinessOSApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('بيانات محلية'), findsOneWidget);
+    expect(find.text('الفرع الرئيسي (الأزهر)'), findsOneWidget);
+    expect(find.text('محدث الآن'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await db.close();
+  });
+
   testWidgets('activated home reuses its sync controller across layouts', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 1000);

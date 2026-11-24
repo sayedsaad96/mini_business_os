@@ -1,12 +1,8 @@
-﻿import 'package:equatable/equatable.dart';
+import 'package:equatable/equatable.dart';
+
 import '../../domain/models/owner_pulse_metrics.dart';
 
-enum OwnerPulseStatus {
-  initial,
-  loading,
-  loaded,
-  error,
-}
+enum OwnerPulseStatus { initial, loading, loaded, error }
 
 class OwnerPulseState extends Equatable {
   final OwnerPulseStatus status;
@@ -30,17 +26,26 @@ class OwnerPulseState extends Equatable {
     bool? isRefreshing,
     String? errorMessage,
     bool clearSelectedBranch = false,
+    bool clearMetrics = false,
     bool clearError = false,
   }) {
     return OwnerPulseState(
       status: status ?? this.status,
-      metrics: metrics ?? this.metrics,
-      selectedBranchId: clearSelectedBranch ? null : (selectedBranchId ?? this.selectedBranchId),
+      metrics: clearMetrics ? null : (metrics ?? this.metrics),
+      selectedBranchId: clearSelectedBranch
+          ? null
+          : (selectedBranchId ?? this.selectedBranchId),
       isRefreshing: isRefreshing ?? this.isRefreshing,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 
   @override
-  List<Object?> get props => [status, metrics, selectedBranchId, isRefreshing, errorMessage];
+  List<Object?> get props => [
+    status,
+    metrics,
+    selectedBranchId,
+    isRefreshing,
+    errorMessage,
+  ];
 }
