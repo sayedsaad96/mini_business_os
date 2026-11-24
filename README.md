@@ -28,8 +28,9 @@ flutter build apk --debug --no-pub
 ```
 
 The [Flutter CI workflow](.github/workflows/ci.yml) runs analysis and tests on
-Windows before building Windows and Android artifacts. The Android artifact is a
-debug APK. Production signing and distribution have a separate release process.
+Windows before building Windows and Android development artifacts. Use the
+[release qualification guide](docs/release/qualification.md) for signed
+candidates, device checks, and recovery evidence.
 
 ### Activation during development
 

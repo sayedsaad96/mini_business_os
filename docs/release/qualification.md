@@ -1,0 +1,132 @@
+# Release qualification
+
+Treat a signed build as a candidate. Approval depends on the applicable rows
+below passing on the target platforms and the approved staging deployment.
+Record the commit, app and schema versions, package hash, platform and device,
+test date, result, and evidence link for each run. Use synthetic branch data.
+
+## Local verification on 24 November 2026
+
+| Check | Evidence |
+| --- | --- |
+| Windows merchant journey | Passed on the Flutter Windows debug runner with schema 32. Covers demo activation, cashier creation, a weighted purchase, cash and credit sales, collection, refund, exchange and reconciliation with the shift and daily report. |
+| Windows recovery journey | Passed on the Flutter Windows debug runner with schema 32. Reopened the database, rejected a stale encrypted restore, restored a fresh same-scope snapshot and checked event identity, provenance and numbering across a retry. |
+| Android distribution checks | The legacy APK failed on its `com.example` ID, debug certificate and absent Internet permission. The release build guard rejected missing identity settings. The release APK and AAB built with a synthetic ID and key, and the verifier confirmed the certificate fingerprints, APK identity and Internet permission. |
+| Windows signature gate | SignTool rejected the unsigned development runner. A trusted signing certificate and timestamp provider are required for the distribution run. |
+| Staging and physical devices | Staging work was deferred. Android runtime checks on a reference device and signed-package installation checks remain open. |
+
+## Build candidates
+
+The [Signed release candidates workflow](../../.github/workflows/signed-candidates.yml)
+runs ordinary CI first. Dispatch it on a reviewed release ref. Configure the
+`android-signing` and `windows-signing` environments with deployment restrictions
+and reviewers appropriate to the repository. The workflow uploads candidate
+artifacts to its run.
+
+| Environment | Variables | Secrets |
+| --- | --- | --- |
+| `android-signing` | `MBOS_ANDROID_APPLICATION_ID`, `MBOS_ANDROID_CERTIFICATE_SHA256` | `MBOS_ANDROID_KEYSTORE_B64`, `MBOS_ANDROID_STORE_PASSWORD`, `MBOS_ANDROID_KEY_ALIAS`, `MBOS_ANDROID_KEY_PASSWORD` |
+| `windows-signing` | `MBOS_WINDOWS_CERTIFICATE_SHA256`, `MBOS_WINDOWS_TIMESTAMP_URL` | `MBOS_WINDOWS_PFX_B64`, `MBOS_WINDOWS_PFX_PASSWORD` |
+
+Use the owner-approved package ID and certificate fingerprints. Use the Android
+key that signs the build artifacts. With Play App Signing, also verify the
+certificate on the installed build from the Play test track. Keep the private
+keys and passphrases in the signing environment or approved key provider.
+
+For an authorized local Android signing run, provide
+`MBOS_ANDROID_KEYSTORE` as the absolute keystore path together with the Android
+variables and password settings above. Set `MBOS_ANDROID_BUILD_TOOLS` to the
+installed Android SDK build-tools directory before running verification.
+
+```powershell
+flutter pub get --enforce-lockfile
+flutter build appbundle --release
+flutter build apk --release
+./tool/release/verify-android.ps1 `
+  -Apk build/app/outputs/flutter-apk/app-release.apk `
+  -Bundle build/app/outputs/bundle/release/app-release.aab
+```
+
+The Flutter release command regenerates the Android plugin registration for
+release mode. Keep that step enabled so it excludes development plugins such as
+`integration_test`.
+
+For Windows portable distribution, the workflow verifies the Authenticode
+signature and timestamp on the executable before archiving the complete runner
+directory. The ZIP contains the signed executable and its runtime files. For a
+key provider using the Windows certificate store, make the approved signing key
+available in the current user store and run the local script on that runner.
+
+```powershell
+flutter build windows --release
+./tool/release/sign-windows.ps1 `
+  -Executable build/windows/x64/runner/Release/mini_business_os.exe
+```
+
+If a development installation holds records, leave it installed. Export an
+encrypted portable backup from its supported export path and verify the backup
+scope and history in preview on the candidate. Qualify the supported recovery
+path on synthetic data with the old and new package IDs side by side. Compare
+open balances, stock, document counters, and queued events before authorizing
+the move. Preserve the prior installation until the transfer is accepted.
+
+## Local and device journeys
+
+```sh
+flutter analyze --no-pub
+flutter test --no-pub
+flutter test -d windows --no-pub integration_test/merchant_journey_test.dart
+flutter test -d windows --no-pub integration_test/recovery_journey_test.dart
+flutter test -d <android-device-id> --no-pub integration_test/merchant_journey_test.dart
+flutter test -d <android-device-id> --no-pub integration_test/recovery_journey_test.dart
+```
+
+The local integration tests use synthetic data and test authority. Review their
+results alongside the repository tests and the
+[Profile performance evidence](performance-baseline.md). Windows CI runs both
+journeys. Dispatch Flutter CI with `run_android_journeys` to run them on an
+Android emulator. For the candidate device
+run, install the verified package, record the installed identity and signer,
+then walk through activation, employee sign-in, opening and closing the shift,
+sale and purchasing flows, the owner view, and recovery. Exercise keyboard and
+narrow layout on Windows, touch on Android, and the owner flow on an iOS device
+if iOS is in the release. Record an explicit hold for any required platform or
+backend run with missing evidence.
+
+## Business integrity evidence
+
+The paths below identify local tests to inspect and run. Staging or device
+evidence is still required where indicated. The cases correspond to §14 of the
+[business integrity contract](../18_BUSINESS_INTEGRITY_CONTRACT.md).
+
+| Case | Local evidence | Qualification still requires |
+| --- | --- | --- |
+| 1. Fractional stock and half-piastre valuation | `stock_valuation_test.dart`, `sale_repository_test.dart`, `return_repository_test.dart` | Reconcile stock movements, balance and value for the same sale-and-return run. |
+| 2. Mixed tax, discounts and partial returns | `invoice_tax_test.dart`, `sale_repository_test.dart`, `return_repository_test.dart` | Record the source invoice and refund totals on a candidate device. |
+| 3. Cash, credit and later collection | `financial_posting_test.dart`, `merchant_journey_test.dart` | Match the device journal, account and customer balances. |
+| 4. Supplier return settlements | `financial_posting_test.dart`, `return_repository_test.dart` | Verify the cash and on-account settlements on the candidate. |
+| 5. Retry, void and changed payload | `posting_gateway_test.dart`, `return_repository_test.dart` | Verify the combined trace for duplicate return or void attempts. |
+| 6. Exchange and paid-invoice review | `return_repository_test.dart`, `posting_authorization_test.dart`, `merchant_journey_test.dart` | Inspect both stock legs, net cash and saved allocation evidence. |
+| 7. Drawer, shift and staff handoff | `shift_repository_test.dart`, `posting_authorization_test.dart` | Exercise staff handoff while closing is pending on a candidate device. |
+| 8. Interruption, lost acknowledgement and ordering | `posting_gateway_test.dart`, `sync_outbox_integration_test.dart`, `sync_repository_test.dart` | Inject failures against staging and compare verified local and server effects. |
+| 9. Scope, viewer and approval | `posting_authorization_test.dart`, `approval_service_test.dart`, `owner_repository_test.dart` | Verify server decisions and audit with separate operator, owner and tenant identities. |
+| 10. Branch independence and owner aggregation | `financial_posting_test.dart`, `product_repository_test.dart`, `inventory_repository_test.dart` | Edit in each staging branch and compare the owner’s acknowledged aggregation. |
+| 11. Backup scope, staleness and replacement | `restore_reconciliation_test.dart`, `recovery_journey_test.dart` | Reconcile a staged backup against newer history and exercise writer replacement. |
+| 12. Staff revocation, entitlement and clock rollback | `staff_repository_test.dart`, `activation_repository_test.dart`, `sync_repository_test.dart` | Exercise each refusal against the deployed device and entitlement policy. |
+| 13. Server row, storage and device isolation | Local posting and owner scope tests | Run server policies with two merchants, two branches and distinct owner and device identities. |
+| 14. Activation retry, demo and writer generations | `activation_repository_test.dart`, `sync_repository_test.dart`, `restore_reconciliation_test.dart` | Exercise lost activation response, original-device retry and retired-writer quarantine in staging. |
+
+## Staging and rollback exercise
+
+1. Seed two branches and a second merchant in the approved staging deployment.
+   Capture opening balances, document counters and the initial sync state.
+2. Run the merchant and recovery journeys on the candidate devices. Track posting
+   errors, balance differences, queue age, auth/restore failures and operation
+   timings. Preserve structured logs and redacted reconciliation evidence.
+3. Stop the rollout if reconciliation diverges, a branch or role can cross its
+   scope, or recovery evidence is missing. Suspend new writes before exercising
+   rollback, then preserve the current data and durable local events.
+4. Verify a consistent backup in a disposable staging copy. Where later events
+   exist, preserve and reconcile them by original IDs before resuming. Compare
+   inventory, party balances, cash, tax, document counters and outbox state, and
+   record the recovery decision and owner approval.
