@@ -48,20 +48,16 @@ class PosState extends Equatable {
   }
 
   List<Product> get filteredProducts {
-    var result = products;
-    if (selectedCategoryId != null) {
-      result = result.where((p) => p.categoryId == selectedCategoryId).toList();
-    }
-    if (searchQuery.trim().isNotEmpty) {
-      final q = searchQuery.trim().toLowerCase();
-      result = result.where((p) {
-        final matchesName = p.name.toLowerCase().contains(q);
-        final matchesBarcode = p.barcode?.toLowerCase().contains(q) ?? false;
-        final matchesSku = p.sku?.toLowerCase().contains(q) ?? false;
-        return matchesName || matchesBarcode || matchesSku;
-      }).toList();
-    }
-    return result;
+    final category = selectedCategoryId;
+    final query = searchQuery.trim().toLowerCase();
+    if (category == null && query.isEmpty) return products;
+    return products.where((product) {
+      if (category != null && product.categoryId != category) return false;
+      return query.isEmpty ||
+          product.name.toLowerCase().contains(query) ||
+          (product.barcode?.toLowerCase().contains(query) ?? false) ||
+          (product.sku?.toLowerCase().contains(query) ?? false);
+    }).toList();
   }
 
   PosState copyWith({

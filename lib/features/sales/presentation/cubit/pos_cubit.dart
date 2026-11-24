@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
@@ -62,15 +64,21 @@ class PosCubit extends Cubit<PosState> {
       _merchantId = merchantId;
       _branchId = branchId;
       _deviceId = device?.id;
-      final products = await _productRepo.getProducts(merchantId: merchantId, branchId: branchId);
-      final categories = await _productRepo.getCategories(
-        merchantId: merchantId,
-        branchId: branchId,
-      );
-      var accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
-      await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
-      accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
-      final customers = await _partyRepo.getCustomers(merchantId: merchantId, branchId: branchId);
+      final (products, categories, existingAccounts, existingCustomers) = await (
+        _productRepo.getProducts(merchantId: merchantId, branchId: branchId),
+        _productRepo.getCategories(merchantId: merchantId, branchId: branchId),
+        _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId),
+        _partyRepo.getCustomers(merchantId: merchantId, branchId: branchId),
+      ).wait;
+      var accounts = existingAccounts;
+      var customers = existingCustomers;
+      if (accounts.isEmpty || !customers.any((customer) => customer.isWalkIn)) {
+        await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
+        (accounts, customers) = await (
+          _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId),
+          _partyRepo.getCustomers(merchantId: merchantId, branchId: branchId),
+        ).wait;
+      }
       final walkIn = customers.where((c) => c.isWalkIn).firstOrNull;
       if (walkIn == null) throw StateError('العميل النقدي العام غير متاح لهذا الفرع');
 

@@ -309,8 +309,23 @@ class AppDatabase extends _$AppDatabase {
         await _snapshot();
         throw _recovery('This database was created by a newer application.');
       }
+      await _createPerformanceIndexes();
     },
   );
+
+  Future<void> _createPerformanceIndexes() async {
+    const indexes = [
+      'sales_scope_date ON sales (merchant_id, branch_id, created_at)',
+      'sales_merchant_date ON sales (merchant_id, created_at)',
+      'sale_items_sale ON sale_items (sale_id)',
+      'payments_scope_date ON payments (merchant_id, branch_id, created_at)',
+      'return_items_return ON return_items (return_id)',
+      'product_units_product ON product_units (product_id)',
+    ];
+    for (final index in indexes) {
+      await customStatement('CREATE INDEX IF NOT EXISTS $index');
+    }
+  }
 
   Future<void> _createV6Indexes() async {
     await customStatement(

@@ -139,6 +139,7 @@ class _PosScreenViewState extends State<_PosScreenView> {
   // CATALOG PANE (SEARCH, CATEGORIES, PRODUCTS)
   // ==========================================
   Widget _buildCatalogPane(BuildContext context, PosState state) {
+    final visibleProducts = state.filteredProducts;
     return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -211,7 +212,7 @@ class _PosScreenViewState extends State<_PosScreenView> {
 
           // Products Grid
           Expanded(
-            child: state.filteredProducts.isEmpty
+            child: visibleProducts.isEmpty
                 ? const Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -229,9 +230,9 @@ class _PosScreenViewState extends State<_PosScreenView> {
                       crossAxisSpacing: 10,
                       mainAxisSpacing: 10,
                     ),
-                    itemCount: state.filteredProducts.length,
+                    itemCount: visibleProducts.length,
                     itemBuilder: (context, index) {
-                      final product = state.filteredProducts[index];
+                      final product = visibleProducts[index];
                       return _buildProductCard(context, product);
                     },
                   ),

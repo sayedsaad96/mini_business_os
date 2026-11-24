@@ -5,6 +5,7 @@ import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/database/tables/returns_table.dart';
+import '../../../../core/database/tables/sales_table.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -72,31 +73,23 @@ class ReportRepositoryImpl implements ReportRepository {
         ? Money.zero()
         : Money(MoneyAccountLedger.checkedMinorUnits(netCollectionMinor), currency: currency);
 
-    // 1. Fetch Sales for the day
-    final salesQuery = _db.select(_db.sales)
-      ..where((s) {
-        var predicate = s.merchantId.equals(merchantId) &
-            _onBranchDays(s.createdAt, s.branchId, days) &
-            s.status.isNotIn(['cancelled']);
-        if (branchId != null) {
-          predicate = predicate & s.branchId.equals(branchId);
-        }
-        return predicate;
-      });
-    final salesList = await salesQuery.get();
+
+    final sales = _db.sales;
+    final saleScope = _invoiceScope(
+      sales, merchantId, branchId, _onBranchDays(sales.createdAt, sales.branchId, days),
+    );
+    final salesList = await (_db.select(sales)..where((_) => saleScope)).get();
 
     var grossSalesMinor = 0;
     var netSalesMinor = 0;
     var discountsMinor = 0;
     var creditSalesMinor = 0;
-    final saleIds = <String>[];
 
     for (final s in salesList) {
       grossSalesMinor += (s.subtotal + s.taxAmount);
       netSalesMinor += s.totalAmount;
       discountsMinor += s.discountAmount;
       creditSalesMinor += s.remainingAmount;
-      saleIds.add(s.id);
     }
 
     final salesCount = salesList.length;
@@ -206,7 +199,8 @@ class ReportRepositoryImpl implements ReportRepository {
       startDate: days.firstOrNull?.start ?? date,
       endDate: days.firstOrNull?.end ?? date,
       branchDays: days,
-      saleIds: saleIds,
+      saleScope: saleScope,
+      hasSales: salesList.isNotEmpty,
       net: net,
       expensesMinor: totalExpensesMinor,
     );
@@ -252,43 +246,49 @@ class ReportRepositoryImpl implements ReportRepository {
     required DateTime startDate,
     required DateTime endDate,
   }) => _db.transaction(() async {
-    // 1. Fetch Sales within date bounds
-    final salesQuery = _db.select(_db.sales)
-      ..where((s) {
-        var predicate = s.merchantId.equals(merchantId) &
-            _within(s.createdAt, startDate, endDate) &
-            s.status.isNotIn(['cancelled']);
-        if (branchId != null) {
-          predicate = predicate & s.branchId.equals(branchId);
-        }
-        return predicate;
-      });
-    final salesList = await salesQuery.get();
+
+    final sales = _db.sales;
+    final saleScope = _invoiceScope(
+      sales, merchantId, branchId, _within(sales.createdAt, startDate, endDate),
+    );
+    final subtotal = sales.subtotal.sum();
+    final tax = sales.taxAmount.sum();
+    final total = sales.totalAmount.sum();
+    final discounts = sales.discountAmount.sum();
+    final count = sales.id.count();
+    final summarized = await (_db.selectOnly(sales)
+          ..addColumns([sales.cashierId, subtotal, tax, total, discounts, count])
+          ..where(saleScope)
+          ..groupBy([sales.cashierId]))
+        .get();
 
     var grossSalesMinor = 0;
     var netSalesMinor = 0;
+    var taxMinor = 0;
     var discountsMinor = 0;
-    final saleIds = <String>[];
-    final salesByCashierMap = <String, int>{}; // cashierId -> minorUnits
+    var invoicesCount = 0;
+    final salesByCashierMap = <String, int>{};
     final cashierInvoiceCountMap = <String, int>{};
-
-    for (final s in salesList) {
-      grossSalesMinor += (s.subtotal + s.taxAmount);
-      netSalesMinor += s.totalAmount;
-      discountsMinor += s.discountAmount;
-      saleIds.add(s.id);
-
-      final cashier = s.cashierId ?? 'unknown';
-      salesByCashierMap[cashier] = (salesByCashierMap[cashier] ?? 0) + s.totalAmount - s.taxAmount;
-      cashierInvoiceCountMap[cashier] = (cashierInvoiceCountMap[cashier] ?? 0) + 1;
+    for (final group in summarized) {
+      final cashier = group.read(sales.cashierId) ?? 'unknown';
+      final groupTotal = group.read(total) ?? 0;
+      final groupTax = group.read(tax) ?? 0;
+      final groupCount = group.read(count) ?? 0;
+      grossSalesMinor += (group.read(subtotal) ?? 0) + groupTax;
+      netSalesMinor += groupTotal;
+      taxMinor += groupTax;
+      discountsMinor += group.read(discounts) ?? 0;
+      invoicesCount += groupCount;
+      salesByCashierMap[cashier] =
+          (salesByCashierMap[cashier] ?? 0) + groupTotal - groupTax;
+      cashierInvoiceCountMap[cashier] =
+          (cashierInvoiceCountMap[cashier] ?? 0) + groupCount;
     }
 
-    final invoicesCount = salesList.length;
     final averageInvoiceValue = invoicesCount > 0
         ? Money(netSalesMinor ~/ invoicesCount)
         : Money.zero();
     final revisions = _db.invoiceRevisions;
-    final sales = _db.sales;
     final creditQuery = _db.select(revisions).join([
       innerJoin(
         sales,
@@ -346,26 +346,24 @@ class ReportRepositoryImpl implements ReportRepository {
       product.revenue -= netCredit;
     }
 
-    // 2. Fetch Returns within range
-    final returnsQuery = _db.select(_db.returns)
-      ..where((r) {
-        var predicate = r.merchantId.equals(merchantId) &
-            r.returnType.equals('sale_return') &
-            _within(r.createdAt, startDate, endDate);
-        if (branchId != null) {
-          predicate = predicate & r.branchId.equals(branchId);
-        }
-        return predicate;
-      });
-    final returnsList = await returnsQuery.get();
+
+    final returns = _db.returns;
+    final returnScope = _saleReturnScope(returns, merchantId, branchId) &
+        _within(returns.createdAt, startDate, endDate);
+    final returnsList = await (_db.select(returns)..where((_) => returnScope)).get();
     var refundsTotalMinor = 0;
-    for (final r in returnsList) {
-      refundsTotalMinor += r.totalAmount;
+    var refundedTaxMinor = 0;
+    for (final note in returnsList) {
+      refundsTotalMinor += note.totalAmount;
+      refundedTaxMinor += note.taxAmount;
     }
-    final returnsById = {for (final note in returnsList) note.id: note};
-    if (returnsById.isNotEmpty) {
+    if (returnsList.isNotEmpty) {
+      final returnIds = _db.selectOnly(returns)
+        ..addColumns([returns.id])
+        ..where(returnScope);
       final lines = await (_db.select(_db.returnItems)
-        ..where((line) => line.returnId.isIn(returnsById.keys))).get();
+        ..where((line) => line.returnId.isInQuery(returnIds))
+        ..orderBy([(line) => OrderingTerm.asc(line.rowId)])).get();
       for (final line in lines) {
         final product = adjustmentsByProduct.putIfAbsent(
           line.productId,
@@ -384,9 +382,11 @@ class ReportRepositoryImpl implements ReportRepository {
           product.cost -= line.allocatedInventoryValue ?? BigInt.zero;
         }
       }
+      final originalIds = _db.selectOnly(returns)
+        ..addColumns([returns.sourceInvoiceId])
+        ..where(returnScope & returns.sourceInvoiceId.isNotNull());
       final returnedSales = await (_db.select(sales)..where(
-        (sale) => sale.merchantId.equals(merchantId) &
-            sale.id.isIn(returnsList.map((note) => note.sourceInvoiceId).nonNulls),
+        (sale) => sale.merchantId.equals(merchantId) & sale.id.isInQuery(originalIds),
       )).get();
       final bySaleId = {for (final sale in returnedSales) sale.id: sale};
       for (final note in returnsList) {
@@ -408,12 +408,13 @@ class ReportRepositoryImpl implements ReportRepository {
     final categorySalesMap = <String, int>{}; // categoryId -> revenue
     final categoryItemCountMap = <String, int>{};
 
-    if (saleIds.isNotEmpty || adjustmentsByProduct.isNotEmpty) {
-      final itemsList = saleIds.isEmpty
+
+    if (invoicesCount != 0 || adjustmentsByProduct.isNotEmpty) {
+      final itemsList = invoicesCount == 0
           ? const <SaleItemEntry>[]
-          : await (_db.select(
-              _db.saleItems,
-            )..where((i) => i.saleId.isIn(saleIds))).get();
+          : await (_db.select(_db.saleItems)
+              ..where((row) => row.saleId.isInQuery(_scopedSaleIds(saleScope)))
+              ..orderBy([(row) => OrderingTerm.asc(row.rowId)])).get();
 
       // Group by productId
       final productMap = <String, _ProductAggregation>{};
@@ -468,13 +469,22 @@ class ReportRepositoryImpl implements ReportRepository {
         );
       }
 
-      // Fetch categories for products
-      final allProductIds = productMap.keys.toList();
-      if (allProductIds.isNotEmpty) {
-        final productsData = await (_db.select(_db.products)
-              ..where((p) => p.id.isIn(allProductIds)))
-            .get();
-        final prodToCat = {for (var p in productsData) p.id: p.categoryId};
+
+      final productIds = productMap.keys.toList();
+      if (productIds.isNotEmpty) {
+        final products = _db.products;
+        final prodToCat = <String, String?>{};
+        const batchSize = 500;
+        for (var start = 0; start < productIds.length; start += batchSize) {
+          final batch = productIds.skip(start).take(batchSize);
+          final rows = await (_db.selectOnly(products)
+              ..addColumns([products.id, products.categoryId])
+              ..where(products.merchantId.equals(merchantId) & products.id.isIn(batch)))
+              .get();
+          for (final row in rows) {
+            prodToCat[row.read(products.id)!] = row.read(products.categoryId);
+          }
+        }
 
         for (final p in productMap.values) {
           final catId = prodToCat[p.productId] ?? 'uncategorized';
@@ -517,33 +527,30 @@ class ReportRepositoryImpl implements ReportRepository {
     }).toList()
       ..sort((a, b) => b.totalRevenue.minorUnits.compareTo(a.totalRevenue.minorUnits));
 
-    // 5. Payment breakdown
-    final payments = await (_db.select(_db.payments)
-          ..where((p) {
-            var predicate = p.merchantId.equals(merchantId) &
-                _within(p.createdAt, startDate, endDate);
-            if (branchId != null) {
-              predicate = predicate & p.branchId.equals(branchId);
-            }
-            return predicate;
-          }))
+
+    final payments = _db.payments;
+    final paymentAmount = payments.amount.sum();
+    final paymentScope = payments.merchantId.equals(merchantId) &
+        _within(payments.createdAt, startDate, endDate) &
+        (branchId == null ? const Constant(true) : payments.branchId.equals(branchId));
+    final paymentTotals = await (_db.selectOnly(payments)
+          ..addColumns([payments.paymentMethod, paymentAmount])
+          ..where(paymentScope)
+          ..groupBy([payments.paymentMethod]))
         .get();
-
-    final paymentBreakdown = <String, Money>{};
-    for (final p in payments) {
-      final m = p.paymentMethod;
-      final current = paymentBreakdown[m] ?? Money.zero();
-      paymentBreakdown[m] = Money(current.minorUnits + p.amount);
-    }
-
-    final net = _netSales(salesList, returnsList, priceCredits, taxCredits);
+    final paymentBreakdown = {
+      for (final row in paymentTotals)
+        row.read(payments.paymentMethod)!: Money(row.read(paymentAmount) ?? 0),
+    };
+    final netTax = taxMinor - taxCredits - refundedTaxMinor;
+    final netRevenue = netSalesMinor - priceCredits - refundsTotalMinor - netTax;
     return SalesReport(
       startDate: startDate,
       endDate: endDate,
       businessTimeZoneId: await _branchTimeZone(merchantId, branchId),
       grossSales: Money(grossSalesMinor),
-      netSales: Money(net.revenue),
-      netTax: Money(net.tax),
+      netSales: Money(netRevenue),
+      netTax: Money(netTax),
       totalDiscounts: Money(discountsMinor),
       salePriceCredits: Money(priceCredits),
       totalRefunds: Money(refundsTotalMinor),
@@ -717,18 +724,12 @@ class ReportRepositoryImpl implements ReportRepository {
     required DateTime startDate,
     required DateTime endDate,
   }) => _db.transaction(() async {
-    // 1. Fetch Sales
-    final salesQuery = _db.select(_db.sales)
-      ..where((s) {
-        var predicate = s.merchantId.equals(merchantId) &
-            _within(s.createdAt, startDate, endDate) &
-            s.status.isNotIn(['cancelled']);
-        if (branchId != null) {
-          predicate = predicate & s.branchId.equals(branchId);
-        }
-        return predicate;
-      });
-    final salesList = await salesQuery.get();
+
+    final sales = _db.sales;
+    final saleScope = _invoiceScope(
+      sales, merchantId, branchId, _within(sales.createdAt, startDate, endDate),
+    );
+    final salesList = await (_db.select(sales)..where((_) => saleScope)).get();
 
     // 3. Fetch Operating Expenses
     final expensesQuery = _db.select(_db.expenses)
@@ -764,19 +765,26 @@ class ReportRepositoryImpl implements ReportRepository {
       branchId: branchId,
       startDate: startDate,
       endDate: endDate,
-      saleIds: [for (final sale in salesList) sale.id],
+      saleScope: saleScope,
+      hasSales: salesList.isNotEmpty,
       net: _netSales(salesList, salesReturns, priceAdjustments.credits, priceAdjustments.taxCredits),
       expensesMinor: expensesMinor,
       businessTimeZoneId: await _branchTimeZone(merchantId, branchId),
     );
   });
 
+  JoinedSelectStatement<$SalesTable, SaleEntry> _scopedSaleIds(Expression<bool> scope) =>
+      _db.selectOnly(_db.sales)
+        ..addColumns([_db.sales.id])
+        ..where(scope);
+
   Future<ProfitLossReport> _calculateProfit({
     required String merchantId,
     required String? branchId,
     required DateTime startDate,
     required DateTime endDate,
-    required List<String> saleIds,
+    required Expression<bool> saleScope,
+    required bool hasSales,
     required ({int revenue, int tax}) net,
     required int expensesMinor,
     String? businessTimeZoneId,
@@ -790,9 +798,9 @@ class ReportRepositoryImpl implements ReportRepository {
     // 2. Fetch Cost of Goods Sold
     var postedCogs = BigInt.zero;
     var hasEstimatedCosts = false;
-    if (saleIds.isNotEmpty) {
+    if (hasSales) {
       final itemsQuery = _db.select(_db.saleItems)
-        ..where((i) => i.saleId.isIn(saleIds));
+        ..where((i) => i.saleId.isInQuery(_scopedSaleIds(saleScope)));
       final itemsList = await itemsQuery.get();
 
       for (final it in itemsList) {
@@ -948,6 +956,16 @@ Expression<bool> _onBranchDays(
 
 Expression<bool> _within(Expression<DateTime> column, DateTime start, DateTime end) =>
     column.isBiggerOrEqualValue(start.toUtc()) & column.isSmallerThanValue(end.toUtc());
+
+Expression<bool> _invoiceScope(
+  Sales sales,
+  String merchantId,
+  String? branchId,
+  Expression<bool> inPeriod,
+) => sales.merchantId.equals(merchantId) &
+    inPeriod &
+    sales.status.isNotIn(['cancelled']) &
+    (branchId == null ? const Constant(true) : sales.branchId.equals(branchId));
 
 Expression<bool> _saleReturnScope(Returns note, String merchantId, String? branchId) =>
     note.merchantId.equals(merchantId) &

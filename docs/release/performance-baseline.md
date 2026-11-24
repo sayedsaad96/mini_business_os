@@ -1,0 +1,54 @@
+# T16 performance baseline
+
+The benchmark creates a disposable SQLite database with two branches, 10,000
+products, 100,000 invoices, and 100,000 sale lines. Each operation uses three
+warm-up runs and 30 timed runs. The 95th percentile is the 29th sorted sample.
+The POS measurements cover controller startup and in-memory search filtering.
+The sales reports cover 10,000 and 50,000 invoices from one branch.
+
+## Windows profile
+
+The baseline used commit `1aed920`, Flutter 3.47.9, Dart 3.13.7, and Windows
+10 Pro build 26300 on an Intel Core i7-1265U. The optimized run used the same
+host and toolchain. Process RSS at the end was 387.1 MiB in the baseline and
+255.5 MiB after optimization. The baseline stopped during the full-period
+report warm-up, so these RSS readings cover different completed workloads.
+
+| Operation | Baseline median | Baseline p95 | Optimized median | Optimized p95 | p95 ceiling |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| POS controller startup | 147.601 ms | 155.688 ms | 82.656 ms | 90.733 ms | 160 ms |
+| POS search and filtering | 0.3585 ms | 0.458 ms | 0.391 ms | 0.577 ms | 0.600 ms |
+| Sales report, 10,000 invoices | 518.447 ms | 550.453 ms | 257.310 ms | 296.468 ms | 400 ms |
+| Sales report, 50,000 invoices | SQLite variable limit | | 1,219.596 ms | 1,835.985 ms | 2,000 ms |
+
+The baseline scanned `sales` and `sale_items` in the representative invoice
+query plans. Product lookup used `products_catalog_scope`. A separate
+regression test reproduced the SQL variable limit on a 100,000-invoice report,
+then verified invoice counts, sales, tax, payments, and stock cost after the
+fix. The measured query uses `sales_scope_date` for branch and date lookup
+and `sale_items_sale` for invoice lines. SQLite sorts the lines by their
+stored order to keep the first historical product snapshot consistent.
+
+The first optimization run reached 178.328 ms startup p95. Loading shared units
+and categories once and skipping default seeding when the branch already had
+its walk-in customer and accounts brought startup within the existing ceiling.
+
+## Reproduction
+
+```sh
+flutter pub get --enforce-lockfile
+flutter drive --profile --no-dds -d <device-id> \
+  --driver=test_driver/integration_test.dart \
+  --target=integration_test/performance_test.dart \
+  --dart-define=BENCHMARK_DEVICE=<device-label> \
+  --dart-define=BENCHMARK_APP_VERSION=<revision> \
+  --dart-define=BENCHMARK_RUN_LABEL=<run-label>
+```
+
+The driver writes `build/performance-benchmark.json` with raw samples, process
+RSS, environment details, and query plans. The baseline used
+`BENCHMARK_ALLOW_BASELINE_LIMIT=true` to record the SQLite failure while
+retaining the other measurements. Leave that flag off for verification runs.
+
+Android reference-device measurements, rendered POS frame timings, and
+database paging for the POS catalog are pending.

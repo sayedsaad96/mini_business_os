@@ -85,44 +85,42 @@ class ProductRepositoryImpl implements ProductRepository {
     Branch branch,
     Expression<bool> filter, {
     bool reviewOnly = false,
-  }) async {
+  }) => _db.transaction(() async {
     final products = _db.products;
     final units = _db.units;
     final categories = _db.categories;
     final packages = _db.productUnits;
-    var baseUnit =
-        units.id.equalsExp(products.baseUnitId) &
-        units.merchantId.equals(branch.merchantId);
-    var category =
-        categories.id.equalsExp(products.categoryId) &
-        categories.merchantId.equals(branch.merchantId);
+    var unitScope = units.merchantId.equals(branch.merchantId);
+    var categoryScope = categories.merchantId.equals(branch.merchantId);
     if (!reviewOnly) {
-      baseUnit =
-          baseUnit &
-          units.branchId.equals(branch.id) &
+      unitScope = unitScope & units.branchId.equals(branch.id) &
           units.scale.isBiggerThanValue(0);
-      category = category & categories.branchId.equals(branch.id);
+      categoryScope = categoryScope & categories.branchId.equals(branch.id);
     }
-    final rows = await (_db.select(products).join([
-      if (reviewOnly)
-        leftOuterJoin(units, baseUnit)
-      else
-        innerJoin(units, baseUnit),
-      leftOuterJoin(categories, category),
-    ])..where(filter)).get();
+
+    // Hydrate each shared unit and category once instead of sending their
+    // fields across the database isolate for every catalog product.
+    final unitIds = _db.selectOnly(units)
+      ..addColumns([units.id])
+      ..where(unitScope);
+    final rows = await (_db.select(products)..where((row) =>
+      reviewOnly ? filter : filter & row.baseUnitId.isInQuery(unitIds))).get();
     if (rows.isEmpty) return [];
 
-    var packageUnit =
-        units.id.equalsExp(packages.unitId) &
-        units.merchantId.equals(branch.merchantId);
-    if (!reviewOnly) {
-      packageUnit = packageUnit & units.branchId.equals(branch.id) &
-          units.scale.isBiggerThanValue(0) & packages.conversionFactor.isBiggerThanValue(0);
-    }
+    final unitsById = {
+      for (final unit in await (_db.select(units)..where((_) => unitScope)).get())
+        unit.id: _mapUnit(unit),
+    };
+    final categoriesById = {
+      for (final category in await (_db.select(categories)
+            ..where((_) => categoryScope)).get())
+        category.id: category,
+    };
+    final packageScope = packages.unitId.isInQuery(unitIds) &
+        (reviewOnly ? const Constant(true) : packages.conversionFactor.isBiggerThanValue(0));
     final packRows = await (_db.select(packages).join([
-      innerJoin(products, products.id.equalsExp(packages.productId)),
-      innerJoin(units, packageUnit),
-    ])..where(filter)).get();
+      innerJoin(products, products.id.equalsExp(packages.productId), useColumns: false),
+    ])..where(filter & packageScope)).get();
     final packagingByProduct = <String, List<ProductPackagingUnit>>{};
     for (final row in packRows) {
       final pack = row.readTable(packages);
@@ -130,7 +128,7 @@ class ProductRepositoryImpl implements ProductRepository {
         ProductPackagingUnit(
           id: pack.id,
           productId: pack.productId,
-          unit: _mapUnit(row.readTable(units)),
+          unit: unitsById[pack.unitId]!,
           conversionFactor: pack.conversionFactor,
           barcode: pack.barcode,
           sellingPrice: pack.sellingPrice == null
@@ -140,10 +138,8 @@ class ProductRepositoryImpl implements ProductRepository {
       );
     }
 
-    return rows.map((row) {
-      final product = row.readTable(products);
-      final unit = row.readTableOrNull(units);
-      final category = row.readTableOrNull(categories);
+    return rows.map((product) {
+      final category = categoriesById[product.categoryId];
       return Product(
         id: product.id,
         merchantId: product.merchantId,
@@ -153,14 +149,12 @@ class ProductRepositoryImpl implements ProductRepository {
         barcode: product.barcode,
         categoryId: category?.id,
         categoryName: category?.name,
-        baseUnit: unit == null
-            ? Unit(
-                id: product.baseUnitId,
-                merchantId: branch.merchantId,
-                name: 'وحدة غير متاحة',
-                symbol: '',
-              )
-            : _mapUnit(unit),
+        baseUnit: unitsById[product.baseUnitId] ?? Unit(
+          id: product.baseUnitId,
+          merchantId: branch.merchantId,
+          name: 'وحدة غير متاحة',
+          symbol: '',
+        ),
         packagingUnits: packagingByProduct[product.id] ?? const [],
         defaultSellingPrice: Money(product.defaultSellingPrice),
         purchaseCost: Money(product.purchaseCost),
@@ -173,7 +167,7 @@ class ProductRepositoryImpl implements ProductRepository {
         updatedAt: product.updatedAt,
       );
     }).toList();
-  }
+  });
 
   @override
   Future<Product?> getProductById(
