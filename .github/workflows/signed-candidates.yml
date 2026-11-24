@@ -1,0 +1,137 @@
+name: Signed release candidates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-candidates-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.47.9'
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  android:
+    name: Sign and verify Android APK and bundle
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: android-signing
+    env:
+      MBOS_ANDROID_APPLICATION_ID: ${{ vars.MBOS_ANDROID_APPLICATION_ID }}
+      MBOS_ANDROID_CERTIFICATE_SHA256: ${{ vars.MBOS_ANDROID_CERTIFICATE_SHA256 }}
+      ANDROID_BUILD_TOOLS_VERSION: '36.1.0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Flutter and Android build tools
+        run: |
+          sdk="$RUNNER_TEMP/flutter"
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$sdk"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          sdkmanager "build-tools;$ANDROID_BUILD_TOOLS_VERSION"
+          echo "MBOS_ANDROID_BUILD_TOOLS=$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION" >> "$GITHUB_ENV"
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build signed candidates
+        env:
+          MBOS_ANDROID_KEYSTORE_B64: ${{ secrets.MBOS_ANDROID_KEYSTORE_B64 }}
+          MBOS_ANDROID_STORE_PASSWORD: ${{ secrets.MBOS_ANDROID_STORE_PASSWORD }}
+          MBOS_ANDROID_KEY_ALIAS: ${{ secrets.MBOS_ANDROID_KEY_ALIAS }}
+          MBOS_ANDROID_KEY_PASSWORD: ${{ secrets.MBOS_ANDROID_KEY_PASSWORD }}
+        run: |
+          : "${MBOS_ANDROID_KEYSTORE_B64:?Configure the Android signing keystore secret.}"
+          umask 077
+          export MBOS_ANDROID_KEYSTORE="$RUNNER_TEMP/android-release.keystore"
+          trap 'rm -f -- "$MBOS_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$MBOS_ANDROID_KEYSTORE_B64" | base64 --decode > "$MBOS_ANDROID_KEYSTORE"
+          unset MBOS_ANDROID_KEYSTORE_B64
+          flutter build appbundle --release
+          flutter build apk --release
+          git diff --exit-code -- pubspec.lock
+      - name: Verify Android candidates
+        shell: pwsh
+        run: |
+          ./tool/release/verify-android.ps1 `
+            -Apk build/app/outputs/flutter-apk/app-release.apk `
+            -Bundle build/app/outputs/bundle/release/app-release.aab
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-signed-candidates
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+  windows:
+    name: Sign and verify Windows portable candidate
+    needs: checks
+    runs-on: windows-2022
+    timeout-minutes: 35
+    environment: windows-signing
+    env:
+      MBOS_WINDOWS_CERTIFICATE_SHA256: ${{ vars.MBOS_WINDOWS_CERTIFICATE_SHA256 }}
+      MBOS_WINDOWS_TIMESTAMP_URL: ${{ vars.MBOS_WINDOWS_TIMESTAMP_URL }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          (Join-Path $sdk 'bin') >> $env:GITHUB_PATH
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build Windows
+        run: |
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- pubspec.lock
+      - name: Sign and verify the Windows executable
+        shell: pwsh
+        env:
+          MBOS_WINDOWS_PFX_B64: ${{ secrets.MBOS_WINDOWS_PFX_B64 }}
+          MBOS_WINDOWS_PFX_PASSWORD: ${{ secrets.MBOS_WINDOWS_PFX_PASSWORD }}
+        run: |
+          if (-not $env:MBOS_WINDOWS_PFX_B64 -or -not $env:MBOS_WINDOWS_PFX_PASSWORD) {
+            throw 'Configure the Windows signing certificate in the protected environment.'
+          }
+          $pfxPath = Join-Path $env:RUNNER_TEMP 'windows-release.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:MBOS_WINDOWS_PFX_B64))
+            $password = ConvertTo-SecureString $env:MBOS_WINDOWS_PFX_PASSWORD -AsPlainText -Force
+            $pfx = Get-PfxData -FilePath $pfxPath -Password $password
+            $fingerprint = $env:MBOS_WINDOWS_CERTIFICATE_SHA256 -replace ':', ''
+            $sha256 = [System.Security.Cryptography.HashAlgorithmName]::SHA256
+            if ($pfx.EndEntityCertificates.Count -ne 1 -or
+                $pfx.EndEntityCertificates[0].GetCertHashString($sha256) -ne $fingerprint) {
+              throw 'The PFX does not contain the approved Windows signing certificate.'
+            }
+            Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $password | Out-Null
+          }
+          finally {
+            if (Test-Path -LiteralPath $pfxPath) { Remove-Item -LiteralPath $pfxPath }
+          }
+          ./tool/release/sign-windows.ps1 -Executable build/windows/x64/runner/Release/mini_business_os.exe
+      - name: Package the Windows candidate
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath mini-business-os-windows-x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-signed-candidate
+          path: mini-business-os-windows-x64.zip
+          if-no-files-found: error
