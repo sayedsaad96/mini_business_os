@@ -10,6 +10,8 @@ import 'backup_return_line_tax.dart';
 import 'backup_invoice_revisions.dart';
 import 'backup_sale_return_price_credits.dart';
 import 'backup_value_serializer.dart';
+import 'backup_package_validation.dart';
+import 'backup_recovery_journal.dart';
 
 Branch _readBranch(Map<String, dynamic> row, int schemaVersion) {
   final zone = row['businessTimeZone'] ??
@@ -38,10 +40,7 @@ class BackupDeserializer {
     : _localAccess = BackupLocalAccess(_db, credentials ?? StaffPinCredentials());
 
   /// Atomically restores all database tables from the provided BackupPackage
-  Future<void> restore(
-    BackupPackage package, {
-    bool forceMerchantOverride = false,
-  }) async {
+  Future<void> restore(BackupPackage package) async {
     final session = _currentSession?.call();
     if (_currentSession != null && session == null) {
       throw StateError('سجّل الدخول بحساب المالك لاستعادة النسخة.');
@@ -53,8 +52,14 @@ class BackupDeserializer {
     }
 
     final data = package.data;
-    if (package.manifest.schemaVersion > BackupManifest.currentSchemaVersion) {
+    if (package.manifest.format != 'mbos_backup' ||
+        package.manifest.version != 1 ||
+        package.manifest.schemaVersion < 1 ||
+        package.manifest.schemaVersion > BackupManifest.currentSchemaVersion) {
       throw StateError('النسخة الاحتياطية تحتاج إصدارًا أحدث من التطبيق.');
+    }
+    if (package.manifest.schemaVersion == BackupManifest.currentSchemaVersion) {
+      validateCurrentBackup(package);
     }
     if (package.manifest.schemaVersion >= 6 &&
         !{
@@ -90,6 +95,14 @@ class BackupDeserializer {
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
+      final localMerchants = await _db.select(_db.merchants).get();
+      if (localMerchants.any((row) => row.id != package.manifest.merchantId) ||
+          (session != null &&
+              package.manifest.branchId != null &&
+              session.branchId != package.manifest.branchId)) {
+        throw StateError('النسخة الاحتياطية خارج نطاق النشاط أو الفرع الحالي.');
+      }
+      await requireMatchingBackupJournal(_db, package);
       final access = await _localAccess.prepare(
         package,
         branches: branches,
@@ -376,6 +389,10 @@ class BackupDeserializer {
       if (package.manifest.schemaVersion >= 11) await _validatePaymentCheques();
       if (package.manifest.schemaVersion >= 10) {
         await _validatePaymentAllocations();
+      }
+      if (package.manifest.schemaVersion == BackupManifest.currentSchemaVersion &&
+          (await _db.customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
+        throw StateError('تعذّر التحقق من العلاقات بين سجلات النسخة.');
       }
       if (package.manifest.schemaVersion >= 6) {
         final invalid = await _db.customSelect('''

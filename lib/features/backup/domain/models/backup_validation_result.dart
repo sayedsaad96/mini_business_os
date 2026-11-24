@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+
 import 'backup_manifest.dart';
 import 'backup_package.dart';
 
@@ -7,6 +8,8 @@ class BackupValidationResult extends Equatable {
   final bool isChecksumValid;
   final bool isMerchantMatch;
   final bool isSchemaSupported;
+  final bool isBranchMatch;
+  final bool isRestoreSupported;
   final BackupManifest? manifest;
   final BackupPackage? package;
   final String? errorMessage;
@@ -17,13 +20,21 @@ class BackupValidationResult extends Equatable {
     required this.isChecksumValid,
     required this.isMerchantMatch,
     required this.isSchemaSupported,
+    this.isBranchMatch = true,
+    this.isRestoreSupported = true,
     this.manifest,
     this.package,
     this.errorMessage,
     this.warnings = const [],
   });
 
-  bool get canRestore => isValid && isChecksumValid && isSchemaSupported;
+  bool get canRestore =>
+      isValid &&
+      isChecksumValid &&
+      isSchemaSupported &&
+      isMerchantMatch &&
+      isBranchMatch &&
+      isRestoreSupported;
 
   factory BackupValidationResult.failure(String message) {
     return BackupValidationResult(
@@ -39,6 +50,8 @@ class BackupValidationResult extends Equatable {
     required BackupPackage package,
     required bool isMerchantMatch,
     required bool isSchemaSupported,
+    bool isBranchMatch = true,
+    bool isRestoreSupported = true,
     List<String> warnings = const [],
   }) {
     final isChecksumValid = package.verifyChecksum();
@@ -48,24 +61,26 @@ class BackupValidationResult extends Equatable {
       isChecksumValid: isChecksumValid,
       isMerchantMatch: isMerchantMatch,
       isSchemaSupported: isSchemaSupported,
+      isBranchMatch: isBranchMatch,
+      isRestoreSupported: isRestoreSupported,
       manifest: package.manifest,
       package: package,
-      errorMessage: isChecksumValid
-          ? null
-          : 'فشل التحقق من سلامة البيانات: البصمة الرقمية (Checksum) غير متطابقة، ربما تضرر الملف أو تم تعديله.',
+      errorMessage: isChecksumValid ? null : 'فشل التحقق من سلامة البيانات: البصمة الرقمية (Checksum) غير متطابقة، ربما تضرر الملف أو تم تعديله.',
       warnings: warnings,
     );
   }
 
   @override
   List<Object?> get props => [
-        isValid,
-        isChecksumValid,
-        isMerchantMatch,
-        isSchemaSupported,
-        manifest,
-        package,
-        errorMessage,
-        warnings,
-      ];
+    isValid,
+    isChecksumValid,
+    isMerchantMatch,
+    isSchemaSupported,
+    isBranchMatch,
+    isRestoreSupported,
+    manifest,
+    package,
+    errorMessage,
+    warnings,
+  ];
 }

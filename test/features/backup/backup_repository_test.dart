@@ -17,6 +17,7 @@ import 'package:mini_business_os/features/backup/domain/models/backup_package.da
 import '../../support/staff_pin_fixture.dart';
 
 void main() {
+  const passphrase = "عبارة استرداد اختبارية طويلة";
   late AppDatabase db;
   late BackupSerializer serializer;
   late BackupDeserializer deserializer;
@@ -256,7 +257,7 @@ void main() {
       id: 'unrelated', merchantCode: 'U', businessName: 'Current shop', businessPreset: 'general_trade',
     ));
     await expectLater(BackupDeserializer.forTesting(replacement, credentials: testStaffPinCredentials(replacement))
-      .restore(backup, forceMerchantOverride: true), throwsStateError);
+      .restore(backup), throwsStateError);
     expect((await replacement.select(replacement.merchants).getSingle()).id, 'unrelated');
     expect(await replacement.select(replacement.users).get(), isEmpty);
   });
@@ -436,14 +437,14 @@ void main() {
         }),
         data: backup.data,
       );
-      await repository.restoreFromPackage(legacy);
+      await deserializer.restore(legacy);
       final product = await db.select(db.products).getSingle();
       expect(product.branchId, 'b-1');
       expect(product.baseUnitId, isNot('unit-piece'));
       expect((await db.select(db.stockLevels).getSingle()).currentQuantityValue, BigInt.one);
 
       final current = await repository.createBackupPackage(merchantId: 'm-1');
-      await repository.restoreFromPackage(current);
+      await deserializer.restore(current);
       final restored = await db.select(db.products).getSingle();
       expect(restored.branchId, 'b-1');
       expect(restored.baseUnitId, product.baseUnitId);
@@ -537,6 +538,17 @@ void main() {
       expect(package.manifest.entityCounts['merchants'], equals(1));
       expect(package.manifest.entityCounts['products'], equals(1));
       expect(package.manifest.entityCounts['customers'], equals(1));
+      expect(package.data.length, db.allTables.length - 2);
+      for (final table in [
+        'syncOutbox',
+        'documentCounters',
+        'issuedDocumentNumbers',
+        'postingReceipts',
+        'postingDeviceSequences',
+      ]) {
+        expect(package.data, contains(table));
+        expect(package.manifest.entityCounts[table], package.data[table]!.length);
+      }
       expect(package.verifyChecksum(), isTrue);
     });
 
@@ -549,6 +561,7 @@ void main() {
 
       final filePath = await repository.saveBackupToFile(
         package,
+        passphrase: passphrase,
         customDirectory: tempDir.path,
       );
 
@@ -556,9 +569,13 @@ void main() {
       expect(await file.exists(), isTrue);
 
       final content = await file.readAsString();
+      expect((jsonDecode(content) as Map).containsKey('data'), isFalse);
+      expect(content, isNot(contains(package.manifest.merchantName)));
       final inspectResult = await repository.inspectBackupPayload(
         content,
         currentMerchantId: 'm-1',
+        currentBranchId: 'b-1',
+        passphrase: passphrase,
       );
 
       expect(inspectResult.isValid, isTrue);
@@ -566,6 +583,41 @@ void main() {
       expect(inspectResult.isMerchantMatch, isTrue);
       expect(inspectResult.isSchemaSupported, isTrue);
       expect(inspectResult.canRestore, isTrue);
+      await repository.restoreFromPackage(inspectResult.package!);
+      await expectLater(repository.restoreFromPackage(package), throwsStateError);
+
+      final withoutPhrase = await repository.inspectBackupPayload(
+        content, currentMerchantId: 'm-1',
+      );
+      expect(withoutPhrase.canRestore, isFalse);
+      final wrongPhrase = await repository.inspectBackupPayload(
+        content, currentMerchantId: 'm-1', passphrase: 'incorrect recovery phrase',
+      );
+      expect(wrongPhrase.package, isNull);
+      final truncated = await repository.inspectBackupPayload(
+        content.substring(0, content.length - 1),
+        currentMerchantId: 'm-1', passphrase: passphrase,
+      );
+      expect(truncated.package, isNull);
+
+      final changedHeader = jsonDecode(content) as Map<String, dynamic>;
+      changedHeader['createdAt'] = '2026-01-01T00:00:00.000Z';
+      final altered = await repository.inspectBackupPayload(
+        jsonEncode(changedHeader), currentMerchantId: 'm-1', passphrase: passphrase,
+      );
+      expect(altered.package, isNull);
+      final otherBranch = await repository.inspectBackupPayload(
+        content, currentMerchantId: 'm-1', currentBranchId: 'another-branch',
+        passphrase: passphrase,
+      );
+      expect(otherBranch.canRestore, isFalse);
+      expect(otherBranch.isBranchMatch, isFalse);
+
+      final legacy = await repository.inspectBackupPayload(
+        package.serialize(), currentMerchantId: 'm-1',
+      );
+      expect(legacy.isValid, isTrue);
+      expect(legacy.canRestore, isFalse);
     });
 
     test('restores database state with 100% fidelity across tables', () async {
@@ -590,7 +642,7 @@ void main() {
       expect(currentProducts.first.name, equals('منتج جديد تماماً'));
 
       // 3. Restore from backup
-      await repository.restoreFromPackage(backup);
+      await deserializer.restore(backup);
 
       // 4. Verify original product is restored
       final restoredProducts = await db.select(db.products).get();
@@ -641,11 +693,20 @@ void main() {
       }
 
       final backup = await serializer.serialize(merchantId: 'm-1');
-      expect(backup.manifest.schemaVersion, 32);
+      expect(backup.manifest.schemaVersion, BackupManifest.currentSchemaVersion);
       final backedUpLine = backup.data['saleItems']!.single;
       expect(backedUpLine['id'], 'sale-1-line');
       expect(backedUpLine['invoiceDiscountShare'], 10);
       expect(backedUpLine['lineTaxAmount'], 7);
+      await expectLater(deserializer.restore(backup), throwsStateError);
+      expect(await db.select(db.saleItems).get(), hasLength(2));
+      await (db.delete(db.saleItems)..where((row) => row.saleId.equals('sale-2'))).go();
+      await (db.delete(db.sales)..where((row) => row.merchantId.equals('m-2'))).go();
+      await (db.delete(db.products)..where((row) => row.merchantId.equals('m-2'))).go();
+      await (db.delete(db.units)..where((row) => row.merchantId.equals('m-2'))).go();
+      await (db.delete(db.customers)..where((row) => row.merchantId.equals('m-2'))).go();
+      await (db.delete(db.branches)..where((row) => row.merchantId.equals('m-2'))).go();
+      await (db.delete(db.merchants)..where((row) => row.id.equals('m-2'))).go();
       await deserializer.restore(BackupPackage.fromJson(jsonDecode(backup.serialize()) as Map<String, dynamic>));
       final restored = await db.select(db.saleItems).getSingle();
       expect(restored.invoiceDiscountShare, 10);
@@ -696,7 +757,7 @@ void main() {
       ));
       final backup = await repository.createBackupPackage(merchantId: 'm-1');
       expect(backup.data['moneyAccountMovements'], hasLength(1));
-      await repository.restoreFromPackage(BackupPackage.fromJson(jsonDecode(backup.serialize()) as Map<String, dynamic>));
+      await deserializer.restore(BackupPackage.fromJson(jsonDecode(backup.serialize()) as Map<String, dynamic>));
       expect((await db.select(db.moneyAccountMovements).getSingle()).id, 'movement');
       final legacyData = Map<String, List<Map<String, dynamic>>>.from(backup.data)
         ..remove('moneyAccountMovements');
@@ -707,7 +768,7 @@ void main() {
         }),
         data: legacyData,
       );
-      await repository.restoreFromPackage(legacy);
+      await deserializer.restore(legacy);
       expect(await db.select(db.moneyAccountMovements).get(), isEmpty);
     });
     test('restores v4 stock without inventing historical carrying value', () async {
@@ -728,7 +789,7 @@ void main() {
         data: backup.data,
       );
 
-      await repository.restoreFromPackage(legacy);
+      await deserializer.restore(legacy);
 
       final stock = await db.select(db.stockLevels).getSingle();
       expect(stock.currentQuantityValue, BigInt.from(3));
@@ -765,7 +826,7 @@ void main() {
         data: data,
       );
 
-      await repository.restoreFromPackage(legacy);
+      await deserializer.restore(legacy);
 
       final parties = {for (final row in await db.select(db.customers).get()) row.id: row};
       expect(parties['cust-1']!.branchId, 'b-1');
@@ -784,7 +845,7 @@ void main() {
         jsonDecode(backup.serialize()) as Map<String, dynamic>,
       );
 
-      await repository.restoreFromPackage(decoded);
+      await deserializer.restore(decoded);
 
       final stock = await db.select(db.stockLevels).getSingle();
       expect(stock.inventoryValue, carryingValue);
@@ -799,7 +860,7 @@ void main() {
       package.data['products']!.first['default_selling_price'] = 999999;
 
       expect(
-        () => repository.restoreFromPackage(package),
+        () => deserializer.restore(package),
         throwsA(isA<StateError>()),
       );
 

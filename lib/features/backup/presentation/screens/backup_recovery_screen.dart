@@ -1,7 +1,9 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+
 import '../../../../core/di/injection.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/backup_manifest.dart';
@@ -65,6 +67,92 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
     }
   }
 
+  Future<String?> _askPassphrase({required bool create, String? title}) async {
+    final password = TextEditingController();
+    final confirmation = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final route = DialogRoute<String>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(
+            title ??
+                (create
+                    ? 'حماية النسخة الاحتياطية'
+                    : 'عبارة مرور النسخة الاحتياطية'),
+          ),
+          scrollable: true,
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  key: const Key('backup_passphrase'),
+                  controller: password,
+                  obscureText: true,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'عبارة المرور'),
+                  validator: (value) =>
+                      create &&
+                          ((value?.runes.length ?? 0) < 12 ||
+                              (value?.trim().isEmpty ?? true))
+                      ? 'يجب أن تتكون عبارة المرور من 12 حرفاً على الأقل'
+                      : null,
+                ),
+                if (create)
+                  TextFormField(
+                    key: const Key('backup_passphrase_confirm'),
+                    controller: confirmation,
+                    obscureText: true,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'تأكيد عبارة المرور',
+                    ),
+                    validator: (value) => value != password.text
+                        ? 'عبارتا المرور غير متطابقتين'
+                        : null,
+                  ),
+                if (!create)
+                  const Text(
+                    'لنسخة قديمة غير مشفرة، اترك الحقل فارغاً للمعاينة.',
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, password.text);
+                }
+              },
+              child: const Text('متابعة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    try {
+      final result = await Navigator.of(
+        context,
+        rootNavigator: true,
+      ).push(route);
+      await route.completed;
+      return result;
+    } finally {
+      password.dispose();
+      confirmation.dispose();
+    }
+  }
+
   void _showRestoreConfirmation(
     BuildContext context,
     BackupValidationResult validation,
@@ -75,11 +163,20 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
       builder: (confirmCtx) => RestoreConfirmDialog(
         merchantName: validation.manifest?.merchantName ?? 'غير معروف',
         isMerchantMatch: validation.isMerchantMatch,
-        onConfirmRestore: () {
+        onConfirmRestore: () async {
+          final passphrase = await _askPassphrase(
+            create: true,
+            title: 'عبارة استرداد نسخة الأمان',
+          );
+          if (!context.mounted) return;
+          if (passphrase == null) {
+            context.read<BackupCubit>().clearInspected();
+            return;
+          }
           context.read<BackupCubit>().restoreFromActivePackage(
-                merchantId: _merchantId ?? 'm-default',
-                forceOverride: !validation.isMerchantMatch,
-              );
+            merchantId: _merchantId ?? 'm-default',
+            passphrase: passphrase,
+          );
         },
         onCancel: () {
           context.read<BackupCubit>().clearInspected();
@@ -89,6 +186,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
   }
 
   void _showImportDialog(BuildContext context) {
+    context.read<BackupCubit>().clearInspected();
     final textController = TextEditingController();
     final messenger = ScaffoldMessenger.of(context);
     final theme = Theme.of(context);
@@ -139,15 +237,27 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
 
               Navigator.of(dialogCtx).pop();
 
+              final passphrase = await _askPassphrase(create: false);
+              if (!context.mounted || passphrase == null) return;
               final cubit = context.read<BackupCubit>();
               final merchantId = _merchantId ?? 'm-default';
 
               if (input.startsWith('{')) {
-                await cubit.inspectBackupPayload(input, currentMerchantId: merchantId);
+                await cubit.inspectBackupPayload(
+                  input,
+                  currentMerchantId: merchantId,
+                  currentBranchId: _branchId,
+                  passphrase: passphrase.isEmpty ? null : passphrase,
+                );
               } else {
                 final file = File(input);
                 if (await file.exists()) {
-                  await cubit.inspectBackupFile(file, currentMerchantId: merchantId);
+                  await cubit.inspectBackupFile(
+                    file,
+                    currentMerchantId: merchantId,
+                    currentBranchId: _branchId,
+                    passphrase: passphrase.isEmpty ? null : passphrase,
+                  );
                 } else {
                   messenger.showSnackBar(
                     const SnackBar(
@@ -187,7 +297,8 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
         textDirection: TextDirection.rtl,
         child: BlocConsumer<BackupCubit, BackupState>(
           listener: (context, state) {
-            if (state.errorMessage != null && state.status == BackupStatus.error) {
+            if (state.errorMessage != null &&
+                state.status == BackupStatus.error) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(state.errorMessage!),
@@ -197,7 +308,8 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
               );
             }
 
-            if (state.successMessage != null && state.status == BackupStatus.success) {
+            if (state.successMessage != null &&
+                state.status == BackupStatus.success) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(state.successMessage!),
@@ -207,7 +319,8 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
               );
             }
 
-            if (state.status == BackupStatus.inspected && state.activeValidation != null) {
+            if (state.status == BackupStatus.inspected &&
+                state.activeValidation != null) {
               showDialog(
                 context: context,
                 barrierDismissible: false,
@@ -224,7 +337,8 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
             }
           },
           builder: (context, state) {
-            final isBusy = state.status == BackupStatus.creating ||
+            final isBusy =
+                state.status == BackupStatus.creating ||
                 state.status == BackupStatus.restoring ||
                 state.status == BackupStatus.inspecting;
 
@@ -270,9 +384,11 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                                 state.status == BackupStatus.creating
                                     ? 'جارٍ إنشاء النسخة الاحتياطية وحساب البصمة...'
                                     : state.status == BackupStatus.restoring
-                                        ? 'جارٍ استعادة البيانات وتطبيق المعاملات بأمان...'
-                                        : 'جارٍ فحص وتحليل سلامة الملف...',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                    ? 'جارٍ استعادة البيانات وتطبيق المعاملات بأمان...'
+                                    : 'جارٍ فحص وتحليل سلامة الملف...',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ],
                           ),
@@ -291,7 +407,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
   Widget _buildSecurityStatusCard(BuildContext context, BackupState state) {
     final theme = Theme.of(context);
     final lastDateStr = state.lastBackupDate != null
-        ? _dateFormatter.format(state.lastBackupDate!)
+        ? _dateFormatter.format(state.lastBackupDate!.toLocal())
         : 'لم يتم إجراء نسخ احتياطي بعد';
 
     return Card(
@@ -326,10 +442,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                 children: [
                   const Text(
                     'مركز حماية ونقل البيانات',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -372,11 +485,14 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
             ),
             onPressed: isBusy || _merchantId == null
                 ? null
-                : () {
+                : () async {
+                    final passphrase = await _askPassphrase(create: true);
+                    if (!context.mounted || passphrase == null) return;
                     context.read<BackupCubit>().createBackup(
-                          merchantId: _merchantId!,
-                          branchId: _branchId,
-                        );
+                      merchantId: _merchantId!,
+                      branchId: _branchId,
+                      passphrase: passphrase,
+                    );
                   },
             icon: const Icon(Icons.cloud_upload_rounded),
             label: const Text(
@@ -441,7 +557,11 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
               child: Center(
                 child: Column(
                   children: [
-                    Icon(Icons.folder_open_rounded, size: 48, color: Colors.grey),
+                    Icon(
+                      Icons.folder_open_rounded,
+                      size: 48,
+                      color: Colors.grey,
+                    ),
                     SizedBox(height: 12),
                     Text(
                       'لا توجد نسخ احتياطية مسجلة محلياً حتى الآن.',
@@ -502,27 +622,28 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
           children: [
             const SizedBox(height: 4),
             Text(
-              _dateFormatter.format(manifest.createdAt),
+              _dateFormatter.format(manifest.createdAt.toLocal()),
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 4),
-            Row(
-              children: [
-                Text(
-                  'إجمالي السجلات: ${manifest.totalEntities}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+            if (manifest.storageId == null)
+              Row(
+                children: [
+                  Text(
+                    'إجمالي السجلات: ${manifest.totalEntities}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '• بصمة: ${manifest.checksum.substring(0, 8)}...',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.outline,
+                  const SizedBox(width: 8),
+                  Text(
+                    '• بصمة: ${manifest.checksum.substring(0, 8)}...',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.outline,
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
         trailing: OutlinedButton.icon(
@@ -531,13 +652,18 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
           ),
           icon: const Icon(Icons.manage_search_rounded, size: 16),
           label: const Text('فحص واستعادة', style: TextStyle(fontSize: 12)),
-          onPressed: () {
-            if (_merchantId != null) {
-              context.read<BackupCubit>().inspectSavedBackup(
-                    manifest,
-                    currentMerchantId: _merchantId!,
-                  );
+          onPressed: () async {
+            context.read<BackupCubit>().clearInspected();
+            final passphrase = await _askPassphrase(create: false);
+            if (!context.mounted || passphrase == null || _merchantId == null) {
+              return;
             }
+            context.read<BackupCubit>().inspectSavedBackup(
+              manifest,
+              currentMerchantId: _merchantId!,
+              currentBranchId: _branchId,
+              passphrase: passphrase.isEmpty ? null : passphrase,
+            );
           },
         ),
       ),

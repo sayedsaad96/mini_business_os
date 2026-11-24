@@ -4105,7 +4105,7 @@ void main() {
     expect(backup.data, isNot(contains('postingApprovals')));
     final restore = getIt<BackupDeserializer>().restore;
     await expectLater(
-      restore(backup, forceMerchantOverride: true),
+      restore(backup),
       throwsStateError,
     );
     getIt<StaffAuthService>().lockSession();

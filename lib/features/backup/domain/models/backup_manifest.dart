@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 
 class BackupManifest extends Equatable {
   // The backup format evolves independently of the local SQLite schema.
-  static const currentSchemaVersion = 32;
+  static const currentSchemaVersion = 33;
 
   final String format;
   final int version;
@@ -15,6 +15,7 @@ class BackupManifest extends Equatable {
   final DateTime createdAt;
   final String checksum;
   final Map<String, int> entityCounts;
+  final String? storageId;
 
   const BackupManifest({
     this.format = 'mbos_backup',
@@ -28,6 +29,7 @@ class BackupManifest extends Equatable {
     required this.createdAt,
     required this.checksum,
     required this.entityCounts,
+    this.storageId,
   });
 
   int get totalEntities =>
@@ -43,7 +45,7 @@ class BackupManifest extends Equatable {
       'merchantName': merchantName,
       'branchId': branchId,
       'branchName': branchName,
-      'createdAt': createdAt.toIso8601String(),
+      'createdAt': createdAt.toUtc().toIso8601String(),
       'checksum': checksum,
       'entityCounts': entityCounts,
     };
@@ -70,16 +72,17 @@ class BackupManifest extends Equatable {
 
   @override
   List<Object?> get props => [
-        format,
-        version,
-        appVersion,
-        schemaVersion,
-        merchantId,
-        merchantName,
-        branchId,
-        branchName,
-        createdAt,
-        checksum,
-        entityCounts,
-      ];
+    format,
+    version,
+    appVersion,
+    schemaVersion,
+    merchantId,
+    merchantName,
+    branchId,
+    branchName,
+    createdAt.toUtc(),
+    checksum,
+    entityCounts,
+    storageId,
+  ];
 }

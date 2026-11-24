@@ -1,178 +1,213 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:intl/intl.dart';
+
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
 import '../../../../core/config/activation_mode.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import '../../domain/models/backup_validation_result.dart';
 import '../../domain/repositories/backup_repository.dart';
 import '../services/backup_deserializer.dart';
+import '../services/backup_file_codec.dart';
+import '../services/backup_package_validation.dart';
 import '../services/backup_serializer.dart';
 
 class BackupRepositoryImpl implements BackupRepository {
   final BackupSerializer _serializer;
   final BackupDeserializer _deserializer;
+  final _authenticated = Expando<bool>();
+  static const _codec = BackupFileCodec();
 
-  BackupRepositoryImpl(
-    this._serializer,
-    this._deserializer,
-  );
+  BackupRepositoryImpl(this._serializer, this._deserializer);
 
   Future<Directory> _getBackupsDirectory([String? customDirectory]) async {
-    if (customDirectory != null) {
-      final dir = Directory(customDirectory);
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
-      return dir;
-    }
-
-    final supportDir = await getApplicationSupportDirectory();
-    final backupsDir = Directory(p.join(supportDir.path, buildActivationMode.backupsDirectory));
-    if (!await backupsDir.exists()) {
-      await backupsDir.create(recursive: true);
-    }
-    return backupsDir;
+    final directory =
+        customDirectory ??
+        p.join(
+          (await getApplicationSupportDirectory()).path,
+          buildActivationMode.backupsDirectory,
+        );
+    return Directory(directory).create(recursive: true);
   }
 
   @override
   Future<BackupPackage> createBackupPackage({
     required String merchantId,
     String? branchId,
-  }) async {
-    return _serializer.serialize(
-      merchantId: merchantId,
-      branchId: branchId,
-    );
-  }
+  }) => _serializer.serialize(merchantId: merchantId, branchId: branchId);
 
   @override
   Future<String> saveBackupToFile(
     BackupPackage package, {
+    required String passphrase,
     String? customDirectory,
   }) async {
-    final dir = await _getBackupsDirectory(customDirectory);
-    final dateStr =
-        DateFormat('yyyy_MM_dd_HHmmss').format(package.manifest.createdAt);
-    final filename = 'backup_${package.manifest.merchantId}_$dateStr.mbos';
-    final file = File(p.join(dir.path, filename));
-
-    await file.writeAsString(package.serialize(), flush: true);
-    return file.path;
+    validateCurrentBackup(package);
+    final sealed = await _codec.seal(package, passphrase);
+    final directory = await _getBackupsDirectory(customDirectory);
+    final staging = await directory.createTemp('.backup-');
+    final temporary = File(p.join(staging.path, 'encrypted.tmp'));
+    try {
+      await temporary.writeAsString(sealed.content, flush: true);
+      final path = p.join(directory.path, 'backup_${sealed.id}.mbos');
+      if (await File(path).exists()) {
+        throw StateError('تعذّر حجز اسم جديد للنسخة الاحتياطية.');
+      }
+      return (await temporary.rename(path)).path;
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+      await staging.delete();
+    }
   }
 
   @override
   Future<BackupValidationResult> inspectBackupPayload(
     String jsonContent, {
     required String currentMerchantId,
+    String? currentBranchId,
+    String? passphrase,
   }) async {
     try {
-      final Map<String, dynamic> parsed = jsonDecode(jsonContent);
-      if (!parsed.containsKey('manifest') || !parsed.containsKey('data')) {
+      final json = _parse(jsonContent);
+      final encrypted = json['format'] == BackupFileCodec.format;
+      if (encrypted && (passphrase == null || passphrase.isEmpty)) {
         return BackupValidationResult.failure(
-            'الملف المحدد ليس ملف نسخة احتياطية صالح لنظام Mini Business OS.');
+          'أدخل عبارة استرداد النسخة المشفّرة.',
+        );
       }
+      final package = encrypted
+          ? await _codec.open(json, passphrase!)
+          : BackupPackage.fromJson(json);
+      final manifest = package.manifest;
+      final isCurrent =
+          manifest.schemaVersion == BackupManifest.currentSchemaVersion;
+      final schemaSupported =
+          manifest.format == 'mbos_backup' &&
+          manifest.version == 1 &&
+          manifest.schemaVersion >= 1 &&
+          manifest.schemaVersion <= BackupManifest.currentSchemaVersion;
+      if (encrypted && isCurrent) validateCurrentBackup(package);
 
-      final package = BackupPackage.fromJson(parsed);
-      final isMerchantMatch = package.manifest.merchantId == currentMerchantId;
-      final isSchemaSupported = package.manifest.schemaVersion <= BackupManifest.currentSchemaVersion;
-
-      final warnings = <String>[];
-      if (!isMerchantMatch) {
-        warnings.add(
-            'تنبيه: النسخة الاحتياطية تتبع نشاطاً تجارياً آخر (${package.manifest.merchantName}). استعادتها ستستبدل بيانات النشاط الحالي.');
-      }
-
-      return BackupValidationResult.success(
-        package: package,
-        isMerchantMatch: isMerchantMatch,
-        isSchemaSupported: isSchemaSupported,
-        warnings: warnings,
+      final sourceDevices = package.data['devices'] ?? const [];
+      final activeDevices = sourceDevices.where(
+        (row) => row['isActive'] == true,
       );
-    } catch (e) {
+      final deviceBranch = activeDevices.singleOrNull?['branchId'];
+      final branchMatch =
+          currentBranchId == null ||
+          ((manifest.branchId == null ||
+                  manifest.branchId == currentBranchId) &&
+              (deviceBranch == null || deviceBranch == currentBranchId));
+      final merchantMatch = manifest.merchantId == currentMerchantId;
+      final result = BackupValidationResult.success(
+        package: package,
+        isMerchantMatch: merchantMatch,
+        isSchemaSupported: schemaSupported,
+        isBranchMatch: branchMatch,
+        isRestoreSupported: encrypted && isCurrent,
+        warnings: [
+          if (!merchantMatch) 'النسخة تتبع نشاطًا تجاريًا مختلفًا.',
+          if (!branchMatch) 'النسخة تتبع فرعًا مختلفًا.',
+          if (!encrypted || !isCurrent) 'هذه الصيغة متاحة للمعاينة. الاستعادة تتطلب نسخة مشفّرة بالصيغة الحالية.',
+        ],
+      );
+      if (result.canRestore) _authenticated[package] = true;
+      return result;
+    } catch (_) {
       return BackupValidationResult.failure(
-          'تعذر قراءة أو فحص ملف النسخة الاحتياطية: ${e.toString()}');
+        'تعذّر فتح النسخة. تحقّق من عبارة الاسترداد وسلامة الملف.',
+      );
     }
   }
 
   @override
-  Future<String> createSafetySnapshot(String merchantId) async {
+  Future<String> createSafetySnapshot(
+    String merchantId, {
+    required String passphrase,
+  }) async {
     final package = await createBackupPackage(merchantId: merchantId);
-    final dir = await _getBackupsDirectory();
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final file = File(p.join(dir.path, 'safety_backup_pre_restore_$timestamp.mbos'));
-
-    await file.writeAsString(package.serialize(), flush: true);
-    return file.path;
+    return saveBackupToFile(package, passphrase: passphrase);
   }
 
   @override
-  Future<void> restoreFromPackage(
-    BackupPackage package, {
-    bool forceMerchantOverride = false,
-  }) async {
-    await _deserializer.restore(
-      package,
-      forceMerchantOverride: forceMerchantOverride,
-    );
+  Future<void> restoreFromPackage(BackupPackage package) async {
+    if (_authenticated[package] != true) {
+      throw StateError('يجب فحص نسخة مشفّرة مطابقة قبل الاستعادة.');
+    }
+    await _deserializer.restore(package);
+    _authenticated[package] = null;
+  }
+
+  Stream<File> _backupFiles() async* {
+    final directory = await _getBackupsDirectory();
+    await for (final entry in directory.list(followLinks: false)) {
+      if (entry is File && p.extension(entry.path) == '.mbos') yield entry;
+    }
+  }
+
+  Map<String, dynamic> _parse(String content) {
+    if (content.length > BackupRepository.maxFileBytes) {
+      throw const FormatException('حجم ملف النسخة يتجاوز الحد المدعوم.');
+    }
+    return jsonDecode(content) as Map<String, dynamic>;
+  }
+
+  Future<String> _readFile(File file) async {
+    if (await file.length() > BackupRepository.maxFileBytes) {
+      throw const FormatException('حجم ملف النسخة يتجاوز الحد المدعوم.');
+    }
+    return file.readAsString();
+  }
+
+  BackupManifest _historyManifest(String content) {
+    final json = _parse(content);
+    if (json['format'] == BackupFileCodec.format) {
+      return _codec.readHeader(json);
+    }
+    return BackupManifest.fromJson(json['manifest'] as Map<String, dynamic>);
   }
 
   @override
   Future<List<BackupManifest>> getLocalBackupsHistory(String merchantId) async {
-    try {
-      final dir = await _getBackupsDirectory();
-      final files = await dir.list().toList();
-      final manifests = <BackupManifest>[];
-
-      for (final file in files) {
-        if (file is File && file.path.endsWith('.mbos')) {
-          try {
-            final content = await file.readAsString();
-            final json = jsonDecode(content) as Map<String, dynamic>;
-            if (json.containsKey('manifest')) {
-              final manifest = BackupManifest.fromJson(
-                  json['manifest'] as Map<String, dynamic>);
-              if (manifest.merchantId == merchantId) {
-                manifests.add(manifest);
-              }
-            }
-          } catch (_) {
-            // ignore corrupted or unreadable files in history list
-          }
-        }
+    final manifests = <BackupManifest>[];
+    await for (final file in _backupFiles()) {
+      try {
+        final manifest = _historyManifest(await _readFile(file));
+        if (manifest.merchantId == merchantId) manifests.add(manifest);
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      } on FileSystemException {
+        continue;
       }
-
-      manifests.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return manifests;
-    } catch (_) {
-      return [];
     }
+    return manifests..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
   @override
   Future<String?> readBackupFileContent(BackupManifest manifest) async {
-    try {
-      final dir = await _getBackupsDirectory();
-      final files = await dir.list().toList();
-      for (final file in files) {
-        if (file is File && file.path.endsWith('.mbos')) {
-          final content = await file.readAsString();
-          final json = jsonDecode(content) as Map<String, dynamic>;
-          if (json.containsKey('manifest')) {
-            final m = BackupManifest.fromJson(
-                json['manifest'] as Map<String, dynamic>);
-            if (m.checksum == manifest.checksum &&
-                m.merchantId == manifest.merchantId) {
-              return content;
-            }
-          }
+    await for (final file in _backupFiles()) {
+      try {
+        final content = await _readFile(file);
+        final saved = _historyManifest(content);
+        if (saved.merchantId != manifest.merchantId) continue;
+        final id = manifest.storageId;
+        if (id != null
+            ? id == saved.storageId
+            : saved.storageId == null && saved.checksum == manifest.checksum) {
+          return content;
         }
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      } on FileSystemException {
+        continue;
       }
-      return null;
-    } catch (_) {
-      return null;
     }
+    return null;
   }
 }

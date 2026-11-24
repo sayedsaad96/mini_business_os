@@ -3,6 +3,7 @@ import '../../../../core/database/app_database.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import 'backup_value_serializer.dart';
+import 'backup_recovery_journal.dart';
 
 class BackupSerializer {
   final AppDatabase _db;
@@ -19,14 +20,16 @@ class BackupSerializer {
           ..where((m) => m.id.equals(merchantId)))
         .getSingleOrNull();
 
-    final merchantName = merchant?.businessName ?? 'Mini Business OS';
+    if (merchant == null) throw StateError('النشاط غير موجود لإنشاء النسخة.');
+    final merchantName = merchant.businessName;
 
     String? branchName;
     if (branchId != null) {
       final branch = await (_db.select(_db.branches)
-            ..where((b) => b.id.equals(branchId)))
+            ..where((b) => b.id.equals(branchId) & b.merchantId.equals(merchantId)))
           .getSingleOrNull();
-      branchName = branch?.name;
+      if (branch == null) throw StateError('الفرع لا يتبع النشاط الحالي.');
+      branchName = branch.name;
     }
 
     final data = <String, List<Map<String, dynamic>>>{};
@@ -189,6 +192,9 @@ class BackupSerializer {
         _db.select(_db.approvalRequests)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.auditLogs, 'auditLogs',
         _db.select(_db.auditLogs)..where((t) => t.merchantId.equals(merchantId)));
+    final journal = await readBackupRecoveryJournal(_db, merchantId);
+    data.addAll(journal);
+    entityCounts.addAll(journal.map((table, rows) => MapEntry(table, rows.length)));
 
     // 3. Compute Checksum
     final checksum = BackupPackage.computeChecksum(data);

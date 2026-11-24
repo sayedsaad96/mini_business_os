@@ -32,6 +32,8 @@ void main() {
       final json = manifest.toJson();
       final fromJson = BackupManifest.fromJson(json);
 
+      expect(json['createdAt'], now.toUtc().toIso8601String());
+      expect(fromJson.createdAt.isUtc, isTrue);
       expect(fromJson.merchantId, equals('m-100'));
       expect(fromJson.merchantName, equals('محل السعادة'));
       expect(fromJson.branchId, equals('b-100'));
@@ -102,7 +104,7 @@ void main() {
         warnings: ['هذه النسخة تتبع نشاط تجاري آخر'],
       );
 
-      expect(otherMerchantResult.canRestore, isTrue);
+      expect(otherMerchantResult.canRestore, isFalse);
       expect(otherMerchantResult.isMerchantMatch, isFalse);
       expect(otherMerchantResult.warnings, isNotEmpty);
     });
