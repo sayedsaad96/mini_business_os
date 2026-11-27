@@ -218,15 +218,19 @@ class SyncRepositoryImpl implements SyncRepository {
     final pushed = pushOutcome.successfulEventIds.length;
     final failed = pushOutcome.failedEventErrors.length;
     try {
-      final updates = await client.pullDelta(
+      final delta = await client.pullDelta(
         merchantId: merchantId,
         branchId: branchId,
+        after: await _readPullCursor(merchantId, branchId),
       );
+      // The server-issued cursor is persisted in the same transaction as the
+      // applied batch, so a failed application re-delivers the same updates.
       final pulled = await _db.transaction(() async {
         var applied = 0;
-        for (final update in updates) {
+        for (final update in delta.updates) {
           applied += await _applyRemoteUpdate(update, merchantId, branchId);
         }
+        await _savePullCursor(merchantId, branchId, delta.nextCursor);
         return applied;
       });
       return _session(pushed: pushed, failed: failed, pulled: pulled);
@@ -235,6 +239,73 @@ class SyncRepositoryImpl implements SyncRepository {
         pushed: pushed,
         failed: failed,
         error: 'تعذّر تطبيق تحديثات المزامنة الواردة.',
+      );
+    }
+  }
+
+  String _pullScopeKey(String? branchId) => branchId ?? '';
+
+  Future<String?> _readPullCursor(String merchantId, String? branchId) async {
+    final row =
+        await (_db.select(_db.syncPullCursors)
+              ..where(
+                (tbl) =>
+                    tbl.merchantId.equals(merchantId) &
+                    tbl.scopeKey.equals(_pullScopeKey(branchId)),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return row?.cursorToken;
+  }
+
+  Future<void> _savePullCursor(
+    String merchantId,
+    String? branchId,
+    String? cursorToken,
+  ) async {
+    final scopeKey = _pullScopeKey(branchId);
+    if (cursorToken == null) {
+      // The server retired its cursor for this scope; restart from the
+      // beginning on the next pull.
+      await (_db.delete(_db.syncPullCursors)
+            ..where(
+              (tbl) =>
+                  tbl.merchantId.equals(merchantId) &
+                  tbl.scopeKey.equals(scopeKey),
+            ))
+          .go();
+      return;
+    }
+    final existing =
+        await (_db.select(_db.syncPullCursors)
+              ..where(
+                (tbl) =>
+                    tbl.merchantId.equals(merchantId) &
+                    tbl.scopeKey.equals(scopeKey),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    if (existing == null) {
+      await _db.into(_db.syncPullCursors).insert(
+            SyncPullCursorsCompanion.insert(
+              merchantId: merchantId,
+              scopeKey: scopeKey,
+              cursorToken: cursorToken,
+              updatedAt: DateTime.now(),
+            ),
+          );
+    } else {
+      await (_db.update(_db.syncPullCursors)
+            ..where(
+              (tbl) =>
+                  tbl.merchantId.equals(merchantId) &
+                  tbl.scopeKey.equals(scopeKey),
+            ))
+          .write(
+        SyncPullCursorsCompanion(
+          cursorToken: Value(cursorToken),
+          updatedAt: Value(DateTime.now()),
+        ),
       );
     }
   }

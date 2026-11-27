@@ -13,7 +13,6 @@ import '../../../parties/domain/models/customer.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import '../../../products/domain/models/product.dart';
-import '../../../products/domain/models/product_packaging_unit.dart';
 import '../../../products/domain/models/unit.dart';
 import '../../../products/domain/repositories/product_repository.dart';
 import '../../domain/models/cart.dart';
@@ -23,7 +22,9 @@ import '../../domain/models/sale_payment.dart';
 import '../../domain/repositories/sale_repository.dart';
 import 'pos_state.dart';
 
-typedef CheckoutApprovalPrompt = Future<String?> Function(CheckoutApprovalRequired review);
+typedef CheckoutApprovalPrompt = Future<String?> Function(
+  CheckoutApprovalRequired review,
+);
 
 class PosCubit extends Cubit<PosState> {
   final SaleRepository _saleRepo;
@@ -35,6 +36,9 @@ class PosCubit extends Cubit<PosState> {
   String? _branchId;
   String? _deviceId;
   static const _uuid = Uuid();
+  int _catalogVersion = 0;
+  int _scopeVersion = 0;
+  String? _catalogCursor;
 
   PosCubit({
     required SaleRepository saleRepository,
@@ -48,9 +52,22 @@ class PosCubit extends Cubit<PosState> {
        super(PosState.initial());
 
   Future<void> init({String? merchantId, String? branchId}) async {
-    emit(state.copyWith(status: PosStatus.loading));
+    final version = ++_catalogVersion;
+    ++_scopeVersion;
+    _catalogCursor = null;
+    emit(
+      state.copyWith(
+        status: PosStatus.loading,
+        products: [],
+        hasMoreProducts: false,
+        loadingProducts: false,
+        searchQuery: '',
+        clearCategory: true,
+      ),
+    );
     try {
       final device = await _activationRepository?.getActiveDevice();
+      if (isClosed || version != _catalogVersion) return;
       if (device != null &&
           ((merchantId != null && merchantId != device.merchantId) ||
               (branchId != null && branchId != device.branchId))) {
@@ -64,8 +81,13 @@ class PosCubit extends Cubit<PosState> {
       _merchantId = merchantId;
       _branchId = branchId;
       _deviceId = device?.id;
-      final (products, categories, existingAccounts, existingCustomers) = await (
-        _productRepo.getProducts(merchantId: merchantId, branchId: branchId),
+      final (
+        products,
+        categories,
+        existingAccounts,
+        existingCustomers,
+      ) = await (
+        _initialProducts(merchantId, branchId),
         _productRepo.getCategories(merchantId: merchantId, branchId: branchId),
         _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId),
         _partyRepo.getCustomers(merchantId: merchantId, branchId: branchId),
@@ -75,18 +97,24 @@ class PosCubit extends Cubit<PosState> {
       if (accounts.isEmpty || !customers.any((customer) => customer.isWalkIn)) {
         await _partyRepo.seedDefaultPartiesIfEmpty(merchantId, branchId);
         (accounts, customers) = await (
-          _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId),
+          _partyRepo.getMoneyAccounts(
+            merchantId: merchantId,
+            branchId: branchId,
+          ),
           _partyRepo.getCustomers(merchantId: merchantId, branchId: branchId),
         ).wait;
       }
       final walkIn = customers.where((c) => c.isWalkIn).firstOrNull;
-      if (walkIn == null) throw StateError('العميل النقدي العام غير متاح لهذا الفرع');
+      if (walkIn == null) {
+        throw StateError('العميل النقدي العام غير متاح لهذا الفرع');
+      }
 
       final drawers = accounts.where((a) => a.type == MoneyAccountType.cash);
       final defaultDrawer =
           drawers.where((a) => a.isDefault).firstOrNull ?? drawers.firstOrNull;
 
-      if (isClosed) return;
+      if (isClosed || version != _catalogVersion) return;
+      _catalogCursor = products.nextCursor;
       emit(
         state.copyWith(
           status: PosStatus.ready,
@@ -95,7 +123,8 @@ class PosCubit extends Cubit<PosState> {
             customerName: walkIn.name,
           ),
           clearCustomer: true,
-          products: products,
+          products: products.products,
+          hasMoreProducts: products.nextCursor != null,
           categories: categories,
           customers: customers,
           moneyAccounts: accounts,
@@ -104,26 +133,106 @@ class PosCubit extends Cubit<PosState> {
         ),
       );
     } catch (e) {
-      if (isClosed) return;
-      emit(state.copyWith(
-        status: PosStatus.failure,
-        errorMessage: 'فشل تحميل بيانات نقطة البيع: $e',
-      ));
+      if (isClosed || version != _catalogVersion) return;
+      emit(
+        state.copyWith(
+          status: PosStatus.failure,
+          errorMessage: 'فشل تحميل بيانات نقطة البيع: $e',
+        ),
+      );
     }
   }
 
   String? get _activeCashierId =>
       _staffAuth?.isLocked == false ? _staffAuth?.activeUser?.id : null;
 
-  void search(String query) {
-    emit(state.copyWith(searchQuery: query));
+  Future<ProductCatalogPage> _initialProducts(
+    String merchantId,
+    String branchId,
+  ) async {
+    final repo = _productRepo;
+    if (repo is PagedProductRepository) {
+      return (repo as PagedProductRepository).getCatalogPage(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+    }
+    return ProductCatalogPage(
+      await repo.getProducts(merchantId: merchantId, branchId: branchId),
+      null,
+    );
   }
 
-  void selectCategory(String? categoryId) {
+  Future<void> search(String query) async {
+    emit(state.copyWith(searchQuery: query));
+    await _reloadCatalog();
+  }
+
+  Future<void> selectCategory(String? categoryId) async {
     if (state.selectedCategoryId == categoryId) {
       emit(state.copyWith(clearCategory: true));
     } else {
       emit(state.copyWith(selectedCategoryId: categoryId));
+    }
+    await _reloadCatalog();
+  }
+
+  Future<void> _reloadCatalog() async {
+    if (_productRepo is! PagedProductRepository ||
+        _merchantId == null ||
+        _branchId == null) {
+      return;
+    }
+    ++_catalogVersion;
+    _catalogCursor = null;
+    emit(
+      state.copyWith(
+        products: [],
+        hasMoreProducts: true,
+        loadingProducts: false,
+      ),
+    );
+    await loadMoreProducts();
+  }
+
+  Future<void> loadMoreProducts() async {
+    final repo = _productRepo;
+    final merchant = _merchantId;
+    final branch = _branchId;
+    if (repo is! PagedProductRepository ||
+        merchant == null ||
+        branch == null ||
+        state.loadingProducts ||
+        !state.hasMoreProducts) {
+      return;
+    }
+    final version = _catalogVersion;
+    emit(state.copyWith(loadingProducts: true));
+    try {
+      final page = await (repo as PagedProductRepository).getCatalogPage(
+        merchantId: merchant,
+        branchId: branch,
+        afterId: _catalogCursor,
+        categoryId: state.selectedCategoryId,
+        query: state.searchQuery,
+      );
+      if (isClosed || version != _catalogVersion) return;
+      _catalogCursor = page.nextCursor;
+      emit(
+        state.copyWith(
+          products: [...state.products, ...page.products],
+          hasMoreProducts: page.nextCursor != null,
+          loadingProducts: false,
+        ),
+      );
+    } catch (e) {
+      if (isClosed || version != _catalogVersion) return;
+      emit(
+        state.copyWith(
+          loadingProducts: false,
+          errorMessage: 'فشل تحميل الأصناف: $e',
+        ),
+      );
     }
   }
 
@@ -146,31 +255,50 @@ class PosCubit extends Cubit<PosState> {
   }
 
   /// Handles barcode scanner inputs. Returns true if a product was found and added.
-  bool scanBarcode(String barcode) {
+  Future<bool> scanBarcode(String barcode) async {
     final cleanBarcode = barcode.trim();
     if (cleanBarcode.isEmpty) return false;
-
-    final matches = <({Product product, ProductPackagingUnit? packaging})>[];
-    for (final product in state.products.where((product) => product.isActive)) {
-      if (product.barcode == cleanBarcode || product.sku == cleanBarcode) {
-        matches.add((product: product, packaging: null));
-      }
-      for (final packaging in product.packagingUnits) {
-        if (packaging.barcode == cleanBarcode) {
-          matches.add((product: product, packaging: packaging));
+    final repo = _productRepo;
+    ProductScanMatch? match;
+    if (repo is PagedProductRepository &&
+        _merchantId != null &&
+        _branchId != null) {
+      final version = _scopeVersion;
+      match = await (repo as PagedProductRepository).findScanMatch(
+        cleanBarcode,
+        merchantId: _merchantId!,
+        branchId: _branchId!,
+      );
+      if (isClosed || version != _scopeVersion) return false;
+    } else {
+      final matches = <ProductScanMatch>[];
+      for (final product in state.products.where((p) => p.isActive)) {
+        if (product.barcode == cleanBarcode || product.sku == cleanBarcode) {
+          matches.add(ProductScanMatch(product, null));
+        }
+        for (final packaging in product.packagingUnits) {
+          if (packaging.barcode == cleanBarcode) {
+            matches.add(ProductScanMatch(product, packaging));
+          }
         }
       }
+      match = matches.singleOrNull;
     }
-    final match = matches.singleOrNull;
     if (match == null) return false;
-
     final packaging = match.packaging;
     if (packaging == null) {
       addToCart(match.product);
     } else {
-      addToCart(match.product, unit: packaging.unit,
-        customPrice: packaging.sellingPrice ?? match.product.defaultSellingPrice.multiply(packaging.conversionFactor),
-        baseUnitMultiplier: packaging.conversionFactor);
+      addToCart(
+        match.product,
+        unit: packaging.unit,
+        customPrice:
+            packaging.sellingPrice ??
+            match.product.defaultSellingPrice.multiply(
+              packaging.conversionFactor,
+            ),
+        baseUnitMultiplier: packaging.conversionFactor,
+      );
     }
     return true;
   }

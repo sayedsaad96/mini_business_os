@@ -1,5 +1,5 @@
+import '../models/sync_delta.dart';
 import '../models/sync_event.dart';
-import '../models/sync_remote_update.dart';
 import '../models/sync_result.dart';
 
 abstract class CloudSyncClient {
@@ -10,10 +10,13 @@ abstract class CloudSyncClient {
   /// A retry must reuse the same event ID and must be idempotent on the server.
   Future<SyncPushResult> pushEvents(List<SyncEvent> events);
 
-  /// Reads the legacy update batch for the requested scope.
-  /// Durable pagination requires a separate, server-issued cursor contract.
-  Future<List<SyncRemoteUpdate>> pullDelta({
+  /// Reads the remote update batch for the requested scope, resuming after the
+  /// previously saved server-issued [after] cursor when provided.
+  /// The returned [SyncDelta.nextCursor] is durable only once the caller has
+  /// applied the batch; re-delivery is safe because application is idempotent.
+  Future<SyncDelta> pullDelta({
     required String merchantId,
     String? branchId,
+    String? after,
   });
 }

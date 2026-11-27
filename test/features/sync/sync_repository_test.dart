@@ -8,10 +8,12 @@ import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
+import 'package:mini_business_os/features/sync/domain/models/sync_delta.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_event.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_remote_update.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_result.dart';
 import 'package:mini_business_os/features/sync/domain/repositories/sync_repository.dart';
+import 'package:mini_business_os/features/sync/domain/services/cloud_sync_client.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../support/mock_cloud_sync_client.dart';
@@ -687,4 +689,97 @@ void main() {
     expect(client.receivedEvents.single.payload, {'id': 'interrupted'});
     expect(await restarted.getPendingEventsCount(merchantId), 0);
   });
+
+  group('pull cursor persistence', () {
+    test('the saved cursor resumes the next pull and persists per scope',
+        () async {
+      await setUpRepository();
+      final afters = <String?>[];
+      final recording = _RecordingPullClient(
+        MockCloudSyncClient(),
+        (after) => afters.add(after),
+      )..nextCursors = <String?>['tok-1', 'tok-2'];
+
+      final repo = SyncRepositoryImpl(db, recording, connectivityService);
+      await queueSale('s1');
+
+      await repo.syncAll(merchantId: merchantId);
+      await repo.syncAll(merchantId: merchantId);
+      expect(afters, [null, 'tok-1']);
+
+      // A branch-scoped pull keeps its own cursor.
+      await repo.syncAll(merchantId: merchantId, branchId: branchId);
+      expect(afters.last, isNull);
+    });
+
+    test('a failed pull application does not advance the cursor', () async {
+      await setUpRepository();
+      final afters = <String?>[];
+      final recording = _RecordingPullClient(
+        MockCloudSyncClient(),
+        (after) => afters.add(after),
+      )..poisonUpdates = true;
+
+      final repo = SyncRepositoryImpl(db, recording, connectivityService);
+      await queueSale('s1');
+      final session = await repo.syncAll(merchantId: merchantId);
+      expect(session.errorMessage, isNotNull);
+      expect(afters, [null]);
+
+      // The cursor never advanced, so the retry pulls from the same point.
+      recording.poisonUpdates = false;
+      recording.nextCursors = <String?>['tok-1'];
+      await repo.syncAll(merchantId: merchantId);
+      expect(afters.last, isNull);
+    });
+  });
+}
+
+class _RecordingPullClient implements CloudSyncClient {
+  _RecordingPullClient(this._inner, this.onPull);
+
+  final CloudSyncClient _inner;
+  final void Function(String? after) onPull;
+  List<String?> nextCursors = <String?>[];
+  bool poisonUpdates = false;
+
+  @override
+  Future<bool> checkConnection() => _inner.checkConnection();
+
+  @override
+  Future<SyncPushResult> pushEvents(List<SyncEvent> events) =>
+      _inner.pushEvents(events);
+
+  @override
+  Future<SyncDelta> pullDelta({
+    required String merchantId,
+    String? branchId,
+    String? after,
+  }) async {
+    onPull(after);
+    final inner = await _inner.pullDelta(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    if (poisonUpdates) {
+      return SyncDelta(
+        updates: [
+          ...inner.updates,
+          SyncRemoteUpdate(
+            id: 'poison',
+            entityType: 'unsupported',
+            entityId: 'x',
+            action: 'unsupported',
+            data: const {},
+            timestamp: DateTime(2026),
+          ),
+        ],
+        nextCursor: nextCursors.isNotEmpty ? nextCursors.first : null,
+      );
+    }
+    return SyncDelta(
+      updates: inner.updates,
+      nextCursor: nextCursors.isNotEmpty ? nextCursors.removeAt(0) : null,
+    );
+  }
 }

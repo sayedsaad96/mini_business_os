@@ -1,5 +1,7 @@
 import 'package:get_it/get_it.dart';
+import '../config/server_config.dart';
 import '../database/app_database.dart';
+import '../../features/activation/data/services/http_activation_client.dart';
 import '../../features/auth/data/services/local_posting_authorizer.dart';
 import '../../features/auth/data/services/local_posting_approvals.dart';
 import '../posting/posting_gateway.dart';
@@ -71,6 +73,7 @@ import '../../features/backup/domain/repositories/backup_repository.dart';
 import '../../features/backup/data/repositories/backup_repository_impl.dart';
 import '../../features/backup/presentation/cubit/backup_cubit.dart';
 import '../../features/sync/data/services/connectivity_service.dart';
+import '../../features/sync/data/services/server_cloud_sync_client.dart';
 import '../../features/sync/domain/repositories/sync_repository.dart';
 import '../../features/sync/data/repositories/sync_repository_impl.dart';
 import '../../features/sync/presentation/cubit/sync_cubit.dart';
@@ -274,7 +277,11 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Activation
   getIt.registerLazySingleton<ActivationRepository>(
-    () => ActivationRepositoryImpl(getIt<AppDatabase>(), credentials: pinCredentials),
+    () => ActivationRepositoryImpl(
+      getIt<AppDatabase>(),
+      credentials: pinCredentials,
+      client: isServerConfigured ? HttpActivationClient(baseUrl: serverBaseUrl) : null,
+    ),
   );
   getIt.registerFactory<ActivationCubit>(
     () => ActivationCubit(getIt<ActivationRepository>()),
@@ -472,7 +479,11 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   getIt.registerLazySingleton<SyncRepository>(
     () => SyncRepositoryImpl(
       getIt<AppDatabase>(),
-      null,
+      // The real client is wired only when the build carries a server URL;
+      // unprovisioned builds keep local-only operation.
+      isServerConfigured
+          ? ServerCloudSyncClient(baseUrl: serverBaseUrl)
+          : null,
       getIt<ConnectivityService>(),
     ),
   );

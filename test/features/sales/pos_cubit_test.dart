@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
@@ -14,6 +16,52 @@ import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart'
 import 'package:mini_business_os/features/sales/domain/repositories/sale_repository.dart';
 import 'package:mini_business_os/features/sales/presentation/cubit/pos_cubit.dart';
 import 'package:mini_business_os/features/sales/presentation/cubit/pos_state.dart';
+
+class DelayedCatalogRepository extends ProductRepositoryImpl {
+  DelayedCatalogRepository(super.db);
+  final started = Completer<void>();
+  final release = Completer<void>();
+  final scanStarted = Completer<void>();
+  final scanRelease = Completer<void>();
+
+  @override
+  Future<ProductScanMatch?> findScanMatch(
+    String code, {
+    required String merchantId,
+    required String branchId,
+  }) async {
+    scanStarted.complete();
+    await scanRelease.future;
+    return super.findScanMatch(
+      code,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+  }
+
+  @override
+  Future<ProductCatalogPage> getCatalogPage({
+    required String merchantId,
+    required String branchId,
+    String? afterId,
+    String? categoryId,
+    String query = '',
+    int limit = 50,
+  }) async {
+    if (query == 'قديم') {
+      started.complete();
+      await release.future;
+    }
+    return super.getCatalogPage(
+      merchantId: merchantId,
+      branchId: branchId,
+      afterId: afterId,
+      categoryId: categoryId,
+      query: query,
+      limit: limit,
+    );
+  }
+}
 
 void main() {
   late AppDatabase db;
@@ -150,6 +198,124 @@ void main() {
   });
 
   group('PosCubit Unit & Workflow Tests', () {
+    test('pages catalog and scans products beyond the first page', () async {
+      for (var i = 0; i < 120; i++) {
+        await db
+            .into(db.products)
+            .insert(
+              ProductsCompanion.insert(
+                id: 'page-${i.toString().padLeft(3, '0')}',
+                merchantId: merchantId,
+                branchId: const Value(branchId),
+                name: 'صنف $i',
+                baseUnitId: 'u-piece',
+                barcode: Value('page-code-$i'),
+                defaultSellingPrice: 100,
+                purchaseCost: 50,
+              ),
+            );
+      }
+      await cubit.init(merchantId: merchantId, branchId: branchId);
+      expect(cubit.state.products.length, lessThan(122));
+      expect(cubit.state.hasMoreProducts, isTrue);
+      expect(await cubit.scanBarcode('page-code-119'), isTrue);
+      expect(cubit.state.cart.items.single.product.id, 'page-119');
+      await cubit.search('صنف 119');
+      expect(cubit.state.filteredProducts.single.id, 'page-119');
+      await cubit.search('');
+      while (cubit.state.hasMoreProducts) {
+        await cubit.loadMoreProducts();
+      }
+      expect(cubit.state.products.length, 122);
+    });
+
+    test(
+      'keeps the latest search when an earlier request finishes late',
+      () async {
+        final delayed = DelayedCatalogRepository(db);
+        final pos = PosCubit(
+          saleRepository: saleRepo,
+          productRepository: delayed,
+          partyRepository: partyRepo,
+        );
+        addTearDown(pos.close);
+        await pos.init(merchantId: merchantId, branchId: branchId);
+        final old = pos.search('قديم');
+        await delayed.started.future;
+        await pos.search('ستان');
+        delayed.release.complete();
+        await old;
+        expect(pos.state.searchQuery, 'ستان');
+        expect(pos.state.products.single.id, 'p-2');
+      },
+    );
+
+    test('search does not cancel an in-progress scan', () async {
+      final delayed = DelayedCatalogRepository(db);
+      final pos = PosCubit(
+        saleRepository: saleRepo,
+        productRepository: delayed,
+        partyRepository: partyRepo,
+      );
+      addTearDown(pos.close);
+      await pos.init(merchantId: merchantId, branchId: branchId);
+      final scan = pos.scanBarcode('62210002');
+      await delayed.scanStarted.future;
+      await pos.search('متر');
+      delayed.scanRelease.complete();
+      expect(await scan, isTrue);
+      expect(pos.state.cart.items.single.product.id, 'p-2');
+    });
+
+    test(
+      'treats search wildcards literally and rejects ambiguous scans',
+      () async {
+        await db
+            .into(db.products)
+            .insert(
+              ProductsCompanion.insert(
+                id: 'p-extra',
+                merchantId: merchantId,
+                branchId: const Value(branchId),
+                name: 'خصم 50% خاص',
+                sku: const Value('CR-001'),
+                baseUnitId: 'u-piece',
+                defaultSellingPrice: 100,
+                purchaseCost: 50,
+              ),
+            );
+        await cubit.init(merchantId: merchantId, branchId: branchId);
+        await cubit.search('%');
+        expect(cubit.state.products.map((p) => p.id), ['p-extra']);
+        expect(await cubit.scanBarcode('CR-001'), isFalse);
+        expect(cubit.state.cart.items, isEmpty);
+      },
+    );
+
+    test('filters categories and stays within the selected branch', () async {
+      await db.into(db.categories).insert(CategoriesCompanion.insert(
+        id: 'cat-1', merchantId: merchantId, branchId: const Value(branchId), name: 'أقمشة',
+      ));
+      await (db.update(db.products)..where((p) => p.id.equals('p-1')))
+          .write(const ProductsCompanion(categoryId: Value('cat-1')));
+      await db.into(db.branches).insert(BranchesCompanion.insert(
+        id: 'other-branch', branchCode: 'B-02', merchantId: merchantId, name: 'آخر',
+      ));
+      await db.into(db.units).insert(UnitsCompanion.insert(
+        id: 'other-unit', merchantId: merchantId, branchId: const Value('other-branch'), name: 'قطعة', symbol: 'ق',
+      ));
+      await db.into(db.products).insert(ProductsCompanion.insert(
+        id: 'other-product', merchantId: merchantId, branchId: const Value('other-branch'),
+        name: 'متر آخر', barcode: const Value('other-code'), baseUnitId: 'other-unit', defaultSellingPrice: 100, purchaseCost: 50,
+      ));
+      await cubit.init(merchantId: merchantId, branchId: branchId);
+      await cubit.selectCategory('cat-1');
+      expect(cubit.state.filteredProducts.map((p) => p.id), ['p-1']);
+      await cubit.search('متر');
+      expect(cubit.state.filteredProducts.map((p) => p.id), ['p-1']);
+      expect(await cubit.scanBarcode('other-code'), isFalse);
+    });
+
     test('initializes and resets to the branch walk-in customer', () async {
       await cubit.init(merchantId: merchantId, branchId: branchId);
       final walkIn = cubit.state.customers.singleWhere((c) => c.isWalkIn);
@@ -203,13 +369,13 @@ void main() {
     test('scanBarcode adds item instantly by barcode', () async {
       await cubit.init(merchantId: merchantId, branchId: branchId);
 
-      final found = cubit.scanBarcode('62210002');
+      final found = await cubit.scanBarcode('62210002');
       expect(found, true);
       expect(cubit.state.cart.items.length, 1);
       expect(cubit.state.cart.items.first.product.name, 'شريط ستان فاخر');
 
       // Non-existent barcode returns false or handles gracefully
-      final notFound = cubit.scanBarcode('99999999');
+      final notFound = await cubit.scanBarcode('99999999');
       expect(notFound, false);
     });
 
@@ -236,7 +402,7 @@ void main() {
       ));
       await cubit.init(merchantId: merchantId, branchId: branchId);
 
-      expect(cubit.scanBarcode(code), isTrue);
+      expect(await cubit.scanBarcode(code), isTrue);
       final item = cubit.state.cart.items.single;
       expect(item.product.id, 'p-2');
       expect(item.unit.id, 'local-box');

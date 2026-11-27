@@ -40,6 +40,7 @@ import 'tables/return_items_table.dart';
 import 'tables/policy_limits_table.dart';
 import 'tables/approval_requests_table.dart';
 import 'tables/sync_outbox_table.dart';
+import 'tables/sync_pull_cursors_table.dart';
 import 'tables/document_counters_table.dart';
 import 'tables/posting_receipts_table.dart';
 import 'tables/posting_approvals_table.dart';
@@ -93,6 +94,7 @@ part 'app_database.g.dart';
     PaymentScheduleItems,
     PaymentAllocations,
     PaymentCheques,
+    SyncPullCursors,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -101,7 +103,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 32;
+  int get schemaVersion => 33;
 
   String? _backupPath;
   String? _databasePath;
@@ -140,7 +142,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 31 || to != 32) {
+          if (currentVersion != from || from < 1 || from > 32 || to != 33) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -290,6 +292,7 @@ class AppDatabase extends _$AppDatabase {
             }
           }
           if (from < 32) await m.addColumn(branches, branches.businessTimeZone);
+          if (from < 33) await m.createTable(syncPullCursors);
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -298,7 +301,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 32');
+          await customStatement('PRAGMA user_version = 33');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -541,27 +544,33 @@ class AppDatabase extends _$AppDatabase {
     final rows = await customSelect(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
     ).get();
-    final names = rows.map((row) => row.read<String>('name')).toSet();
+    // Tables introduced after this historical version. Tolerated on both
+    // sides: an older database may still carry additive bookkeeping tables
+    // (for example after a downgrade simulation), which the upgrade path
+    // recreates idempotently.
+    final futureTables = {
+      if (version < 14) 'invoice_revisions',
+      if (version < 13) 'posting_approvals',
+      if (version < 12) 'staff_pin_attempts',
+      if (version < 11) 'payment_cheques',
+      if (version < 10) ...{
+        'payment_allocations',
+        'payment_schedules',
+        'payment_schedule_items',
+      },
+      if (version < 7) 'money_account_movements',
+      if (version < 6) ...{
+        'stock_counts',
+        'stock_count_items',
+        'stock_count_locks',
+      },
+      if (version < 33) 'sync_pull_cursors',
+    };
+    final names =
+        rows.map((row) => row.read<String>('name')).toSet()
+          ..removeAll(futureTables);
     final tables = allTables
-        .where(
-          (t) => !{
-            if (version < 14) 'invoice_revisions',
-            if (version < 13) 'posting_approvals',
-            if (version < 12) 'staff_pin_attempts',
-            if (version < 11) 'payment_cheques',
-            if (version < 10) ...{
-              'payment_allocations',
-              'payment_schedules',
-              'payment_schedule_items',
-            },
-            if (version < 7) 'money_account_movements',
-            if (version < 6) ...{
-              'stock_counts',
-              'stock_count_items',
-              'stock_count_locks',
-            },
-          }.contains(t.actualTableName),
-        )
+        .where((t) => !futureTables.contains(t.actualTableName))
         .toList();
     if (names.length != tables.length ||
         !names.containsAll(tables.map((table) => table.actualTableName))) {

@@ -3,6 +3,7 @@ import '../../../../core/quantity/quantity.dart';
 import '../../../activation/domain/models/business_preset.dart';
 import '../models/category.dart';
 import '../models/product.dart';
+import '../models/product_packaging_unit.dart';
 import '../models/unit.dart';
 
 abstract class ProductRepository {
@@ -49,4 +50,33 @@ abstract class ProductRepository {
     String? merchantId,
     String? branchId,
   });
+}
+
+/// Bounded catalog access for the point of sale.
+abstract class PagedProductRepository {
+  Future<ProductCatalogPage> getCatalogPage({
+    required String merchantId,
+    required String branchId,
+    String? afterId,
+    String? categoryId,
+    String query = '',
+    int limit = 50,
+  });
+  Future<ProductScanMatch?> findScanMatch(
+    String code, {
+    required String merchantId,
+    required String branchId,
+  });
+}
+
+class ProductCatalogPage {
+  const ProductCatalogPage(this.products, this.nextCursor);
+  final List<Product> products;
+  final String? nextCursor;
+}
+
+class ProductScanMatch {
+  const ProductScanMatch(this.product, this.packaging);
+  final Product product;
+  final ProductPackagingUnit? packaging;
 }

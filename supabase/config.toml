@@ -1,0 +1,31 @@
+# Supabase project configuration for Mini Business OS.
+#
+# Local development: `supabase start` then `supabase db reset`.
+# Staging/production are applied with `supabase db push` from CI secrets.
+project_id = "mini-business-os"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "sync", "owner"]
+extra_search_path = ["public", "extensions"]
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[inbucket]
+enabled = true
+port = 54324
+
+[auth]
+enabled = false
+site_url = "http://localhost:3000"
+
+[storage]
+enabled = false

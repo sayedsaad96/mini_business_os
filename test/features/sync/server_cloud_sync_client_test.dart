@@ -1,0 +1,163 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/features/sync/data/services/server_cloud_sync_client.dart';
+import 'package:mini_business_os/features/sync/domain/models/sync_event.dart';
+import 'package:mini_business_os/features/sync/domain/models/sync_remote_update.dart';
+
+SyncEvent _event(String id) => SyncEvent(
+      id: id,
+      merchantId: 'mer-1',
+      branchId: 'branch-1',
+      entityType: 'product',
+      entityId: 'p-$id',
+      operation: 'insert',
+      payload: const {'name': 'صنف'},
+      createdAt: DateTime(2026, 1, 1),
+    );
+
+SyncRemoteUpdate _update(String id) => SyncRemoteUpdate(
+      id: id,
+      entityType: 'product',
+      entityId: 'p-$id',
+      action: 'upsert',
+      data: const {'name': 'صنف محدث'},
+      timestamp: DateTime(2026, 1, 2),
+    );
+
+void main() {
+  group('ServerCloudSyncClient', () {
+    test('checkConnection reaches the health endpoint', () async {
+      Uri? called;
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com/v1',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          called = uri;
+          return {'ok': true};
+        },
+      );
+      expect(await client.checkConnection(), isTrue);
+      expect(called?.path, '/v1/sync/health');
+    });
+
+    test('pushEvents returns one outcome per submitted event', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          bodies.add(body!);
+          return {
+            'results': [
+              {'id': 'e1', 'ok': true},
+              {'id': 'e2', 'ok': false, 'error': 'مرفوض'},
+            ],
+          };
+        },
+      );
+      final result = await client.pushEvents([_event('e1'), _event('e2')]);
+      expect(result.successfulEventIds, ['e1']);
+      expect(result.failedEventErrors['e2'], 'مرفوض');
+      expect(bodies.single['events'], hasLength(2));
+    });
+
+    test('a missing or partial acknowledgement is an ambiguous failure',
+        () async {
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          return {
+            'results': [
+              {'id': 'e1', 'ok': true},
+            ],
+          };
+        },
+      );
+      await expectLater(
+        client.pushEvents([_event('e1'), _event('e2')]),
+        throwsFormatException,
+      );
+    });
+
+    test('pushEvents splits large batches and acknowledges each', () async {
+      final events = List.generate(120, (i) => _event('e$i'));
+      final sizes = <int>[];
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          final events = (body!['events'] as List).cast<Map<String, dynamic>>();
+          sizes.add(events.length);
+          return {
+            'results': events
+                .map((e) => {'id': e['id'], 'ok': true})
+                .toList(),
+          };
+        },
+      );
+      final result = await client.pushEvents(events);
+      expect(sizes, [50, 50, 20]);
+      expect(result.successfulEventIds, hasLength(120));
+    });
+
+    test('pullDelta resumes from the after cursor and follows pages', () async {
+      final calls = <Uri>[];
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          calls.add(uri);
+          final after = uri.queryParameters['after'];
+          if (after == null || after == 'cursor-0') {
+            return {
+              'updates': [_update('u1').toJson()],
+              'next_cursor': 'cursor-1',
+            };
+          }
+          return {
+            'updates': [_update('u2').toJson()],
+            'next_cursor': null,
+          };
+        },
+      );
+
+      final delta = await client.pullDelta(
+        merchantId: 'mer-1',
+        branchId: 'branch-1',
+        after: 'cursor-0',
+      );
+      expect(calls.first.queryParameters['after'], 'cursor-0');
+      expect(calls.last.queryParameters['after'], 'cursor-1');
+      expect(delta.updates.map((u) => u.id), ['u1', 'u2']);
+      expect(delta.nextCursor, isNull);
+    });
+
+    test('a delta response without updates is rejected', () async {
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          return {'next_cursor': null};
+        },
+      );
+      await expectLater(
+        client.pullDelta(merchantId: 'mer-1'),
+        throwsFormatException,
+      );
+    });
+
+    test('a server stuck on the same cursor does not loop forever', () async {
+      var calls = 0;
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          calls++;
+          return {
+            'updates': [_update('u1').toJson()],
+            'next_cursor': 'cursor-1',
+          };
+        },
+      );
+      final delta = await client.pullDelta(
+        merchantId: 'mer-1',
+        after: 'cursor-1',
+      );
+      expect(calls, 1);
+      expect(delta.updates, hasLength(1));
+    });
+  });
+}

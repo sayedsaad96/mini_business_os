@@ -14,7 +14,7 @@ import '../../domain/models/unit.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../../domain/services/preset_catalog_seeder.dart';
 
-class ProductRepositoryImpl implements ProductRepository {
+class ProductRepositoryImpl implements ProductRepository, PagedProductRepository {
   final AppDatabase _db;
   static const _uuid = Uuid();
 
@@ -50,6 +50,154 @@ class ProductRepositoryImpl implements ProductRepository {
   Expression<bool> _ownedProducts(Branch branch) =>
       _db.products.merchantId.equals(branch.merchantId) &
       _db.products.branchId.equals(branch.id);
+
+  @override
+  Future<ProductCatalogPage> getCatalogPage({
+    required String merchantId,
+    required String branchId,
+    String? afterId,
+    String? categoryId,
+    String query = '',
+    int limit = 50,
+  }) => _db.transaction(() async {
+    final branch = await _findBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    if (branch == null || limit <= 0) return const ProductCatalogPage([], null);
+    final products = _db.products;
+    final validUnits = _db.selectOnly(_db.units)
+      ..addColumns([_db.units.id])
+      ..where(
+        _db.units.merchantId.equals(branch.merchantId) &
+            _db.units.branchId.equals(branch.id) &
+            _db.units.scale.isBiggerThanValue(0),
+      );
+    final term = query.trim().toLowerCase();
+    final results = <Product>[];
+    var cursor = afterId;
+    while (results.length < limit) {
+      var filter =
+          _ownedProducts(branch) & products.baseUnitId.isInQuery(validUnits);
+      if (cursor != null) {
+        filter = filter & products.id.isBiggerThanValue(cursor);
+      }
+      if (categoryId != null) {
+        filter = filter & products.categoryId.equals(categoryId);
+      }
+      final batch = _db.selectOnly(products)
+        ..addColumns([
+          products.id,
+          products.name,
+          products.barcode,
+          products.sku,
+        ])
+        ..where(filter)
+        ..orderBy([OrderingTerm.asc(products.id)])
+        ..limit(100);
+      final rows = await batch.get();
+      if (rows.isEmpty) return ProductCatalogPage(results, null);
+      final matches = <String>[];
+      for (final row in rows) {
+        cursor = row.read(products.id)!;
+        final name = row.read(products.name)!;
+        final barcode = row.read(products.barcode);
+        final sku = row.read(products.sku);
+        if (term.isEmpty ||
+            name.toLowerCase().contains(term) ||
+            (barcode?.toLowerCase().contains(term) ?? false) ||
+            (sku?.toLowerCase().contains(term) ?? false)) {
+          matches.add(cursor);
+          if (matches.length == limit - results.length) break;
+        }
+      }
+      if (matches.isNotEmpty) {
+        final loaded = await _readProducts(
+          branch,
+          _ownedProducts(branch) & products.id.isIn(matches),
+        );
+        final byId = {for (final product in loaded) product.id: product};
+        for (final id in matches) {
+          final product = byId[id];
+          if (product != null &&
+              (categoryId == null || product.categoryId == categoryId)) {
+            results.add(product);
+          }
+        }
+      }
+      if (results.length == limit) return ProductCatalogPage(results, cursor);
+      if (cursor == rows.last.read(products.id) && rows.length < 100) {
+        return ProductCatalogPage(results, null);
+      }
+    }
+    return ProductCatalogPage(results, cursor);
+  });
+
+  @override
+  Future<ProductScanMatch?> findScanMatch(
+    String code, {
+    required String merchantId,
+    required String branchId,
+  }) => _db.transaction(() async {
+    final branch = await _findBranch(
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    final clean = code.trim();
+    if (branch == null || clean.isEmpty) return null;
+    final products = _db.products;
+    final packages = _db.productUnits;
+    final validUnits = _db.selectOnly(_db.units)
+      ..addColumns([_db.units.id])
+      ..where(
+        _db.units.merchantId.equals(branch.merchantId) &
+            _db.units.branchId.equals(branch.id) &
+            _db.units.scale.isBiggerThanValue(0),
+      );
+    final active =
+        _ownedProducts(branch) &
+        products.isActive.equals(true) &
+        products.baseUnitId.isInQuery(validUnits);
+    final baseRows =
+        await (_db.select(products)
+              ..where(
+                (_) =>
+                    active &
+                    (products.barcode.equals(clean) |
+                        products.sku.equals(clean)),
+              )
+              ..limit(2))
+            .get();
+    final packRows =
+        await (_db.select(packages).join([
+                innerJoin(
+                  products,
+                  products.id.equalsExp(packages.productId),
+                  useColumns: false,
+                ),
+              ])
+              ..where(
+                active &
+                    packages.barcode.equals(clean) &
+                    packages.unitId.isInQuery(validUnits) &
+                    packages.conversionFactor.isBiggerThanValue(0),
+              )
+              ..limit(2))
+            .get();
+    if (baseRows.length + packRows.length != 1) return null;
+    final pack = packRows.isEmpty ? null : packRows.single.readTable(packages);
+    final id = pack?.productId ?? baseRows.single.id;
+    final product = (await _readProducts(
+      branch,
+      active & products.id.equals(id),
+    )).singleOrNull;
+    if (product == null) return null;
+    final packaging = pack == null
+        ? null
+        : product.packagingUnits.where((p) => p.id == pack.id).singleOrNull;
+    if (pack != null && packaging == null) return null;
+    return ProductScanMatch(product, packaging);
+  });
 
   @override
   Future<List<Product>> getProducts({

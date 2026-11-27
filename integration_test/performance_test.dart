@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/di/injection.dart';
+import 'package:mini_business_os/features/sales/presentation/screens/pos_screen.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/parties/data/repositories/party_repository_impl.dart';
@@ -17,15 +20,20 @@ import 'performance_fixture.dart';
 const _samples = 30;
 const _warmups = 3;
 
-Future<Map<String, Object>> _measure(Future<void> Function() operation) async {
+Future<Map<String, Object>> _measure(
+  Future<void> Function() operation, {
+  Future<void> Function()? afterEach,
+}) async {
   for (var i = 0; i < _warmups; i++) {
     await operation();
+    await afterEach?.call();
   }
   final samples = <int>[];
   for (var i = 0; i < _samples; i++) {
     final watch = Stopwatch()..start();
     await operation();
     samples.add(watch.elapsedMicroseconds);
+    await afterEach?.call();
   }
   final sorted = [...samples]..sort();
   return {
@@ -42,6 +50,19 @@ int? _rss() {
   } on UnsupportedError {
     return null;
   }
+}
+
+class _BenchmarkPosCubit extends PosCubit {
+  _BenchmarkPosCubit({
+    required super.saleRepository,
+    required super.productRepository,
+    required super.partyRepository,
+  });
+  late Future<void> ready;
+
+  @override
+  Future<void> init({String? merchantId, String? branchId}) => ready = super
+      .init(merchantId: benchmarkMerchant, branchId: benchmarkBranch);
 }
 
 void main() {
@@ -74,6 +95,46 @@ void main() {
       benchmarkMerchant,
       benchmarkBranch,
     );
+    late _BenchmarkPosCubit renderedCubit;
+    getIt.registerFactory<PosCubit>(
+      () => renderedCubit = _BenchmarkPosCubit(
+        saleRepository: saleRepo,
+        productRepository: productRepo,
+        partyRepository: partyRepo,
+      ),
+    );
+    addTearDown(() async => getIt.unregister<PosCubit>());
+    final renderedOpen = await _measure(
+      () async {
+        await tester.pumpWidget(const MaterialApp(home: PosScreen()));
+        await tester.runAsync(() => renderedCubit.ready);
+        expect(
+          renderedCubit.state.status,
+          PosStatus.ready,
+          reason: renderedCubit.state.errorMessage,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Product 0000'), findsOneWidget);
+      },
+      afterEach: () async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+    await tester.pumpWidget(const MaterialApp(home: PosScreen()));
+    await tester.runAsync(() => renderedCubit.ready);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(GridView), const Offset(0, -5000));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      while (renderedCubit.state.loadingProducts) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(renderedCubit.state.products.length, greaterThan(50));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
     final startup = await _measure(() async {
       final cubit = makeCubit();
       try {
@@ -86,7 +147,8 @@ void main() {
           PosStatus.ready,
           reason: cubit.state.errorMessage,
         );
-        expect(cubit.state.products.length, 5000);
+        expect(cubit.state.products.length, 50);
+        expect(cubit.state.hasMoreProducts, isTrue);
       } finally {
         await cubit.close();
       }
@@ -99,7 +161,7 @@ void main() {
       reason: cubit.state.errorMessage,
     );
     final search = await _measure(() async {
-      cubit.search('Product 4321');
+      await cubit.search('Product 4321');
       final matches = cubit.state.filteredProducts;
       expect(matches.length, 1);
       expect(matches.single.id, 'product-0-4321');
@@ -163,8 +225,9 @@ void main() {
       },
       'warmups': _warmups,
       'rss_bytes_after_measurements': _rss(),
+      'pos_rendered_catalog_open': renderedOpen,
       'pos_cubit_startup': startup,
-      'pos_cubit_search_and_filter': search,
+      'pos_cubit_catalog_search': search,
       'sales_report_smaller_window': smallerReport,
       'sales_report': report,
       'query_plans': {

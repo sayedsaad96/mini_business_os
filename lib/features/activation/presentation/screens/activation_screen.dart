@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/app_theme.dart';
 import '../../../../core/config/activation_mode.dart';
+import '../../../../core/config/server_config.dart';
 import '../../../../core/di/injection.dart';
 import '../../domain/models/business_preset.dart';
 import '../cubit/activation_cubit.dart';
@@ -16,7 +17,11 @@ class ActivationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!buildActivationMode.allowsDemo || !mode.allowsDemo) {
+    final demoAllowed = buildActivationMode.allowsDemo && mode.allowsDemo;
+    // A production build only offers redemption when it has been provisioned
+    // with a server; an unprovisioned build stays read-only.
+    final productionRedeemable = !demoAllowed && isServerConfigured;
+    if (!demoAllowed && !productionRedeemable) {
       return Scaffold(
         appBar: AppBar(
           title: const Text('تفعيل النشاط والجهاز التشغيلي'),
@@ -38,13 +43,15 @@ class ActivationScreen extends StatelessWidget {
     }
     return BlocProvider(
       create: (_) => getIt<ActivationCubit>()..checkStatus(),
-      child: const _ActivationView(),
+      child: _ActivationView(allowDemoSelection: demoAllowed),
     );
   }
 }
 
 class _ActivationView extends StatefulWidget {
-  const _ActivationView();
+  const _ActivationView({required this.allowDemoSelection});
+
+  final bool allowDemoSelection;
 
   @override
   State<_ActivationView> createState() => _ActivationViewState();
@@ -93,7 +100,7 @@ class _ActivationViewState extends State<_ActivationView> {
     context.read<ActivationCubit>().activate(
           code: code,
           deviceName: device.isNotEmpty ? device : 'جهاز الكاشير 1',
-          preset: _selectedPreset,
+          preset: widget.allowDemoSelection ? _selectedPreset : null,
           ownerPin: pin,
         );
   }
@@ -149,11 +156,13 @@ class _ActivationViewState extends State<_ActivationView> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const Center(
+                      Center(
                         child: Text(
-                          'اختر رمز عرض لتجربة تفعيل نقطة البيع',
+                          widget.allowDemoSelection
+                              ? 'اختر رمز عرض لتجربة تفعيل نقطة البيع'
+                              : 'أدخل رمز التفعيل الصادر من إدارة النشاط',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
+                          style: const TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -183,48 +192,53 @@ class _ActivationViewState extends State<_ActivationView> {
                         const SizedBox(height: 16),
                       ],
 
-                      // Business Presets Selector
-                      const Text(
-                        '1. نوع النشاط التجاري (Business Preset)',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'يضبط النظام وحدات القياس الافتراضية المناسبة لنشاطك دون تعقيد محاسبي',
-                        style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                      ),
-                      const SizedBox(height: 10),
-                      _buildPresetGrid(isDesktop),
-                      const SizedBox(height: 20),
+                      // Business Presets Selector (demo builds resolve the
+                      // preset locally; production gets it from the server).
+                      if (widget.allowDemoSelection) ...[
+                        const Text(
+                          '1. نوع النشاط التجاري (Business Preset)',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'يضبط النظام وحدات القياس الافتراضية المناسبة لنشاطك دون تعقيد محاسبي',
+                          style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildPresetGrid(isDesktop),
+                        const SizedBox(height: 20),
 
-                      // Demo Quick Fill Chips
-                      const Text(
-                        'رموز تجريبية سريعة للاختبار:',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.slateSecondary),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ActionChip(
-                            avatar: const Icon(Icons.content_cut, size: 16),
-                            label: const Text('محل أقمشة وخياطة (ACT-GARMENT-2026)'),
-                            onPressed: () => _fillDemo('ACT-GARMENT-2026', BusinessPreset.garmentSupplies),
-                          ),
-                          ActionChip(
-                            avatar: const Icon(Icons.shopping_cart, size: 16),
-                            label: const Text('سوبرماركت الخير (ACT-SUPERMARKET-2026)'),
-                            onPressed: () => _fillDemo('ACT-SUPERMARKET-2026', BusinessPreset.supermarket),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
+                        // Demo Quick Fill Chips
+                        const Text(
+                          'رموز تجريبية سريعة للاختبار:',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.slateSecondary),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ActionChip(
+                              avatar: const Icon(Icons.content_cut, size: 16),
+                              label: const Text('محل أقمشة وخياطة (ACT-GARMENT-2026)'),
+                              onPressed: () => _fillDemo('ACT-GARMENT-2026', BusinessPreset.garmentSupplies),
+                            ),
+                            ActionChip(
+                              avatar: const Icon(Icons.shopping_cart, size: 16),
+                              label: const Text('سوبرماركت الخير (ACT-SUPERMARKET-2026)'),
+                              onPressed: () => _fillDemo('ACT-SUPERMARKET-2026', BusinessPreset.supermarket),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                      ],
 
                       // Input 1: Activation Code
-                      const Text(
-                        '2. رمز التفعيل (Activation Code)',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                      Text(
+                        widget.allowDemoSelection
+                            ? '2. رمز التفعيل (Activation Code)'
+                            : '1. رمز التفعيل (Activation Code)',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
                       ),
                       const SizedBox(height: 6),
                       TextField(
@@ -238,9 +252,11 @@ class _ActivationViewState extends State<_ActivationView> {
                       const SizedBox(height: 16),
 
                       // Input 2: Device Name
-                      const Text(
-                        '3. اسم هذا الجهاز التشغيلي',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                      Text(
+                        widget.allowDemoSelection
+                            ? '3. اسم هذا الجهاز التشغيلي'
+                            : '2. اسم هذا الجهاز التشغيلي',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
                       ),
                       const SizedBox(height: 6),
                       TextField(
@@ -252,7 +268,12 @@ class _ActivationViewState extends State<_ActivationView> {
                       ),
                       const SizedBox(height: 28),
 
-                      const Text('4. رمز PIN للمالك', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary)),
+                      Text(
+                        widget.allowDemoSelection
+                            ? '4. رمز PIN للمالك'
+                            : '3. رمز PIN للمالك',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                      ),
                       const SizedBox(height: 6),
                       TextField(
                         controller: _pinController,

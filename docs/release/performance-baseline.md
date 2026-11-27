@@ -50,5 +50,34 @@ RSS, environment details, and query plans. The baseline used
 `BENCHMARK_ALLOW_BASELINE_LIMIT=true` to record the SQLite failure while
 retaining the other measurements. Leave that flag off for verification runs.
 
-Android reference-device measurements, rendered POS frame timings, and
-database paging for the POS catalog are pending.
+The POS catalog now loads a bounded page, and searches fetch scoped lightweight
+SQLite batches before hydrating matching products. The benchmark now measures
+controller startup with 50 products and database-backed search for a distant
+product; those results are not comparable to the full-catalog controller startup
+and in-memory filtering measurements above. It also measures mounting the POS
+screen through a ready, settled catalog frame and separately checks scrolling
+to a later page. These new series require fresh measurements and ceilings.
+
+## Windows paging run — November 24, 2026
+
+A profile run of the uncommitted working tree on Windows 10 Pro build 26300,
+Flutter 3.47.9 and Dart 3.13.7 used the same synthetic fixture, three warm-ups
+and 30 samples. Other verification was running concurrently, so repeat these
+measurements under controlled load before using them for release decisions. The
+[raw samples and query plans](t16-paging-windows.json) include the complete run.
+
+| Operation | Median | p95 | Existing p95 ceiling |
+| --- | ---: | ---: | ---: |
+| Rendered POS mount to settled catalog | 387.285 ms | 550.051 ms | Not yet set |
+| POS controller startup, first 50 products | 24.158 ms | 38.292 ms | Not comparable to full-catalog startup |
+| POS database search, distant match | 263.197 ms | 456.991 ms | Not comparable to in-memory filtering |
+| Sales report, 10,000 invoices | 629.081 ms | 1,545.538 ms | 400 ms |
+| Sales report, 50,000 invoices | 2,089.756 ms | 3,583.372 ms | 2,000 ms |
+
+The rendered measurement includes mounting the real POS screen, loading its
+first page, and pumping until the catalog settles; it is not a measurement of
+physical display presentation or individual frame build and raster times. The
+scroll check loaded a later page. The largest rendered-opening sample was
+2,024.862 ms. Both report p95 results exceeded their existing ceilings in this
+run and require investigation and controlled remeasurement. Process RSS at the
+end was 312.0 MiB. Android reference-device measurements remain pending.

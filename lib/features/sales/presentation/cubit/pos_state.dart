@@ -13,6 +13,8 @@ class PosState extends Equatable {
   final PosStatus status;
   final Cart cart;
   final List<Product> products;
+  final bool hasMoreProducts;
+  final bool loadingProducts;
   final List<Category> categories;
   final String? selectedCategoryId;
   final String searchQuery;
@@ -28,6 +30,8 @@ class PosState extends Equatable {
     this.status = PosStatus.initial,
     required this.cart,
     this.products = const [],
+    this.hasMoreProducts = false,
+    this.loadingProducts = false,
     this.categories = const [],
     this.selectedCategoryId,
     this.searchQuery = '',
@@ -64,6 +68,8 @@ class PosState extends Equatable {
     PosStatus? status,
     Cart? cart,
     List<Product>? products,
+    bool? hasMoreProducts,
+    bool? loadingProducts,
     List<Category>? categories,
     String? selectedCategoryId,
     bool clearCategory = false,
@@ -82,6 +88,8 @@ class PosState extends Equatable {
       status: status ?? this.status,
       cart: cart ?? this.cart,
       products: products ?? this.products,
+      hasMoreProducts: hasMoreProducts ?? this.hasMoreProducts,
+      loadingProducts: loadingProducts ?? this.loadingProducts,
       categories: categories ?? this.categories,
       selectedCategoryId: clearCategory ? null : (selectedCategoryId ?? this.selectedCategoryId),
       searchQuery: searchQuery ?? this.searchQuery,
@@ -100,6 +108,8 @@ class PosState extends Equatable {
         status,
         cart,
         products,
+        hasMoreProducts,
+        loadingProducts,
         categories,
         selectedCategoryId,
         searchQuery,

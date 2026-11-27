@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Predefined standard expense categories tailored for Egyptian retail and wholesale merchants.
 class ExpenseCategory {

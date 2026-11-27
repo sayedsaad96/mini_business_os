@@ -538,7 +538,10 @@ void main() {
       expect(package.manifest.entityCounts['merchants'], equals(1));
       expect(package.manifest.entityCounts['products'], equals(1));
       expect(package.manifest.entityCounts['customers'], equals(1));
-      expect(package.data.length, db.allTables.length - 2);
+      // The package covers every business table: allTables minus the two
+      // posting bookkeeping tables the serializer emits separately, and minus
+      // the device-local pull cursor table which is never backed up.
+      expect(package.data.length, db.allTables.length - 3);
       for (final table in [
         'syncOutbox',
         'documentCounters',

@@ -1,3 +1,4 @@
+import 'package:mini_business_os/features/sync/domain/models/sync_delta.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_event.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_remote_update.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_result.dart';
@@ -56,15 +57,19 @@ class MockCloudSyncClient implements CloudSyncClient {
   }
 
   @override
-  Future<List<SyncRemoteUpdate>> pullDelta({
+  Future<SyncDelta> pullDelta({
     required String merchantId,
     String? branchId,
+    String? after,
   }) async {
     if (!isConnected) {
       throw Exception('Network unreachable');
     }
 
-    return List<SyncRemoteUpdate>.of(pendingRemoteUpdates);
+    return SyncDelta(
+      updates: List<SyncRemoteUpdate>.of(pendingRemoteUpdates),
+      nextCursor: 'mock-cursor',
+    );
   }
 
   void reset() {

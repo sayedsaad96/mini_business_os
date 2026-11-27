@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -47,20 +47,25 @@ class _PosScreenViewState extends State<_PosScreenView> {
     super.dispose();
   }
 
-  void _onBarcodeSubmitted(String code) {
+  Future<void> _onBarcodeSubmitted(String code) async {
     if (code.trim().isEmpty) return;
     final cubit = context.read<PosCubit>();
-    final found = cubit.scanBarcode(code);
     _barcodeController.clear();
     _barcodeFocus.requestFocus();
-
-    if (!found) {
+    try {
+      final found = await cubit.scanBarcode(code);
+      if (!mounted || found) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('لم يتم العثور على صنف بالباركود: $code'),
           backgroundColor: AppTheme.amberWarning,
           duration: const Duration(seconds: 2),
         ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر البحث عن الباركود. حاول مرة أخرى.')),
       );
     }
   }
@@ -212,7 +217,9 @@ class _PosScreenViewState extends State<_PosScreenView> {
 
           // Products Grid
           Expanded(
-            child: visibleProducts.isEmpty
+            child: state.loadingProducts && visibleProducts.isEmpty
+                ? const Center(child: CircularProgressIndicator())
+                : visibleProducts.isEmpty
                 ? const Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -223,19 +230,31 @@ class _PosScreenViewState extends State<_PosScreenView> {
                       ],
                     ),
                   )
-                : GridView.builder(
+                : NotificationListener<ScrollNotification>(
+                    onNotification: (notification) {
+                      if (notification.metrics.extentAfter < 500) {
+                        context.read<PosCubit>().loadMoreProducts();
+                      }
+                      return false;
+                    },
+                    child: GridView.builder(
                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                       maxCrossAxisExtent: 220,
                       childAspectRatio: 1.15,
                       crossAxisSpacing: 10,
                       mainAxisSpacing: 10,
                     ),
-                    itemCount: visibleProducts.length,
+                    itemCount: visibleProducts.length + (state.hasMoreProducts ? 1 : 0),
                     itemBuilder: (context, index) {
+                      if (index == visibleProducts.length) {
+                        return Center(child: state.loadingProducts
+                            ? const CircularProgressIndicator()
+                            : TextButton(onPressed: () => context.read<PosCubit>().loadMoreProducts(), child: const Text('تحميل المزيد')));
+                      }
                       final product = visibleProducts[index];
                       return _buildProductCard(context, product);
                     },
-                  ),
+                  )),
           ),
         ],
       ),

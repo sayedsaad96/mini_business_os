@@ -31,14 +31,10 @@ void main() {
       expect(production.staffPinStorageKey, 'staff.pin.installation.v1');
     });
 
-    test('production activation refuses local codes and previously saved demo access', () async {
-      await repository.activateDevice(
-        activationCode: 'ACT-GARMENT-2026',
-        deviceName: 'Existing demo',
-        ownerPin: '7416',
-      );
-      final existing = await db.select(db.devices).getSingle();
+    test('production activation refuses unprovisioned redemption but reads real devices', () async {
       final production = ActivationRepositoryImpl(db, mode: ActivationMode.production);
+      // An unprovisioned production build reads the real device table, which
+      // is empty until a server redemption persists identities.
       expect(await production.isDeviceActivated(), isFalse);
       expect(await production.getActiveDevice(), isNull);
       expect(await production.getActiveMerchant(), isNull);
@@ -58,9 +54,9 @@ void main() {
           )),
         );
       }
-      expect(await db.select(db.devices).getSingle(), existing);
-      expect(await db.select(db.users).get(), hasLength(1));
-      expect(await db.select(db.auditLogs).get(), hasLength(1));
+      expect(await db.select(db.devices).get(), isEmpty);
+      expect(await db.select(db.users).get(), isEmpty);
+      expect(await db.select(db.auditLogs).get(), isEmpty);
     });
 
     test('initially reports unactivated device', () async {

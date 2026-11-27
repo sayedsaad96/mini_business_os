@@ -1,6 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mini_business_os/app/app.dart';
 import 'package:mini_business_os/app/app_router.dart';
 import 'package:mini_business_os/core/database/app_database.dart';

@@ -31625,6 +31625,336 @@ class PaymentChequesCompanion extends UpdateCompanion<PaymentChequeEntry> {
   }
 }
 
+class $SyncPullCursorsTable extends SyncPullCursors
+    with TableInfo<$SyncPullCursorsTable, SyncPullCursorEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncPullCursorsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scopeKeyMeta = const VerificationMeta(
+    'scopeKey',
+  );
+  @override
+  late final GeneratedColumn<String> scopeKey = GeneratedColumn<String>(
+    'scope_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cursorTokenMeta = const VerificationMeta(
+    'cursorToken',
+  );
+  @override
+  late final GeneratedColumn<String> cursorToken = GeneratedColumn<String>(
+    'cursor_token',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantId,
+    scopeKey,
+    cursorToken,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_pull_cursors';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncPullCursorEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('scope_key')) {
+      context.handle(
+        _scopeKeyMeta,
+        scopeKey.isAcceptableOrUnknown(data['scope_key']!, _scopeKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scopeKeyMeta);
+    }
+    if (data.containsKey('cursor_token')) {
+      context.handle(
+        _cursorTokenMeta,
+        cursorToken.isAcceptableOrUnknown(
+          data['cursor_token']!,
+          _cursorTokenMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_cursorTokenMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchantId, scopeKey};
+  @override
+  SyncPullCursorEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncPullCursorEntry(
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      scopeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scope_key'],
+      )!,
+      cursorToken: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cursor_token'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncPullCursorsTable createAlias(String alias) {
+    return $SyncPullCursorsTable(attachedDatabase, alias);
+  }
+}
+
+class SyncPullCursorEntry extends DataClass
+    implements Insertable<SyncPullCursorEntry> {
+  final String merchantId;
+
+  /// '' for the merchant-wide scope, or the branch ID.
+  final String scopeKey;
+  final String cursorToken;
+  final DateTime updatedAt;
+  const SyncPullCursorEntry({
+    required this.merchantId,
+    required this.scopeKey,
+    required this.cursorToken,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['scope_key'] = Variable<String>(scopeKey);
+    map['cursor_token'] = Variable<String>(cursorToken);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  SyncPullCursorsCompanion toCompanion(bool nullToAbsent) {
+    return SyncPullCursorsCompanion(
+      merchantId: Value(merchantId),
+      scopeKey: Value(scopeKey),
+      cursorToken: Value(cursorToken),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory SyncPullCursorEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncPullCursorEntry(
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      scopeKey: serializer.fromJson<String>(json['scopeKey']),
+      cursorToken: serializer.fromJson<String>(json['cursorToken']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantId': serializer.toJson<String>(merchantId),
+      'scopeKey': serializer.toJson<String>(scopeKey),
+      'cursorToken': serializer.toJson<String>(cursorToken),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  SyncPullCursorEntry copyWith({
+    String? merchantId,
+    String? scopeKey,
+    String? cursorToken,
+    DateTime? updatedAt,
+  }) => SyncPullCursorEntry(
+    merchantId: merchantId ?? this.merchantId,
+    scopeKey: scopeKey ?? this.scopeKey,
+    cursorToken: cursorToken ?? this.cursorToken,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  SyncPullCursorEntry copyWithCompanion(SyncPullCursorsCompanion data) {
+    return SyncPullCursorEntry(
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      scopeKey: data.scopeKey.present ? data.scopeKey.value : this.scopeKey,
+      cursorToken: data.cursorToken.present
+          ? data.cursorToken.value
+          : this.cursorToken,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncPullCursorEntry(')
+          ..write('merchantId: $merchantId, ')
+          ..write('scopeKey: $scopeKey, ')
+          ..write('cursorToken: $cursorToken, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(merchantId, scopeKey, cursorToken, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncPullCursorEntry &&
+          other.merchantId == this.merchantId &&
+          other.scopeKey == this.scopeKey &&
+          other.cursorToken == this.cursorToken &&
+          other.updatedAt == this.updatedAt);
+}
+
+class SyncPullCursorsCompanion extends UpdateCompanion<SyncPullCursorEntry> {
+  final Value<String> merchantId;
+  final Value<String> scopeKey;
+  final Value<String> cursorToken;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const SyncPullCursorsCompanion({
+    this.merchantId = const Value.absent(),
+    this.scopeKey = const Value.absent(),
+    this.cursorToken = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncPullCursorsCompanion.insert({
+    required String merchantId,
+    required String scopeKey,
+    required String cursorToken,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : merchantId = Value(merchantId),
+       scopeKey = Value(scopeKey),
+       cursorToken = Value(cursorToken),
+       updatedAt = Value(updatedAt);
+  static Insertable<SyncPullCursorEntry> custom({
+    Expression<String>? merchantId,
+    Expression<String>? scopeKey,
+    Expression<String>? cursorToken,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (scopeKey != null) 'scope_key': scopeKey,
+      if (cursorToken != null) 'cursor_token': cursorToken,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncPullCursorsCompanion copyWith({
+    Value<String>? merchantId,
+    Value<String>? scopeKey,
+    Value<String>? cursorToken,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return SyncPullCursorsCompanion(
+      merchantId: merchantId ?? this.merchantId,
+      scopeKey: scopeKey ?? this.scopeKey,
+      cursorToken: cursorToken ?? this.cursorToken,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (scopeKey.present) {
+      map['scope_key'] = Variable<String>(scopeKey.value);
+    }
+    if (cursorToken.present) {
+      map['cursor_token'] = Variable<String>(cursorToken.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncPullCursorsCompanion(')
+          ..write('merchantId: $merchantId, ')
+          ..write('scopeKey: $scopeKey, ')
+          ..write('cursorToken: $cursorToken, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -31698,6 +32028,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PaymentAllocationsTable paymentAllocations =
       $PaymentAllocationsTable(this);
   late final $PaymentChequesTable paymentCheques = $PaymentChequesTable(this);
+  late final $SyncPullCursorsTable syncPullCursors = $SyncPullCursorsTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -31747,6 +32080,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     paymentScheduleItems,
     paymentAllocations,
     paymentCheques,
+    syncPullCursors,
   ];
 }
 
@@ -60599,6 +60933,212 @@ typedef $$PaymentChequesTableProcessedTableManager =
         bool reversalPaymentId,
       })
     >;
+typedef $$SyncPullCursorsTableCreateCompanionBuilder =
+    SyncPullCursorsCompanion Function({
+      required String merchantId,
+      required String scopeKey,
+      required String cursorToken,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$SyncPullCursorsTableUpdateCompanionBuilder =
+    SyncPullCursorsCompanion Function({
+      Value<String> merchantId,
+      Value<String> scopeKey,
+      Value<String> cursorToken,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$SyncPullCursorsTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncPullCursorsTable> {
+  $$SyncPullCursorsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cursorToken => $composableBuilder(
+    column: $table.cursorToken,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncPullCursorsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncPullCursorsTable> {
+  $$SyncPullCursorsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scopeKey => $composableBuilder(
+    column: $table.scopeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cursorToken => $composableBuilder(
+    column: $table.cursorToken,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncPullCursorsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncPullCursorsTable> {
+  $$SyncPullCursorsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get scopeKey =>
+      $composableBuilder(column: $table.scopeKey, builder: (column) => column);
+
+  GeneratedColumn<String> get cursorToken => $composableBuilder(
+    column: $table.cursorToken,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$SyncPullCursorsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncPullCursorsTable,
+          SyncPullCursorEntry,
+          $$SyncPullCursorsTableFilterComposer,
+          $$SyncPullCursorsTableOrderingComposer,
+          $$SyncPullCursorsTableAnnotationComposer,
+          $$SyncPullCursorsTableCreateCompanionBuilder,
+          $$SyncPullCursorsTableUpdateCompanionBuilder,
+          (
+            SyncPullCursorEntry,
+            BaseReferences<
+              _$AppDatabase,
+              $SyncPullCursorsTable,
+              SyncPullCursorEntry
+            >,
+          ),
+          SyncPullCursorEntry,
+          PrefetchHooks Function()
+        > {
+  $$SyncPullCursorsTableTableManager(
+    _$AppDatabase db,
+    $SyncPullCursorsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncPullCursorsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncPullCursorsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncPullCursorsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantId = const Value.absent(),
+                Value<String> scopeKey = const Value.absent(),
+                Value<String> cursorToken = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncPullCursorsCompanion(
+                merchantId: merchantId,
+                scopeKey: scopeKey,
+                cursorToken: cursorToken,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantId,
+                required String scopeKey,
+                required String cursorToken,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SyncPullCursorsCompanion.insert(
+                merchantId: merchantId,
+                scopeKey: scopeKey,
+                cursorToken: cursorToken,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SyncPullCursorsTable, SyncPullCursorEntry>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $SyncPullCursorsTable,
+                    SyncPullCursorEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncPullCursorsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncPullCursorsTable,
+      SyncPullCursorEntry,
+      $$SyncPullCursorsTableFilterComposer,
+      $$SyncPullCursorsTableOrderingComposer,
+      $$SyncPullCursorsTableAnnotationComposer,
+      $$SyncPullCursorsTableCreateCompanionBuilder,
+      $$SyncPullCursorsTableUpdateCompanionBuilder,
+      (
+        SyncPullCursorEntry,
+        BaseReferences<
+          _$AppDatabase,
+          $SyncPullCursorsTable,
+          SyncPullCursorEntry
+        >,
+      ),
+      SyncPullCursorEntry,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -60694,4 +61234,6 @@ class $AppDatabaseManager {
       $$PaymentAllocationsTableTableManager(_db, _db.paymentAllocations);
   $$PaymentChequesTableTableManager get paymentCheques =>
       $$PaymentChequesTableTableManager(_db, _db.paymentCheques);
+  $$SyncPullCursorsTableTableManager get syncPullCursors =>
+      $$SyncPullCursorsTableTableManager(_db, _db.syncPullCursors);
 }
