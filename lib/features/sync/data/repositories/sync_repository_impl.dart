@@ -164,12 +164,16 @@ class SyncRepositoryImpl implements SyncRepository {
       );
     }
 
-    final eligibleScope = _legacyEventsInScope(merchantId, branchId);
-    final entries = await _findLegacyBatch(eligibleScope, force: force);
+    final supportsBundles = client is PostingBundleTransport &&
+        (client as PostingBundleTransport).supportsPostingBundles;
+    final eligibleScope = supportsBundles
+        ? _outboxScope(merchantId, branchId)
+        : _legacyEventsInScope(merchantId, branchId);
+    final entries = await _findOutboxBatch(eligibleScope, force: force);
 
     var pushResult = const SyncPushResult();
     if (entries.isNotEmpty) {
-      final acknowledgement = await _sendLegacyBatch(client, entries);
+      final acknowledgement = await _sendBatch(client, entries);
       if (acknowledgement == null) {
         await (_db.update(_db.syncOutbox)..where(
               (tbl) =>
@@ -187,7 +191,7 @@ class SyncRepositoryImpl implements SyncRepository {
     return _pullWithPushOutcome(client, merchantId, branchId, pushResult);
   }
 
-  Future<List<SyncOutboxEntry>> _findLegacyBatch(
+  Future<List<SyncOutboxEntry>> _findOutboxBatch(
     Expression<bool> eligibleScope, {
     required bool force,
   }) async {
@@ -319,7 +323,7 @@ class SyncRepositoryImpl implements SyncRepository {
   }
 
   // A missing or invalid response leaves all submitted IDs eligible to retry.
-  Future<SyncPushResult?> _sendLegacyBatch(
+  Future<SyncPushResult?> _sendBatch(
     CloudSyncClient client,
     List<SyncOutboxEntry> entries,
   ) async {

@@ -1,7 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/kpi_card.dart';
+import '../../domain/models/owner_pulse_metrics.dart';
 import '../cubit/owner_pulse_cubit.dart';
 import '../cubit/owner_pulse_state.dart';
 
@@ -15,6 +22,7 @@ class OwnerPulseView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     return BlocBuilder<OwnerPulseCubit, OwnerPulseState>(
       builder: (context, state) {
         if (state.status == OwnerPulseStatus.initial ||
@@ -29,10 +37,10 @@ class OwnerPulseView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    Icons.cloud_off_rounded,
+                  Icon(
+                    AppIcons.cloudOff,
                     size: 64,
-                    color: AppTheme.roseDanger,
+                    color: semantic.danger,
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -41,9 +49,9 @@ class OwnerPulseView extends StatelessWidget {
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 16),
-                  ElevatedButton.icon(
+                  FilledButton.icon(
                     onPressed: () => context.read<OwnerPulseCubit>().refresh(),
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: const Icon(AppIcons.refresh),
                     label: const Text('إعادة المحاولة'),
                   ),
                 ],
@@ -106,142 +114,11 @@ class OwnerPulseView extends StatelessWidget {
 
                 // 2. Alert Banner ("محتاج انتباهك") if any pending decisions
                 if (pendingCount > 0) ...[
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppTheme.amberLight,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: AppTheme.amberWarning.withValues(alpha: 0.4),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.amberWarning.withValues(alpha: 0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.warning_amber_rounded,
-                            color: AppTheme.amberWarning,
-                            size: 24,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'محتاج انتباهك',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppTheme.amberWarning,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '$pendingCount قرارات بانتظار موافقتك',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppTheme.slatePrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (onTapDecisions != null)
-                          TextButton(
-                            onPressed: onTapDecisions,
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppTheme.amberWarning,
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'عرض القرارات',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                                SizedBox(width: 4),
-                                Icon(Icons.arrow_forward_ios_rounded, size: 12),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                  _buildAlertBanner(context, pendingCount),
                 ],
 
                 // 3. Hero Card: Today's Sales (مبيعات اليوم)
-                Card(
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                  color: AppTheme.slatePrimary,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'مبيعات اليوم',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white70,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                '${metrics.salesCountToday} فواتير بيع',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          Money(metrics.totalSalesToday).formatted,
-                          style: const TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'المصروفات اليوم: ${Money(metrics.totalExpensesToday).formatted}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                _buildSalesHeroCard(context, metrics),
                 const SizedBox(height: 16),
 
                 // 4. Merchant Language Metrics Cards (المقبوض، ليا، عليا، الخزينة والبنك)
@@ -249,6 +126,45 @@ class OwnerPulseView extends StatelessWidget {
                   builder: (context, constraints) {
                     final isWide = constraints.maxWidth > 900;
                     final crossAxisCount = isWide ? 4 : 2;
+
+                    final cards = [
+                      KpiCard(
+                        label: 'المقبوض',
+                        value: Money(metrics.totalCollectionsToday).formatted,
+                        numericValue: metrics.totalCollectionsToday.toDouble(),
+                        valueFormatter: (t) => Money(t.round()).formatted,
+                        subtitle: 'إجمالي التحصيل اليوم',
+                        icon: AppIcons.credit,
+                        accentTone: AppTone.success,
+                      ),
+                      KpiCard(
+                        label: 'ليا',
+                        value: Money(metrics.totalReceivables).formatted,
+                        numericValue: metrics.totalReceivables.toDouble(),
+                        valueFormatter: (t) => Money(t.round()).formatted,
+                        subtitle: 'مستحقات عند العملاء',
+                        icon: AppIcons.wallet,
+                        accentTone: AppTone.info,
+                      ),
+                      KpiCard(
+                        label: 'عليا',
+                        value: Money(metrics.totalPayables).formatted,
+                        numericValue: metrics.totalPayables.toDouble(),
+                        valueFormatter: (t) => Money(t.round()).formatted,
+                        subtitle: 'مستحقات للموردين',
+                        icon: AppIcons.purchases,
+                        accentTone: AppTone.danger,
+                      ),
+                      KpiCard(
+                        label: 'عهد الورديات',
+                        value: Money(metrics.totalCashInDrawers).formatted,
+                        numericValue: metrics.totalCashInDrawers.toDouble(),
+                        valueFormatter: (t) => Money(t.round()).formatted,
+                        subtitle: 'عهد افتتاح الورديات المفتوحة',
+                        icon: AppIcons.treasury,
+                        accentTone: AppTone.warning,
+                      ),
+                    ];
 
                     return GridView.count(
                       crossAxisCount: crossAxisCount,
@@ -258,34 +174,8 @@ class OwnerPulseView extends StatelessWidget {
                       mainAxisSpacing: 12,
                       childAspectRatio: isWide ? 1.4 : 1.25,
                       children: [
-                        _buildMetricCard(
-                          title: 'المقبوض',
-                          subtitle: 'إجمالي التحصيل اليوم',
-                          amount: metrics.totalCollectionsToday,
-                          icon: Icons.payments_rounded,
-                          accentColor: AppTheme.emeraldAction,
-                        ),
-                        _buildMetricCard(
-                          title: 'ليا',
-                          subtitle: 'مستحقات عند العملاء',
-                          amount: metrics.totalReceivables,
-                          icon: Icons.account_balance_wallet_rounded,
-                          accentColor: const Color(0xFF0284C7),
-                        ),
-                        _buildMetricCard(
-                          title: 'عليا',
-                          subtitle: 'مستحقات للموردين',
-                          amount: metrics.totalPayables,
-                          icon: Icons.assignment_late_rounded,
-                          accentColor: AppTheme.roseDanger,
-                        ),
-                        _buildMetricCard(
-                          title: 'عهد الورديات',
-                          subtitle: 'عهد افتتاح الورديات المفتوحة',
-                          amount: metrics.totalCashInDrawers,
-                          icon: Icons.account_balance_rounded,
-                          accentColor: AppTheme.amberWarning,
-                        ),
+                        for (var i = 0; i < cards.length; i++)
+                          StaggeredEntrance(index: i + 1, child: cards[i]),
                       ],
                     );
                   },
@@ -298,74 +188,149 @@ class OwnerPulseView extends StatelessWidget {
     );
   }
 
-  Widget _buildMetricCard({
-    required String title,
-    required String subtitle,
-    required int amount,
-    required IconData icon,
-    required Color accentColor,
-  }) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.grey.shade200, width: 1),
+  Widget _buildAlertBanner(BuildContext context, int pendingCount) {
+    final semantic = AppSemanticColors.of(context);
+    final (accent, container) = AppTone.warning.resolveColors(context);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: container,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent.withValues(alpha: 0.4),
+          width: 1.5,
+        ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              AppIcons.warning,
+              color: accent,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'محتاج انتباهك',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: accent,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$pendingCount قرارات بانتظار موافقتك',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: semantic.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (onTapDecisions != null)
+            TextButton(
+              onPressed: onTapDecisions,
+              style: TextButton.styleFrom(
+                foregroundColor: accent,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'عرض القرارات',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(AppIcons.chevronForward, size: 12),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSalesHeroCard(BuildContext context, OwnerPulseMetrics metrics) {
+    final semantic = AppSemanticColors.of(context);
+
+    return StaggeredEntrance(
+      index: 0,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: semantic.successContainer,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(
+            color: semantic.success.withValues(alpha: 0.35),
+            width: 1.5,
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
                   child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.slatePrimary,
+                    'مبيعات اليوم',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: semantic.successOnContainer.withValues(alpha: 0.75),
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
+                    color: semantic.successOnContainer.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Icon(icon, size: 18, color: accentColor),
+                  child: Text(
+                    '${metrics.salesCountToday} فواتير بيع',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: semantic.successOnContainer,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
               ],
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  Money(amount).formatted,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: accentColor,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey.shade600,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+            const SizedBox(height: 12),
+            Text(
+              Money(metrics.totalSalesToday).formatted,
+              style: TextStyle(
+                fontSize: 32,
+                fontWeight: FontWeight.w900,
+                color: semantic.successOnContainer,
+                letterSpacing: 0.5,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'المصروفات اليوم: ${Money(metrics.totalExpensesToday).formatted}',
+              style: TextStyle(
+                fontSize: 12,
+                color: semantic.successOnContainer.withValues(alpha: 0.7),
+              ),
             ),
           ],
         ),

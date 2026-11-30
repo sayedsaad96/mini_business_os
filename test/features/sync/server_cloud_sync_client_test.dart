@@ -76,6 +76,32 @@ void main() {
       );
     });
 
+    test('posting bundles require authenticated transport and matching hash', () async {
+      final event = SyncEvent(
+        id: 'posting-event', merchantId: 'mer-1', branchId: 'branch-1',
+        entityType: 'posting_bundle', entityId: 'transaction-1', operation: 'insert',
+        payload: const {'payload_hash': 'original'}, createdAt: DateTime(2026, 1, 1),
+      );
+      var responseHash = 'different';
+      Future<Map<String, dynamic>> transport(Uri uri, {
+        String method = 'GET', Map<String, String> headers = const {}, Map<String, dynamic>? body,
+      }) async => uri.path.endsWith('/health')
+        ? {'ok': true, 'capabilities': ['posting_bundles_v2']}
+        : {'results': [{'id': event.id, 'ok': true, 'payload_hash': responseHash}]};
+      final anonymous = ServerCloudSyncClient(baseUrl: 'https://sync.example.com', transport: transport);
+      await anonymous.checkConnection();
+      expect(anonymous.supportsPostingBundles, isFalse);
+      final signedIn = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com', transport: transport,
+        authHeaders: () => {'Authorization': 'Bearer test-device'},
+      );
+      await signedIn.checkConnection();
+      expect(signedIn.supportsPostingBundles, isTrue);
+      await expectLater(signedIn.pushEvents([event]), throwsFormatException);
+      responseHash = 'original';
+      expect((await signedIn.pushEvents([event])).successfulEventIds, [event.id]);
+    });
+
     test('pushEvents splits large batches and acknowledges each', () async {
       final events = List.generate(120, (i) => _event('e$i'));
       final sizes = <int>[];

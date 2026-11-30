@@ -1,0 +1,116 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/database/migrations/database_migration_exception.dart';
+import '../../core/design/app_colors.dart';
+import '../../core/design/app_icons.dart';
+import '../../core/design/design_tokens.dart';
+import '../../core/di/injection.dart';
+import '../../features/activation/domain/repositories/activation_repository.dart';
+import '../app_theme.dart';
+import '../database_recovery_screen.dart';
+
+/// Splash / bootstrap screen that determines the activation state.
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  DatabaseMigrationException? _migrationFailure;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkInitialState();
+  }
+
+  Future<void> _checkInitialState() async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
+
+    try {
+      final isActivated = await getIt<ActivationRepository>().isDeviceActivated();
+      if (mounted) {
+        context.go(isActivated ? '/home' : '/activation');
+      }
+    } on DatabaseMigrationException catch (error) {
+      if (mounted) setState(() => _migrationFailure = error);
+    } catch (_) {
+      if (mounted) context.go('/activation');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final failure = _migrationFailure;
+    if (failure != null) return DatabaseRecoveryScreen(failure: failure);
+
+    final semantic = AppSemanticColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
+    return Scaffold(
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // Brand tile: rounded square with the store icon, soft halo.
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.0, end: 1.0),
+              duration: AppDurations.slow,
+              curve: AppCurves.emphasized,
+              builder: (context, t, child) {
+                return Opacity(
+                  opacity: t,
+                  child: Transform.scale(scale: 0.92 + 0.08 * t, child: child),
+                );
+              },
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  color: dark ? AppTheme.emeraldDark : AppTheme.emeraldAction,
+                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                  boxShadow: [
+                    BoxShadow(
+                      color: (dark ? AppTheme.emeraldDark : AppTheme.emeraldAction)
+                          .withValues(alpha: 0.25),
+                      blurRadius: 32,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: const Icon(AppIcons.store, size: 48, color: Colors.white),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              'Mini Business OS',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: semantic.textPrimary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'نظام التشغيل التجاري الخفيف',
+              style: TextStyle(color: semantic.textSecondary),
+            ),
+            const SizedBox(height: AppSpacing.xxl),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: dark ? AppTheme.emeraldDark : AppTheme.emeraldAction,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

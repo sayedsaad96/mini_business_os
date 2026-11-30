@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/core/money/invoice_tax.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
@@ -10,9 +13,11 @@ import 'package:mini_business_os/features/purchases/data/repositories/purchase_r
 import 'package:mini_business_os/features/purchases/domain/models/purchase_invoice.dart';
 import 'package:mini_business_os/features/purchases/domain/models/purchase_item.dart';
 import 'package:mini_business_os/features/purchases/domain/models/purchase_payment.dart';
+import 'package:mini_business_os/features/purchases/domain/repositories/purchase_repository.dart';
 import 'package:mini_business_os/features/reports/data/repositories/report_repository_impl.dart';
 import 'package:mini_business_os/features/sales/data/repositories/sale_repository_impl.dart';
 import '../../support/fixture_checkout_authorization.dart';
+import '../../support/fixture_expense_staff.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_invoice.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
@@ -26,7 +31,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    repository = PurchaseRepositoryImpl(db);
+    repository = PurchaseRepositoryImpl.forTesting(db);
 
     // Setup base merchant and branch
     await db.into(db.merchants).insert(
@@ -127,6 +132,39 @@ void main() {
   });
 
   group('PurchaseRepositoryImpl Integration Tests', () {
+    test('operational receipt posts one numbered bundle and retries safely', () async {
+      await expenseRepositoryForFixture(db, merchantId, branchId);
+      final purchases = getIt<PurchaseRepository>();
+      final now = DateTime.now();
+      final purchase = PurchaseInvoice(
+        id: 'operational-purchase', merchantId: merchantId, branchId: branchId,
+        invoiceNumber: '', supplierId: 'supp-1', subtotal: const Money(100),
+        totalAmount: const Money(100), remainingAmount: const Money(100),
+        paymentStatus: PurchasePaymentStatus.unpaid, createdAt: now, updatedAt: now,
+      );
+      final item = PurchaseItem(
+        id: 'operational-item', purchaseId: purchase.id, productId: 'prod-oil',
+        productName: 'Oil', unitId: 'unit-piece', unitName: 'Piece',
+        quantity: const Quantity(1), unitCost: const Money(100),
+        totalCost: const Money(100), createdAt: now,
+      );
+
+      await purchases.receivePurchase(purchase: purchase, items: [item], payments: []);
+      final outbox = await (db.select(db.syncOutbox)
+        ..where((row) => row.entityId.equals(purchase.id))).getSingle();
+      final bundle = jsonDecode(outbox.payload) as Map<String, dynamic>;
+      expect(bundle['action'], 'purchase.receive');
+      expect(bundle['documents'].single['number'], startsWith('P-'));
+      expect(bundle['effects']['purchase_items'], hasLength(1));
+      expect(bundle['effects']['stock_movements'], hasLength(1));
+      expect(bundle['effects']['party_transactions'], hasLength(1));
+      expect(await purchases.receivePurchase(purchase: purchase, items: [item], payments: []), purchase.id);
+      expect(await db.select(db.purchaseItems).get(), hasLength(1));
+      await expectLater(purchases.receivePurchase(
+        purchase: purchase.copyWith(notes: 'changed'), items: [item], payments: [],
+      ), throwsStateError);
+    });
+
     test('mixed purchase capitalizes net line cost after discount and tax extraction', () async {
       final now = DateTime.now();
       final purchase = PurchaseInvoice(

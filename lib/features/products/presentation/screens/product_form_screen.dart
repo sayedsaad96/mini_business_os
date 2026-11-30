@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -10,6 +12,8 @@ import '../../../../core/quantity/quantity_input.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../activation/domain/models/business_preset.dart';
 import '../../domain/models/category.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/product_packaging_unit.dart';
 import '../../domain/models/unit.dart';
@@ -143,29 +147,25 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Future<void> _submit() async {
     if (_merchantId == null || _branchId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يجب تفعيل الفرع أولاً')),
-      );
+      showAppSnackBar(context, 'يجب تفعيل الفرع أولاً', type: AppSnackBarType.warning);
       return;
     }
     if (widget.productToEdit != null &&
         (widget.productToEdit!.merchantId != _merchantId || widget.productToEdit!.branchId != _branchId)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('الصنف لا ينتمي إلى الفرع النشط')),
-      );
+      showAppSnackBar(context, 'الصنف لا ينتمي إلى الفرع النشط', type: AppSnackBarType.warning);
       return;
     }
     if (!_formKey.currentState!.validate()) return;
     if (_selectedBaseUnit == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى تحديد وحدة القياس الأساسية للصنف')),
+      showAppSnackBar(
+        context,
+        'يرجى تحديد وحدة القياس الأساسية للصنف',
+        type: AppSnackBarType.warning,
       );
       return;
     }
     if (_hasPackagingUnit && _selectedPackUnit == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى تحديد وحدة العبوة')),
-      );
+      showAppSnackBar(context, 'يرجى تحديد وحدة العبوة', type: AppSnackBarType.warning);
       return;
     }
 
@@ -236,15 +236,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم حفظ الصنف بنجاح في قاعدة البيانات')),
+        showAppSnackBar(
+          context,
+          'تم حفظ الصنف بنجاح في قاعدة البيانات',
+          type: AppSnackBarType.success,
         );
         context.pop();
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('حدث خطأ أثناء الحفظ: $e'), backgroundColor: AppTheme.roseDanger),
+        showAppSnackBar(
+          context,
+          'حدث خطأ أثناء الحفظ: $e',
+          type: AppSnackBarType.error,
         );
       }
     } finally {
@@ -254,16 +258,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     return BlocProvider.value(
       value: _productsCubit,
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.productToEdit == null ? 'إضافة صنف جديد' : 'تعديل الصنف'),
         ),
-      body: Directionality(
-        textDirection: TextDirection.rtl,
-        child: _isLoadingMeta
-            ? const Center(child: CircularProgressIndicator())
+      body: _isLoadingMeta
+            ? const LoadingView(items: 6)
             : SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
                 child: Center(
@@ -281,7 +284,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             decoration: const InputDecoration(
                               labelText: 'اسم الصنف (مطلوب) *',
                               hintText: 'مثال: خيط أبيض 40/2 تركي أو قماش ستان كحلي',
-                              prefixIcon: Icon(Icons.inventory_2_outlined),
+                              prefixIcon: Icon(AppIcons.products),
                             ),
                             validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال اسم الصنف' : null,
                           ),
@@ -295,14 +298,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                   decoration: const InputDecoration(
                                     labelText: 'الباركود (Barcode)',
                                     hintText: 'امسح بالباركود أو اتركه فارغاً',
-                                    prefixIcon: Icon(Icons.qr_code_scanner),
+                                    prefixIcon: Icon(AppIcons.qrCode),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               OutlinedButton.icon(
                                 onPressed: _generateBarcode,
-                                icon: const Icon(Icons.auto_awesome, size: 18),
+                                icon: const Icon(AppIcons.autoAwesome, size: 18),
                                 label: const Text('توليد تلقائي'),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -319,7 +322,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                   isExpanded: true,
                                   decoration: const InputDecoration(
                                     labelText: 'التصنيف / القسم',
-                                    prefixIcon: Icon(Icons.category_outlined),
+                                    prefixIcon: Icon(AppIcons.category),
                                   ),
                                   items: _categories.map((c) {
                                     return DropdownMenuItem(value: c, child: Text(c.name));
@@ -334,7 +337,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                   isExpanded: true,
                                   decoration: const InputDecoration(
                                     labelText: 'وحدة القياس الأساسية *',
-                                    prefixIcon: Icon(Icons.straighten),
+                                    prefixIcon: Icon(AppIcons.straighten),
                                   ),
                                   items: _units.map((u) {
                                     final scaleDesc = u.scale > 1 ? ' (كسرية)' : ' (صحيحة)';
@@ -358,7 +361,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                   decoration: const InputDecoration(
                                     labelText: 'سعر البيع الافتراضي *',
                                     hintText: '0.00',
-                                    prefixIcon: Icon(Icons.payments_outlined),
+                                    prefixIcon: Icon(AppIcons.credit),
                                   ),
                                   validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال سعر البيع' : null,
                                 ),
@@ -371,7 +374,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                   decoration: const InputDecoration(
                                     labelText: 'سعر التكلفة والشراء *',
                                     hintText: '0.00',
-                                    prefixIcon: Icon(Icons.shopping_bag_outlined),
+                                    prefixIcon: Icon(AppIcons.cart),
                                   ),
                                   validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال التكلفة' : null,
                                 ),
@@ -384,7 +387,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                   decoration: const InputDecoration(
                                     labelText: 'أقل سعر بيع مسموح (اختياري)',
                                     hintText: '0.00',
-                                    prefixIcon: Icon(Icons.gavel_outlined),
+                                    prefixIcon: Icon(AppIcons.price),
                                   ),
                                 ),
                               ),
@@ -402,7 +405,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 labelText: 'كمية الرصيد الافتتاحي (اختياري)',
                                 hintText: 'مثال: 100 أو 45.500',
                                 helperText: 'سيتم إنشاء حركة مخزون افتتاحية وتسجيل الرصيد بالفرع التشغيلي تلقائياً',
-                                prefixIcon: const Icon(Icons.warehouse_outlined),
+                                prefixIcon: const Icon(AppIcons.inventory),
                                 suffixText: _selectedBaseUnit?.name ?? '',
                               ),
                             ),
@@ -416,7 +419,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             title: const Text('إضافة وحدة بيع وتعبئة كبرى (كرتونة / علبة / دستة / ثوب)'),
                             subtitle: const Text('تتيح بيع الصنف بوحدة كبرى مع التحويل التلقائي للوحدة الأساسية'),
                             value: _hasPackagingUnit,
-                            activeThumbColor: AppTheme.emeraldAction,
+                            activeThumbColor: semantic.success,
                             onChanged: (val) => setState(() => _hasPackagingUnit = val),
                           ),
                           if (_hasPackagingUnit) ...[
@@ -424,9 +427,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                               padding: const EdgeInsets.all(16),
                               margin: const EdgeInsets.only(top: 8),
                               decoration: BoxDecoration(
-                                color: AppTheme.emeraldLight.withValues(alpha: 0.5),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: AppTheme.emeraldAction.withValues(alpha: 0.3)),
+                                color: semantic.successContainer,
+                                borderRadius: BorderRadius.circular(AppRadius.md),
+                                border: Border.all(color: semantic.success.withValues(alpha: 0.3)),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -489,14 +492,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           ],
                           const SizedBox(height: 32),
 
-                          ElevatedButton(
+                          FilledButton.icon(
                             onPressed: _isSaving ? null : _submit,
-                            style: ElevatedButton.styleFrom(
+                            style: FilledButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 16),
                             ),
-                            child: _isSaving
-                                ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                                : const Text('حفظ الصنف والبيانات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            icon: _isSaving
+                                ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(AppIcons.save),
+                            label: const Text('حفظ الصنف والبيانات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                           ),
                         ],
                       ),
@@ -504,15 +508,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ),
               ),
-      ),
     ),
   );
   }
 
   Widget _buildSectionTitle(String title) {
+    final semantic = AppSemanticColors.of(context);
     return Text(
       title,
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: semantic.textPrimary),
     );
   }
 }

@@ -24,6 +24,8 @@ abstract class ShiftRepository {
     required String shiftId,
     required Money actualCash,
     String? closingNotes,
+    String? approvalId,
+    String? sessionId,
   });
 
   /// Retrieves past shifts history for the branch.

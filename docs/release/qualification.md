@@ -28,6 +28,10 @@ artifacts to its run.
 | `android-signing` | `MBOS_ANDROID_APPLICATION_ID`, `MBOS_ANDROID_CERTIFICATE_SHA256` | `MBOS_ANDROID_KEYSTORE_B64`, `MBOS_ANDROID_STORE_PASSWORD`, `MBOS_ANDROID_KEY_ALIAS`, `MBOS_ANDROID_KEY_PASSWORD` |
 | `windows-signing` | `MBOS_WINDOWS_CERTIFICATE_SHA256`, `MBOS_WINDOWS_TIMESTAMP_URL` | `MBOS_WINDOWS_PFX_B64`, `MBOS_WINDOWS_PFX_PASSWORD` |
 
+Set `MBOS_SERVER_URL` in both signing environments to the approved HTTPS
+candidate backend. The workflow passes the URL to the Flutter build so the
+installed candidate can reach activation and sync during qualification.
+
 Use the owner-approved package ID and certificate fingerprints. Use the Android
 key that signs the build artifacts. With Play App Signing, also verify the
 certificate on the installed build from the Play test track. Keep the private
@@ -40,8 +44,8 @@ installed Android SDK build-tools directory before running verification.
 
 ```powershell
 flutter pub get --enforce-lockfile
-flutter build appbundle --release
-flutter build apk --release
+flutter build appbundle --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL"
+flutter build apk --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL"
 ./tool/release/verify-android.ps1 `
   -Apk build/app/outputs/flutter-apk/app-release.apk `
   -Bundle build/app/outputs/bundle/release/app-release.aab
@@ -58,7 +62,7 @@ key provider using the Windows certificate store, make the approved signing key
 available in the current user store and run the local script on that runner.
 
 ```powershell
-flutter build windows --release
+flutter build windows --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL"
 ./tool/release/sign-windows.ps1 `
   -Executable build/windows/x64/runner/Release/mini_business_os.exe
 ```

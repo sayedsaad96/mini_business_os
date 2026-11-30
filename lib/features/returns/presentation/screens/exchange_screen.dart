@@ -2,9 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/motion/motion.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/models/checkout_approval_required.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
@@ -117,10 +123,6 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (sheetContext) {
         return _ProductSearchSheet(
           merchantId: _merchantId!,
@@ -139,54 +141,46 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
     return BlocConsumer<ExchangeCubit, ExchangeState>(
       listener: (context, state) {
         if (state.errorMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.errorMessage!),
-              backgroundColor: AppTheme.roseDanger,
-            ),
-          );
+          showAppSnackBar(context, state.errorMessage!, type: AppSnackBarType.error);
         }
         if (state.isSuccess) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('تم إتمام عملية الاستبدال وتحديث المخزون بنجاح'),
-              backgroundColor: AppTheme.emeraldAction,
-            ),
-          );
+          showAppSnackBar(context, 'تم إتمام عملية الاستبدال وتحديث المخزون بنجاح', type: AppSnackBarType.success);
           context.pop(true);
         }
       },
       builder: (context, state) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            appBar: AppBar(
-              title: const Text(
-                'عملية استبدال أصناف (Exchange)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'عملية استبدال أصناف (Exchange)',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
-            body: state.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 680),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildPartyHeader(state),
-                            const SizedBox(height: 16),
-                            _buildReturnedSection(context, state),
-                            const SizedBox(height: 16),
-                            _buildReplacementSection(context, state),
-                            const SizedBox(height: 16),
-                            _buildFinancialDeltaCard(context, state),
-                            const SizedBox(height: 24),
-                            _buildSubmitButton(context, state),
-                            const SizedBox(height: 24),
-                          ],
+          ),
+          body: AppSwitcher(
+            child: state.isLoading
+                ? const LoadingView(items: 6, key: ValueKey('exchange-loading'))
+                : KeyedSubtree(
+                    key: const ValueKey('exchange-content'),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 680),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              StaggeredEntrance(index: 0, child: _buildPartyHeader(state)),
+                              const SizedBox(height: 16),
+                              StaggeredEntrance(index: 1, child: _buildReturnedSection(context, state)),
+                              const SizedBox(height: 16),
+                              StaggeredEntrance(index: 2, child: _buildReplacementSection(context, state)),
+                              const SizedBox(height: 16),
+                              StaggeredEntrance(index: 3, child: _buildFinancialDeltaCard(context, state)),
+                              const SizedBox(height: 24),
+                              _buildSubmitButton(context, state),
+                              const SizedBox(height: 24),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -198,29 +192,30 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
   }
 
   Widget _buildPartyHeader(ExchangeState state) {
+    final semantic = AppSemanticColors.of(context);
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(
           children: [
-            const CircleAvatar(
-              backgroundColor: Color(0xFFEFF6FF),
-              child: Icon(Icons.swap_horiz_rounded, color: Color(0xFF2563EB)),
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: semantic.infoContainer,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Icon(AppIcons.exchange, color: semantic.info),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('استبدال صنف بآخر مع تسوية الفارق المالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  Text('استبدال صنف بآخر مع تسوية الفارق المالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
                   Text(
                     'العميل: ${state.customerName ?? 'عميل نقدي'}',
-                    style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                    style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                   ),
                 ],
               ),
@@ -232,15 +227,11 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
   }
 
   Widget _buildReturnedSection(BuildContext context, ExchangeState state) {
+    final semantic = AppSemanticColors.of(context);
     final cubit = context.read<ExchangeCubit>();
     final returnedItems = state.cart.returnedItems;
 
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFCBD5E1)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -252,31 +243,32 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
               spacing: 8,
               runSpacing: 6,
               children: [
-                const Row(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.arrow_circle_down_rounded, color: AppTheme.roseDanger, size: 20),
-                    SizedBox(width: 6),
+                    Icon(AppIcons.returns, color: semantic.danger, size: 20),
+                    const SizedBox(width: 6),
                     Text(
                       '١. الأصناف المرتجعة المستلمة',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                     ),
                   ],
                 ),
                 Text(
                   'الإجمالي: ${state.cart.returnTotal.formatted}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.roseDanger, fontSize: 14),
+                  style: TextStyle(fontWeight: FontWeight.bold, color: semantic.danger, fontSize: 14),
                 ),
                 if (state.cart.returnTax.isPositive)
-                  Text('تشمل ضريبة ${state.cart.returnTax.formatted}'),
+                  Text('تشمل ضريبة ${state.cart.returnTax.formatted}', style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
               ],
             ),
             const Divider(height: 20),
             if (returnedItems.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
-                child: Center(
-                  child: Text('لا توجد أصناف مرتجعة محددة', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
+                child: EmptyStateView(
+                  icon: AppIcons.returns,
+                  title: 'لا توجد أصناف مرتجعة محددة',
                 ),
               )
             else
@@ -295,7 +287,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                            Text(item.productName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
                             if (item.sourceInvoiceItemId != null)
                               ReturnQuantityButton(
                                 quantity: item.quantity,
@@ -307,7 +299,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                             else
                               Text(
                                 '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
-                                style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                               ),
                             const SizedBox(height: 4),
                             Wrap(
@@ -317,7 +309,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                                 ChoiceChip(
                                   label: const Text('صالح للبيع', style: TextStyle(fontSize: 10)),
                                   selected: !isDamaged,
-                                  selectedColor: AppTheme.emeraldLight,
+                                  selectedColor: semantic.successContainer,
                                   visualDensity: VisualDensity.compact,
                                   onSelected: (_) {
                                     cubit.toggleReturnedItemCondition(index, ReturnCondition.resaleable);
@@ -326,7 +318,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                                 ChoiceChip(
                                   label: const Text('تالف / هالك', style: TextStyle(fontSize: 10)),
                                   selected: isDamaged,
-                                  selectedColor: AppTheme.roseLight,
+                                  selectedColor: semantic.dangerContainer,
                                   visualDensity: VisualDensity.compact,
                                   onSelected: (_) {
                                     cubit.toggleReturnedItemCondition(index, ReturnCondition.damaged);
@@ -339,11 +331,11 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                       ),
                       Text(
                         item.totalAmount.formatted,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
                       ),
                       const SizedBox(width: 8),
                       IconButton(
-                        icon: const Icon(Icons.delete_outline, color: AppTheme.roseDanger, size: 20),
+                        icon: Icon(AppIcons.delete, color: semantic.danger, size: 20),
                         onPressed: () => cubit.removeReturnedItem(index),
                       ),
                     ],
@@ -357,15 +349,11 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
   }
 
   Widget _buildReplacementSection(BuildContext context, ExchangeState state) {
+    final semantic = AppSemanticColors.of(context);
     final cubit = context.read<ExchangeCubit>();
     final replacementItems = state.cart.replacementItems;
 
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFCBD5E1)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -377,20 +365,20 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
               spacing: 8,
               runSpacing: 6,
               children: [
-                const Row(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.arrow_circle_up_rounded, color: AppTheme.emeraldAction, size: 20),
-                    SizedBox(width: 6),
+                    Icon(AppIcons.cart, color: semantic.success, size: 20),
+                    const SizedBox(width: 6),
                     Text(
                       '٢. الأصناف البديلة الجديدة',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                     ),
                   ],
                 ),
                 Text(
                   'الإجمالي: ${state.cart.replacementTotal.formatted}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.emeraldAction, fontSize: 14),
+                  style: TextStyle(fontWeight: FontWeight.bold, color: semantic.success, fontSize: 14),
                 ),
               ],
             ),
@@ -398,8 +386,9 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
             if (replacementItems.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
-                child: Center(
-                  child: Text('يرجى اختيار صنف بديل من الكتالوج', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
+                child: EmptyStateView(
+                  icon: AppIcons.cart,
+                  title: 'يرجى اختيار صنف بديل من الكتالوج',
                 ),
               )
             else
@@ -417,10 +406,10 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                            Text(item.productName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
                             Text(
                               'سعر البيع: ${item.unitPrice.formatted} • ${item.unitName}',
-                              style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                             ),
                           ],
                         ),
@@ -428,14 +417,14 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                       // Qty controls
                       Container(
                         decoration: BoxDecoration(
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                          border: Border.all(color: semantic.cardBorder),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: const Icon(Icons.remove, size: 14),
+                              icon: Icon(AppIcons.remove, size: 14, color: semantic.textSecondary),
                               visualDensity: VisualDensity.compact,
                               onPressed: item.quantity.toDouble() > 1
                                   ? () {
@@ -451,11 +440,11 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                               padding: const EdgeInsets.symmetric(horizontal: 6),
                               child: Text(
                                 item.quantity.toDisplayString(),
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: semantic.textPrimary),
                               ),
                             ),
                             IconButton(
-                              icon: const Icon(Icons.add, size: 14),
+                              icon: Icon(AppIcons.add, size: 14, color: semantic.textSecondary),
                               visualDensity: VisualDensity.compact,
                               onPressed: () {
                                 final newRaw = item.quantity.rawValue + (1 * item.quantity.scale);
@@ -471,11 +460,11 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                       const SizedBox(width: 12),
                       Text(
                         item.totalPrice.formatted,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.emeraldAction),
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.success),
                       ),
                       const SizedBox(width: 6),
                       IconButton(
-                        icon: const Icon(Icons.delete_outline, color: AppTheme.roseDanger, size: 20),
+                        icon: Icon(AppIcons.delete, color: semantic.danger, size: 20),
                         onPressed: () => cubit.removeReplacementItem(index),
                       ),
                     ],
@@ -484,10 +473,9 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
               ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              icon: const Icon(Icons.add, size: 18),
+              icon: const Icon(AppIcons.add, size: 18),
               label: const Text('إضافة صنف بديل من الكتالوج'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.slatePrimary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () => _showAddProductSheet(context),
@@ -499,30 +487,31 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
   }
 
   Widget _buildFinancialDeltaCard(BuildContext context, ExchangeState state) {
+    final semantic = AppSemanticColors.of(context);
     final cubit = context.read<ExchangeCubit>();
     final netDiff = state.cart.netDifference; // replacementTotal - returnTotal
     final isCustomerPays = netDiff.minorUnits > 0;
     final isRefundToCustomer = netDiff.minorUnits < 0;
     final hasSelectedAccount = state.moneyAccounts.any((account) => account.id == state.selectedMoneyAccountId);
 
-    Color cardBg = const Color(0xFFF8FAFC);
-    Color borderColor = const Color(0xFFCBD5E1);
+    Color cardBg = semantic.cardBackground;
+    Color borderColor = semantic.cardBorder;
     String titleText = 'استبدال متكافئ (بدون فارق نقدي)';
     String valueText = '0.00 ج.م';
-    Color valueColor = AppTheme.slatePrimary;
+    Color valueColor = semantic.textPrimary;
 
     if (isCustomerPays) {
-      cardBg = const Color(0xFFF0FDF4);
-      borderColor = const Color(0xFF86EFAC);
+      cardBg = semantic.successContainer;
+      borderColor = semantic.success;
       titleText = 'مبلغ مطلوب تحصيله من العميل (فارق)';
       valueText = '+${netDiff.formatted}';
-      valueColor = AppTheme.emeraldAction;
+      valueColor = semantic.success;
     } else if (isRefundToCustomer) {
-      cardBg = const Color(0xFFFFFBEB);
-      borderColor = const Color(0xFFFDE68A);
+      cardBg = semantic.warningContainer;
+      borderColor = semantic.warning;
       titleText = 'مبلغ مسترد للعميل من المحل (فارق)';
       valueText = '-${netDiff.abs().formatted}';
-      valueColor = AppTheme.amberWarning;
+      valueColor = semantic.warning;
     }
 
     return Card(
@@ -546,9 +535,9 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('٣. صافي الفارق المالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    Text('٣. صافي الفارق المالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary)),
                     const SizedBox(height: 2),
-                    Text(titleText, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                    Text(titleText, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
                   ],
                 ),
                 Text(
@@ -561,12 +550,12 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
               const SizedBox(height: 8),
               Text(
                 'مبلغ مسدد من مديونية الفاتورة الأصلية: ${state.cart.sourceDebtApplied.formatted}',
-                style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
               ),
             ],
             if (isCustomerPays) ...[
               const Divider(height: 20),
-              const Text('طريقة دفع الفارق:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              Text('طريقة دفع الفارق:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.textPrimary)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -610,7 +599,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
             ],
             if (!netDiff.isZero && !hasSelectedAccount) ...[
               const SizedBox(height: 8),
-              const Text('يرجى اختيار خزينة لتسوية الفارق', style: TextStyle(color: AppTheme.roseDanger, fontSize: 12)),
+              Text('يرجى اختيار خزينة لتسوية الفارق', style: TextStyle(color: semantic.danger, fontSize: 12)),
             ],
           ],
         ),
@@ -630,21 +619,19 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
 
     return SizedBox(
       height: 48,
-      child: ElevatedButton.icon(
+      child: FilledButton.icon(
         icon: state.isSubmitting
-            ? const SizedBox(
+            ? SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                child: CircularProgressIndicator(color: Theme.of(context).colorScheme.onPrimary, strokeWidth: 2),
               )
-            : const Icon(Icons.sync_alt_rounded),
+            : const Icon(AppIcons.exchange),
         label: Text(
           state.isSubmitting ? 'جاري تنفيذ الاستبدال...' : 'إتمام عملية الاستبدال وتحديث المخزون',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
         ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppTheme.emeraldAction,
-          foregroundColor: Colors.white,
+        style: FilledButton.styleFrom(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
         onPressed: canSubmit
@@ -704,68 +691,86 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Container(
-        height: MediaQuery.of(context).size.height * 0.75,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('اختيار صنف بديل من الكتالوج', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
-              ],
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.75,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('اختيار صنف بديل من الكتالوج', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              IconButton(icon: const Icon(AppIcons.close), onPressed: () => Navigator.pop(context)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _searchController,
+            decoration: InputDecoration(
+              hintText: 'ابحث باسم المنتج أو الباركود...',
+              prefixIcon: const Icon(AppIcons.search),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'ابحث باسم المنتج أو الباركود...',
-                prefixIcon: const Icon(Icons.search),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              onChanged: (val) => _loadProducts(val),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
+            onChanged: (val) => _loadProducts(val),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: AppSwitcher(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const LoadingView(items: 6, key: ValueKey('exchange-sheet-loading'))
                   : _products.isEmpty
-                      ? const Center(child: Text('لا توجد أصناف مطابقة'))
-                      : ListView.separated(
-                          itemCount: _products.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final product = _products[index];
-                            return ListTile(
-                              leading: const CircleAvatar(
-                                backgroundColor: Color(0xFFF1F5F9),
-                                child: Icon(Icons.inventory_2_outlined, color: AppTheme.slatePrimary, size: 20),
-                              ),
-                              title: Text(product.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                              subtitle: Text(
-                                '${product.barcode ?? ''} • وحدة: ${product.baseUnit.name}',
-                                style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                              ),
-                              trailing: Text(
-                                product.defaultSellingPrice.formatted,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                  color: AppTheme.emeraldAction,
-                                ),
-                              ),
-                              onTap: () => widget.onProductSelected(product),
-                            );
-                          },
+                      ? const KeyedSubtree(
+                          key: ValueKey('exchange-sheet-empty'),
+                          child: EmptyStateView(
+                            icon: AppIcons.search,
+                            title: 'لا توجد أصناف مطابقة',
+                          ),
+                        )
+                      : KeyedSubtree(
+                          key: const ValueKey('exchange-sheet-list'),
+                          child: _buildProductList(),
                         ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildProductList() {
+    final semantic = AppSemanticColors.of(context);
+    return ListView.separated(
+      itemCount: _products.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (context, index) {
+        final product = _products[index];
+        return ListTile(
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: semantic.innerTile,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Icon(AppIcons.products, color: semantic.textSecondary, size: 20),
+          ),
+          title: Text(product.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
+          subtitle: Text(
+            '${product.barcode ?? ''} • وحدة: ${product.baseUnit.name}',
+            style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+          ),
+          trailing: Text(
+            product.defaultSellingPrice.formatted,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+              color: semantic.success,
+            ),
+          ),
+          onTap: () => widget.onProductSelected(product),
+        );
+      },
     );
   }
 }

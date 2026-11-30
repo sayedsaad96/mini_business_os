@@ -792,6 +792,62 @@ void main() {
     expect(await db.select(db.expenses).get(), isEmpty);
   });
 
+  test('shift variance checks allow the owner to reconcile a legacy unassigned drawer', () async {
+    final owner = await createStaff(UserRole.owner);
+    final cashier = await createStaff(UserRole.cashier);
+    await db.into(db.cashShifts).insert(CashShiftsCompanion.insert(
+      id: 'legacy-shift', merchantId: 'merchant', branchId: 'branch',
+      shiftNumber: 1, openedAt: DateTime.now(), openingCash: 1000,
+    ));
+    await expectLater(getIt<StaffAuthService>().switchActiveUser(userId: cashier, pin: '2481'),
+      throwsA(isA<StaffHandoffBlocked>()));
+    await enter(owner);
+    final closed = await getIt<ShiftRepository>().closeShift(
+      shiftId: 'legacy-shift', actualCash: const Money(1000),
+    );
+    expect(closed.variance, Money.zero());
+    expect(closed.userId, owner);
+    expect(closed.deviceId, 'device');
+  });
+
+  test('shift variance limit is inclusive and applies to surplus', () async {
+    final cashier = await createStaff(UserRole.cashier);
+    await enter(cashier);
+    final shifts = getIt<ShiftRepository>();
+    final first = await shifts.openShift(merchantId: 'merchant', branchId: 'branch', openingCash: const Money(50000));
+    final closed = await shifts.closeShift(shiftId: first.id, actualCash: const Money(60000));
+    expect(closed.variance!.minorUnits, 10000);
+    final second = await shifts.openShift(merchantId: 'merchant', branchId: 'branch', openingCash: const Money(50000));
+    final review = await _postingReview(() async { await shifts.closeShift(shiftId: second.id, actualCash: const Money(60001)); });
+    expect(review.request.shiftCloseTerms!.amountMinor, 10001);
+    expect((await shifts.getActiveShift('branch'))!.variance!.minorUnits, 10001);
+  });
+
+  test('shift variance requires an authenticated matching approval and freezes the drawer', () async {
+    await seedExpenseAccount('drawer', type: 'cash');
+    final manager = await createStaff(UserRole.manager, pin: '9062');
+    final cashier = await createStaff(UserRole.cashier);
+    await enter(cashier);
+    final shifts = getIt<ShiftRepository>();
+    final shift = await shifts.openShift(merchantId: 'merchant', branchId: 'branch', openingCash: const Money(50000));
+    final review = await _postingReview(() async { await shifts.closeShift(shiftId: shift.id, actualCash: const Money(35000)); });
+    expect(review.requiredRole, UserRole.manager);
+    final pending = await shifts.getActiveShift('branch');
+    expect(pending!.variance!.minorUnits, -15000);
+    expect(pending.status.toDbString(), 'close_pending_approval');
+    await expectLater(
+      getIt<StaffAuthService>().switchActiveUser(userId: manager, pin: '9062'),
+      throwsA(isA<StaffHandoffBlocked>()),
+    );
+    await expectLater(shifts.openShift(merchantId: 'merchant', branchId: 'branch', openingCash: const Money(0)), throwsStateError);
+    await expectLater(getIt<ExpenseRepository>().recordExpense(expenseDraft(amount: 100, accountId: 'drawer').copyWith(paymentMethod: 'cash')), throwsStateError);
+    final grant = await approve(review);
+    await expectLater(shifts.closeShift(shiftId: shift.id, actualCash: const Money(36000), approvalId: grant), throwsStateError);
+    final closed = await shifts.closeShift(shiftId: shift.id, actualCash: const Money(35000), approvalId: grant, sessionId: review.context.sessionId);
+    expect(closed.isClosed, isTrue);
+    expect(closed.variance!.minorUnits, -15000);
+  });
+
   test('opening a shift binds it to the current operator and allows a cash expense', () async {
     await seedExpenseAccount('drawer', type: 'cash');
     final shifts = getIt<ShiftRepository>();
@@ -2007,6 +2063,8 @@ void main() {
     expect(voucher.allocated, const Money(1000));
     expect(voucher.refunded, const Money(300));
     expect(voucher.unallocated, Money.zero());
+    final closing = await shifts.calculateShiftSummary(shift.id);
+    await shifts.closeShift(shiftId: shift.id, actualCash: closing.expectedCash);
     final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
     await enter(owner, pin: '9062');
     await getIt<BackupDeserializer>().restore(backup);
@@ -2381,6 +2439,7 @@ void main() {
     expect(voucher.allocated, const Money(1150));
     expect(voucher.refunded, const Money(350));
     expect(voucher.unallocated, Money.zero());
+    await shifts.closeShift(shiftId: shift.id, actualCash: after.expectedCash);
     final backup = await BackupSerializer(db).serialize(merchantId: 'merchant');
     await enter(owner, pin: '9062');
     await getIt<BackupDeserializer>().restore(backup);

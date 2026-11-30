@@ -2,11 +2,17 @@ import '../../../../core/money/money.dart';
 
 enum ShiftStatus {
   open,
-  closed;
+  closed,
+  closePendingApproval;
 
-  String toDbString() => name;
+  String toDbString() => this == ShiftStatus.closePendingApproval
+      ? 'close_pending_approval'
+      : name;
 
   static ShiftStatus fromDbString(String val) {
+    if (val == 'close_pending_approval') {
+      return ShiftStatus.closePendingApproval;
+    }
     return ShiftStatus.values.firstWhere(
       (s) => s.name == val,
       orElse: () => ShiftStatus.open,
@@ -17,6 +23,8 @@ enum ShiftStatus {
     switch (this) {
       case ShiftStatus.open:
         return 'مفتوحة (جارية)';
+      case ShiftStatus.closePendingApproval:
+        return 'بانتظار الموافقة';
       case ShiftStatus.closed:
         return 'مقفلة';
     }

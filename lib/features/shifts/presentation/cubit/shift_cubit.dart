@@ -1,4 +1,7 @@
+import '../../../auth/domain/models/posting_approval_required.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../../../core/money/money.dart';
 import '../../domain/models/cash_shift.dart';
 import '../../domain/repositories/shift_repository.dart';
@@ -12,7 +15,13 @@ class ShiftCubit extends Cubit<ShiftState> {
 
   Future<void> loadActiveShift({required String branchId}) async {
     _branchId = branchId;
-    emit(state.copyWith(isLoading: true, errorMessage: null, clearJustClosedShift: true));
+    emit(
+      state.copyWith(
+        isLoading: true,
+        errorMessage: null,
+        clearJustClosedShift: true,
+      ),
+    );
 
     try {
       final active = await _shiftRepo.getActiveShift(branchId);
@@ -20,22 +29,31 @@ class ShiftCubit extends Cubit<ShiftState> {
 
       if (active != null) {
         final summary = await _shiftRepo.calculateShiftSummary(active.id);
-        emit(state.copyWith(
-          isLoading: false,
-          activeShift: active,
-          summary: summary,
-          history: history,
-        ));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            activeShift: active,
+            summary: summary,
+            history: history,
+          ),
+        );
       } else {
-        emit(state.copyWith(
-          isLoading: false,
-          clearActiveShift: true,
-          clearSummary: true,
-          history: history,
-        ));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            clearActiveShift: true,
+            clearSummary: true,
+            history: history,
+          ),
+        );
       }
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'تعذر تحميل بيانات الوردية: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: 'تعذر تحميل بيانات الوردية: $e',
+        ),
+      );
     }
   }
 
@@ -60,15 +78,22 @@ class ShiftCubit extends Cubit<ShiftState> {
       final summary = await _shiftRepo.calculateShiftSummary(opened.id);
       final history = await _shiftRepo.getShiftsHistory(branchId: branchId);
 
-      emit(state.copyWith(
-        isSubmitting: false,
-        activeShift: opened,
-        summary: summary,
-        history: history,
-      ));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          activeShift: opened,
+          summary: summary,
+          history: history,
+        ),
+      );
       return true;
     } catch (e) {
-      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل بدء الوردية: $e'));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          errorMessage: 'فشل بدء الوردية: $e',
+        ),
+      );
       return false;
     }
   }
@@ -77,7 +102,9 @@ class ShiftCubit extends Cubit<ShiftState> {
     if (state.activeShift == null) return;
 
     try {
-      final summary = await _shiftRepo.calculateShiftSummary(state.activeShift!.id);
+      final summary = await _shiftRepo.calculateShiftSummary(
+        state.activeShift!.id,
+      );
       emit(state.copyWith(summary: summary));
     } catch (e) {
       emit(state.copyWith(errorMessage: 'تعذر تحديث إجماليات الوردية: $e'));
@@ -87,31 +114,59 @@ class ShiftCubit extends Cubit<ShiftState> {
   Future<CashShift?> closeShift({
     required Money actualCash,
     String? closingNotes,
+    Future<String?> Function(PostingApprovalRequired)? requestApproval,
   }) async {
     if (state.activeShift == null) return null;
 
     emit(state.copyWith(isSubmitting: true, errorMessage: null));
 
     try {
-      final closed = await _shiftRepo.closeShift(
-        shiftId: state.activeShift!.id,
-        actualCash: actualCash,
-        closingNotes: closingNotes,
-      );
+      Future<CashShift> post({String? approvalId, String? sessionId}) =>
+          _shiftRepo.closeShift(
+            shiftId: state.activeShift!.id,
+            actualCash: actualCash,
+            closingNotes: closingNotes,
+            approvalId: approvalId,
+            sessionId: sessionId,
+          );
+      CashShift closed;
+      try {
+        closed = await post();
+      } on PostingApprovalRequired catch (review) {
+        final id = await requestApproval?.call(review);
+        if (id == null) {
+          final active = await _shiftRepo.getActiveShift(
+            state.activeShift!.branchId,
+          );
+          emit(state.copyWith(isSubmitting: false, activeShift: active));
+          return null;
+        }
+        closed = await post(
+          approvalId: id,
+          sessionId: review.context.sessionId,
+        );
+      }
 
       final branchId = _branchId ?? closed.branchId;
       final history = await _shiftRepo.getShiftsHistory(branchId: branchId);
 
-      emit(state.copyWith(
-        isSubmitting: false,
-        clearActiveShift: true,
-        clearSummary: true,
-        justClosedShift: closed,
-        history: history,
-      ));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          clearActiveShift: true,
+          clearSummary: true,
+          justClosedShift: closed,
+          history: history,
+        ),
+      );
       return closed;
     } catch (e) {
-      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل إقفال الوردية: $e'));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          errorMessage: 'فشل إقفال الوردية: $e',
+        ),
+      );
       return null;
     }
   }

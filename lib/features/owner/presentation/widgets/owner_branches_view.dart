@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/branch_pulse_summary.dart';
 import '../../domain/models/data_freshness.dart';
@@ -17,6 +20,7 @@ class OwnerBranchesView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     if (branches.isEmpty) {
       return Center(
         child: Padding(
@@ -25,16 +29,16 @@ class OwnerBranchesView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.storefront_outlined,
+                AppIcons.store,
                 size: 64,
-                color: Colors.grey.shade400,
+                color: semantic.textFaint,
               ),
               const SizedBox(height: 16),
               Text(
                 'لا توجد فروع مسجلة',
                 style: TextStyle(
                   fontSize: 16,
-                  color: Colors.grey.shade600,
+                  color: semantic.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -58,22 +62,19 @@ class OwnerBranchesView extends StatelessWidget {
                 isOnline: isOnline,
               );
 
-        final statusColor = branch.isLocalOnly
-            ? AppTheme.slatePrimary
+        final tone = branch.isLocalOnly
+            ? AppTone.neutral
             : isOnline
-            ? AppTheme.emeraldAction
-            : AppTheme.roseDanger;
+            ? AppTone.success
+            : AppTone.danger;
+        final (statusColor, statusContainer) = tone.resolveColors(context);
         return Card(
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: Colors.grey.shade200, width: 1),
-          ),
           child: InkWell(
             onTap: onBranchSelected != null
                 ? () => onBranchSelected!(branch.branchId)
                 : null,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -89,25 +90,23 @@ class OwnerBranchesView extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: AppTheme.slatePrimary.withValues(
-                                  alpha: 0.06,
-                                ),
+                                color: semantic.innerTile,
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: const Icon(
-                                Icons.storefront_rounded,
+                              child: Icon(
+                                AppIcons.store,
                                 size: 20,
-                                color: AppTheme.slatePrimary,
+                                color: semantic.textSecondary,
                               ),
                             ),
                             const SizedBox(width: 10),
                             Flexible(
                               child: Text(
                                 branch.branchName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
-                                  color: AppTheme.slatePrimary,
+                                  color: semantic.textPrimary,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -122,7 +121,7 @@ class OwnerBranchesView extends StatelessWidget {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.1),
+                            color: statusContainer,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
@@ -170,23 +169,23 @@ class OwnerBranchesView extends StatelessWidget {
                               'مبيعات اليوم',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.grey.shade600,
+                                color: semantic.textSecondary,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               Money(branch.salesToday).formatted,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: AppTheme.slatePrimary,
+                                color: semantic.textPrimary,
                               ),
                             ),
                             Text(
                               '${branch.salesCountToday} فاتورة',
                               style: TextStyle(
                                 fontSize: 11,
-                                color: Colors.grey.shade500,
+                                color: semantic.textFaint,
                               ),
                             ),
                           ],
@@ -200,7 +199,7 @@ class OwnerBranchesView extends StatelessWidget {
                               'حالة الوردية',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.grey.shade600,
+                                color: semantic.textSecondary,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -212,8 +211,8 @@ class OwnerBranchesView extends StatelessWidget {
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: branch.hasActiveShift
-                                    ? AppTheme.emeraldAction
-                                    : Colors.grey.shade600,
+                                    ? semantic.success
+                                    : semantic.textSecondary,
                               ),
                             ),
                           ],
@@ -231,27 +230,27 @@ class OwnerBranchesView extends StatelessWidget {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.amberWarning.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
+                        color: semantic.warningContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
                         border: Border.all(
-                          color: AppTheme.amberWarning.withValues(alpha: 0.3),
+                          color: semantic.warning.withValues(alpha: 0.3),
                         ),
                       ),
                       child: Row(
                         children: [
-                          const Icon(
-                            Icons.pending_actions_rounded,
+                          Icon(
+                            AppIcons.pending,
                             size: 16,
-                            color: AppTheme.amberWarning,
+                            color: semantic.warning,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               '${branch.pendingApprovalsCount} طلبات بانتظار الموافقة',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
-                                color: AppTheme.amberWarning,
+                                color: semantic.warning,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -264,7 +263,7 @@ class OwnerBranchesView extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     freshness.label,
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                    style: TextStyle(fontSize: 11, color: semantic.textFaint),
                   ),
                 ],
               ),

@@ -1,8 +1,19 @@
+import '../../domain/models/cash_shift.dart';
+import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/kpi_card.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../cubit/shift_cubit.dart';
 import '../cubit/shift_state.dart';
@@ -67,147 +78,146 @@ class _CashShiftContentState extends State<_CashShiftContent> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('إدارة الخزينة والوردية (Cash Shift)'),
-          backgroundColor: AppTheme.slatePrimary,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'تحديث الأرقام',
-              onPressed: () {
-                if (_branchId != null) {
-                  context.read<ShiftCubit>().loadActiveShift(branchId: _branchId!);
-                }
-              },
-            ),
-          ],
-        ),
-        body: BlocConsumer<ShiftCubit, ShiftState>(
-          listener: (context, state) {
-            if (state.errorMessage != null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(state.errorMessage!), backgroundColor: AppTheme.roseDanger),
-              );
-            }
-            if (state.justClosedShift != null) {
-              final s = state.justClosedShift!;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    s.isBalanced
-                        ? 'تم إقفال الوردية بنجاح — الرصيد مطابق تماماً'
-                        : (s.hasDeficit
-                            ? 'تم إقفال الوردية مع وجود عجز ${s.variance!.formatArabic()}'
-                            : 'تم إقفال الوردية مع وجود زيادة ${s.variance!.formatArabic()}'),
-                  ),
-                  backgroundColor: s.isBalanced ? AppTheme.emeraldAction : (s.hasDeficit ? AppTheme.roseDanger : AppTheme.amberWarning),
-                ),
-              );
-              _actualCashController.clear();
-              _closingNotesController.clear();
-              _liveCountedCash = const Money(0);
-            }
-          },
-          builder: (context, state) {
-            if (state.isLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            return SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Active Shift or Open Shift Card
-                  if (!state.hasActiveShift)
-                    _buildOpenShiftCard(context, state)
-                  else
-                    _buildActiveShiftDashboard(context, state),
-
-                  const SizedBox(height: 24),
-
-                  // Shifts History
-                  _buildShiftsHistory(state),
-                ],
-              ),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('إدارة الخزينة والوردية (Cash Shift)'),
+        actions: [
+          IconButton(
+            icon: const Icon(AppIcons.refresh),
+            tooltip: 'تحديث الأرقام',
+            onPressed: () {
+              if (_branchId != null) {
+                context.read<ShiftCubit>().loadActiveShift(branchId: _branchId!);
+              }
+            },
+          ),
+        ],
+      ),
+      body: BlocConsumer<ShiftCubit, ShiftState>(
+        listener: (context, state) {
+          if (state.errorMessage != null) {
+            showAppSnackBar(context, state.errorMessage!, type: AppSnackBarType.error);
+          }
+          if (state.justClosedShift != null) {
+            final s = state.justClosedShift!;
+            showAppSnackBar(
+              context,
+              s.isBalanced
+                  ? 'تم إقفال الوردية بنجاح — الرصيد مطابق تماماً'
+                  : (s.hasDeficit
+                      ? 'تم إقفال الوردية مع وجود عجز ${s.variance!.formatArabic()}'
+                      : 'تم إقفال الوردية مع وجود زيادة ${s.variance!.formatArabic()}'),
+              type: s.isBalanced
+                  ? AppSnackBarType.success
+                  : (s.hasDeficit ? AppSnackBarType.error : AppSnackBarType.warning),
             );
-          },
-        ),
+            _actualCashController.clear();
+            _closingNotesController.clear();
+            _liveCountedCash = const Money(0);
+          }
+        },
+        builder: (context, state) {
+          if (state.isLoading) {
+            return const LoadingView(items: 6);
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Active Shift or Open Shift Card
+                if (!state.hasActiveShift)
+                  _buildOpenShiftCard(context, state)
+                else
+                  _buildActiveShiftDashboard(context, state),
+
+                const SizedBox(height: AppSpacing.xl),
+
+                // Shifts History
+                _buildShiftsHistory(context, state),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
   Widget _buildOpenShiftCard(BuildContext context, ShiftState state) {
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            const CircleAvatar(
-              radius: 32,
-              backgroundColor: AppTheme.amberLight,
-              child: Icon(Icons.lock_clock_rounded, size: 36, color: AppTheme.amberWarning),
+    final semantic = AppSemanticColors.of(context);
+    final (accent, container) = AppTone.warning.resolveColors(context);
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(color: container, shape: BoxShape.circle),
+            child: Icon(AppIcons.shifts, size: 32, color: accent),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'الخزينة مقفلة حالياً',
+            style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.w700, color: semantic.textPrimary),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'لبدء تسجيل المبيعات والعمليات النقدية، يرجى إدخال نقدية البداية بالدرج',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 13, color: semantic.textSecondary, height: 1.6),
+          ),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _openingCashController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'نقدية بداية الوردية (ج.م) *',
+              prefixIcon: Icon(AppIcons.pointOfSale),
+              hintText: '0.00',
             ),
-            const SizedBox(height: 14),
-            const Text(
-              'الخزينة مقفلة حالياً',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: semantic.textPrimary),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: state.isSubmitting
+                  ? null
+                  : () {
+                      final val =
+                          double.tryParse(_openingCashController.text.trim()) ?? 0.0;
+                      if (_merchantId != null && _branchId != null) {
+                        context.read<ShiftCubit>().openShift(
+                              merchantId: _merchantId!,
+                              branchId: _branchId!,
+                              openingCash: Money.fromMajor(val),
+                            );
+                      }
+                    },
+              icon: state.isSubmitting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(AppIcons.lock, size: 18),
+              label: const Text('بدء وردية جديدة (فتح الخزينة)', style: TextStyle(fontSize: 15)),
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'لبدء تسجيل المبيعات والعمليات النقدية، يرجى إدخال نقدية البداية بالدرج',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppTheme.slateSecondary),
-            ),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _openingCashController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'نقدية بداية الوردية (ج.م) *',
-                prefixIcon: Icon(Icons.point_of_sale),
-                hintText: '0.00',
-              ),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: state.isSubmitting
-                    ? null
-                    : () {
-                        final val = double.tryParse(_openingCashController.text.trim()) ?? 0.0;
-                        if (_merchantId != null && _branchId != null) {
-                          context.read<ShiftCubit>().openShift(
-                                merchantId: _merchantId!,
-                                branchId: _branchId!,
-                                openingCash: Money.fromMajor(val),
-                              );
-                        }
-                      },
-                icon: state.isSubmitting
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.lock_open_rounded),
-                label: const Text('بدء وردية جديدة (فتح الخزينة)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.emeraldAction,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildActiveShiftDashboard(BuildContext context, ShiftState state) {
+    final semantic = AppSemanticColors.of(context);
     final shift = state.activeShift!;
     final summary = state.summary;
 
@@ -216,15 +226,15 @@ class _CashShiftContentState extends State<_CashShiftContent> {
       children: [
         // Shift Header Status
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
-            color: AppTheme.emeraldLight,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.emeraldAction.withValues(alpha: 0.3)),
+            color: semantic.successContainer,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: semantic.success.withValues(alpha: 0.3)),
           ),
           child: Row(
             children: [
-              const Icon(Icons.radio_button_checked, color: AppTheme.emeraldAction, size: 24),
+              Icon(AppIcons.success, color: semantic.success, size: 24),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -232,12 +242,16 @@ class _CashShiftContentState extends State<_CashShiftContent> {
                   children: [
                     Text(
                       'الوردية الحالية #${shift.shiftNumber} (جارية ومفتوحة)',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF065F46)),
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          color: semantic.successOnContainer),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       'بدأت في: ${shift.openedAt.year}/${shift.openedAt.month}/${shift.openedAt.day} - الساعة ${shift.openedAt.hour}:${shift.openedAt.minute.toString().padLeft(2, '0')}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF047857)),
+                      style: TextStyle(
+                          fontSize: 12, color: semantic.successOnContainer),
                     ),
                   ],
                 ),
@@ -245,173 +259,198 @@ class _CashShiftContentState extends State<_CashShiftContent> {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.lg),
 
         // Metrics Grid
         if (summary != null) ...[
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1.8,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            children: [
-              _buildMetricCard('رصيد الافتتاح', summary.openingCash.formatArabic(), Icons.login, AppTheme.slateSecondary),
-              _buildMetricCard('مبيعات نقدية', summary.cashSales.formatArabic(), Icons.shopping_cart_checkout, AppTheme.emeraldAction),
-              _buildMetricCard('مقبوضات (قبضت)', summary.cashCollections.formatArabic(), Icons.arrow_downward, const Color(0xFF0D9488)),
-              _buildMetricCard('مدفوعات (دفعت)', summary.cashDisbursements.formatArabic(), Icons.arrow_upward, AppTheme.amberWarning),
-              _buildMetricCard('مصروفات (صرفت)', summary.cashExpenses.formatArabic(), Icons.receipt_long, AppTheme.roseDanger),
+          LayoutBuilder(builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 700 ? 4 : 2;
+            final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
+            final cards = <Widget>[
+              _metric('رصيد الافتتاح', summary.openingCash.formatArabic(), AppIcons.login, AppTone.neutral),
+              _metric('مبيعات نقدية', summary.cashSales.formatArabic(), AppIcons.cart, AppTone.success),
+              _metric('مقبوضات (قبضت)', summary.cashCollections.formatArabic(), AppIcons.moneyIn, AppTone.success),
+              _metric('مدفوعات (دفعت)', summary.cashDisbursements.formatArabic(), AppIcons.moneyOut, AppTone.warning),
+              _metric('مصروفات (صرفت)', summary.cashExpenses.formatArabic(), AppIcons.expenses, AppTone.danger),
               if (summary.cashRefunds.isPositive)
-                _buildMetricCard('ردّ نقدي للعملاء', summary.cashRefunds.formatArabic(), Icons.reply, AppTheme.roseDanger),
+                _metric('ردّ نقدي للعملاء', summary.cashRefunds.formatArabic(), AppIcons.returns, AppTone.danger),
               if (summary.cashSupplierRefunds.isPositive)
-                _buildMetricCard(
+                _metric(
                   'مبالغ نقدية مستردة من الموردين',
                   summary.cashSupplierRefunds.formatArabic(),
-                  Icons.south_west,
-                  AppTheme.emeraldAction,
+                  AppIcons.moneyIn,
+                  AppTone.success,
                 ),
-              _buildMetricCard(
+              _metric(
                 'صافي المتوقع بالدرج',
                 summary.expectedCash.formatArabic(),
-                Icons.savings_rounded,
-                const Color(0xFF0284C7),
-                isHighlighted: true,
+                AppIcons.treasury,
+                AppTone.info,
               ),
-            ],
-          ),
+            ];
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var i = 0; i < cards.length; i++)
+                  SizedBox(
+                    width: width,
+                    child: StaggeredEntrance(index: i, child: cards[i]),
+                  ),
+              ],
+            );
+          }),
           const SizedBox(height: 20),
 
           // Shift Closing Reconciliation Card
-          Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.fact_check_outlined, color: AppTheme.slatePrimary),
-                      SizedBox(width: 8),
-                      Text(
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(AppIcons.audit, color: semantic.textPrimary, size: 20),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
                         'إقفال الوردية والمطابقة الفعلية (Shift Closing)',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _actualCashController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'النقدية الفعلية بالدرج (العد الفعلي) ج.م *',
-                      prefixIcon: Icon(Icons.attach_money),
                     ),
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    onChanged: (val) {
-                      final d = double.tryParse(val) ?? 0.0;
-                      setState(() {
-                        _liveCountedCash = Money.fromMajor(d);
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Real-time variance preview
-                  if (_actualCashController.text.isNotEmpty) ...[
-                    Builder(builder: (context) {
-                      final variance = summary.calculateVariance(_liveCountedCash);
-                      final isMatched = variance == Money.zero();
-                      final isDeficit = variance < Money.zero();
-
-                      final bgColor = isMatched ? AppTheme.emeraldLight : (isDeficit ? AppTheme.roseLight : AppTheme.amberLight);
-                      final textColor = isMatched ? const Color(0xFF065F46) : (isDeficit ? AppTheme.roseDanger : const Color(0xFF92400E));
-                      final icon = isMatched ? Icons.check_circle : (isDeficit ? Icons.warning_amber_rounded : Icons.add_circle_outline);
-                      final label = isMatched
-                          ? 'الرصيد الفعلي مطابق تماماً للمتوقع'
-                          : (isDeficit ? 'يوجد عجز نقدي بقيمة: ${variance.formatArabic()}' : 'توجد زيادة نقدية بقيمة: +${variance.formatArabic()}');
-
-                      return Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: bgColor,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(icon, color: textColor, size: 22),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                label,
-                                style: TextStyle(fontWeight: FontWeight.bold, color: textColor, fontSize: 13),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 12),
                   ],
-
-                  TextField(
-                    controller: _closingNotesController,
-                    decoration: const InputDecoration(
-                      labelText: 'ملاحظات وتفاصيل إقفال الوردية (اختياري)',
-                      prefixIcon: Icon(Icons.notes),
-                    ),
-                    maxLines: 2,
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _actualCashController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'النقدية الفعلية بالدرج (العد الفعلي) ج.م *',
+                    prefixIcon: Icon(AppIcons.price),
                   ),
-                  const SizedBox(height: 18),
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: semantic.textPrimary),
+                  onChanged: (val) {
+                    final d = double.tryParse(val) ?? 0.0;
+                    setState(() {
+                      _liveCountedCash = Money.fromMajor(d);
+                    });
+                  },
+                ),
+                const SizedBox(height: 12),
 
-                  ElevatedButton.icon(
-                    onPressed: state.isSubmitting
-                        ? null
-                        : () async {
-                            final val = double.tryParse(_actualCashController.text.trim());
-                            if (val == null || val < 0) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('يرجى إدخال النقدية الفعلية المحسوبة في الدرج')),
-                              );
-                              return;
-                            }
+                // Real-time variance preview
+                if (_actualCashController.text.isNotEmpty) ...[
+                  Builder(builder: (context) {
+                    final variance = summary.calculateVariance(_liveCountedCash);
+                    final isMatched = variance == Money.zero();
+                    final isDeficit = variance < Money.zero();
 
-                            final confirm = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                title: const Text('تأكيد إقفال الوردية والخزينة'),
-                                content: Text('هل أنت متأكد من إقفال الوردية #${shift.shiftNumber} بالنقدية الفعلية ${_liveCountedCash.formatArabic()}؟'),
-                                actions: [
-                                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                                  ElevatedButton(
-                                    onPressed: () => Navigator.pop(ctx, true),
-                                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.slatePrimary, foregroundColor: Colors.white),
-                                    child: const Text('تأكيد الإقفال'),
-                                  ),
-                                ],
-                              ),
-                            );
+                    final tone = isMatched
+                        ? AppTone.success
+                        : (isDeficit ? AppTone.danger : AppTone.warning);
+                    final (accent, container) = tone.resolveColors(context);
+                    final icon = isMatched
+                        ? AppIcons.success
+                        : (isDeficit ? AppIcons.warning : AppIcons.moneyIn);
+                    final label = isMatched
+                        ? 'الرصيد الفعلي مطابق تماماً للمتوقع'
+                        : (isDeficit
+                            ? 'يوجد عجز نقدي بقيمة: ${variance.formatArabic()}'
+                            : 'توجد زيادة نقدية بقيمة: +${variance.formatArabic()}');
 
-                            if (confirm == true && context.mounted) {
-                              context.read<ShiftCubit>().closeShift(
-                                    actualCash: Money.fromMajor(val),
-                                    closingNotes: _closingNotesController.text.trim().isEmpty ? null : _closingNotesController.text.trim(),
-                                  );
-                            }
-                          },
-                    icon: state.isSubmitting
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.lock_rounded),
-                    label: const Text('إقفال الوردية والخزينة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.slatePrimary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                  ),
+                    return Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: container,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(icon, color: accent, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: accent,
+                                  fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 12),
                 ],
-              ),
+
+                TextField(
+                  controller: _closingNotesController,
+                  decoration: const InputDecoration(
+                    labelText: 'ملاحظات وتفاصيل إقفال الوردية (اختياري)',
+                    prefixIcon: Icon(AppIcons.note),
+                  ),
+                  maxLines: 2,
+                ),
+                const SizedBox(height: 18),
+
+                FilledButton.icon(
+                  onPressed: state.isSubmitting
+                      ? null
+                      : () async {
+                          final val =
+                              shift.status == ShiftStatus.closePendingApproval
+                                  ? shift.actualCash!.minorUnits / 100
+                                  : double.tryParse(_actualCashController.text.trim());
+                          if (val == null || val < 0) {
+                            showAppSnackBar(
+                              context,
+                              'يرجى إدخال النقدية الفعلية المحسوبة في الدرج',
+                              type: AppSnackBarType.warning,
+                            );
+                            return;
+                          }
+
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('تأكيد إقفال الوردية والخزينة'),
+                              content: Text(
+                                  'هل أنت متأكد من إقفال الوردية #${shift.shiftNumber} بالنقدية الفعلية ${_liveCountedCash.formatArabic()}؟'),
+                              actions: [
+                                TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('إلغاء')),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('تأكيد الإقفال'),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (confirm == true && context.mounted) {
+                            context.read<ShiftCubit>().closeShift(
+                                  actualCash: shift.status == ShiftStatus.closePendingApproval ? shift.actualCash! : Money.fromMajor(val),
+                                  requestApproval: (review) => showDialog<String>(context: context, barrierDismissible: false, builder: (_) => ManagerOverrideDialog.forShift(review)),
+                                  closingNotes: shift.status == ShiftStatus.closePendingApproval ? shift.closingNotes :
+                                      _closingNotesController.text.trim().isEmpty
+                                          ? null
+                                          : _closingNotesController.text.trim(),
+                                );
+                          }
+                        },
+                  icon: state.isSubmitting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(AppIcons.lock, size: 18),
+                  label: const Text('إقفال الوردية والخزينة', style: TextStyle(fontSize: 15)),
+                ),
+              ],
             ),
           ),
         ],
@@ -419,45 +458,11 @@ class _CashShiftContentState extends State<_CashShiftContent> {
     );
   }
 
-  Widget _buildMetricCard(String title, String value, IconData icon, Color color, {bool isHighlighted = false}) {
-    return Card(
-      color: isHighlighted ? const Color(0xFFF0F9FF) : Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 16, color: color),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Widget _metric(String title, String value, IconData icon, AppTone tone) {
+    return KpiCard(label: title, value: value, icon: icon, accentTone: tone);
   }
 
-  Widget _buildShiftsHistory(ShiftState state) {
+  Widget _buildShiftsHistory(BuildContext context, ShiftState state) {
     if (state.history.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -465,9 +470,12 @@ class _CashShiftContentState extends State<_CashShiftContent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'سجل الورديات السابقة (Shift History)',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+          style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppSemanticColors.of(context).textPrimary),
         ),
         const SizedBox(height: 10),
         ListView.separated(
@@ -477,40 +485,57 @@ class _CashShiftContentState extends State<_CashShiftContent> {
           separatorBuilder: (context, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
             final s = state.history[index];
-            final varianceColor = s.isBalanced
-                ? AppTheme.emeraldAction
-                : (s.hasDeficit ? AppTheme.roseDanger : AppTheme.amberWarning);
+            final tone = s.isBalanced
+                ? AppTone.success
+                : (s.hasDeficit ? AppTone.danger : AppTone.warning);
 
-            return Card(
+            return AppCard(
+              padding: EdgeInsets.zero,
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: const Color(0xFFF1F5F9),
-                  child: Text('#${s.shiftNumber}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.slatePrimary)),
+                  backgroundColor: AppSemanticColors.of(context).innerTile,
+                  child: Text(
+                    '#${s.shiftNumber}',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppSemanticColors.of(context).textPrimary,
+                        fontSize: 12),
+                  ),
                 ),
-                title: Text(
-                  'وردية #${s.shiftNumber} (${s.status.arabicName})',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'وردية #${s.shiftNumber} (${s.status.arabicName})',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 14),
+                      ),
+                    ),
+                    if (s.isClosed && s.variance != null)
+                      StatusPill(
+                        label: s.isBalanced
+                            ? 'مطابق'
+                            : (s.hasDeficit
+                                ? 'عجز: ${s.variance!.formatArabic()}'
+                                : 'زيادة: ${s.variance!.formatArabic()}'),
+                        tone: tone,
+                      ),
+                  ],
                 ),
                 subtitle: Text(
                   'افتتاح: ${s.openingCash.formatArabic()} • ${s.openedAt.year}/${s.openedAt.month}/${s.openedAt.day}',
-                  style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: AppSemanticColors.of(context).textSecondary),
                 ),
-                trailing: s.isClosed && s.variance != null
-                    ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            s.isBalanced ? 'مطابق' : (s.hasDeficit ? 'عجز: ${s.variance!.formatArabic()}' : 'زيادة: ${s.variance!.formatArabic()}'),
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: varianceColor),
-                          ),
-                          Text(
-                            'الفعلي: ${s.actualCash?.formatArabic() ?? "-"}',
-                            style: const TextStyle(fontSize: 10, color: AppTheme.slateSecondary),
-                          ),
-                        ],
+                trailing: s.isClosed
+                    ? Text(
+                        'الفعلي: ${s.actualCash?.formatArabic() ?? "-"}',
+                        style: TextStyle(
+                            fontSize: 10,
+                            color: AppSemanticColors.of(context).textSecondary),
                       )
-                    : const Text('جارية', style: TextStyle(color: AppTheme.emeraldAction, fontWeight: FontWeight.bold)),
+                    : const StatusPill(label: 'جارية', tone: AppTone.success),
               ),
             );
           },

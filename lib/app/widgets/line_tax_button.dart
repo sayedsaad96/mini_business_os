@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/design/app_icons.dart';
 import '../../core/money/invoice_tax.dart';
 import '../../core/quantity/quantity_input.dart';
 
@@ -25,7 +26,7 @@ class LineTaxButton extends StatelessWidget {
         context: context,
         builder: (_) => _LineTaxDialog(rule: rule, onChanged: onChanged),
       ),
-      icon: const Icon(Icons.percent, size: 16),
+      icon: const Icon(AppIcons.percent, size: 16),
       label: Text(label, style: const TextStyle(fontSize: 11)),
       style: TextButton.styleFrom(
         padding: EdgeInsets.zero,
@@ -85,9 +86,7 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: AlertDialog(
+  Widget build(BuildContext context) => AlertDialog(
       title: const Text('ضريبة البند'),
       content: SingleChildScrollView(
         child: Column(
@@ -144,6 +143,5 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
         ),
         FilledButton(onPressed: _save, child: const Text('حفظ')),
       ],
-    ),
   );
 }

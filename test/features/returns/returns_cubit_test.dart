@@ -31,7 +31,7 @@ void main() {
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     saleRepo = SaleRepositoryImpl(db, FixtureCheckoutAuthorization(db));
-    purchaseRepo = PurchaseRepositoryImpl(db);
+    purchaseRepo = PurchaseRepositoryImpl.forTesting(db);
     partyRepo = PartyRepositoryImpl(db);
     returnRepo = ReturnRepositoryImpl.forTesting(db, saleRepo);
 

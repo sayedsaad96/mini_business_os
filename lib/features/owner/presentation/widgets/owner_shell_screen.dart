@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../app/app_theme.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../cubit/decision_inbox_cubit.dart';
 import '../cubit/decision_inbox_state.dart';
@@ -108,48 +109,46 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final isDesktop = MediaQuery.of(context).size.width >= 800;
     final isMobile = MediaQuery.of(context).size.width < 600;
     final displayName =
         widget.businessName ?? _loadedBusinessName ?? 'Mini Business OS';
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          titleSpacing: 12,
-          title: Text(
-            displayName,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            overflow: TextOverflow.ellipsis,
-          ),
-          actions: [
-            BlocBuilder<OwnerPulseCubit, OwnerPulseState>(
-              builder: (context, state) {
-                final freshness = state.metrics?.freshness;
-                if (freshness == null) return const SizedBox.shrink();
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 8,
-                    horizontal: 4,
-                  ),
-                  child: DataFreshnessBadge(
-                    freshness: freshness,
-                    isRefreshing: state.isRefreshing,
-                    onRefresh: () => context.read<OwnerPulseCubit>().refresh(),
-                  ),
-                );
-              },
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-              child: AppModeSwitcher(isOwnerMode: true, compact: isMobile),
-            ),
-          ],
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 12,
+        title: Text(
+          displayName,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          overflow: TextOverflow.ellipsis,
         ),
-        body: isDesktop ? _buildDesktopLayout() : _buildMobileLayout(),
-        bottomNavigationBar: isDesktop ? null : _buildBottomNavBar(),
+        actions: [
+          BlocBuilder<OwnerPulseCubit, OwnerPulseState>(
+            builder: (context, state) {
+              final freshness = state.metrics?.freshness;
+              if (freshness == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 4,
+                ),
+                child: DataFreshnessBadge(
+                  freshness: freshness,
+                  isRefreshing: state.isRefreshing,
+                  onRefresh: () => context.read<OwnerPulseCubit>().refresh(),
+                ),
+              );
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+            child: AppModeSwitcher(isOwnerMode: true, compact: isMobile),
+          ),
+        ],
       ),
+      body: isDesktop ? _buildDesktopLayout() : _buildMobileLayout(),
+      bottomNavigationBar: isDesktop ? null : _buildBottomNavBar(semantic),
     );
   }
 
@@ -174,26 +173,26 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
               labelType: NavigationRailLabelType.all,
               destinations: [
                 const NavigationRailDestination(
-                  icon: Icon(Icons.analytics_outlined),
-                  selectedIcon: Icon(Icons.analytics_rounded),
+                  icon: Icon(AppIcons.reports),
+                  selectedIcon: Icon(AppIcons.reports),
                   label: Text('نبض المالك'),
                 ),
                 NavigationRailDestination(
                   icon: Badge(
                     isLabelVisible: pendingCount > 0,
                     label: Text('$pendingCount'),
-                    child: const Icon(Icons.inbox_outlined),
+                    child: const Icon(AppIcons.audit),
                   ),
                   selectedIcon: Badge(
                     isLabelVisible: pendingCount > 0,
                     label: Text('$pendingCount'),
-                    child: const Icon(Icons.inbox_rounded),
+                    child: const Icon(AppIcons.audit),
                   ),
                   label: const Text('صندوق القرارات'),
                 ),
                 const NavigationRailDestination(
-                  icon: Icon(Icons.storefront_outlined),
-                  selectedIcon: Icon(Icons.storefront_rounded),
+                  icon: Icon(AppIcons.branch),
+                  selectedIcon: Icon(AppIcons.branch),
                   label: Text('الفروع'),
                 ),
               ],
@@ -206,7 +205,7 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
     );
   }
 
-  Widget _buildBottomNavBar() {
+  Widget _buildBottomNavBar(AppSemanticColors semantic) {
     return BlocBuilder<DecisionInboxCubit, DecisionInboxState>(
       builder: (context, state) {
         final pendingCount = state.pendingDecisions.length;
@@ -218,30 +217,30 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
               _currentIndex = index;
             });
           },
-          selectedItemColor: AppTheme.slatePrimary,
-          unselectedItemColor: Colors.grey.shade600,
+          selectedItemColor: semantic.textPrimary,
+          unselectedItemColor: semantic.textSecondary,
           items: [
             const BottomNavigationBarItem(
-              icon: Icon(Icons.analytics_outlined),
-              activeIcon: Icon(Icons.analytics_rounded),
+              icon: Icon(AppIcons.reports),
+              activeIcon: Icon(AppIcons.reports),
               label: 'نبض المالك',
             ),
             BottomNavigationBarItem(
               icon: Badge(
                 isLabelVisible: pendingCount > 0,
                 label: Text('$pendingCount'),
-                child: const Icon(Icons.inbox_outlined),
+                child: const Icon(AppIcons.audit),
               ),
               activeIcon: Badge(
                 isLabelVisible: pendingCount > 0,
                 label: Text('$pendingCount'),
-                child: const Icon(Icons.inbox_rounded),
+                child: const Icon(AppIcons.audit),
               ),
               label: 'صندوق القرارات',
             ),
             const BottomNavigationBarItem(
-              icon: Icon(Icons.storefront_outlined),
-              activeIcon: Icon(Icons.storefront_rounded),
+              icon: Icon(AppIcons.branch),
+              activeIcon: Icon(AppIcons.branch),
               label: 'الفروع',
             ),
           ],

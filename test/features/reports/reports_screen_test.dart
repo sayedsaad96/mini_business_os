@@ -1,8 +1,10 @@
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mini_business_os/core/design/app_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
+import 'package:mini_business_os/core/files/export_destination.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
 import 'package:mini_business_os/features/reports/presentation/screens/reports_dashboard_screen.dart';
@@ -45,8 +47,8 @@ void main() {
 
     // Verify AppBar
     expect(find.text('التقارير والتحليلات واليومية'), findsOneWidget);
-    expect(find.byIcon(Icons.file_download_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    expect(find.byIcon(AppIcons.import), findsOneWidget);
+    expect(find.byIcon(AppIcons.refresh), findsOneWidget);
 
     // Verify Tabs
     expect(find.text('إقفال اليومية'), findsOneWidget);
@@ -110,26 +112,33 @@ void main() {
     expect(find.text('ديون بلا موعد استحقاق مؤكد'), findsOneWidget);
   });
 
-  testWidgets('Export CSV triggers clipboard copy and snackbar feedback',
+  testWidgets('Export CSV sends a file to the destination and confirms saving',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: ReportsDashboardScreen(),
-      ),
-    );
+    String? savedName;
+    String? savedType;
+    await tester.pumpWidget(MaterialApp(
+      home: ReportsDashboardScreen(exportDestination: ExportDestination.forTesting(
+        (name, mimeType, bytes) async {
+          savedName = name;
+          savedType = mimeType;
+          expect(bytes, isNotEmpty);
+          return ExportResult.saved;
+        },
+      )),
+    ));
 
     await tester.pumpAndSettle();
 
-    // Tap Export CSV icon
-    await tester.tap(find.byIcon(Icons.file_download_outlined));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-
-    // Verify SnackBar appears with Arabic confirmation
-    expect(find.textContaining('تم نسخ بيانات التقرير بتنسيق Excel CSV'), findsOneWidget);
+    await tester.tap(find.byIcon(AppIcons.import));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تصدير CSV (Excel)'));
+    await tester.pumpAndSettle();
+    expect(savedName, 'report_dailyClosing.csv');
+    expect(savedType, 'text/csv');
+    expect(find.text('تم حفظ التقرير'), findsOneWidget);
   });
 }

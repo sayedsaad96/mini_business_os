@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
+import '../../../../core/ui/app_snack_bar.dart';
 import '../../data/services/local_posting_approvals.dart';
 import '../../domain/models/approval_action.dart';
 import '../../domain/models/checkout_approval_required.dart';
@@ -66,6 +70,17 @@ class ManagerOverrideDialog extends StatefulWidget {
       policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
       requiredRole: review.requiredRole,
       postingApproval: review,
+    );
+  }
+
+  factory ManagerOverrideDialog.forShift(PostingApprovalRequired review) {
+    final terms = review.request.shiftCloseTerms!;
+    return ManagerOverrideDialog(
+      merchantId: review.context.merchantId, branchId: review.context.branchId,
+      requestedByUserId: review.context.actorId,
+      action: ApprovalAction(type: ApprovalActionType.shiftVariance, targetEntityId: review.request.transactionId,
+        targetEntityDescription: 'إقفال الوردية', requestedAmount: Money(terms.amountMinor)),
+      policyLimitDescription: 'اعتماد المسؤول', requiredRole: review.requiredRole, postingApproval: review,
     );
   }
 
@@ -182,11 +197,10 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
         return;
       }
       Navigator.pop(context, true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('تم اعتماد العملية بواسطة ${manager.name} (${manager.role.arabicName})'),
-          backgroundColor: AppTheme.emeraldAction,
-        ),
+      showAppSnackBar(
+        context,
+        'تم اعتماد العملية بواسطة ${manager.name} (${manager.role.arabicName})',
+        type: AppSnackBarType.success,
       );
     } on PinTemporarilyBlocked catch (error) {
       _showPinError(pinCooldownMessage(error.retryAfter));
@@ -214,179 +228,178 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: SingleChildScrollView(
-          child: Container(
-            width: 400,
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.verified_user_outlined, color: Color(0xFFD97706), size: 24),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(widget.requiredRole == UserRole.owner ? 'موافقة المالك' : 'موافقة واعتماد المدير',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                          const Text('تتجاوز العملية حد الصلاحية الحالية', style: TextStyle(fontSize: 11, color: AppTheme.slateSecondary)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const Divider(height: 20),
+    final semantic = AppSemanticColors.of(context);
+    final (warningAccent, warningContainer) = AppTone.warning.resolveColors(context);
 
-                // Details Card
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'العملية: ${widget.action.formattedValue}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.roseDanger),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'مطلوب: ${widget.requiredRole.arabicName}',
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(widget.action.targetEntityDescription, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
-                      const SizedBox(height: 4),
-                      Text(widget.policyLimitDescription, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-                ),
-
-                if (widget.isEmergencyCapApplicable) ...[
-                  const SizedBox(height: 10),
+    return Dialog(
+      child: SingleChildScrollView(
+        child: Container(
+          width: 400,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
+                      color: warningContainer,
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Row(
+                    child: Icon(AppIcons.roles, color: warningAccent, size: 24),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.info_outline, color: Color(0xFFB45309), size: 16),
-                        SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'تجاوز طوارئ مصرح للمدير (Emergency Cap) - سيتم توثيق الحالة للتدقيق.',
-                            style: TextStyle(fontSize: 11, color: Color(0xFFB45309), fontWeight: FontWeight.bold),
-                          ),
-                        ),
+                        Text(widget.requiredRole == UserRole.owner ? 'موافقة المالك' : 'موافقة واعتماد المدير',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        Text('تتجاوز العملية حد الصلاحية الحالية', style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
                       ],
                     ),
                   ),
                 ],
+              ),
+              const Divider(height: 20),
 
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _reasonController,
-                  enabled: !_isVerifying,
-                  decoration: InputDecoration(
-                    labelText: widget.postingApproval != null && widget.isEmergencyCapApplicable
-                        ? 'سبب الموافقة الطارئة (مطلوب)' : 'ملاحظة الموافقة (اختياري)',
-                    labelStyle: const TextStyle(fontSize: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  ),
+              // Details Card
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: semantic.innerTile,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: semantic.cardBorder),
                 ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'العملية: ${widget.action.formattedValue}',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.danger),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: semantic.infoContainer,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            'مطلوب: ${widget.requiredRole.arabicName}',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: semantic.infoOnContainer),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(widget.action.targetEntityDescription, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
+                    const SizedBox(height: 4),
+                    Text(widget.policyLimitDescription, style: TextStyle(fontSize: 12, color: semantic.textSecondary, fontWeight: FontWeight.w500)),
+                  ],
+                ),
+              ),
 
-                const SizedBox(height: 16),
-                const Center(
-                  child: Text('أدخل رمز PIN للمدير / المالك:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                ),
+              if (widget.isEmergencyCapApplicable) ...[
                 const SizedBox(height: 10),
-
-                // PIN dots
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(4, (index) {
-                    final isFilled = index < _enteredPin.length;
-                    return Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 6),
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isFilled ? AppTheme.slatePrimary : Colors.transparent,
-                        border: Border.all(
-                          color: isFilled ? AppTheme.slatePrimary : const Color(0xFF94A3B8),
-                          width: 2,
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: semantic.warningContainer,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: semantic.warning.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(AppIcons.info, color: semantic.warningOnContainer, size: 16),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'تجاوز طوارئ مصرح للمدير (Emergency Cap) - سيتم توثيق الحالة للتدقيق.',
+                          style: TextStyle(fontSize: 11, color: semantic.warningOnContainer, fontWeight: FontWeight.bold),
                         ),
                       ),
-                    );
-                  }),
-                ),
-
-                if (_errorMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _errorMessage!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppTheme.roseDanger, fontSize: 12, fontWeight: FontWeight.bold),
+                    ],
                   ),
-                ],
-
-                const SizedBox(height: 12),
-                if (_isVerifying)
-                  const Center(child: Padding(padding: EdgeInsets.all(8.0), child: CircularProgressIndicator()))
-                else
-                  _buildNumericKeypad(),
-
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, widget.postingApproval == null ? false : null),
-                  child: const Text('إلغاء التجاوز', style: TextStyle(color: AppTheme.slateSecondary)),
                 ),
               ],
-            ),
+
+              const SizedBox(height: 16),
+              TextField(
+                controller: _reasonController,
+                enabled: !_isVerifying,
+                decoration: InputDecoration(
+                  labelText: widget.postingApproval != null && widget.isEmergencyCapApplicable
+                      ? 'سبب الموافقة الطارئة (مطلوب)' : 'ملاحظة الموافقة (اختياري)',
+                ),
+              ),
+
+              const SizedBox(height: 16),
+              const Center(
+                child: Text('أدخل رمز PIN للمدير / المالك:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              ),
+              const SizedBox(height: 10),
+
+              // PIN dots
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(4, (index) {
+                  final isFilled = index < _enteredPin.length;
+                  return Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isFilled ? semantic.textPrimary : Colors.transparent,
+                      border: Border.all(
+                        color: isFilled ? semantic.textPrimary : semantic.textFaint,
+                        width: 2,
+                      ),
+                    ),
+                  );
+                }),
+              ),
+
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: semantic.danger, fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+              ],
+
+              const SizedBox(height: 12),
+              if (_isVerifying)
+                const Center(child: Padding(padding: EdgeInsets.all(8.0), child: CircularProgressIndicator()))
+              else
+                _buildNumericKeypad(semantic),
+
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () => Navigator.pop(context, widget.postingApproval == null ? false : null),
+                style: TextButton.styleFrom(
+                  foregroundColor: semantic.textSecondary,
+                ),
+                child: const Text('إلغاء التجاوز'),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildNumericKeypad() {
+  Widget _buildNumericKeypad(AppSemanticColors semantic) {
     return Column(
       children: [
         for (var row = 0; row < 3; row++)
@@ -396,7 +409,7 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 for (var col = 1; col <= 3; col++)
-                  _buildKeyButton('${row * 3 + col}'),
+                  _buildKeyButton('${row * 3 + col}', semantic),
               ],
             ),
           ),
@@ -404,13 +417,13 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const SizedBox(width: 58, height: 42),
-            _buildKeyButton('0'),
+            _buildKeyButton('0', semantic),
             Container(
               width: 58,
               height: 42,
               margin: const EdgeInsets.symmetric(horizontal: 4),
               child: IconButton(
-                icon: const Icon(Icons.backspace_outlined, size: 20),
+                icon: const Icon(AppIcons.backspace, size: 20),
                 onPressed: _onBackspace,
               ),
             ),
@@ -420,20 +433,19 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
     );
   }
 
-  Widget _buildKeyButton(String label) {
+  Widget _buildKeyButton(String label, AppSemanticColors semantic) {
     return Container(
       width: 58,
       height: 42,
       margin: const EdgeInsets.symmetric(horizontal: 4),
       child: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           padding: EdgeInsets.zero,
         ),
         onPressed: () => _onKeyTap(label),
         child: Text(
           label,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: semantic.textPrimary),
         ),
       ),
     );

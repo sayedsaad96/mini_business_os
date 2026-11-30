@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/ui/app_snack_bar.dart';
 import '../../domain/models/user_profile.dart';
 import '../../domain/repositories/staff_repository.dart';
 import '../cubit/staff_auth_cubit.dart';
@@ -96,12 +99,10 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
       setState(() => _checking = false);
       if (success) {
         Navigator.pop(context, true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('مرحباً ${_selectedUser!.name} (${_selectedUser!.role.arabicName})'),
-            backgroundColor: AppTheme.emeraldAction,
-            duration: const Duration(seconds: 2),
-          ),
+        showAppSnackBar(
+          context,
+          'مرحباً ${_selectedUser!.name} (${_selectedUser!.role.arabicName})',
+          type: AppSnackBarType.success,
         );
       } else {
         setState(() {
@@ -114,147 +115,143 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final cubit = _getCubit();
     final activeUser = cubit.state.activeUser;
     final isLocked = cubit.state.isLocked;
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Container(
-          width: 380,
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(child: Row(
-                    children: [
-                      Icon(Icons.badge_outlined, color: AppTheme.slatePrimary, size: 24),
-                      SizedBox(width: 8),
-                      Expanded(child: Text(
-                        'تبديل الموظف النشط',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      )),
-                    ],
-                  )),
-                  IconButton(
-                    icon: const Icon(Icons.close, size: 20),
-                    onPressed: _checking ? null : () => Navigator.pop(context),
+    return Dialog(
+      child: Container(
+        width: 380,
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(child: Row(
+                  children: [
+                    Icon(AppIcons.badge, color: semantic.textPrimary, size: 24),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(
+                      'تبديل الموظف النشط',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    )),
+                  ],
+                )),
+                IconButton(
+                  icon: const Icon(AppIcons.close, size: 20),
+                  onPressed: _checking ? null : () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            const Divider(height: 20),
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_staffList.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _errorMessage ?? 'لا يوجد موظفون مسجلون في هذا الفرع. يرجى إضافة موظف من لوحة الإعدادات.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: semantic.textSecondary, fontSize: 13),
+                ),
+              )
+            else ...[
+              // Staff selector chips
+              const Align(
+                alignment: Alignment.centerRight,
+                child: Text('اختر الموظف:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _staffList.map((user) {
+                  final isSelected = _selectedUser?.id == user.id;
+                  return ChoiceChip(
+                    label: Text('${user.name} (${user.role.arabicName})'),
+                    selected: isSelected,
+                    onSelected: _checking ? null : (selected) {
+                      if (selected) {
+                        setState(() {
+                          _selectedUser = user;
+                          _enteredPin = '';
+                          _errorMessage = null;
+                        });
+                      }
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+
+              // PIN dots indicator
+              if (_selectedUser != null) ...[
+                Text(
+                  'أدخل رمز PIN للموظف: ${_selectedUser!.name}',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(4, (index) {
+                    final isFilled = index < _enteredPin.length;
+                    return Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isFilled ? semantic.textPrimary : Colors.transparent,
+                        border: Border.all(
+                          color: isFilled ? semantic.textPrimary : semantic.textFaint,
+                          width: 2,
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _errorMessage!,
+                    style: TextStyle(color: semantic.danger, fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ],
-              ),
-              const Divider(height: 20),
-              if (_isLoading)
-                const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_staffList.isEmpty)
-                Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    _errorMessage ?? 'لا يوجد موظفون مسجلون في هذا الفرع. يرجى إضافة موظف من لوحة الإعدادات.',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
-                  ),
-                )
-              else ...[
-                // Staff selector chips
-                const Align(
-                  alignment: Alignment.centerRight,
-                  child: Text('اختر الموظف:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _staffList.map((user) {
-                    final isSelected = _selectedUser?.id == user.id;
-                    return ChoiceChip(
-                      label: Text('${user.name} (${user.role.arabicName})'),
-                      selected: isSelected,
-                      selectedColor: AppTheme.slatePrimary.withValues(alpha: 0.15),
-                      onSelected: _checking ? null : (selected) {
-                        if (selected) {
-                          setState(() {
-                            _selectedUser = user;
-                            _enteredPin = '';
-                            _errorMessage = null;
-                          });
-                        }
-                      },
-                    );
-                  }).toList(),
-                ),
                 const SizedBox(height: 16),
 
-                // PIN dots indicator
-                if (_selectedUser != null) ...[
-                  Text(
-                    'أدخل رمز PIN للموظف: ${_selectedUser!.name}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(4, (index) {
-                      final isFilled = index < _enteredPin.length;
-                      return Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 6),
-                        width: 14,
-                        height: 14,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isFilled ? AppTheme.slatePrimary : Colors.transparent,
-                          border: Border.all(
-                            color: isFilled ? AppTheme.slatePrimary : const Color(0xFF94A3B8),
-                            width: 2,
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _errorMessage!,
-                      style: const TextStyle(color: AppTheme.roseDanger, fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
+                // Numeric Keypad
+                _buildNumericKeypad(semantic),
+              ],
 
-                  // Numeric Keypad
-                  _buildNumericKeypad(),
-                ],
-
-                if (activeUser != null && !isLocked) ...[
-                  const Divider(height: 24),
-                  OutlinedButton.icon(
-                    onPressed: _checking ? null : () {
-                      _getCubit().lockSession();
-                      Navigator.pop(context);
-                    },
-                    icon: const Icon(Icons.lock_outline, size: 18, color: AppTheme.roseDanger),
-                    label: const Text('قفل الشاشة التشغيلية الآن', style: TextStyle(color: AppTheme.roseDanger)),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppTheme.roseDanger),
-                      minimumSize: const Size(double.infinity, 40),
-                    ),
+              if (activeUser != null && !isLocked) ...[
+                const Divider(height: 24),
+                OutlinedButton.icon(
+                  onPressed: _checking ? null : () {
+                    _getCubit().lockSession();
+                    Navigator.pop(context);
+                  },
+                  icon: Icon(AppIcons.lock, size: 18, color: semantic.danger),
+                  label: Text('قفل الشاشة التشغيلية الآن', style: TextStyle(color: semantic.danger)),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: semantic.danger),
+                    minimumSize: const Size(double.infinity, 40),
                   ),
-                ],
+                ),
               ],
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildNumericKeypad() {
+  Widget _buildNumericKeypad(AppSemanticColors semantic) {
     return Column(
       children: [
         for (var row = 0; row < 3; row++)
@@ -264,7 +261,7 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 for (var col = 1; col <= 3; col++)
-                  _buildKeyButton('${row * 3 + col}'),
+                  _buildKeyButton('${row * 3 + col}', semantic),
               ],
             ),
           ),
@@ -272,13 +269,13 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const SizedBox(width: 64, height: 48),
-            _buildKeyButton('0'),
+            _buildKeyButton('0', semantic),
             Container(
               width: 64,
               height: 48,
               margin: const EdgeInsets.symmetric(horizontal: 6),
               child: IconButton(
-                icon: const Icon(Icons.backspace_outlined),
+                icon: const Icon(AppIcons.backspace),
                 onPressed: _checking ? null : _onBackspace,
               ),
             ),
@@ -288,20 +285,19 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
     );
   }
 
-  Widget _buildKeyButton(String label) {
+  Widget _buildKeyButton(String label, AppSemanticColors semantic) {
     return Container(
       width: 64,
       height: 48,
       margin: const EdgeInsets.symmetric(horizontal: 6),
       child: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           padding: EdgeInsets.zero,
         ),
         onPressed: _checking ? null : () => _onKeyTap(label),
         child: Text(
           label,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: semantic.textPrimary),
         ),
       ),
     );

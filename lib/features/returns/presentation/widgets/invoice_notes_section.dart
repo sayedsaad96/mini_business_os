@@ -3,7 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:uuid/uuid.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
 import '../../../../core/di/injection.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
@@ -160,7 +161,7 @@ class _InvoiceNotesSectionState extends State<InvoiceNotesSection> {
             if (_history != null && !_loading && !_failed && _canEdit())
               TextButton.icon(
                 onPressed: _edit,
-                icon: const Icon(Icons.edit_outlined, size: 18),
+                icon: const Icon(AppIcons.edit, size: 18),
                 label: const Text('تصحيح الملاحظة'),
               ),
           ],
@@ -283,9 +284,11 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_saving,
-    child: AlertDialog(
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
       title: const Text('تصحيح الملاحظة'),
       content: SingleChildScrollView(
         child: Column(
@@ -313,7 +316,7 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
               ),
             ),
             if (_error != null)
-              Text(_error!, style: const TextStyle(color: AppTheme.roseDanger)),
+              Text(_error!, style: TextStyle(color: semantic.danger)),
           ],
         ),
       ),
@@ -327,11 +330,12 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
             onPressed: () => Navigator.pop(context, true),
             child: const Text('تحديث السجل'),
           ),
-        ElevatedButton(
+        FilledButton(
           onPressed: _saving ? null : _submit,
           child: Text(_saving ? 'جارٍ الحفظ...' : 'حفظ'),
         ),
       ],
     ),
-  );
+    );
+  }
 }

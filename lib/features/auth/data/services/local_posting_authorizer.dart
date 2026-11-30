@@ -84,7 +84,8 @@ class LocalPostingAuthorizer
     );
     if (request.action == saleCheckoutAction ||
         request.action == expenseRecordAction ||
-        request.returnTerms != null) {
+        request.returnTerms != null ||
+        request.shiftCloseTerms != null) {
       await _approvals.authorize(request, context);
     }
   }
@@ -99,6 +100,7 @@ class LocalPostingAuthorizer
     final supported = switch (request.action) {
       saleCheckoutAction => request.checkoutTerms != null,
       expenseRecordAction => request.expenseTerms != null,
+      shiftCloseAction => request.shiftCloseTerms != null,
       saleReturnAction ||
       purchaseReturnAction ||
       saleExchangeAction ||
@@ -106,7 +108,8 @@ class LocalPostingAuthorizer
       purchaseVoidAction ||
       salePriceCreditAction ||
       purchasePriceCreditAction => request.returnTerms != null,
-      expenseReverseAction || shiftOpenAction => request.approvalId == null,
+      expenseReverseAction || shiftOpenAction || purchaseReceiveAction ||
+      stockCountPostAction => request.approvalId == null,
       invoiceNotesCorrectionAction ||
       branchBusinessTimeChangeAction ||
       historicalReturnPriceCreditAction =>
@@ -161,8 +164,10 @@ class LocalPostingAuthorizer
       historicalReturnPriceCreditAction => const {UserRole.owner},
       invoiceNotesCorrectionAction ||
       salePriceCreditAction ||
+      stockCountPostAction ||
       purchasePriceCreditAction => const {UserRole.owner, UserRole.manager},
       expenseRecordAction ||
+      purchaseReceiveAction ||
       shiftOpenAction ||
       saleReturnAction ||
       purchaseReturnAction ||

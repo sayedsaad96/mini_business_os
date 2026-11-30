@@ -1,7 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
 import '../../domain/models/policy_limit.dart';
 import '../../domain/models/user_role.dart';
 import '../cubit/policy_settings_cubit.dart';
@@ -113,25 +120,23 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
     await cubit.savePolicy(managerPolicy);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم حفظ وتطبيق سياسات الصلاحيات بنجاح'),
-          backgroundColor: AppTheme.emeraldAction,
-        ),
+      showAppSnackBar(
+        context,
+        'تم حفظ وتطبيق سياسات الصلاحيات بنجاح',
+        type: AppSnackBarType.success,
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('سياسات وحدود الصلاحيات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          centerTitle: false,
-        ),
-        body: BlocConsumer<PolicySettingsCubit, PolicySettingsState>(
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('سياسات وحدود الصلاحيات'),
+        centerTitle: false,
+      ),
+      body: AppSwitcher(
+        child: BlocConsumer<PolicySettingsCubit, PolicySettingsState>(
           listener: (context, state) {
             if (state.policies.isNotEmpty) {
               _initFields(state.policies);
@@ -139,24 +144,20 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
           },
           builder: (context, state) {
             if (state.isLoading && !_isInitialized) {
-              return const Center(child: CircularProgressIndicator());
+              return const LoadingView(key: ValueKey('policy-loading'), items: 4);
             }
 
             return SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              key: const ValueKey('policy-content'),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildSectionHeader('صلاحيات الكاشير', Icons.point_of_sale_rounded, AppTheme.emeraldAction),
-                  const SizedBox(height: 12),
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
+                  _buildSectionHeader(context, 'صلاحيات الكاشير', AppIcons.pointOfSale, AppTone.success),
+                  const SizedBox(height: AppSpacing.md),
+                  StaggeredEntrance(
+                    index: 0,
+                    child: AppCard(
                       child: Column(
                         children: [
                           TextField(
@@ -168,7 +169,7 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
                               border: OutlineInputBorder(),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           TextField(
                             controller: _cashierRefundCtrl,
                             keyboardType: TextInputType.number,
@@ -178,7 +179,7 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
                               border: OutlineInputBorder(),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           TextField(
                             controller: _cashierExpenseCtrl,
                             keyboardType: TextInputType.number,
@@ -188,7 +189,7 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
                               border: OutlineInputBorder(),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           TextField(
                             controller: _cashierVarianceCtrl,
                             keyboardType: TextInputType.number,
@@ -202,18 +203,13 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xl),
 
-                  _buildSectionHeader('صلاحيات المدير', Icons.admin_panel_settings_rounded, AppTheme.slatePrimary),
-                  const SizedBox(height: 12),
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
+                  _buildSectionHeader(context, 'صلاحيات المدير', AppIcons.shield, AppTone.neutral),
+                  const SizedBox(height: AppSpacing.md),
+                  StaggeredEntrance(
+                    index: 1,
+                    child: AppCard(
                       child: Column(
                         children: [
                           TextField(
@@ -225,7 +221,7 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
                               border: OutlineInputBorder(),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           TextField(
                             controller: _managerRefundCtrl,
                             keyboardType: TextInputType.number,
@@ -235,7 +231,7 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
                               border: OutlineInputBorder(),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           TextField(
                             controller: _managerExpenseCtrl,
                             keyboardType: TextInputType.number,
@@ -245,7 +241,7 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
                               border: OutlineInputBorder(),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.md),
                           TextField(
                             controller: _managerEmergencyCapCtrl,
                             keyboardType: TextInputType.number,
@@ -262,16 +258,15 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
                   ),
                   const SizedBox(height: 28),
 
-                  ElevatedButton.icon(
+                  FilledButton.icon(
                     onPressed: _savePolicies,
-                    icon: const Icon(Icons.save_outlined),
+                    icon: const Icon(AppIcons.save, size: 18),
                     label: const Text('حفظ السياسات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    style: ElevatedButton.styleFrom(
+                    style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xl),
                 ],
               ),
             );
@@ -281,12 +276,30 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title, IconData icon, Color color) {
+  Widget _buildSectionHeader(BuildContext context, String title, IconData icon, AppTone tone) {
+    final (accent, container) = tone.resolveColors(context);
+    final semantic = AppSemanticColors.of(context);
+
     return Row(
       children: [
-        Icon(icon, color: color, size: 22),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: container,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Icon(icon, color: accent, size: 20),
+        ),
         const SizedBox(width: 8),
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        Text(
+          title,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+            color: semantic.textPrimary,
+          ),
+        ),
       ],
     );
   }

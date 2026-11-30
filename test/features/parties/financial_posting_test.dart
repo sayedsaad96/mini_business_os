@@ -1154,7 +1154,7 @@ void main() {
       ),
     );
 
-    final purchases = PurchaseRepositoryImpl(db);
+    final purchases = PurchaseRepositoryImpl.forTesting(db);
     expect(
       (await purchases.getPurchaseById('later-due'))!.remainingAmount,
       const Money(100),

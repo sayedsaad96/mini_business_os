@@ -121,7 +121,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   @override
-  Future<StockMovement> recordMovement(StockMovement movement) async {
+  Future<StockMovement> recordMovement(StockMovement movement, {bool enqueueLegacy = true}) async {
     final movementId = movement.id.isEmpty ? _uuid.v4() : movement.id;
     final now = DateTime.now();
 
@@ -189,8 +189,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
             ),
           );
 
-      // Enqueue into sync outbox
-      await _db.into(_db.syncOutbox).insert(
+      if (enqueueLegacy) {
+        await _db.into(_db.syncOutbox).insert(
             SyncOutboxCompanion.insert(
               id: _uuid.v4(),
               merchantId: movement.merchantId,
@@ -211,6 +211,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
               createdAt: movement.createdAt,
             ),
           );
+      }
     });
 
     return movement;

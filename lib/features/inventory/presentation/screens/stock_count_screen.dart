@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../../auth/presentation/widgets/active_staff_badge.dart';
 import '../../../products/domain/models/product.dart';
 import '../../../products/domain/repositories/product_repository.dart';
@@ -191,10 +196,18 @@ class _StockCountScreenState extends State<StockCountScreen> {
     StockCountStatus.posted => 'مرحل',
     StockCountStatus.cancelled => 'ملغى',
   };
+
+  AppTone _statusTone(StockCountStatus status) => switch (status) {
+    StockCountStatus.counting => AppTone.info,
+    StockCountStatus.review => AppTone.warning,
+    StockCountStatus.posted => AppTone.success,
+    StockCountStatus.cancelled => AppTone.danger,
+  };
+
   @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    return Scaffold(
       appBar: AppBar(
         title: const Text('جرد المخزون'),
         actions: [
@@ -213,7 +226,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
           if (error != null)
             MaterialBanner(
               content: Text('$error'),
-              leading: const Icon(Icons.error_outline, color: Colors.red),
+              leading: Icon(AppIcons.error, color: semantic.danger),
               actions: [
                 TextButton(
                   onPressed: busy ? null : _load,
@@ -227,7 +240,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
             ),
           Expanded(
             child: busy && counts.isEmpty && current == null && !creating
-                ? const Center(child: CircularProgressIndicator())
+                ? const LoadingView(items: 6)
                 : current != null
                 ? _countView()
                 : creating
@@ -236,39 +249,50 @@ class _StockCountScreenState extends State<StockCountScreen> {
           ),
         ],
       ),
-    ),
-  );
-  Widget _listView() => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      FilledButton.icon(
-        onPressed: busy
-            ? null
-            : () => setState(() {
-                creating = true;
-                error = null;
-              }),
-        icon: const Icon(Icons.add),
-        label: const Text('بدء جرد جديد'),
-      ),
-      if (counts.isEmpty)
-        const Padding(
-          padding: EdgeInsets.all(24),
-          child: Center(child: Text('لا توجد جلسات جرد')),
+    );
+  }
+  Widget _listView() {
+    final semantic = AppSemanticColors.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        FilledButton.icon(
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                  creating = true;
+                  error = null;
+                }),
+          icon: const Icon(AppIcons.add),
+          label: const Text('بدء جرد جديد'),
         ),
-      for (final count in counts)
-        Card(
-          child: ListTile(
-            title: Text(_status(count.status)),
-            subtitle: Text(
-              '${count.createdAt.toLocal()} · ${count.items.length} صنف',
+        if (counts.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(
+              child: Text(
+                'لا توجد جلسات جرد',
+                style: TextStyle(color: semantic.textSecondary),
+              ),
             ),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: busy ? null : () => _open(count),
           ),
-        ),
-    ],
-  );
+        for (final count in counts)
+          Card(
+            child: ListTile(
+              title: StatusPill(
+                label: _status(count.status),
+                tone: _statusTone(count.status),
+              ),
+              subtitle: Text(
+                '${count.createdAt.toLocal()} · ${count.items.length} صنف',
+              ),
+              trailing: const Icon(AppIcons.chevronForward, size: 18),
+              onTap: busy ? null : () => _open(count),
+            ),
+          ),
+      ],
+    );
+  }
   Widget _createView() {
     final categories = <String, String>{};
     for (final p in products) {
@@ -345,12 +369,16 @@ class _StockCountScreenState extends State<StockCountScreen> {
     final count = current!;
     final counting = count.status == StockCountStatus.counting;
     final review = count.status == StockCountStatus.review;
+    final semantic = AppSemanticColors.of(context);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          _status(count.status),
-          style: Theme.of(context).textTheme.titleLarge,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: StatusPill(
+            label: _status(count.status),
+            tone: _statusTone(count.status),
+          ),
         ),
         for (final item in count.items)
           Card(
@@ -391,19 +419,22 @@ class _StockCountScreenState extends State<StockCountScreen> {
             ),
           ),
         if (counting)
-          FilledButton(
+          FilledButton.icon(
             onPressed: busy ? null : _submit,
-            child: const Text('إرسال للمراجعة'),
+            icon: const Icon(AppIcons.send),
+            label: const Text('إرسال للمراجعة'),
           ),
         if (review)
-          FilledButton(
+          FilledButton.icon(
             onPressed: busy ? null : () => _finish(true),
-            child: const Text('ترحيل الجرد'),
+            icon: const Icon(AppIcons.success),
+            label: const Text('ترحيل الجرد'),
           ),
         if (counting || review)
-          TextButton(
+          TextButton.icon(
             onPressed: busy ? null : () => _finish(false),
-            child: const Text('إلغاء الجرد'),
+            icon: Icon(AppIcons.close, size: 18, color: semantic.danger),
+            label: Text('إلغاء الجرد', style: TextStyle(color: semantic.danger)),
           ),
         TextButton(
           onPressed: busy

@@ -3,8 +3,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../../returns/domain/repositories/return_repository.dart';
 import '../../../returns/domain/models/invoice_revision.dart';
 import '../../../returns/presentation/widgets/invoice_notes_section.dart';
@@ -109,40 +115,50 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
       builder: (context, state) {
         final sale = state.selectedSale;
 
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(
-                sale != null ? 'فاتورة رقم: ${sale.invoiceNumber}' : 'تفاصيل الفاتورة',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              actions: [
-                if (sale != null)
-                  IconButton(
-                    tooltip: 'طباعة الإيصال',
-                    icon: const Icon(Icons.print_outlined),
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم إرسال الفاتورة إلى طابعة الإيصالات الحرارية (ESC/POS)'),
-                          backgroundColor: AppTheme.emeraldAction,
-                        ),
-                      );
-                    },
-                  ),
-              ],
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              sale != null ? 'فاتورة رقم: ${sale.invoiceNumber}' : 'تفاصيل الفاتورة',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
-            body: state.status == SalesStatus.loading
-                ? const Center(child: CircularProgressIndicator())
+            actions: [
+              if (sale != null)
+                IconButton(
+                  tooltip: 'طباعة الإيصال',
+                  icon: const Icon(AppIcons.print),
+                  onPressed: () {
+                    showAppSnackBar(
+                      context,
+                      'تم إرسال الفاتورة إلى طابعة الإيصالات الحرارية (ESC/POS)',
+                      type: AppSnackBarType.success,
+                    );
+                  },
+                ),
+            ],
+          ),
+          body: AppSwitcher(
+            child: state.status == SalesStatus.loading
+                ? const LoadingView(items: 6, key: ValueKey('sale-detail-loading'))
                 : sale == null
-                    ? const Center(child: Text('لم يتم العثور على الفاتورة'))
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 480),
-                            child: _buildThermalReceiptCard(context, sale, state.selectedSaleItems, state.selectedSalePayments),
+                    ? const KeyedSubtree(
+                        key: ValueKey('sale-detail-missing'),
+                        child: EmptyStateView(
+                          icon: AppIcons.sales,
+                          title: 'لم يتم العثور على الفاتورة',
+                        ),
+                      )
+                    : KeyedSubtree(
+                        key: ValueKey('sale-detail-content-${sale.id}'),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 480),
+                              child: StaggeredEntrance(
+                                index: 0,
+                                child: _buildThermalReceiptCard(context, sale, state.selectedSaleItems, state.selectedSalePayments),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -158,377 +174,367 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
     List<SaleItem> items,
     List<SalePayment> payments,
   ) {
+    final semantic = AppSemanticColors.of(context);
     final dateStr = DateFormat('yyyy/MM/dd - hh:mm a').format(sale.createdAt);
 
-    return Card(
-      elevation: 2,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFCBD5E1)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Cancellation Notice Banner
-            if (sale.status == SaleStatus.cancelled) ...[
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.roseLight,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppTheme.roseDanger),
-                ),
-                child: Column(
-                  children: [
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.cancel_outlined, color: AppTheme.roseDanger, size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'فاتورة ملغاة (VOIDED)',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.roseDanger),
-                        ),
-                      ],
-                    ),
-                    if (sale.cancellationReason != null && sale.cancellationReason!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'سبب الإلغاء: ${sale.cancellationReason}',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.roseDanger),
-                      ),
-                    ],
-                    if (sale.cancelledAt != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'تاريخ الإلغاء: ${DateFormat('yyyy/MM/dd - hh:mm a').format(sale.cancelledAt!)}',
-                        style: const TextStyle(fontSize: 11, color: AppTheme.roseDanger),
-                      ),
-                    ],
-                  ],
-                ),
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Cancellation Notice Banner
+          if (sale.status == SaleStatus.cancelled) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: semantic.dangerContainer,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: semantic.danger),
               ),
-            ],
-
-            // Store & Receipt Header
-            const Center(
               child: Column(
                 children: [
-                  Icon(Icons.store_rounded, size: 40, color: AppTheme.slatePrimary),
-                  SizedBox(height: 6),
-                  Text(
-                    'محل التجارة الذكية',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(AppIcons.blocked, color: semantic.danger, size: 20),
+                      const SizedBox(width: 8),
+                      Text(
+                        'فاتورة ملغاة (VOIDED)',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.danger),
+                      ),
+                    ],
                   ),
-                  Text(
-                    'فاتورة بيع إلكترونية مبسطة',
-                    style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
-                  ),
+                  if (sale.cancellationReason != null && sale.cancellationReason!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'سبب الإلغاء: ${sale.cancellationReason}',
+                      style: TextStyle(fontSize: 12, color: semantic.danger),
+                    ),
+                  ],
+                  if (sale.cancelledAt != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'تاريخ الإلغاء: ${DateFormat('yyyy/MM/dd - hh:mm a').format(sale.cancelledAt!)}',
+                      style: TextStyle(fontSize: 11, color: semantic.danger),
+                    ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            _buildDashedLine(),
-            const SizedBox(height: 12),
+          ],
 
-            // Metadata: Invoice No, Date, Customer
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Store & Receipt Header
+          Center(
+            child: Column(
               children: [
-                const Text('رقم الفاتورة:', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
-                Flexible(child: Text(sale.invoiceNumber, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('التاريخ والوقت:', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
-                Flexible(child: Text(dateStr, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary))),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('العميل:', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
-                Flexible(
-                  child: Text(
-                    sale.customerName ?? 'عميل نقدي عام',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
+                Icon(AppIcons.store, size: 40, color: semantic.textPrimary),
+                const SizedBox(height: 6),
+                Text(
+                  'محل التجارة الذكية',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: semantic.textPrimary),
+                ),
+                Text(
+                  'فاتورة بيع إلكترونية مبسطة',
+                  style: TextStyle(color: semantic.textSecondary, fontSize: 13),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            _buildDashedLine(),
-            const SizedBox(height: 10),
+          ),
+          const SizedBox(height: 12),
+          _buildDashedLine(),
+          const SizedBox(height: 12),
 
-            // Line Items Table
-            const Row(
+          // Metadata: Invoice No, Date, Customer
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('رقم الفاتورة:', style: TextStyle(color: semantic.textSecondary, fontSize: 13)),
+              Flexible(child: Text(sale.invoiceNumber, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary))),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('التاريخ والوقت:', style: TextStyle(color: semantic.textSecondary, fontSize: 13)),
+              Flexible(child: Text(dateStr, style: TextStyle(fontSize: 12, color: semantic.textSecondary))),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('العميل:', style: TextStyle(color: semantic.textSecondary, fontSize: 13)),
+              Flexible(
+                child: Text(
+                  sale.customerName ?? 'عميل نقدي عام',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.textPrimary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildDashedLine(),
+          const SizedBox(height: 10),
+
+          // Line Items Table
+          Row(
+            children: [
+              Expanded(flex: 5, child: Text('الصنف والوحدة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: semantic.textSecondary))),
+              Expanded(flex: 2, child: Center(child: Text('الكمية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: semantic.textSecondary)))),
+              Expanded(flex: 3, child: Align(alignment: AlignmentDirectional.centerEnd, child: Text('الإجمالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: semantic.textSecondary)))),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Divider(height: 1),
+          const SizedBox(height: 6),
+
+          ...items.map((item) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.productName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.textPrimary)),
+                        Text('${item.unitPrice.formatArabic()} × ${item.unitName}', style: TextStyle(color: semantic.textSecondary, fontSize: 11)),
+                        if (item.unitPrice.isPositive && _canCorrectPrice(sale))
+                          TextButton(
+                            onPressed: () => _correctPrice(sale, item),
+                            child: const Text('تخفيض سعر الوحدة'),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Center(
+                      child: Text(
+                        item.quantity.toDouble().toStringAsFixed(item.quantity.scale > 1 ? 2 : 0),
+                        style: TextStyle(fontSize: 13, color: semantic.textPrimary),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        item.totalPrice.formatArabic(),
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.textPrimary),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+
+          const SizedBox(height: 10),
+          _buildDashedLine(),
+          const SizedBox(height: 10),
+
+          // Financial Summary
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('المجموع الفرعي:', style: TextStyle(color: semantic.textSecondary, fontSize: 13)),
+              Text(sale.subtotal.formatArabic(), style: TextStyle(fontSize: 13, color: semantic.textPrimary, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          if (sale.discountAmount.isPositive) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(flex: 5, child: Text('الصنف والوحدة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                Expanded(flex: 2, child: Center(child: Text('الكمية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
-                Expanded(flex: 3, child: Align(alignment: Alignment.centerLeft, child: Text('الإجمالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)))),
+                Text('الخصم الممنوح:', style: TextStyle(color: semantic.danger, fontSize: 13)),
+                Text('- ${sale.discountAmount.formatArabic()}', style: TextStyle(color: semantic.danger, fontSize: 13)),
               ],
             ),
-            const SizedBox(height: 6),
-            const Divider(height: 1),
-            const SizedBox(height: 6),
+          ],
+          if (sale.taxAmount.isPositive) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(child: Text('الضريبة', style: TextStyle(color: semantic.textSecondary, fontSize: 13))),
+                const SizedBox(width: 8),
+                Text(sale.taxAmount.formatArabic(), style: TextStyle(fontSize: 13, color: semantic.textPrimary, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ],
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('الصافي المطلوب:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: semantic.textPrimary)),
+              Text(
+                sale.totalAmount.formatArabic(),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: semantic.textPrimary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                (sale.customerBalanceCredit.isPositive || sale.priceRefundAmount.isPositive) && sale.paidAmount > sale.totalAmount
+                    ? 'المدفوع قبل التخفيض:'
+                    : 'المبلغ المدفوع:',
+                style: TextStyle(color: semantic.success, fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              Text(sale.paidAmount.formatArabic(), style: TextStyle(color: semantic.success, fontWeight: FontWeight.bold, fontSize: 14)),
+            ],
+          ),
+          if (sale.customerBalanceCredit.isPositive) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('المضاف إلى حساب العميل:', style: TextStyle(color: semantic.success, fontSize: 13)),
+                Text(sale.customerBalanceCredit.formatArabic(), style: TextStyle(color: semantic.success, fontSize: 13)),
+              ],
+            ),
+          ],
+          if (sale.priceRefundAmount.isPositive) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('المسترد بعد تخفيض السعر:', style: TextStyle(color: semantic.success, fontSize: 13)),
+                Text(sale.priceRefundAmount.formatArabic(), style: TextStyle(color: semantic.success, fontSize: 13)),
+              ],
+            ),
+          ],
+          if (sale.remainingAmount.isPositive) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('المتبقي بالآجل:', style: TextStyle(color: semantic.danger, fontWeight: FontWeight.bold, fontSize: 14)),
+                Text(sale.remainingAmount.formatArabic(), style: TextStyle(color: semantic.danger, fontWeight: FontWeight.bold, fontSize: 14)),
+              ],
+            ),
+          ],
 
-            ...items.map((item) {
+          // Payment Methods Breakdown
+          if (payments.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _buildDashedLine(),
+            const SizedBox(height: 8),
+            Text('التحصيل عند إصدار الفاتورة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: semantic.textSecondary)),
+            const SizedBox(height: 4),
+            ...payments.map((p) {
               return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(
-                      flex: 5,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          Text('${item.unitPrice.formatArabic()} × ${item.unitName}', style: const TextStyle(color: AppTheme.slateSecondary, fontSize: 11)),
-                          if (item.unitPrice.isPositive && _canCorrectPrice(sale))
-                            TextButton(
-                              onPressed: () => _correctPrice(sale, item),
-                              child: const Text('تخفيض سعر الوحدة'),
-                            ),
-                        ],
-                      ),
+                    Text(
+                      '${p.paymentMethod.arabicName} (${p.moneyAccountName ?? 'الخزينة'})',
+                      style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                     ),
-                    Expanded(
-                      flex: 2,
-                      child: Center(
-                        child: Text(
-                          item.quantity.toDouble().toStringAsFixed(item.quantity.scale > 1 ? 2 : 0),
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 3,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          item.totalPrice.formatArabic(),
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                      ),
-                    ),
+                    Text(p.amount.formatArabic(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: semantic.textPrimary)),
                   ],
                 ),
               );
             }),
+          ],
 
-            const SizedBox(height: 10),
-            _buildDashedLine(),
-            const SizedBox(height: 10),
+          const SizedBox(height: 16),
+          _buildDashedLine(),
+          const SizedBox(height: 12),
 
-            // Financial Summary
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          InvoiceNotesSection(
+            key: ValueKey('sale-notes-${sale.id}-$_notesVersion'),
+            target: InvoiceRevisionTarget(
+              kind: InvoiceKind.sale,
+              invoiceId: sale.id,
+              merchantId: sale.merchantId,
+              branchId: sale.branchId,
+            ),
+            originalNotes: sale.notes,
+            invoiceAllowsCorrection: sale.status != SaleStatus.cancelled,
+          ),
+          const SizedBox(height: 12),
+
+          // Receipt Footer Message
+          Center(
+            child: Column(
               children: [
-                const Text('المجموع الفرعي:', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
-                Text(sale.subtotal.formatArabic(), style: const TextStyle(fontSize: 13)),
+                Text('شكراً لزيارتكم ونسعد بخدمتكم دائماً', style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
+                const SizedBox(height: 2),
+                Text('البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفق القانون', style: TextStyle(fontSize: 10, color: semantic.textFaint)),
               ],
             ),
-            if (sale.discountAmount.isPositive) ...[
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('الخصم الممنوح:', style: TextStyle(color: AppTheme.roseDanger, fontSize: 13)),
-                  Text('- ${sale.discountAmount.formatArabic()}', style: const TextStyle(color: AppTheme.roseDanger, fontSize: 13)),
-                ],
-              ),
-            ],
-            if (sale.taxAmount.isPositive) ...[
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(child: Text('الضريبة', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13))),
-                  const SizedBox(width: 8),
-                  Text(sale.taxAmount.formatArabic(), style: const TextStyle(fontSize: 13)),
-                ],
-              ),
-            ],
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('الصافي المطلوب:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                Text(
-                  sale.totalAmount.formatArabic(),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.slatePrimary),
+          ),
+          const SizedBox(height: 20),
+
+          // Bottom Actions
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  icon: const Icon(AppIcons.print),
+                  label: const Text('طباعة إيصال حراري'),
+                  onPressed: () {
+                    showAppSnackBar(
+                      context,
+                      'جاري إرسال أمر الطباعة إلى الطابعة المحددة',
+                      type: AppSnackBarType.success,
+                    );
+                  },
                 ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  (sale.customerBalanceCredit.isPositive || sale.priceRefundAmount.isPositive) && sale.paidAmount > sale.totalAmount
-                      ? 'المدفوع قبل التخفيض:'
-                      : 'المبلغ المدفوع:',
-                  style: const TextStyle(color: AppTheme.emeraldAction, fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                Text(sale.paidAmount.formatArabic(), style: const TextStyle(color: AppTheme.emeraldAction, fontWeight: FontWeight.bold, fontSize: 14)),
-              ],
-            ),
-            if (sale.customerBalanceCredit.isPositive) ...[
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('المضاف إلى حساب العميل:', style: TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
-                  Text(sale.customerBalanceCredit.formatArabic(), style: const TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
-                ],
               ),
             ],
-            if (sale.priceRefundAmount.isPositive) ...[
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('المسترد بعد تخفيض السعر:', style: TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
-                  Text(sale.priceRefundAmount.formatArabic(), style: const TextStyle(color: AppTheme.emeraldAction, fontSize: 13)),
-                ],
-              ),
-            ],
-            if (sale.remainingAmount.isPositive) ...[
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('المتبقي بالآجل:', style: TextStyle(color: AppTheme.roseDanger, fontWeight: FontWeight.bold, fontSize: 14)),
-                  Text(sale.remainingAmount.formatArabic(), style: const TextStyle(color: AppTheme.roseDanger, fontWeight: FontWeight.bold, fontSize: 14)),
-                ],
-              ),
-            ],
-
-            // Payment Methods Breakdown
-            if (payments.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _buildDashedLine(),
-              const SizedBox(height: 8),
-              const Text('التحصيل عند إصدار الفاتورة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.slateSecondary)),
-              const SizedBox(height: 4),
-              ...payments.map((p) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '${p.paymentMethod.arabicName} (${p.moneyAccountName ?? 'الخزينة'})',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                      ),
-                      Text(p.amount.formatArabic(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                );
-              }),
-            ],
-
-            const SizedBox(height: 16),
-            _buildDashedLine(),
+          ),
+          if (sale.status != SaleStatus.cancelled) ...[
             const SizedBox(height: 12),
-
-            InvoiceNotesSection(
-              key: ValueKey('sale-notes-${sale.id}-$_notesVersion'),
-              target: InvoiceRevisionTarget(
-                kind: InvoiceKind.sale,
-                invoiceId: sale.id,
-                merchantId: sale.merchantId,
-                branchId: sale.branchId,
-              ),
-              originalNotes: sale.notes,
-              invoiceAllowsCorrection: sale.status != SaleStatus.cancelled,
-            ),
-            const SizedBox(height: 12),
-
-            // Receipt Footer Message
-            const Center(
-              child: Column(
-                children: [
-                  Text('شكراً لزيارتكم ونسعد بخدمتكم دائماً', style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
-                  SizedBox(height: 2),
-                  Text('البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفق القانون', style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Bottom Actions
             Row(
               children: [
                 Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.print_outlined),
-                    label: const Text('طباعة إيصال حراري'),
+                  child: OutlinedButton.icon(
+                    icon: const Icon(AppIcons.returns, size: 18),
+                    label: const Text('إرجاع أصناف'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
                     onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('جاري إرسال أمر الطباعة إلى الطابعة المحددة'),
-                          backgroundColor: AppTheme.emeraldAction,
-                        ),
-                      );
+                      context.push('/returns/new?saleId=${sale.id}');
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(AppIcons.exchange, size: 18),
+                    label: const Text('استبدال'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    onPressed: () {
+                      context.push('/exchanges/new?saleId=${sale.id}');
                     },
                   ),
                 ),
               ],
             ),
-            if (sale.status != SaleStatus.cancelled) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.assignment_return_outlined, size: 18),
-                      label: const Text('إرجاع أصناف'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.slatePrimary,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                      onPressed: () {
-                        context.push('/returns/new?saleId=${sale.id}');
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                      label: const Text('استبدال'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.slatePrimary,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                      onPressed: () {
-                        context.push('/exchanges/new?saleId=${sale.id}');
-                      },
-                    ),
-                  ),
-                ],
+            const SizedBox(height: 8),
+            TextButton.icon(
+              icon: Icon(AppIcons.blocked, color: semantic.danger, size: 18),
+              label: Text(
+                'إلغاء الفاتورة بالكامل (Void)',
+                style: TextStyle(color: semantic.danger, fontWeight: FontWeight.bold, fontSize: 13),
               ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                icon: const Icon(Icons.cancel_outlined, color: AppTheme.roseDanger, size: 18),
-                label: const Text(
-                  'إلغاء الفاتورة بالكامل (Void)',
-                  style: TextStyle(color: AppTheme.roseDanger, fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                onPressed: () => _confirmCancelSale(context, sale),
-              ),
-            ],
+              onPressed: () => _confirmCancelSale(context, sale),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -595,102 +601,94 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: Text('إلغاء الفاتورة #${sale.invoiceNumber}'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'تنبيه: سيتم إلغاء الفاتورة بالكامل وعكس حركة المخزون واسترداد المبالغ المدفوعة تلقائياً وتسجيل قيد تدقيق. هذا الإجراء غير قابل للتراجع.',
-                  style: TextStyle(fontSize: 13, color: AppTheme.roseDanger),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: reasonController,
-                  decoration: InputDecoration(
-                    labelText: 'سبب الإلغاء (مطلوب)',
-                    hintText: 'مثال: خطأ في الأصناف، إلغاء بأمر العميل...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  maxLines: 2,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('تراجع'),
+        final semantic = AppSemanticColors.of(dialogCtx);
+        return AlertDialog(
+          title: Text('إلغاء الفاتورة #${sale.invoiceNumber}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'تنبيه: سيتم إلغاء الفاتورة بالكامل وعكس حركة المخزون واسترداد المبالغ المدفوعة تلقائياً وتسجيل قيد تدقيق. هذا الإجراء غير قابل للتراجع.',
+                style: TextStyle(fontSize: 13, color: semantic.danger),
               ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.roseDanger,
-                  foregroundColor: Colors.white,
+              const SizedBox(height: 16),
+              TextField(
+                controller: reasonController,
+                decoration: InputDecoration(
+                  labelText: 'سبب الإلغاء (مطلوب)',
+                  hintText: 'مثال: خطأ في الأصناف، إلغاء بأمر العميل...',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                 ),
-                onPressed: () async {
-                  if (_cancelInProgress) return;
-                  final reason = reasonController.text.trim();
-                  if (reason.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('يرجى إدخال سبب الإلغاء'),
-                        backgroundColor: AppTheme.roseDanger,
-                      ),
-                    );
-                    return;
-                  }
-                  _cancelInProgress = true;
-                  Navigator.pop(dialogCtx);
-                  try {
-                    final returnRepo = getIt<ReturnRepository>();
-                    Future<void> post([String? approvalId]) => returnRepo.cancelSaleInvoice(
-                      saleId: sale.id,
-                      merchantId: sale.merchantId,
-                      branchId: sale.branchId,
-                      reason: reason,
-                      approvalId: approvalId,
-                    );
-                    try {
-                      await post();
-                    } on PostingApprovalRequired catch (review) {
-                      final approvalId = await _requestApproval(review);
-                      if (!mounted || approvalId == null) return;
-                      await post(approvalId);
-                    }
-                    if (context.mounted) {
-                      context.read<SalesCubit>().loadSaleDetails(sale.id);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم إلغاء الفاتورة وعكس المخزون والمدفوعات بنجاح'),
-                          backgroundColor: AppTheme.emeraldAction,
-                        ),
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('فشل إلغاء الفاتورة: $e'),
-                          backgroundColor: AppTheme.roseDanger,
-                        ),
-                      );
-                    }
-                  } finally {
-                    _cancelInProgress = false;
-                  }
-                },
-                child: const Text('تأكيد الإلغاء'),
+                maxLines: 2,
               ),
             ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('تراجع'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: semantic.danger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                if (_cancelInProgress) return;
+                final reason = reasonController.text.trim();
+                if (reason.isEmpty) {
+                  showAppSnackBar(context, 'يرجى إدخال سبب الإلغاء', type: AppSnackBarType.error);
+                  return;
+                }
+                _cancelInProgress = true;
+                Navigator.pop(dialogCtx);
+                try {
+                  final returnRepo = getIt<ReturnRepository>();
+                  Future<void> post([String? approvalId]) => returnRepo.cancelSaleInvoice(
+                    saleId: sale.id,
+                    merchantId: sale.merchantId,
+                    branchId: sale.branchId,
+                    reason: reason,
+                    approvalId: approvalId,
+                  );
+                  try {
+                    await post();
+                  } on PostingApprovalRequired catch (review) {
+                    final approvalId = await _requestApproval(review);
+                    if (!mounted || approvalId == null) return;
+                    await post(approvalId);
+                  }
+                  if (context.mounted) {
+                    context.read<SalesCubit>().loadSaleDetails(sale.id);
+                    showAppSnackBar(
+                      context,
+                      'تم إلغاء الفاتورة وعكس المخزون والمدفوعات بنجاح',
+                      type: AppSnackBarType.success,
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    showAppSnackBar(
+                      context,
+                      'فشل إلغاء الفاتورة: $e',
+                      type: AppSnackBarType.error,
+                    );
+                  }
+                } finally {
+                  _cancelInProgress = false;
+                }
+              },
+              child: const Text('تأكيد الإلغاء'),
+            ),
+          ],
         );
       },
     );
   }
 
   Widget _buildDashedLine() {
+    final semantic = AppSemanticColors.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final boxWidth = constraints.constrainWidth();
@@ -701,11 +699,11 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           direction: Axis.horizontal,
           children: List.generate(dashCount, (_) {
-            return const SizedBox(
+            return SizedBox(
               width: dashWidth,
               height: dashHeight,
               child: DecoratedBox(
-                decoration: BoxDecoration(color: Color(0xFF94A3B8)),
+                decoration: BoxDecoration(color: semantic.textFaint),
               ),
             );
           }),

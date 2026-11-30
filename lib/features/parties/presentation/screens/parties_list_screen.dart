@@ -1,13 +1,24 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/kpi_card.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/search_field.dart';
+import '../../../../core/ui/section_header.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/customer.dart';
-import '../../domain/models/supplier.dart';
 import '../../domain/models/money_account.dart';
+import '../../domain/models/supplier.dart';
 import '../../domain/repositories/party_repository.dart';
 import '../cubit/parties_cubit.dart';
 import '../cubit/parties_state.dart';
@@ -100,7 +111,7 @@ class _PartiesListViewState extends State<_PartiesListView>
         title: const Text('العملاء والموردين والحسابات (Parties & Accounts)'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.receipt_long),
+            icon: const Icon(AppIcons.cheques),
             tooltip: 'الشيكات',
             onPressed: _merchantId == null || _branchId == null ? null : () async {
               await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -112,7 +123,7 @@ class _PartiesListViewState extends State<_PartiesListView>
             },
           ),
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(AppIcons.refresh),
             tooltip: 'تحديث البيانات',
             onPressed: () => context.read<PartiesCubit>().loadParties(
                   merchantId: _merchantId,
@@ -122,14 +133,10 @@ class _PartiesListViewState extends State<_PartiesListView>
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: AppTheme.emeraldAction,
-          indicatorWeight: 3,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
           tabs: const [
-            Tab(icon: Icon(Icons.people_alt_outlined, size: 20), text: 'العملاء (Customers)'),
-            Tab(icon: Icon(Icons.local_shipping_outlined, size: 20), text: 'الموردين (Suppliers)'),
-            Tab(icon: Icon(Icons.account_balance_wallet_outlined, size: 20), text: 'الخزائن والحسابات'),
+            Tab(icon: Icon(AppIcons.customers, size: 20), text: 'العملاء (Customers)'),
+            Tab(icon: Icon(AppIcons.purchases, size: 20), text: 'الموردين (Suppliers)'),
+            Tab(icon: Icon(AppIcons.wallet, size: 20), text: 'الخزائن والحسابات'),
           ],
         ),
       ),
@@ -145,9 +152,8 @@ class _PartiesListViewState extends State<_PartiesListView>
                   context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
                 }
               },
-              backgroundColor: AppTheme.emeraldAction,
-              icon: const Icon(Icons.person_add, color: Colors.white),
-              label: const Text('إضافة عميل جديد', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              icon: const Icon(AppIcons.person),
+              label: const Text('إضافة عميل جديد'),
             );
           } else if (_tabController.index == 1) {
             return FloatingActionButton.extended(
@@ -157,45 +163,36 @@ class _PartiesListViewState extends State<_PartiesListView>
                   context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
                 }
               },
-              backgroundColor: AppTheme.amberWarning,
-              icon: const Icon(Icons.add_business, color: Colors.white),
-              label: const Text('إضافة مورد جديد', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              icon: const Icon(AppIcons.suppliers),
+              label: const Text('إضافة مورد جديد'),
             );
           }
           return const SizedBox.shrink();
         },
       ),
-      body: Directionality(
-        textDirection: TextDirection.rtl,
-        child: BlocBuilder<PartiesCubit, PartiesState>(
-          builder: (context, state) {
-            if (state is PartiesLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            if (state is PartiesError) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.error_outline, size: 48, color: AppTheme.roseDanger),
-                    const SizedBox(height: 12),
-                    Text(state.message, style: const TextStyle(color: AppTheme.slateSecondary)),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: () => context.read<PartiesCubit>().loadParties(
-                            merchantId: _merchantId,
-                            branchId: _branchId,
-                          ),
-                      child: const Text('إعادة المحاولة'),
+      body: BlocBuilder<PartiesCubit, PartiesState>(
+        builder: (context, state) {
+          Widget content;
+          if (state is PartiesLoading) {
+            content = const KeyedSubtree(
+              key: ValueKey('loading'),
+              child: LoadingView(items: 6),
+            );
+          } else if (state is PartiesError) {
+            content = KeyedSubtree(
+              key: const ValueKey('error'),
+              child: ErrorStateView(
+                message: state.message,
+                onRetry: () => context.read<PartiesCubit>().loadParties(
+                      merchantId: _merchantId,
+                      branchId: _branchId,
                     ),
-                  ],
-                ),
-              );
-            }
-
-            if (state is PartiesLoaded) {
-              return Column(
+              ),
+            );
+          } else if (state is PartiesLoaded) {
+            content = KeyedSubtree(
+              key: const ValueKey('content'),
+              child: Column(
                 children: [
                   _buildKpiMetricsHeader(state),
                   _buildSearchAndFilterBar(state),
@@ -210,91 +207,37 @@ class _PartiesListViewState extends State<_PartiesListView>
                     ),
                   ),
                 ],
-              );
-            }
-
-            return const SizedBox.shrink();
-          },
-        ),
+              ),
+            );
+          } else {
+            content = const SizedBox.shrink();
+          }
+          return AppSwitcher(child: content);
+        },
       ),
     );
   }
 
   Widget _buildKpiMetricsHeader(PartiesLoaded state) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      color: Colors.white,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
       child: Row(
         children: [
           Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.roseLight.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.roseDanger.withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                children: [
-                  const CircleAvatar(
-                    backgroundColor: AppTheme.roseLight,
-                    child: Icon(Icons.arrow_downward_rounded, color: AppTheme.roseDanger),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'إجمالي الآجل عند العملاء (Receivables)',
-                          style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          state.totalReceivables.formatArabic(),
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.roseDanger),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            child: KpiCard(
+              label: 'إجمالي الآجل عند العملاء (Receivables)',
+              value: state.totalReceivables.formatArabic(),
+              icon: AppIcons.moneyIn,
+              accentTone: AppTone.danger,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.amberLight.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.amberWarning.withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                children: [
-                  const CircleAvatar(
-                    backgroundColor: AppTheme.amberLight,
-                    child: Icon(Icons.arrow_upward_rounded, color: AppTheme.amberWarning),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'إجمالي مديونيات الموردين (Payables)',
-                          style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          state.totalPayables.formatArabic(),
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.amberWarning),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            child: KpiCard(
+              label: 'إجمالي مديونيات الموردين (Payables)',
+              value: state.totalPayables.formatArabic(),
+              icon: AppIcons.moneyOut,
+              accentTone: AppTone.warning,
             ),
           ),
         ],
@@ -303,35 +246,23 @@ class _PartiesListViewState extends State<_PartiesListView>
   }
 
   Widget _buildSearchAndFilterBar(PartiesLoaded state) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      color: Colors.white,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
       child: Row(
         children: [
           Expanded(
-            child: TextField(
+            child: SearchField(
               controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'ابحث بالاسم أو رقم الهاتف...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          context.read<PartiesCubit>().search('', merchantId: _merchantId);
-                        },
-                      )
-                    : null,
-              ),
+              hintText: 'ابحث بالاسم أو رقم الهاتف...',
               onChanged: (val) => context.read<PartiesCubit>().search(val, merchantId: _merchantId),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.md),
           FilterChip(
             label: const Text('عليهم مبالغ / مستحق فقط'),
             selected: state.filterOnlyWithBalance,
-            onSelected: (val) => context.read<PartiesCubit>().toggleBalanceFilter(val, merchantId: _merchantId),
+            onSelected: (val) =>
+                context.read<PartiesCubit>().toggleBalanceFilter(val, merchantId: _merchantId),
           ),
         ],
       ),
@@ -339,46 +270,46 @@ class _PartiesListViewState extends State<_PartiesListView>
   }
 
   Widget _buildCustomersTab(PartiesLoaded state) {
+    final semantic = AppSemanticColors.of(context);
     if (state.customers.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.people_outline, size: 56, color: AppTheme.slateSecondary),
-            const SizedBox(height: 12),
-            const Text('لا يوجد عملاء مسجلين', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () async {
-                await context.push('/parties/customers/new');
-                if (mounted) context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
-              },
-              icon: const Icon(Icons.add),
-              label: const Text('إضافة عميل جديد'),
-            ),
-          ],
+      return EmptyStateView(
+        icon: AppIcons.customers,
+        title: 'لا يوجد عملاء مسجلين',
+        hint: 'أضف أول عميل لبدء تسجيل المبيعات الآجلة والتحصيلات',
+        action: FilledButton.icon(
+          onPressed: () async {
+            await context.push('/parties/customers/new');
+            if (mounted) context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
+          },
+          icon: const Icon(AppIcons.add),
+          label: const Text('إضافة عميل جديد'),
         ),
       );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: state.customers.length,
       separatorBuilder: (context, index) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final c = state.customers[index];
-        final balanceColor = c.isDebtor
-            ? AppTheme.roseDanger
-            : (c.isCreditor ? AppTheme.emeraldAction : AppTheme.slateSecondary);
+        final Color balanceColor = c.isDebtor
+            ? semantic.danger
+            : (c.isCreditor ? semantic.success : semantic.textSecondary);
 
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+        return StaggeredEntrance(
+          index: index,
+          child: AppCard(
             child: Row(
               children: [
-                CircleAvatar(
-                  backgroundColor: AppTheme.emeraldLight,
-                  child: const Icon(Icons.person, color: AppTheme.emeraldAction),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: semantic.successContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Icon(AppIcons.person, color: semantic.success, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -386,17 +317,27 @@ class _PartiesListViewState extends State<_PartiesListView>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (c.branchId == null)
-                        const Text('غير معين لفرع — للعرض فقط'),
-                      Text(c.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        Text(
+                          'غير معين لفرع — للعرض فقط',
+                          style: TextStyle(fontSize: 11, color: semantic.textFaint),
+                        ),
+                      Text(
+                        c.name,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: semantic.textPrimary,
+                        ),
+                      ),
                       if (c.phone != null && c.phone!.isNotEmpty) ...[
                         const SizedBox(height: 2),
-                        Text(c.phone!, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                        Text(c.phone!, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
                       ],
                       if (c.creditLimit != null) ...[
                         const SizedBox(height: 2),
                         Text(
                           'سقف الائتمان: ${c.creditLimit!.formatArabic()}',
-                          style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
+                          style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                         ),
                       ],
                     ],
@@ -426,23 +367,23 @@ class _PartiesListViewState extends State<_PartiesListView>
                     }
                   },
                   itemBuilder: (context) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'collect',
                       child: Row(
                         children: [
-                          Icon(Icons.arrow_downward, size: 18, color: AppTheme.emeraldAction),
-                          SizedBox(width: 8),
-                          Expanded(child: Text('سجل قبض / تحصيل', overflow: TextOverflow.ellipsis)),
+                          Icon(AppIcons.moneyIn, size: 18, color: semantic.success),
+                          const SizedBox(width: 8),
+                          const Expanded(child: Text('سجل قبض / تحصيل', overflow: TextOverflow.ellipsis)),
                         ],
                       ),
                     ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'details',
                       child: Row(
                         children: [
-                          Icon(Icons.receipt_long, size: 18, color: AppTheme.slatePrimary),
-                          SizedBox(width: 8),
-                          Expanded(child: Text('كشف الحساب والذاكرة', overflow: TextOverflow.ellipsis)),
+                          Icon(AppIcons.sales, size: 18, color: semantic.textPrimary),
+                          const SizedBox(width: 8),
+                          const Expanded(child: Text('كشف الحساب والذاكرة', overflow: TextOverflow.ellipsis)),
                         ],
                       ),
                     ),
@@ -457,47 +398,46 @@ class _PartiesListViewState extends State<_PartiesListView>
   }
 
   Widget _buildSuppliersTab(PartiesLoaded state) {
+    final semantic = AppSemanticColors.of(context);
     if (state.suppliers.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.local_shipping_outlined, size: 56, color: AppTheme.slateSecondary),
-            const SizedBox(height: 12),
-            const Text('لا يوجد موردين مسجلين', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () async {
-                await context.push('/parties/suppliers/new');
-                if (mounted) context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
-              },
-              icon: const Icon(Icons.add_business),
-              label: const Text('إضافة مورد جديد'),
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.amberWarning),
-            ),
-          ],
+      return EmptyStateView(
+        icon: AppIcons.suppliers,
+        title: 'لا يوجد موردين مسجلين',
+        hint: 'أضف أول مورد لبدء تسجيل فواتير التوريد والسداد',
+        action: FilledButton.icon(
+          onPressed: () async {
+            await context.push('/parties/suppliers/new');
+            if (mounted) context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
+          },
+          icon: const Icon(AppIcons.add),
+          label: const Text('إضافة مورد جديد'),
         ),
       );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: state.suppliers.length,
       separatorBuilder: (context, index) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final s = state.suppliers[index];
-        final balanceColor = s.hasPayable
-            ? AppTheme.amberWarning
-            : (s.hasAdvanceCredit ? AppTheme.emeraldAction : AppTheme.slateSecondary);
+        final Color balanceColor = s.hasPayable
+            ? semantic.warning
+            : (s.hasAdvanceCredit ? semantic.success : semantic.textSecondary);
 
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+        return StaggeredEntrance(
+          index: index,
+          child: AppCard(
             child: Row(
               children: [
-                CircleAvatar(
-                  backgroundColor: AppTheme.amberLight,
-                  child: const Icon(Icons.business_rounded, color: AppTheme.amberWarning),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: semantic.warningContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Icon(AppIcons.store, color: semantic.warning, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -505,15 +445,28 @@ class _PartiesListViewState extends State<_PartiesListView>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (s.branchId == null)
-                        const Text('غير معين لفرع — للعرض فقط'),
-                      Text(s.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        Text(
+                          'غير معين لفرع — للعرض فقط',
+                          style: TextStyle(fontSize: 11, color: semantic.textFaint),
+                        ),
+                      Text(
+                        s.name,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: semantic.textPrimary,
+                        ),
+                      ),
                       if (s.contactPerson != null && s.contactPerson!.isNotEmpty) ...[
                         const SizedBox(height: 2),
-                        Text('مسؤول التواصل: ${s.contactPerson}', style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                        Text(
+                          'مسؤول التواصل: ${s.contactPerson}',
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        ),
                       ],
                       if (s.phone != null && s.phone!.isNotEmpty) ...[
                         const SizedBox(height: 2),
-                        Text(s.phone!, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
+                        Text(s.phone!, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
                       ],
                     ],
                   ),
@@ -542,23 +495,23 @@ class _PartiesListViewState extends State<_PartiesListView>
                     }
                   },
                   itemBuilder: (context) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'pay',
                       child: Row(
                         children: [
-                          Icon(Icons.arrow_upward, size: 18, color: AppTheme.amberWarning),
-                          SizedBox(width: 8),
-                          Expanded(child: Text('سجل سداد / دفع', overflow: TextOverflow.ellipsis)),
+                          Icon(AppIcons.moneyOut, size: 18, color: semantic.warning),
+                          const SizedBox(width: 8),
+                          const Expanded(child: Text('سجل سداد / دفع', overflow: TextOverflow.ellipsis)),
                         ],
                       ),
                     ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'details',
                       child: Row(
                         children: [
-                          Icon(Icons.receipt_long, size: 18, color: AppTheme.slatePrimary),
-                          SizedBox(width: 8),
-                          Expanded(child: Text('كشف الحساب وسجل السداد', overflow: TextOverflow.ellipsis)),
+                          Icon(AppIcons.sales, size: 18, color: semantic.textPrimary),
+                          const SizedBox(width: 8),
+                          const Expanded(child: Text('كشف الحساب وسجل السداد', overflow: TextOverflow.ellipsis)),
                         ],
                       ),
                     ),
@@ -573,13 +526,14 @@ class _PartiesListViewState extends State<_PartiesListView>
   }
 
   Widget _buildMoneyAccountsTab(PartiesLoaded state) {
+    final semantic = AppSemanticColors.of(context);
     final branchAccounts = state.moneyAccounts.length;
     final unassigned = state.unassignedMoneyAccounts;
     return Column(
       children: [
         if (state.moneyAccounts.length >= 2)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 0),
             child: SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -597,94 +551,128 @@ class _PartiesListViewState extends State<_PartiesListView>
                     context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
                   }
                 },
-                icon: const Icon(Icons.swap_horiz_rounded),
+                icon: const Icon(AppIcons.exchange),
                 label: const Text('تحويل نقدية بين الخزائن والحسابات'),
               ),
             ),
           ),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             itemCount: branchAccounts + (unassigned.isEmpty ? 0 : unassigned.length + 1),
             separatorBuilder: (context, index) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
-        if (index >= branchAccounts) {
-          if (index == branchAccounts) {
-            return const Padding(
-              padding: EdgeInsets.only(top: 12),
-              child: Text('حسابات قديمة تحتاج مراجعة الفرع',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            );
-          }
-          final account = unassigned[index - branchAccounts - 1];
-          return Card(
-            child: ListTile(
-              leading: const Icon(Icons.history),
-              title: Text(account.name),
-              trailing: Text(account.currentBalance.formatArabic()),
-            ),
-          );
-        }
-        final acc = state.moneyAccounts[index];
-
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: const Color(0xFFF1F5F9),
-                  child: Icon(
-                    acc.type == MoneyAccountType.cash
-                        ? Icons.point_of_sale
-                        : (acc.type == MoneyAccountType.wallet ? Icons.smartphone : Icons.account_balance),
-                    color: AppTheme.slatePrimary,
+              if (index >= branchAccounts) {
+                if (index == branchAccounts) {
+                  return const Padding(
+                    padding: EdgeInsets.only(top: AppSpacing.md),
+                    child: SectionHeader(title: 'حسابات قديمة تحتاج مراجعة الفرع'),
+                  );
+                }
+                final account = unassigned[index - branchAccounts - 1];
+                return StaggeredEntrance(
+                  index: index,
+                  child: AppCard(
+                    child: ListTile(
+                      leading: Icon(AppIcons.history, color: semantic.textFaint),
+                      title: Text(
+                        account.name,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: semantic.textPrimary,
+                        ),
+                      ),
+                      trailing: Text(
+                        account.currentBalance.formatArabic(),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: semantic.textSecondary,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                );
+              }
+              final acc = state.moneyAccounts[index];
+
+              return StaggeredEntrance(
+                index: index,
+                child: AppCard(
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Text(acc.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                          if (acc.isDefault) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppTheme.emeraldLight,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: const Text('الافتراضي', style: TextStyle(fontSize: 10, color: AppTheme.emeraldAction)),
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: semantic.innerTile,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Icon(
+                          acc.type == MoneyAccountType.cash
+                              ? AppIcons.pointOfSale
+                              : (acc.type == MoneyAccountType.wallet ? AppIcons.smartphone : AppIcons.treasury),
+                          color: semantic.textPrimary,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    acc.name,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: semantic.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                if (acc.isDefault) ...[
+                                  const SizedBox(width: 8),
+                                  const StatusPill(label: 'الافتراضي', tone: AppTone.success),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              acc.type.arabicName,
+                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                             ),
                           ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            acc.currentBalance.formatArabic(),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: semantic.success,
+                            ),
+                          ),
+                          Text(
+                            'الرصيد المتاح',
+                            style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(acc.type.arabicName, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
                     ],
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      acc.currentBalance.formatArabic(),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.emeraldAction),
-                    ),
-                    const Text('الرصيد المتاح', style: TextStyle(fontSize: 11, color: AppTheme.slateSecondary)),
-                  ],
-                ),
-              ],
-            ),
+              );
+            },
           ),
-        );
-      },
-    ),
-  ),
-],
-);
+        ),
+      ],
+    );
   }
 }

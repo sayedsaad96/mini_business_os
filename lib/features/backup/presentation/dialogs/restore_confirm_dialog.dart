@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/design/app_icons.dart';
+
 class RestoreConfirmDialog extends StatelessWidget {
   final String merchantName;
   final bool isMerchantMatch;
@@ -29,7 +31,7 @@ class RestoreConfirmDialog extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
-              Icons.warning_amber_rounded,
+              AppIcons.warning,
               color: Colors.red.shade700,
               size: 24,
             ),
@@ -65,7 +67,7 @@ class RestoreConfirmDialog extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.report_problem_outlined,
+                      Icon(AppIcons.error,
                           color: Colors.red.shade800, size: 18),
                       const SizedBox(width: 6),
                       Expanded(
@@ -103,7 +105,7 @@ class RestoreConfirmDialog extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.shield_outlined,
+                  Icon(AppIcons.shield,
                       color: Colors.blue.shade800, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
@@ -144,13 +146,13 @@ class RestoreConfirmDialog extends StatelessWidget {
         FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: Colors.red.shade700,
-            foregroundColor: Colors.white,
+            foregroundColor: Colors.white, // on-danger contrast
           ),
           onPressed: () {
             Navigator.of(context).pop();
             onConfirmRestore();
           },
-          icon: const Icon(Icons.restore_page_rounded, size: 18),
+          icon: const Icon(AppIcons.restore, size: 18),
           label: const Text('تأكيد الاستعادة الآن'),
         ),
       ],

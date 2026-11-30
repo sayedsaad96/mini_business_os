@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../domain/models/data_freshness.dart';
 
 class DataFreshnessBadge extends StatelessWidget {
@@ -17,18 +18,19 @@ class DataFreshnessBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = freshness.isLocalOnly
-        ? AppTheme.slatePrimary
+    final tone = freshness.isLocalOnly
+        ? AppTone.neutral
         : !freshness.isOnline
-        ? AppTheme.roseDanger
+        ? AppTone.danger
         : freshness.isLive
-        ? AppTheme.emeraldAction
-        : AppTheme.amberWarning;
+        ? AppTone.success
+        : AppTone.warning;
+    final (statusColor, containerColor) = tone.resolveColors(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: statusColor.withValues(alpha: 0.08),
+        color: containerColor,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: statusColor.withValues(alpha: 0.3)),
       ),
@@ -69,7 +71,7 @@ class DataFreshnessBadge extends StatelessWidget {
                 onTap: onRefresh,
                 borderRadius: BorderRadius.circular(12),
                 child: Icon(
-                  Icons.refresh_rounded,
+                  AppIcons.refresh,
                   size: 16,
                   color: statusColor,
                 ),

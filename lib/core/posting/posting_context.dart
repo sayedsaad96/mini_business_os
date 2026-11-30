@@ -1,8 +1,11 @@
 const postingBundleEntityType = 'posting_bundle';
 const saleCheckoutAction = 'sale.checkout';
+const purchaseReceiveAction = 'purchase.receive';
+const stockCountPostAction = 'stock_count.post';
 const expenseRecordAction = 'expense.record';
 const expenseReverseAction = 'expense.reverse';
 const shiftOpenAction = 'shift.open';
+const shiftCloseAction = 'shift.close';
 const saleReturnAction = 'sale.return';
 const purchaseReturnAction = 'purchase.return';
 const saleExchangeAction = 'sale.exchange';
@@ -74,6 +77,7 @@ class PostingRequest {
     this.checkoutTerms,
     this.expenseTerms,
     this.returnTerms,
+    this.shiftCloseTerms,
   });
   final String transactionId, action, payloadHash;
   final String? approvalId;
@@ -81,6 +85,7 @@ class PostingRequest {
   final CheckoutApprovalTerms? checkoutTerms;
   final ExpenseApprovalTerms? expenseTerms;
   final ReturnApprovalTerms? returnTerms;
+  final ShiftCloseApprovalTerms? shiftCloseTerms;
 }
 
 class PostingApprovalTerms {
@@ -93,6 +98,10 @@ class PostingApprovalTerms {
   final String documentRevision;
   final int amountMinor;
   final String currency;
+}
+
+class ShiftCloseApprovalTerms extends PostingApprovalTerms {
+  const ShiftCloseApprovalTerms({required super.documentRevision, required super.amountMinor, required super.currency});
 }
 
 class ExpenseApprovalTerms extends PostingApprovalTerms {

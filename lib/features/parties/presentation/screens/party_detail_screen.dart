@@ -2,8 +2,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/supplier.dart';
@@ -126,8 +134,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       ),
     );
     if (result == true && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('تم حفظ الأقساط')));
+      showAppSnackBar(context, 'تم حفظ الأقساط', type: AppSnackBarType.success);
       await _loadData();
     }
   }
@@ -150,37 +157,46 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
           ),
           actions: [
             IconButton(
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               tooltip: 'تحديث كشف الحساب',
               onPressed: _loadData,
             ),
           ],
         ),
-        body: Directionality(
-          textDirection: TextDirection.rtl,
+        body: AppSwitcher(
           child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? const LoadingView(items: 6, key: ValueKey('party-detail-loading'))
               : (_customer == null && _supplier == null)
-              ? const Center(child: Text('الطرف غير متاح في هذا الفرع'))
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildCommercialMemoryHeader(isCustomer),
-                      const SizedBox(height: 24),
-                      _buildStatementOfAccountHeader(),
-                      const SizedBox(height: 12),
-                      _buildTransactionList(),
-                    ],
-                  ),
-                ),
+                  ? const KeyedSubtree(
+                      key: ValueKey('party-detail-missing'),
+                      child: EmptyStateView(
+                        icon: AppIcons.person,
+                        title: 'الطرف غير متاح في هذا الفرع',
+                      ),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('party-detail-content'),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            StaggeredEntrance(index: 0, child: _buildCommercialMemoryHeader(isCustomer)),
+                            const SizedBox(height: 24),
+                            _buildStatementOfAccountHeader(),
+                            const SizedBox(height: 12),
+                            StaggeredEntrance(index: 1, child: _buildTransactionList()),
+                          ],
+                        ),
+                      ),
+                    ),
         ),
       ),
     );
   }
 
   Widget _buildCommercialMemoryHeader(bool isCustomer) {
+    final semantic = AppSemanticColors.of(context);
     final balance = isCustomer
         ? _customer!.currentBalance
         : _supplier!.currentBalance;
@@ -189,63 +205,54 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     final notes = isCustomer ? _customer!.notes : _supplier!.notes;
     final contactPerson = !isCustomer ? _supplier!.contactPerson : null;
 
-    final Color statusColor;
+    final AppTone statusTone;
     final String statusLabel;
 
     if (isCustomer) {
       if (balance.isPositive) {
-        statusColor = AppTheme.roseDanger;
+        statusTone = AppTone.danger;
         statusLabel = 'مستحق عليه للمحل (مدين)';
       } else if (balance.isNegative) {
-        statusColor = AppTheme.emeraldAction;
+        statusTone = AppTone.success;
         statusLabel = 'له رصيد مقدم (دائن)';
       } else {
-        statusColor = AppTheme.slateSecondary;
+        statusTone = AppTone.neutral;
         statusLabel = 'الحساب خالص (صفر)';
       }
     } else {
       if (balance.isPositive) {
-        statusColor = AppTheme.amberWarning;
+        statusTone = AppTone.warning;
         statusLabel = 'مديونية مستحقة للمورد علينا';
       } else if (balance.isNegative) {
-        statusColor = AppTheme.emeraldAction;
+        statusTone = AppTone.success;
         statusLabel = 'رصيد مقدم لنا عند المورد';
       } else {
-        statusColor = AppTheme.slateSecondary;
+        statusTone = AppTone.neutral;
         statusLabel = 'الحساب خالص (صفر)';
       }
     }
 
-    return Container(
+    final (statusColor, statusContainer) = statusTone.resolveColors(context);
+
+    return AppCard(
+      radius: AppRadius.lg,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: isCustomer
-                    ? AppTheme.emeraldLight
-                    : AppTheme.amberLight,
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: isCustomer ? semantic.successContainer : semantic.warningContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
                 child: Icon(
-                  isCustomer ? Icons.person_rounded : Icons.business_rounded,
-                  color: isCustomer
-                      ? AppTheme.emeraldAction
-                      : AppTheme.amberWarning,
+                  isCustomer ? AppIcons.person : AppIcons.store,
+                  color: isCustomer ? semantic.success : semantic.warning,
                   size: 28,
                 ),
               ),
@@ -256,19 +263,19 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                   children: [
                     Text(
                       isCustomer ? _customer!.name : _supplier!.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.slatePrimary,
+                        color: semantic.textPrimary,
                       ),
                     ),
                     if (contactPerson != null && contactPerson.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
                         'مسؤول التواصل: $contactPerson',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: AppTheme.slateSecondary,
+                          color: semantic.textSecondary,
                         ),
                       ),
                     ],
@@ -276,17 +283,17 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(
-                            Icons.phone_outlined,
+                          Icon(
+                            AppIcons.phone,
                             size: 14,
-                            color: AppTheme.slateSecondary,
+                            color: semantic.textSecondary,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             phone,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
-                              color: AppTheme.slateSecondary,
+                              color: semantic.textSecondary,
                             ),
                           ),
                         ],
@@ -296,17 +303,17 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(
-                            Icons.location_on_outlined,
+                          Icon(
+                            AppIcons.location,
                             size: 14,
-                            color: AppTheme.slateSecondary,
+                            color: semantic.textSecondary,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             address,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.slateSecondary,
+                              color: semantic.textSecondary,
                             ),
                           ),
                         ],
@@ -322,7 +329,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                   vertical: 12,
                 ),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.08),
+                  color: statusContainer,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: statusColor.withValues(alpha: 0.3)),
                 ),
@@ -353,13 +360,13 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
           ),
           if (notes != null && notes.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Divider(color: Color(0xFFF1F5F9)),
+            Divider(color: semantic.gridDivider),
             const SizedBox(height: 8),
             Text(
               'ملاحظات: $notes',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: AppTheme.slateSecondary,
+                color: semantic.textSecondary,
               ),
             ),
           ],
@@ -367,29 +374,26 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
 
           // Quick Action Bar
           if (_customer?.isWalkIn != true)
-            ElevatedButton.icon(
+            FilledButton.icon(
               onPressed: _openPaymentDialog,
               icon: Icon(
-                isCustomer
-                    ? Icons.arrow_downward_rounded
-                    : Icons.arrow_upward_rounded,
+                isCustomer ? AppIcons.moneyIn : AppIcons.moneyOut,
               ),
               label: Text(
                 isCustomer
                     ? 'سجل تحصيل / قبض من العميل'
                     : 'سجل سداد / دفع للمورد',
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isCustomer
-                    ? AppTheme.emeraldAction
-                    : AppTheme.amberWarning,
+              style: FilledButton.styleFrom(
+                backgroundColor: isCustomer ? semantic.success : semantic.warning,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
             ),
           if (_customer?.isWalkIn != true)
             TextButton.icon(
               onPressed: _openScheduleDialog,
-              icon: const Icon(Icons.calendar_month_outlined),
+              icon: const Icon(AppIcons.calendar),
               label: const Text('إعداد أقساط فاتورة'),
             ),
         ],
@@ -398,20 +402,21 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
   }
 
   Widget _buildStatementOfAccountHeader() {
+    final semantic = AppSemanticColors.of(context);
     return Row(
       children: [
-        const Icon(
-          Icons.receipt_long_rounded,
-          color: AppTheme.slatePrimary,
+        Icon(
+          AppIcons.sales,
+          color: semantic.textPrimary,
           size: 22,
         ),
         const SizedBox(width: 8),
-        const Text(
+        Text(
           'كشف الحساب وسجل الحركات (Statement of Account)',
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.bold,
-            color: AppTheme.slatePrimary,
+            color: semantic.textPrimary,
           ),
         ),
       ],
@@ -427,32 +432,13 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
 
         final txs = state.selectedPartyTransactions;
         if (txs.isEmpty) {
-          return Container(
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: const Center(
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.inbox_outlined,
-                    size: 48,
-                    color: AppTheme.slateSecondary,
-                  ),
-                  SizedBox(height: 10),
-                  Text(
-                    'لا توجد حركات مسجلة في كشف الحساب حتى الآن',
-                    style: TextStyle(color: AppTheme.slateSecondary),
-                  ),
-                ],
-              ),
-            ),
+          return const EmptyStateView(
+            icon: AppIcons.inbox,
+            title: 'لا توجد حركات مسجلة في كشف الحساب حتى الآن',
           );
         }
 
+        final semantic = AppSemanticColors.of(context);
         final df = DateFormat('yyyy/MM/dd - hh:mm a');
 
         return ListView.separated(
@@ -464,27 +450,21 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
             final tx = txs[index];
             final isCredit = tx.direction == TransactionDirection.credit;
 
-            return Container(
+            return AppCard(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
+              radius: 10,
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: isCredit
-                        ? AppTheme.emeraldLight
-                        : AppTheme.roseLight,
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: isCredit ? semantic.successContainer : semantic.dangerContainer,
+                      shape: BoxShape.circle,
+                    ),
                     child: Icon(
-                      isCredit
-                          ? Icons.check_circle_outline
-                          : Icons.add_circle_outline,
-                      color: isCredit
-                          ? AppTheme.emeraldAction
-                          : AppTheme.roseDanger,
+                      isCredit ? AppIcons.success : AppIcons.add,
+                      color: isCredit ? semantic.success : semantic.danger,
                       size: 20,
                     ),
                   ),
@@ -497,9 +477,10 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                           children: [
                             Text(
                               tx.transactionType.arabicName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
+                                color: semantic.textPrimary,
                               ),
                             ),
                             if (tx.moneyAccountName != null) ...[
@@ -510,14 +491,14 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFF1F5F9),
+                                  color: semantic.innerTile,
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
                                   tx.moneyAccountName!,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 10,
-                                    color: AppTheme.slateSecondary,
+                                    color: semantic.textSecondary,
                                   ),
                                 ),
                               ),
@@ -527,18 +508,18 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                         const SizedBox(height: 4),
                         Text(
                           df.format(tx.createdAt),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: AppTheme.slateSecondary,
+                            color: semantic.textSecondary,
                           ),
                         ),
                         if (tx.notes != null && tx.notes!.isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
                             tx.notes!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.slateSecondary,
+                              color: semantic.textSecondary,
                             ),
                           ),
                         ],
@@ -553,16 +534,14 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
-                          color: isCredit
-                              ? AppTheme.emeraldAction
-                              : AppTheme.roseDanger,
+                          color: isCredit ? semantic.success : semantic.danger,
                         ),
                       ),
                       Text(
                         tx.direction.arabicName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: AppTheme.slateSecondary,
+                          color: semantic.textSecondary,
                         ),
                       ),
                     ],

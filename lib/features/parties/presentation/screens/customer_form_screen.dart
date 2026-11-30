@@ -3,9 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/ui/app_snack_bar.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/party_transaction.dart';
@@ -77,9 +79,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_merchantId == null || _branchId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('يرجى تفعيل الفرع أولاً')));
+      showAppSnackBar(context, 'يرجى تفعيل الفرع أولاً', type: AppSnackBarType.warning);
       return;
     }
     setState(() => _isSaving = true);
@@ -123,19 +123,12 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم حفظ بيانات العميل بنجاح'),
-            backgroundColor: AppTheme.emeraldAction,
-          ),
-        );
+        showAppSnackBar(context, 'تم حفظ بيانات العميل بنجاح', type: AppSnackBarType.success);
         context.pop();
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('حدث خطأ أثناء الحفظ: $e'), backgroundColor: AppTheme.roseDanger),
-        );
+        showAppSnackBar(context, 'حدث خطأ أثناء الحفظ: $e', type: AppSnackBarType.error);
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -144,15 +137,14 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     return BlocProvider.value(
       value: _partiesCubit,
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.customerToEdit == null ? 'إضافة عميل جديد' : 'تعديل بيانات العميل'),
         ),
-        body: Directionality(
-          textDirection: TextDirection.rtl,
-          child: SingleChildScrollView(
+        body: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Center(
               child: ConstrainedBox(
@@ -169,7 +161,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                         decoration: const InputDecoration(
                           labelText: 'اسم العميل / الأتيليه / المشغل (مطلوب) *',
                           hintText: 'مثال: مشغل الفردوس أو أحمد عبد الله',
-                          prefixIcon: Icon(Icons.person_outline),
+                          prefixIcon: Icon(AppIcons.person),
                         ),
                         validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال اسم العميل' : null,
                       ),
@@ -184,7 +176,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'رقم الهاتف / واتساب (اختياري)',
                                 hintText: '010XXXXXXXX',
-                                prefixIcon: Icon(Icons.phone_outlined),
+                                prefixIcon: Icon(AppIcons.phone),
                               ),
                             ),
                           ),
@@ -196,7 +188,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'سقف حد الائتمان بالجنيه (اختياري)',
                                 hintText: '0.00 ج.م',
-                                prefixIcon: Icon(Icons.gavel_outlined),
+                                prefixIcon: Icon(AppIcons.credit),
                               ),
                             ),
                           ),
@@ -209,7 +201,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                         decoration: const InputDecoration(
                           labelText: 'العنوان أو مكان العمل (اختياري)',
                           hintText: 'مثال: حي الأزهر - القاهرة',
-                          prefixIcon: Icon(Icons.location_on_outlined),
+                          prefixIcon: Icon(AppIcons.location),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -219,7 +211,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                         maxLines: 2,
                         decoration: const InputDecoration(
                           labelText: 'ملاحظات تجارية خاصة بالعميل',
-                          prefixIcon: Icon(Icons.note_alt_outlined),
+                          prefixIcon: Icon(AppIcons.note),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -229,7 +221,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                         const SizedBox(height: 8),
                         Text(
                           'إذا كان للعميل حساب سابق قبل بدء استخدام النظام، سجله هنا ليتم إنشاء قيد افتتاحي تلقائي.',
-                          style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                          style: TextStyle(fontSize: 13, color: semantic.textSecondary),
                         ),
                         const SizedBox(height: 12),
                         Row(
@@ -242,7 +234,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                                 decoration: const InputDecoration(
                                   labelText: 'مبلغ الرصيد الافتتاحي (ج.م)',
                                   hintText: '0.00',
-                                  prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+                                  prefixIcon: Icon(AppIcons.wallet),
                                   suffixText: 'ج.م',
                                 ),
                               ),
@@ -276,18 +268,19 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                         const SizedBox(height: 28),
                       ],
 
-                      ElevatedButton(
+                      FilledButton.icon(
                         onPressed: _isSaving ? null : _submit,
-                        style: ElevatedButton.styleFrom(
+                        style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                         ),
-                        child: _isSaving
+                        icon: _isSaving
                             ? const SizedBox(
                                 height: 20,
                                 width: 20,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                child: CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : const Text('حفظ بيانات العميل', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            : const Icon(AppIcons.save),
+                        label: const Text('حفظ بيانات العميل', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
                     ],
                   ),
@@ -295,15 +288,15 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
               ),
             ),
           ),
-        ),
       ),
     );
   }
 
   Widget _buildSectionTitle(String title) {
+    final semantic = AppSemanticColors.of(context);
     return Text(
       title,
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: semantic.textPrimary),
     );
   }
 }

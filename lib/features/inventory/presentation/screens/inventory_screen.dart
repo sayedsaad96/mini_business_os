@@ -1,11 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' hide TextDirection;
-import '../../../../app/app_theme.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/motion/motion.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/kpi_card.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/stock_level.dart';
 import '../../domain/repositories/stock_count_repository.dart';
@@ -76,10 +85,9 @@ class _InventoryView extends StatelessWidget {
         appBar: AppBar(
           title: const Text('المخزون وسجل الحركات (Inventory Ledger)'),
           bottom: const TabBar(
-            indicatorColor: Colors.white,
             tabs: [
-              Tab(icon: Icon(Icons.inventory), text: 'أرصدة الأصناف بالمخزن'),
-              Tab(icon: Icon(Icons.history_edu), text: 'سجل حركات المخزون'),
+              Tab(icon: Icon(AppIcons.inventory), text: 'أرصدة الأصناف بالمخزن'),
+              Tab(icon: Icon(AppIcons.history), text: 'سجل حركات المخزون'),
             ],
           ),
           actions: [
@@ -89,9 +97,7 @@ class _InventoryView extends StatelessWidget {
                 final branch = await activation.getActiveBranch();
                 if (!context.mounted) return;
                 if (branch == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('يجب تفعيل الفرع أولاً')),
-                  );
+                  showAppSnackBar(context, 'يجب تفعيل الفرع أولاً', type: AppSnackBarType.warning);
                   return;
                 }
                 await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -106,61 +112,47 @@ class _InventoryView extends StatelessWidget {
                   context.read<InventoryCubit>().loadInventory(branchId);
                 }
               },
-              icon: const Icon(Icons.fact_check_outlined),
+              icon: const Icon(AppIcons.audit, size: 18),
               label: const Text('الجرد'),
             ),
             IconButton(
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(AppIcons.refresh),
               tooltip: 'تحديث المخزون',
               onPressed: () => context.read<InventoryCubit>().loadInventory(branchId),
             ),
           ],
         ),
-        body: Directionality(
-          textDirection: TextDirection.rtl,
-          child: BlocBuilder<InventoryCubit, InventoryState>(
-            builder: (context, state) {
-              if (state is InventoryLoading) {
-                return const Center(child: CircularProgressIndicator());
-              }
+        body: BlocBuilder<InventoryCubit, InventoryState>(
+          builder: (context, state) {
+            if (state is InventoryLoading) {
+              return const LoadingView(items: 6);
+            }
 
-              if (state is InventoryError) {
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.error_outline, size: 48, color: AppTheme.roseDanger),
-                      const SizedBox(height: 12),
-                      Text(state.message, style: const TextStyle(color: AppTheme.slateSecondary)),
-                      const SizedBox(height: 12),
-                      ElevatedButton(
-                        onPressed: () => context.read<InventoryCubit>().loadInventory(branchId),
-                        child: const Text('إعادة المحاولة'),
-                      ),
-                    ],
-                  ),
-                );
-              }
+            if (state is InventoryError) {
+              return ErrorStateView(
+                message: state.message,
+                onRetry: () => context.read<InventoryCubit>().loadInventory(branchId),
+              );
+            }
 
-              if (state is InventoryLoaded) {
-                return Column(
-                  children: [
-                    _buildKpiCards(context, state),
-                    Expanded(
-                      child: TabBarView(
-                        children: [
-                          _buildBalancesTab(context, state),
-                          _buildMovementsTab(context, state),
-                        ],
-                      ),
+            if (state is InventoryLoaded) {
+              return Column(
+                children: [
+                  _buildKpiCards(context, state),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        _buildBalancesTab(context, state),
+                        _buildMovementsTab(context, state),
+                      ],
                     ),
-                  ],
-                );
-              }
+                  ),
+                ],
+              );
+            }
 
-              return const SizedBox.shrink();
-            },
-          ),
+            return const SizedBox.shrink();
+          },
         ),
       ),
     );
@@ -172,71 +164,34 @@ class _InventoryView extends StatelessWidget {
         .length;
 
     return Container(
-      padding: const EdgeInsets.all(16),
-      color: Colors.white,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      color: AppSemanticColors.of(context).cardBackground,
       child: Row(
         children: [
           Expanded(
-            child: _buildMetricCard(
-              title: 'إجمالي قيمة المخزون',
+            child: KpiCard(
+              label: 'إجمالي قيمة المخزون',
               value: state.totalValuation.formatArabic(),
-              icon: Icons.savings_outlined,
-              color: AppTheme.emeraldAction,
+              icon: AppIcons.treasury,
+              accentTone: AppTone.success,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: _buildMetricCard(
-              title: 'عدد الأصناف المتوفرة',
+            child: KpiCard(
+              label: 'عدد الأصناف المتوفرة',
               value: '${state.stockLevels.length} صنف',
-              icon: Icons.category_outlined,
-              color: AppTheme.slatePrimary,
+              icon: AppIcons.category,
+              accentTone: AppTone.neutral,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: _buildMetricCard(
-              title: 'أصناف قاربت على النفاد',
+            child: KpiCard(
+              label: 'أصناف قاربت على النفاد',
               value: '$lowStockCount صنف',
-              icon: Icons.warning_amber_rounded,
-              color: lowStockCount > 0 ? AppTheme.amberWarning : AppTheme.slateSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMetricCard({
-    required String title,
-    required String value,
-    required IconData icon,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary)),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+              icon: AppIcons.warning,
+              accentTone: lowStockCount > 0 ? AppTone.warning : AppTone.neutral,
             ),
           ),
         ],
@@ -245,17 +200,16 @@ class _InventoryView extends StatelessWidget {
   }
 
   Widget _buildBalancesTab(BuildContext context, InventoryLoaded state) {
+    final semantic = AppSemanticColors.of(context);
     if (state.stockLevels.isEmpty) {
-      return const Center(
-        child: Text(
-          'لا توجد أرصدة مخزون مسجلة لهذا الفرع حالياً',
-          style: TextStyle(color: AppTheme.slateSecondary),
-        ),
+      return const EmptyStateView(
+        icon: AppIcons.inventory,
+        title: 'لا توجد أرصدة مخزون مسجلة لهذا الفرع حالياً',
       );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: state.stockLevels.length,
       separatorBuilder: (context, index) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
@@ -264,75 +218,85 @@ class _InventoryView extends StatelessWidget {
             ? (level.currentQuantity.rawValue / level.currentQuantity.scale).toStringAsFixed(2)
             : level.currentQuantity.rawValue.toString();
 
-        return Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppTheme.emeraldLight,
-                    borderRadius: BorderRadius.circular(8),
+        return StaggeredEntrance(
+          index: index,
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: semantic.successContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Icon(AppIcons.products, color: semantic.success, size: 20),
                   ),
-                  child: const Icon(Icons.inventory_2, color: AppTheme.emeraldAction, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'صنف: ${level.productId}',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: semantic.textPrimary),
+                        ),
+                        if (level.needsCatalogReview)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: StatusPill(
+                              label: 'يحتاج إلى مراجعة الفرع',
+                              tone: AppTone.danger,
+                            ),
+                          ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'متوسط التكلفة: ${level.averageCost.formatArabic()}',
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        'صنف: ${level.productId}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        'الرصيد: $qtyStr',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: semantic.textPrimary),
                       ),
-                      if (level.needsCatalogReview)
-                        const Text('يحتاج إلى مراجعة الفرع', style: TextStyle(color: AppTheme.roseDanger)),
-                      const SizedBox(height: 2),
                       Text(
-                        'متوسط التكلفة: ${level.averageCost.formatArabic()}',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'الرصيد: $qtyStr',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppTheme.slatePrimary),
-                    ),
-                    Text(
                         level.inventoryValue == null && level.needsValuationReview
                             ? 'قيمة تقديرية: ${level.totalValuation.formatArabic()}'
                             : 'القيمة: ${level.totalValuation.formatArabic()}',
-                      style: const TextStyle(fontSize: 12, color: AppTheme.emeraldAction),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 12),
-                PopupMenuButton<String>(
-                  tooltip: 'خيارات الصنف',
-                  enabled: !level.needsCatalogReview,
-                  onSelected: (val) {
-                    if (val == 'adjust') {
-                      _showAdjustDialog(context, level);
-                    } else if (val == 'damage') {
-                      _showDamageDialog(context, level);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(value: 'adjust', child: Text('تسوية يدوية')),
-                    const PopupMenuItem(value: 'damage', child: Text('تسجيل تالف / هالك')),
-                  ],
-                ),
-              ],
+                        style: TextStyle(fontSize: 12, color: semantic.success),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  PopupMenuButton<String>(
+                    tooltip: 'خيارات الصنف',
+                    enabled: !level.needsCatalogReview,
+                    onSelected: (val) {
+                      if (val == 'adjust') {
+                        _showAdjustDialog(context, level);
+                      } else if (val == 'damage') {
+                        _showDamageDialog(context, level);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(value: 'adjust', child: Text('تسوية يدوية')),
+                      const PopupMenuItem(value: 'damage', child: Text('تسجيل تالف / هالك')),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -341,70 +305,70 @@ class _InventoryView extends StatelessWidget {
   }
 
   Widget _buildMovementsTab(BuildContext context, InventoryLoaded state) {
+    final semantic = AppSemanticColors.of(context);
     if (state.movements.isEmpty) {
-      return const Center(
-        child: Text(
-          'لا توجد حركات مخزون مسجلة حتى الآن',
-          style: TextStyle(color: AppTheme.slateSecondary),
-        ),
+      return const EmptyStateView(
+        icon: AppIcons.history,
+        title: 'لا توجد حركات مخزون مسجلة حتى الآن',
       );
     }
 
     final dateFormat = DateFormat('yyyy-MM-dd HH:mm');
 
     return ListView.separated(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: state.movements.length,
       separatorBuilder: (context, index) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final m = state.movements[index];
         final isInc = m.movementType.isIncrement;
         final revaluation = m.movementType.isValueRevaluation;
-        final color = isInc ? AppTheme.emeraldAction : AppTheme.roseDanger;
+        final color = isInc ? semantic.success : semantic.danger;
         final sign = isInc ? '+' : '-';
         final qtyStr = m.quantity.scale > 1
             ? (m.quantity.rawValue / m.quantity.scale).toStringAsFixed(2)
             : m.quantity.rawValue.toString();
 
-        return Card(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: const BorderSide(color: Color(0xFFE2E8F0)),
-          ),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: color.withValues(alpha: 0.1),
-              child: Icon(
-                revaluation ? Icons.price_change_outlined : isInc ? Icons.arrow_downward : Icons.arrow_upward,
-                color: color,
-                size: 20,
-              ),
-            ),
-            title: Row(
-              children: [
-                Flexible(
-                  child: Text(m.movementType.arabicName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        return StaggeredEntrance(
+          index: index,
+          child: Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: isInc ? semantic.successContainer : semantic.dangerContainer,
+                child: Icon(
+                  revaluation ? AppIcons.autoGraph : isInc ? AppIcons.moneyIn : AppIcons.moneyOut,
+                  color: color,
+                  size: 20,
                 ),
-                if (!revaluation) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    '$sign$qtyStr',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: color),
+              ),
+              title: Row(
+                children: [
+                  Flexible(
+                    child: Text(m.movementType.arabicName, style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: semantic.textPrimary)),
                   ),
+                  if (!revaluation) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '$sign$qtyStr',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: color),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (m.notes != null && m.notes!.isNotEmpty) Text('السبب: ${m.notes!}'),
-                Text(dateFormat.format(m.createdAt), style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary)),
-              ],
-            ),
-            trailing: Text(
-              (m.inventoryValueChange ?? m.costPrice).formatArabic(),
-              style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (m.notes != null && m.notes!.isNotEmpty) Text('السبب: ${m.notes!}'),
+                  Text(dateFormat.format(m.createdAt), style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
+                ],
+              ),
+              trailing: Text(
+                (m.inventoryValueChange ?? m.costPrice).formatArabic(),
+                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+              ),
             ),
           ),
         );
@@ -416,9 +380,7 @@ class _InventoryView extends StatelessWidget {
     try {
       return parseQuantityInput(text, scale: scale);
     } on ArgumentError {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('أدخل كمية صحيحة بدقة تناسب الوحدة')),
-      );
+      showAppSnackBar(context, 'أدخل كمية صحيحة بدقة تناسب الوحدة', type: AppSnackBarType.warning);
       return null;
     }
   }
@@ -430,39 +392,38 @@ class _InventoryView extends StatelessWidget {
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('تسوية جردية للصنف', textDirection: TextDirection.rtl),
-        content: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'الرصيد الدفتري الحالي: ${level.currentQuantity.toDisplayString()}',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.slateSecondary),
+        title: const Text('تسوية جردية للصنف'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'الرصيد الدفتري الحالي: ${level.currentQuantity.toDisplayString()}',
+              style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppSemanticColors.of(context).textSecondary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: qtyController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'الكمية الفعلية بعد الجرد *',
+                hintText: 'أدخل العدد الفعلي الموجود بالمحل',
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: qtyController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'الكمية الفعلية بعد الجرد *',
-                  hintText: 'أدخل العدد الفعلي الموجود بالمحل',
-                ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              decoration: const InputDecoration(
+                labelText: 'سبب التسوية *',
+                hintText: 'عجز جرد، خطأ إدخال سابق...',
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: reasonController,
-                decoration: const InputDecoration(
-                  labelText: 'سبب التسوية *',
-                  hintText: 'عجز جرد، خطأ إدخال سابق...',
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('إلغاء')),
-          ElevatedButton(
+          FilledButton(
             onPressed: () {
               final actual = _parseQuantity(context, qtyController.text, level.currentQuantity.scale);
               if (actual == null || actual.isNegative) return;
@@ -490,34 +451,31 @@ class _InventoryView extends StatelessWidget {
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('تسجيل تالف / هالك', textDirection: TextDirection.rtl),
-        content: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: qtyController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'الكمية التالفة *',
-                  hintText: 'أدخل عدد الوحدات التالفة',
-                ),
+        title: const Text('تسجيل تالف / هالك'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: qtyController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'الكمية التالفة *',
+                hintText: 'أدخل عدد الوحدات التالفة',
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: reasonController,
-                decoration: const InputDecoration(
-                  labelText: 'سبب التلف *',
-                  hintText: 'تلف ماء، كسر، عيب صباغة...',
-                ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              decoration: const InputDecoration(
+                labelText: 'سبب التلف *',
+                hintText: 'تلف ماء، كسر، عيب صباغة...',
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('إلغاء')),
-          ElevatedButton(
+          FilledButton(
             onPressed: () {
               final damaged = _parseQuantity(context, qtyController.text, level.currentQuantity.scale);
               if (damaged == null || !damaged.isPositive) return;

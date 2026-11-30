@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/app/app.dart';
 import 'package:mini_business_os/app/app_router.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
+import 'package:mini_business_os/core/design/app_icons.dart';
 import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/core/money/invoice_tax.dart';
 import 'package:mini_business_os/core/money/money.dart';
@@ -85,7 +86,7 @@ void main() {
       expect(find.text('نقطة البيع السريعة (POS)'), findsOneWidget);
       expect(find.text('خيط تطريز حرير'), findsOneWidget);
       expect(find.text('عميل نقدي عام'), findsOneWidget);
-      expect(find.text('السلة فارغة - اضغط على صنف للإضافة'), findsOneWidget);
+      expect(find.text('السلة فارغة'), findsOneWidget);
 
       // 3. Tap on product card to add to cart
       final productCard = find.text('خيط تطريز حرير');
@@ -93,11 +94,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify cart updated: 1 item, total = 35.00 ج.م
-      expect(find.text('السلة فارغة - اضغط على صنف للإضافة'), findsNothing);
+      expect(find.text('السلة فارغة'), findsNothing);
       expect(find.text('دفع وإنهاء الفاتورة'), findsOneWidget);
 
       // Tap '+' icon to increment quantity to 2
-      final plusBtn = find.byIcon(Icons.add_circle_outline);
+      final plusBtn = find.byWidgetPredicate(
+        (w) => w is Icon && w.icon == AppIcons.add && w.size == 20,
+        description: 'cart quantity plus button (size 20)');
       expect(plusBtn, findsOneWidget);
       await tester.tap(plusBtn);
       await tester.pumpAndSettle();
@@ -142,7 +145,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Cart is reset to empty
-      expect(find.text('السلة فارغة - اضغط على صنف للإضافة'), findsOneWidget);
+      expect(find.text('السلة فارغة'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
@@ -216,7 +219,7 @@ void main() {
 
       expect(await tester.runAsync(() => auth.unlockSession('7416')), isTrue);
       await tester.pumpAndSettle();
-      expect(find.text('السلة فارغة - اضغط على صنف للإضافة'), findsOneWidget);
+      expect(find.text('السلة فارغة'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

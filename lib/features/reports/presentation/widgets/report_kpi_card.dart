@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/design_tokens.dart';
 
 class ReportKpiCard extends StatelessWidget {
   final String title;
   final String value;
   final String? subtitle;
   final IconData icon;
-  final Color accentColor;
+
+  /// Accent for the value text and the icon tile; falls back to
+  /// [AppSemanticColors.textPrimary] when omitted so the card reads
+  /// correctly in both light and dark mode.
+  final Color? accentColor;
   final Color? backgroundColor;
 
   const ReportKpiCard({
@@ -15,18 +21,21 @@ class ReportKpiCard extends StatelessWidget {
     required this.value,
     this.subtitle,
     required this.icon,
-    this.accentColor = AppTheme.slatePrimary,
+    this.accentColor,
     this.backgroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final accent = accentColor ?? semantic.textPrimary;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: backgroundColor ?? Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: backgroundColor ?? semantic.cardBackground,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: semantic.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,10 +47,10 @@ class ReportKpiCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.slateSecondary,
+                    color: semantic.textSecondary,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -49,10 +58,10 @@ class ReportKpiCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
-                child: Icon(icon, color: accentColor, size: 18),
+                child: Icon(icon, color: accent, size: 18),
               ),
             ],
           ),
@@ -61,8 +70,8 @@ class ReportKpiCard extends StatelessWidget {
             value,
             style: TextStyle(
               fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: accentColor,
+              fontWeight: FontWeight.w800,
+              color: accent,
             ),
             overflow: TextOverflow.ellipsis,
           ),
@@ -70,9 +79,9 @@ class ReportKpiCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               subtitle!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
-                color: Color(0xFF64748B),
+                color: semantic.textFaint,
               ),
               overflow: TextOverflow.ellipsis,
             ),

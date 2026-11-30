@@ -10,10 +10,13 @@ import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/repositories/staff_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/parties/domain/models/supplier.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
 import 'package:mini_business_os/features/products/domain/models/product.dart';
 import 'package:mini_business_os/features/products/domain/repositories/product_repository.dart';
+import 'package:mini_business_os/features/shifts/domain/repositories/shift_repository.dart';
 
 import '../../support/staff_pin_fixture.dart';
 
@@ -35,6 +38,13 @@ void main() {
 
     final merchant = (await getIt<ActivationRepository>().getActiveMerchant())!;
     final branch = (await getIt<ActivationRepository>().getActiveBranch())!;
+    final owner = (await getIt<StaffRepository>().getStaffMembers(
+      merchantId: merchant.id, branchId: branch.id,
+    )).single;
+    expect(await getIt<StaffAuthService>().switchActiveUser(userId: owner.id, pin: '7416'), isTrue);
+    await getIt<ShiftRepository>().openShift(
+      merchantId: merchant.id, branchId: branch.id, openingCash: Money.zero(),
+    );
 
     // Create a supplier
     await getIt<PartyRepository>().saveSupplier(
@@ -133,7 +143,7 @@ void main() {
       expect(find.text('جبنة بيضاء فيتا 500 جم'), findsWidgets);
 
       // Confirm adding item
-      final confirmAddBtn = find.widgetWithText(ElevatedButton, 'إضافة');
+      final confirmAddBtn = find.widgetWithText(FilledButton, 'إضافة');
       expect(confirmAddBtn, findsOneWidget);
       await tester.tap(confirmAddBtn);
       await tester.pumpAndSettle();

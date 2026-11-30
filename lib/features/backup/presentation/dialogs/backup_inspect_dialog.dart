@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/design/app_icons.dart';
+
 import '../../domain/models/backup_validation_result.dart';
 
 class BackupInspectDialog extends StatelessWidget {
@@ -34,7 +36,7 @@ class BackupInspectDialog extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(
-              Icons.manage_search_rounded,
+              AppIcons.search,
               color: theme.colorScheme.onPrimaryContainer,
               size: 24,
             ),
@@ -87,7 +89,7 @@ class BackupInspectDialog extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.storefront_outlined, size: 18),
+                            const Icon(AppIcons.store, size: 18),
                             const SizedBox(width: 8),
                             Text(
                               manifest.merchantName,
@@ -101,7 +103,7 @@ class BackupInspectDialog extends StatelessWidget {
                         const SizedBox(height: 6),
                         Row(
                           children: [
-                            const Icon(Icons.location_city_outlined, size: 16),
+                            const Icon(AppIcons.location, size: 16),
                             const SizedBox(width: 8),
                             Text(
                               manifest.branchName ?? 'الفرع الرئيسي',
@@ -119,7 +121,7 @@ class BackupInspectDialog extends StatelessWidget {
                         const Divider(height: 16),
                         Row(
                           children: [
-                            const Icon(Icons.access_time_rounded, size: 16),
+                            const Icon(AppIcons.shifts, size: 16),
                             const SizedBox(width: 8),
                             Text(
                               dateFormatter.format(
@@ -161,8 +163,8 @@ class BackupInspectDialog extends StatelessWidget {
                     children: [
                       Icon(
                         validation.isChecksumValid
-                            ? Icons.verified_user_rounded
-                            : Icons.gpp_bad_rounded,
+                            ? AppIcons.roles
+                            : AppIcons.blocked,
                         color: validation.isChecksumValid
                             ? Colors.green.shade700
                             : Colors.red.shade700,
@@ -203,7 +205,7 @@ class BackupInspectDialog extends StatelessWidget {
                     child: Row(
                       children: [
                         Icon(
-                          Icons.warning_amber_rounded,
+                          AppIcons.warning,
                           color: Colors.amber.shade900,
                           size: 20,
                         ),
@@ -264,42 +266,42 @@ class BackupInspectDialog extends StatelessWidget {
                     _buildEntityChip(
                       'المنتجات',
                       manifest.entityCounts['products'] ?? 0,
-                      Icons.inventory_2_outlined,
+                      AppIcons.products,
                     ),
                     _buildEntityChip(
                       'العملاء',
                       manifest.entityCounts['customers'] ?? 0,
-                      Icons.people_alt_outlined,
+                      AppIcons.customers,
                     ),
                     _buildEntityChip(
                       'الموردين',
                       manifest.entityCounts['suppliers'] ?? 0,
-                      Icons.local_shipping_outlined,
+                      AppIcons.purchases,
                     ),
                     _buildEntityChip(
                       'المبيعات',
                       manifest.entityCounts['sales'] ?? 0,
-                      Icons.point_of_sale_rounded,
+                      AppIcons.pointOfSale,
                     ),
                     _buildEntityChip(
                       'المشتريات',
                       manifest.entityCounts['purchases'] ?? 0,
-                      Icons.shopping_bag_outlined,
+                      AppIcons.cart,
                     ),
                     _buildEntityChip(
                       'المصروفات',
                       manifest.entityCounts['expenses'] ?? 0,
-                      Icons.receipt_long_outlined,
+                      AppIcons.sales,
                     ),
                     _buildEntityChip(
                       'الحسابات',
                       manifest.entityCounts['money_accounts'] ?? 0,
-                      Icons.account_balance_wallet_outlined,
+                      AppIcons.wallet,
                     ),
                     _buildEntityChip(
                       'حركات المخزن',
                       manifest.entityCounts['stock_movements'] ?? 0,
-                      Icons.sync_alt_rounded,
+                      AppIcons.exchange,
                     ),
                   ],
                 ),
@@ -323,7 +325,7 @@ class BackupInspectDialog extends StatelessWidget {
                   onProceedToRestore();
                 }
               : null,
-          icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+          icon: const Icon(AppIcons.arrowForward, size: 18),
           label: const Text('متابعة للاستعادة'),
         ),
       ],

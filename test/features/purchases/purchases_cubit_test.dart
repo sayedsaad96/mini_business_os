@@ -23,7 +23,7 @@ void main() {
 
   setUp(() async {
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    purchaseRepo = PurchaseRepositoryImpl(db);
+    purchaseRepo = PurchaseRepositoryImpl.forTesting(db);
     cubit = PurchasesCubit(purchaseRepo);
 
     // Setup base merchant & branch

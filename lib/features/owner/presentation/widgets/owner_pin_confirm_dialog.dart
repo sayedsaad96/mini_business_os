@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 
 Future<String?> showOwnerPinConfirmDialog(
   BuildContext context, {
@@ -60,8 +63,10 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final (accent, container) = AppTone.warning.resolveColors(context);
+
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Container(
         constraints: const BoxConstraints(maxWidth: 360),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -71,22 +76,22 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.amberWarning.withValues(alpha: 0.12),
+                color: container,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
-                Icons.lock_rounded,
-                color: AppTheme.amberWarning,
+              child: Icon(
+                AppIcons.lock,
+                color: accent,
                 size: 28,
               ),
             ),
             const SizedBox(height: 16),
             Text(
               widget.title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.slatePrimary,
+                color: semantic.textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -96,7 +101,7 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
                 widget.prompt!,
                 style: TextStyle(
                   fontSize: 13,
-                  color: Colors.grey.shade600,
+                  color: semantic.textSecondary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -114,9 +119,9 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
                   height: 16,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isFilled ? AppTheme.slatePrimary : Colors.transparent,
+                    color: isFilled ? semantic.textPrimary : Colors.transparent,
                     border: Border.all(
-                      color: isFilled ? AppTheme.slatePrimary : Colors.grey.shade400,
+                      color: isFilled ? semantic.textPrimary : semantic.textFaint,
                       width: 2,
                     ),
                   ),
@@ -126,40 +131,40 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
             const SizedBox(height: 28),
 
             // Keypad
-            _buildKeypad(),
+            _buildKeypad(semantic),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildKeypad() {
+  Widget _buildKeypad(AppSemanticColors semantic) {
     return Column(
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _buildDigitBtn('1'),
-            _buildDigitBtn('2'),
-            _buildDigitBtn('3'),
+            _buildDigitBtn('1', semantic),
+            _buildDigitBtn('2', semantic),
+            _buildDigitBtn('3', semantic),
           ],
         ),
         const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _buildDigitBtn('4'),
-            _buildDigitBtn('5'),
-            _buildDigitBtn('6'),
+            _buildDigitBtn('4', semantic),
+            _buildDigitBtn('5', semantic),
+            _buildDigitBtn('6', semantic),
           ],
         ),
         const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _buildDigitBtn('7'),
-            _buildDigitBtn('8'),
-            _buildDigitBtn('9'),
+            _buildDigitBtn('7', semantic),
+            _buildDigitBtn('8', semantic),
+            _buildDigitBtn('9', semantic),
           ],
         ),
         const SizedBox(height: 12),
@@ -169,13 +174,13 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
             _buildActionBtn(
               label: 'إلغاء',
               onTap: () => Navigator.of(context).pop(null),
-              textColor: Colors.grey.shade700,
+              textColor: semantic.textSecondary,
             ),
-            _buildDigitBtn('0'),
+            _buildDigitBtn('0', semantic),
             _buildActionBtn(
-              icon: Icons.backspace_outlined,
+              icon: AppIcons.backspace,
               onTap: _onDeletePressed,
-              textColor: Colors.grey.shade700,
+              textColor: semantic.textSecondary,
             ),
           ],
         ),
@@ -183,7 +188,7 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
     );
   }
 
-  Widget _buildDigitBtn(String digit) {
+  Widget _buildDigitBtn(String digit, AppSemanticColors semantic) {
     return SizedBox(
       width: 68,
       height: 60,
@@ -191,16 +196,14 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
         key: Key('pin_key_$digit'),
         onPressed: () => _onDigitPressed(digit),
         style: OutlinedButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          side: BorderSide(color: Colors.grey.shade300),
           padding: EdgeInsets.zero,
         ),
         child: Text(
           digit,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.bold,
-            color: AppTheme.slatePrimary,
+            color: semantic.textPrimary,
           ),
         ),
       ),
@@ -219,7 +222,6 @@ class _OwnerPinConfirmDialogState extends State<OwnerPinConfirmDialog> {
       child: TextButton(
         onPressed: onTap,
         style: TextButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           padding: EdgeInsets.zero,
         ),
         child: label != null

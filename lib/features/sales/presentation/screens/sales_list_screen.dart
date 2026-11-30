@@ -1,11 +1,20 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' hide TextDirection;
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/search_field.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../domain/models/sale_invoice.dart';
 import '../cubit/sales_cubit.dart';
 import '../cubit/sales_state.dart';
@@ -65,144 +74,156 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('سجل المبيعات والفواتير', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          actions: [
-            IconButton(
-              tooltip: 'تحديث',
-              icon: const Icon(Icons.refresh),
-              onPressed: () => context.read<SalesCubit>().loadSales(),
-            ),
-          ],
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: AppTheme.emeraldAction,
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add_shopping_cart),
-          label: const Text('بيع جديد (POS)'),
-          onPressed: () => context.push('/pos'),
-        ),
-        body: BlocBuilder<SalesCubit, SalesState>(
-          builder: (context, state) {
-            if (state.status == SalesStatus.loading && state.sales.isEmpty) {
-              return const Center(child: CircularProgressIndicator());
-            }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('سجل المبيعات والفواتير'),
+        actions: [
+          IconButton(
+            tooltip: 'تحديث',
+            icon: const Icon(AppIcons.refresh),
+            onPressed: () => context.read<SalesCubit>().loadSales(),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(AppIcons.cart),
+        label: const Text('بيع جديد (POS)'),
+        onPressed: () => context.push('/pos'),
+      ),
+      body: BlocBuilder<SalesCubit, SalesState>(
+        builder: (context, state) {
+          Widget content;
+          if (state.status == SalesStatus.loading && state.sales.isEmpty) {
+            content = const KeyedSubtree(
+              key: ValueKey('loading'),
+              child: LoadingView(items: 6),
+            );
+          } else {
+            content = KeyedSubtree(
+              key: const ValueKey('content'),
+              child: _buildContent(context, state),
+            );
+          }
+          return AppSwitcher(child: content);
+        },
+      ),
+    );
+  }
 
-            final totalSalesRevenue = state.sales.fold(Money.zero(), (sum, s) => sum + s.totalAmount);
-            final totalPaidRevenue = state.sales.fold(Money.zero(), (sum, s) => sum + s.paidAmount);
+  Widget _buildContent(BuildContext context, SalesState state) {
+    final semantic = AppSemanticColors.of(context);
+    final totalSalesRevenue = state.sales.fold(Money.zero(), (sum, s) => sum + s.totalAmount);
+    final totalPaidRevenue = state.sales.fold(Money.zero(), (sum, s) => sum + s.paidAmount);
 
-            return Column(
+    return Column(
+      children: [
+        // Top Search and Date Filter
+        Padding(
+          padding:
+              const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
+          child: Column(
+            children: [
+              SearchField(
+                controller: _searchController,
+                hintText: 'بحث برقم الفاتورة أو اسم العميل...',
+                onChanged: (q) => context.read<SalesCubit>().search(q),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildFilterChip('الكل', 0),
+                    _buildFilterChip('اليوم', 1),
+                    _buildFilterChip('هذا الأسبوع', 2),
+                    _buildFilterChip('هذا الشهر', 3),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Revenue Summary Metrics Card
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: AppCard(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                // Top Search and Date Filter Card
-                Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Column(
-                    children: [
-                      TextField(
-                        controller: _searchController,
-                        decoration: const InputDecoration(
-                          hintText: 'بحث برقم الفاتورة أو اسم العميل...',
-                          prefixIcon: Icon(Icons.search, color: AppTheme.slateSecondary),
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        ),
-                        onChanged: (q) => context.read<SalesCubit>().search(q),
+                Column(
+                  children: [
+                    Text('إجمالي المبيعات', style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Text(
+                      totalSalesRevenue.formatArabic(),
+                      style: TextStyle(
+                        color: semantic.success,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                       ),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _buildFilterChip('الكل', 0),
-                            _buildFilterChip('اليوم', 1),
-                            _buildFilterChip('هذا الأسبوع', 2),
-                            _buildFilterChip('هذا الشهر', 3),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-
-                // Revenue Summary Metrics Banner
-                Container(
-                  margin: const EdgeInsets.all(12),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppTheme.slatePrimary,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      Column(
-                        children: [
-                          const Text('إجمالي المبيعات', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                          const SizedBox(height: 4),
-                          Text(
-                            totalSalesRevenue.formatArabic(),
-                            style: const TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                        ],
+                Container(height: 30, width: 1, color: semantic.gridDivider),
+                Column(
+                  children: [
+                    Text('المحصل نقداً وبنكياً',
+                        style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Text(
+                      totalPaidRevenue.formatArabic(),
+                      style: TextStyle(
+                        color: semantic.textPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                       ),
-                      Container(height: 30, width: 1, color: Colors.white24),
-                      Column(
-                        children: [
-                          const Text('المحصل نقداً وبنكياً', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                          const SizedBox(height: 4),
-                          Text(
-                            totalPaidRevenue.formatArabic(),
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                        ],
-                      ),
-                      Container(height: 30, width: 1, color: Colors.white24),
-                      Column(
-                        children: [
-                          const Text('عدد الفواتير', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${state.sales.length}',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-
-                // Invoices List
-                Expanded(
-                  child: state.sales.isEmpty
-                      ? const Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.receipt_long_outlined, size: 56, color: AppTheme.slateSecondary),
-                              SizedBox(height: 12),
-                              Text('لا توجد فواتير مبيعات مسجلة', style: TextStyle(fontSize: 16, color: AppTheme.slateSecondary)),
-                            ],
-                          ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                          itemCount: state.sales.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final sale = state.sales[index];
-                            return _buildInvoiceCard(context, sale);
-                          },
-                        ),
+                Container(height: 30, width: 1, color: semantic.gridDivider),
+                Column(
+                  children: [
+                    Text('عدد الفواتير', style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${state.sales.length}',
+                      style: TextStyle(
+                        color: semantic.textPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            );
-          },
+            ),
+          ),
         ),
-      ),
+
+        // Invoices List
+        Expanded(
+          child: state.sales.isEmpty
+              ? const EmptyStateView(
+                  icon: AppIcons.sales,
+                  title: 'لا توجد فواتير مبيعات مسجلة',
+                  hint: 'سجّل أول فاتورة بيع من نقطة البيع (POS)',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  itemCount: state.sales.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final sale = state.sales[index];
+                    return StaggeredEntrance(
+                      index: index,
+                      child: _buildInvoiceCard(context, sale),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
@@ -219,119 +240,108 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
   }
 
   Widget _buildInvoiceCard(BuildContext context, SaleInvoice sale) {
+    final semantic = AppSemanticColors.of(context);
+    final (accent, container) = AppTone.success.resolveColors(context);
     final dateStr = DateFormat('yyyy/MM/dd - hh:mm a').format(sale.createdAt);
 
-    return Card(
-      elevation: 0.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: () => context.push('/sales/${sale.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return AppCard(
+      onTap: () => context.push('/sales/${sale.id}'),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.emeraldLight,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(Icons.receipt_rounded, color: AppTheme.emeraldAction, size: 20),
-                      ),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sale.invoiceNumber,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                          ),
-                          Text(
-                            sale.customerName ?? 'عميل نقدي عام',
-                            style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                          ),
-                        ],
-                      ),
-                    ],
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: container,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Icon(AppIcons.cheques, color: accent, size: 20),
                   ),
+                  const SizedBox(width: 10),
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        sale.totalAmount.formatArabic(),
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.slatePrimary),
+                        sale.invoiceNumber,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: semantic.textPrimary,
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      _buildPaymentBadge(sale),
+                      Text(
+                        sale.customerName ?? 'عميل نقدي عام',
+                        style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                      ),
                     ],
                   ),
                 ],
               ),
-              const Divider(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.access_time, size: 14, color: AppTheme.slateSecondary),
-                      const SizedBox(width: 4),
-                      Text(dateStr, style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary)),
-                    ],
+                  Text(
+                    sale.totalAmount.formatArabic(),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: semantic.textPrimary,
+                    ),
                   ),
-                  const Row(
-                    children: [
-                      Text('عرض التفاصيل', style: TextStyle(fontSize: 12, color: AppTheme.emeraldAction, fontWeight: FontWeight.bold)),
-                      SizedBox(width: 2),
-                      Icon(Icons.arrow_forward_ios, size: 12, color: AppTheme.emeraldAction),
-                    ],
-                  ),
+                  const SizedBox(height: 4),
+                  _buildPaymentBadge(sale),
                 ],
               ),
             ],
           ),
-        ),
+          const Divider(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(AppIcons.shifts, size: 14, color: semantic.textSecondary),
+                  const SizedBox(width: 4),
+                  Text(dateStr, style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
+                ],
+              ),
+              Row(
+                children: [
+                  Text(
+                    'عرض التفاصيل',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: semantic.success,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(AppIcons.chevronForward, size: 12, color: semantic.success),
+                ],
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildPaymentBadge(SaleInvoice sale) {
     if (sale.isFullyPaid) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: AppTheme.emeraldLight,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: const Text('مدفوع', style: TextStyle(fontSize: 11, color: AppTheme.emeraldAction, fontWeight: FontWeight.bold)),
-      );
+      return const StatusPill(label: 'مدفوع', tone: AppTone.success);
     } else if (sale.isCreditSale) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: AppTheme.roseLight,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text('آجل (${sale.remainingAmount.formatArabic()})', style: const TextStyle(fontSize: 11, color: AppTheme.roseDanger, fontWeight: FontWeight.bold)),
+      return StatusPill(
+        label: 'آجل (${sale.remainingAmount.formatArabic()})',
+        tone: AppTone.danger,
       );
     } else {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: AppTheme.amberLight,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: const Text('مدفوع جزئياً', style: TextStyle(fontSize: 11, color: AppTheme.amberWarning, fontWeight: FontWeight.bold)),
-      );
+      return const StatusPill(label: 'مدفوع جزئياً', tone: AppTone.warning);
     }
   }
 }

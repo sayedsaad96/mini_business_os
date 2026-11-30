@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../domain/models/profit_loss_report.dart';
 import 'report_kpi_card.dart';
 
@@ -11,11 +16,12 @@ class ProfitLossView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final isDesktop = MediaQuery.of(context).size.width >= 800;
     final isNetProfitable = !report.netProfit.isNegative && !report.netProfit.isZero;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -24,172 +30,167 @@ class ProfitLossView extends StatelessWidget {
             crossAxisCount: isDesktop ? 4 : 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
+            crossAxisSpacing: AppSpacing.md,
+            mainAxisSpacing: AppSpacing.md,
             childAspectRatio: isDesktop ? 2.2 : 1.5,
             children: [
-              ReportKpiCard(
-                title: 'صافي إيراد المبيعات',
-                value: report.netSalesRevenue.formatted,
-                subtitle: 'بعد الخصومات والمرتجعات، دون الضريبة',
-                icon: Icons.point_of_sale_rounded,
-                accentColor: AppTheme.slatePrimary,
+              StaggeredEntrance(
+                index: 0,
+                child: ReportKpiCard(
+                  title: 'صافي إيراد المبيعات',
+                  value: report.netSalesRevenue.formatted,
+                  subtitle: 'بعد الخصومات والمرتجعات، دون الضريبة',
+                  icon: AppIcons.pointOfSale,
+                  accentColor: semantic.textPrimary,
+                ),
               ),
-              ReportKpiCard(
-                title: 'تكلفة البضاعة المباعة (COGS)',
-                value: report.costOfGoodsSold.formatted,
-                subtitle: report.hasEstimatedCosts
-                    ? 'تتضمن تقديرًا لقيود قديمة'
-                    : 'من تكلفة المخزون المسجّلة',
-                icon: Icons.shopping_basket_rounded,
-                accentColor: const Color(0xFF6366F1),
+              StaggeredEntrance(
+                index: 1,
+                child: ReportKpiCard(
+                  title: 'تكلفة البضاعة المباعة (COGS)',
+                  value: report.costOfGoodsSold.formatted,
+                  subtitle: report.hasEstimatedCosts
+                      ? 'تتضمن تقديرًا لقيود قديمة'
+                      : 'من تكلفة المخزون المسجّلة',
+                  icon: AppIcons.cart,
+                  accentColor: semantic.info,
+                ),
               ),
-              ReportKpiCard(
-                title: 'مجمل الربح الهامشي',
-                value: report.grossProfit.formatted,
-                subtitle: 'هامش: ${report.grossMarginPercent.toStringAsFixed(1)}%',
-                icon: Icons.trending_up_rounded,
-                accentColor: AppTheme.emeraldAction,
+              StaggeredEntrance(
+                index: 2,
+                child: ReportKpiCard(
+                  title: 'مجمل الربح الهامشي',
+                  value: report.grossProfit.formatted,
+                  subtitle: 'هامش: ${report.grossMarginPercent.toStringAsFixed(1)}%',
+                  icon: AppIcons.profit,
+                  accentColor: semantic.success,
+                ),
               ),
-              ReportKpiCard(
-                title: 'صافي الربح النهائي',
-                value: report.netProfit.formatted,
-                subtitle: 'هامش صافي: ${report.netMarginPercent.toStringAsFixed(1)}%',
-                icon: isNetProfitable
-                    ? Icons.sentiment_very_satisfied_rounded
-                    : Icons.sentiment_dissatisfied_rounded,
-                accentColor: isNetProfitable
-                    ? AppTheme.emeraldAction
-                    : AppTheme.roseDanger,
+              StaggeredEntrance(
+                index: 3,
+                child: ReportKpiCard(
+                  title: 'صافي الربح النهائي',
+                  value: report.netProfit.formatted,
+                  subtitle: 'هامش صافي: ${report.netMarginPercent.toStringAsFixed(1)}%',
+                  icon: isNetProfitable ? AppIcons.sentimentHappy : AppIcons.sentimentSad,
+                  accentColor: isNetProfitable ? semantic.success : semantic.danger,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
 
           // 2. Financial Waterfall / Income Statement Breakdown
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(AppIcons.sales, color: semantic.textPrimary, size: 20),
+                    const SizedBox(width: AppSpacing.sm),
+                    const Text(
+                      'قائمة الدخل المبسطة (الأرباح والخسائر)',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20),
+
+                _buildWaterfallRow(
+                  context,
+                  label: '(+) صافي إيراد المبيعات',
+                  amount: report.netSalesRevenue,
+                  isPositive: true,
+                  isBold: true,
+                ),
+                Text('صافي ضريبة المبيعات ${report.netTax.formatted}'),
+                const Divider(height: 16),
+
+                _buildWaterfallRow(
+                  context,
+                  label: '(-) تكلفة البضاعة المباعة (سعر شراء السلع)',
+                  amount: report.costOfGoodsSold,
+                  isPositive: false,
+                ),
+                if (report.purchasePriceCostCredit.isPositive)
+                  _buildWaterfallRow(
+                    context,
+                    label: '(+) تخفيض تكلفة البضاعة المباعة',
+                    amount: report.purchasePriceCostCredit,
+                    isPositive: true,
+                  ),
+                if (report.returnedPurchasePriceCostCredit.isPositive)
+                  _buildWaterfallRow(
+                    context,
+                    label: '(-) تسوية تخفيض التكلفة للبضاعة المرتجعة',
+                    amount: report.returnedPurchasePriceCostCredit,
+                    isPositive: false,
+                  ),
+                const Divider(height: 16),
+
+                _buildWaterfallRow(
+                  context,
+                  label: '(=) مجمل الربح (Gross Profit)',
+                  amount: report.grossProfit,
+                  isPositive: !report.grossProfit.isNegative,
+                  isHighlighted: true,
+                  isBold: true,
+                ),
+                const Divider(height: 16),
+
+                _buildWaterfallRow(
+                  context,
+                  label: '(-) إجمالي المصروفات التشغيلية والنثرية',
+                  amount: report.operatingExpenses,
+                  isPositive: false,
+                ),
+                const Divider(height: 16),
+
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: isNetProfitable ? semantic.successContainer : semantic.dangerContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                      color: isNetProfitable
+                          ? semantic.success.withValues(alpha: 0.3)
+                          : semantic.danger.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Icon(Icons.receipt_rounded,
-                          color: AppTheme.slatePrimary, size: 20),
-                      SizedBox(width: 8),
+                      Row(
+                        children: [
+                          Icon(
+                            isNetProfitable ? AppIcons.success : AppIcons.error,
+                            color: isNetProfitable ? semantic.success : semantic.danger,
+                            size: 22,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            '(=) صافي الربح / الخسارة الفعلي',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: isNetProfitable ? semantic.successOnContainer : semantic.dangerOnContainer,
+                            ),
+                          ),
+                        ],
+                      ),
                       Text(
-                        'قائمة الدخل المبسطة (الأرباح والخسائر)',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        report.netProfit.formatted,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: isNetProfitable ? semantic.successOnContainer : semantic.dangerOnContainer,
+                        ),
                       ),
                     ],
                   ),
-                  const Divider(height: 20),
-
-                  _buildWaterfallRow(
-                    label: '(+) صافي إيراد المبيعات',
-                    amount: report.netSalesRevenue,
-                    isPositive: true,
-                    isBold: true,
-                  ),
-                  Text('صافي ضريبة المبيعات ${report.netTax.formatted}'),
-                  const Divider(height: 16),
-
-                  _buildWaterfallRow(
-                    label: '(-) تكلفة البضاعة المباعة (سعر شراء السلع)',
-                    amount: report.costOfGoodsSold,
-                    isPositive: false,
-                  ),
-                  if (report.purchasePriceCostCredit.isPositive)
-                    _buildWaterfallRow(
-                      label: '(+) تخفيض تكلفة البضاعة المباعة',
-                      amount: report.purchasePriceCostCredit,
-                      isPositive: true,
-                    ),
-                  if (report.returnedPurchasePriceCostCredit.isPositive)
-                    _buildWaterfallRow(
-                      label: '(-) تسوية تخفيض التكلفة للبضاعة المرتجعة',
-                      amount: report.returnedPurchasePriceCostCredit,
-                      isPositive: false,
-                    ),
-                  const Divider(height: 16),
-
-                  _buildWaterfallRow(
-                    label: '(=) مجمل الربح (Gross Profit)',
-                    amount: report.grossProfit,
-                    isPositive: !report.grossProfit.isNegative,
-                    isHighlighted: true,
-                    isBold: true,
-                  ),
-                  const Divider(height: 16),
-
-                  _buildWaterfallRow(
-                    label: '(-) إجمالي المصروفات التشغيلية والنثرية',
-                    amount: report.operatingExpenses,
-                    isPositive: false,
-                  ),
-                  const Divider(height: 16),
-
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isNetProfitable
-                          ? const Color(0xFFECFDF5)
-                          : const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isNetProfitable
-                            ? AppTheme.emeraldAction.withValues(alpha: 0.3)
-                            : AppTheme.roseDanger.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              isNetProfitable
-                                  ? Icons.check_circle_rounded
-                                  : Icons.error_outline_rounded,
-                              color: isNetProfitable
-                                  ? AppTheme.emeraldAction
-                                  : AppTheme.roseDanger,
-                              size: 22,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '(=) صافي الربح / الخسارة الفعلي',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                                color: isNetProfitable
-                                    ? const Color(0xFF065F46)
-                                    : const Color(0xFF991B1B),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          report.netProfit.formatted,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: isNetProfitable
-                                ? const Color(0xFF065F46)
-                                : const Color(0xFF991B1B),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],
@@ -197,13 +198,15 @@ class ProfitLossView extends StatelessWidget {
     );
   }
 
-  Widget _buildWaterfallRow({
+  Widget _buildWaterfallRow(
+    BuildContext context, {
     required String label,
     required Money amount,
     required bool isPositive,
     bool isHighlighted = false,
     bool isBold = false,
   }) {
+    final semantic = AppSemanticColors.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -212,7 +215,7 @@ class ProfitLossView extends StatelessWidget {
           style: TextStyle(
             fontSize: isHighlighted ? 13 : 12,
             fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-            color: isHighlighted ? AppTheme.slatePrimary : AppTheme.slateSecondary,
+            color: isHighlighted ? semantic.textPrimary : semantic.textSecondary,
           ),
         ),
         Text(
@@ -221,8 +224,8 @@ class ProfitLossView extends StatelessWidget {
             fontSize: isHighlighted ? 14 : 13,
             fontWeight: FontWeight.bold,
             color: isHighlighted
-                ? (isPositive ? AppTheme.emeraldAction : AppTheme.roseDanger)
-                : AppTheme.slatePrimary,
+                ? (isPositive ? semantic.success : semantic.danger)
+                : semantic.textPrimary,
           ),
         ),
       ],

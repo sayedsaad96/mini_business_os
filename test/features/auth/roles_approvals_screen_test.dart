@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mini_business_os/core/ui/app_card.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
@@ -122,14 +123,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('بانتظار إعادة التسجيل'), findsOneWidget);
-      final staffCard = find.ancestor(of: find.text('موظف مستعاد'), matching: find.byType(Card));
+      final staffCard = find.ancestor(of: find.text('موظف مستعاد'), matching: find.byType(AppCard));
       await tester.tap(find.descendant(of: staffCard, matching: find.byType(PopupMenuButton<String>)));
       await tester.pumpAndSettle();
       expect(find.text('تنشيط الحساب'), findsNothing);
       await tester.tap(find.text('إعادة تسجيل الموظف'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(ElevatedButton, 'إعادة تسجيل الموظف'));
+      await tester.tap(find.widgetWithText(FilledButton, 'إعادة تسجيل الموظف'));
       await tester.pumpAndSettle();
       expect(find.text('اختر الدور الوظيفي'), findsOneWidget);
       await tester.tap(find.byType(DropdownButtonFormField<UserRole>));
@@ -139,7 +140,7 @@ void main() {
       await tester.tap(find.descendant(of: options, matching: find.text(UserRole.accountant.arabicName)).last);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), '5913');
-      await tester.tap(find.widgetWithText(ElevatedButton, 'إعادة تسجيل الموظف'));
+      await tester.tap(find.widgetWithText(FilledButton, 'إعادة تسجيل الموظف'));
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsNothing);

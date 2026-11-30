@@ -2,6 +2,10 @@ import '../models/staff_session.dart';
 import '../models/user_profile.dart';
 import '../models/user_role.dart';
 
+class StaffHandoffBlocked implements Exception {
+  const StaffHandoffBlocked();
+}
+
 abstract class StaffAuthService {
   UserProfile? get activeUser;
   bool get isLocked;

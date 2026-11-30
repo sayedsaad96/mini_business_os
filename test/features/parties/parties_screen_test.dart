@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mini_business_os/core/ui/app_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/app/app.dart';
 import 'package:mini_business_os/app/app_router.dart';
@@ -188,7 +189,7 @@ void main() {
       // Open popup menu on customer card
       final customerCard = find.ancestor(
         of: find.text('مشغل الفردوس للعبايات'),
-        matching: find.byType(Card),
+        matching: find.byType(AppCard),
       );
       final popupBtn = find.descendant(
         of: customerCard,
@@ -246,7 +247,7 @@ void main() {
       // Open popup menu on customer card
       final collectCustomerCard = find.ancestor(
         of: find.text('عميل تجربة التحصيل'),
-        matching: find.byType(Card),
+        matching: find.byType(AppCard),
       );
       final popupBtn = find.descendant(
         of: collectCustomerCard,

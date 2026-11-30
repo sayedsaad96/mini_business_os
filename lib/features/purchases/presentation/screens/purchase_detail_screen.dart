@@ -3,9 +3,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../../returns/domain/repositories/return_repository.dart';
 import '../../../returns/domain/models/invoice_revision.dart';
 import '../../../returns/presentation/widgets/invoice_notes_section.dart';
@@ -108,97 +115,98 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   }
 
   Widget _buildPurchase() {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('تفاصيل فاتورة المشتريات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        ),
-        body: BlocBuilder<PurchasesCubit, PurchasesState>(
-          builder: (context, state) {
-            if (state.status == PurchasesStatus.loading && state.selectedPurchase == null) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            final purchase = state.selectedPurchase;
-            if (purchase == null) {
-              return const Center(
-                child: Text('لم يتم العثور على الفاتورة', style: TextStyle(color: AppTheme.slateSecondary)),
-              );
-            }
-
-            final items = state.selectedPurchaseItems;
-            final payments = state.selectedPurchasePayments;
-
-            return SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (purchase.status == PurchaseStatus.cancelled)
-                    _buildCancellationBanner(purchase),
-                  _buildHeaderCard(purchase),
-                  const SizedBox(height: 16),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: InvoiceNotesSection(
-                        key: ValueKey('purchase-notes-${purchase.id}-$_notesVersion'),
-                        target: InvoiceRevisionTarget(
-                          kind: InvoiceKind.purchase,
-                          invoiceId: purchase.id,
-                          merchantId: purchase.merchantId,
-                          branchId: purchase.branchId,
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('تفاصيل فاتورة المشتريات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      ),
+      body: BlocBuilder<PurchasesCubit, PurchasesState>(
+        builder: (context, state) {
+          return AppSwitcher(
+            child: state.status == PurchasesStatus.loading && state.selectedPurchase == null
+                ? const LoadingView(items: 6, key: ValueKey('purchase-detail-loading'))
+                : state.selectedPurchase == null
+                    ? KeyedSubtree(
+                        key: const ValueKey('purchase-detail-missing'),
+                        child: const EmptyStateView(
+                          icon: AppIcons.cheques,
+                          title: 'لم يتم العثور على الفاتورة',
                         ),
-                        originalNotes: purchase.notes,
-                        invoiceAllowsCorrection: purchase.status == PurchaseStatus.received,
+                      )
+                    : KeyedSubtree(
+                        key: ValueKey('purchase-detail-content-${state.selectedPurchase!.id}'),
+                        child: _buildContent(context, state),
                       ),
-                    ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, PurchasesState state) {
+    final purchase = state.selectedPurchase!;
+    final items = state.selectedPurchaseItems;
+    final payments = state.selectedPurchasePayments;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (purchase.status == PurchaseStatus.cancelled)
+            StaggeredEntrance(index: 0, child: _buildCancellationBanner(purchase)),
+          StaggeredEntrance(index: 0, child: _buildHeaderCard(purchase)),
+          const SizedBox(height: 16),
+          StaggeredEntrance(
+            index: 1,
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: InvoiceNotesSection(
+                  key: ValueKey('purchase-notes-${purchase.id}-$_notesVersion'),
+                  target: InvoiceRevisionTarget(
+                    kind: InvoiceKind.purchase,
+                    invoiceId: purchase.id,
+                    merchantId: purchase.merchantId,
+                    branchId: purchase.branchId,
                   ),
-                  const SizedBox(height: 16),
-                  _buildItemsCard(purchase, items),
-                  const SizedBox(height: 16),
-                  _buildFinancialSummaryCard(purchase),
-                  const SizedBox(height: 16),
-                  _buildPaymentsCard(payments),
-                  const SizedBox(height: 20),
-                  _buildActionsCard(context, purchase),
-                  const SizedBox(height: 24),
-                ],
+                  originalNotes: purchase.notes,
+                  invoiceAllowsCorrection: purchase.status == PurchaseStatus.received,
+                ),
               ),
-            );
-          },
-        ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          StaggeredEntrance(index: 2, child: _buildItemsCard(purchase, items)),
+          const SizedBox(height: 16),
+          StaggeredEntrance(index: 3, child: _buildFinancialSummaryCard(purchase)),
+          const SizedBox(height: 16),
+          StaggeredEntrance(index: 4, child: _buildPaymentsCard(payments)),
+          const SizedBox(height: 20),
+          _buildActionsCard(context, purchase),
+          const SizedBox(height: 24),
+        ],
       ),
     );
   }
 
   Widget _buildHeaderCard(PurchaseInvoice purchase) {
+    final semantic = AppSemanticColors.of(context);
     final dateStr = DateFormat('yyyy/MM/dd - hh:mm a').format(purchase.createdAt);
 
-    Color statusBg;
-    Color statusColor;
+    final AppTone statusTone;
     switch (purchase.paymentStatus) {
       case PurchasePaymentStatus.paid:
-        statusBg = AppTheme.emeraldLight;
-        statusColor = AppTheme.emeraldAction;
+        statusTone = AppTone.success;
         break;
       case PurchasePaymentStatus.partiallyPaid:
-        statusBg = AppTheme.amberLight;
-        statusColor = AppTheme.amberWarning;
+        statusTone = AppTone.warning;
         break;
       case PurchasePaymentStatus.unpaid:
-        statusBg = AppTheme.roseLight;
-        statusColor = AppTheme.roseDanger;
+        statusTone = AppTone.danger;
         break;
     }
 
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -207,33 +215,25 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      purchase.invoiceNumber,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF0284C7)),
-                    ),
-                    if (purchase.supplierInvoiceNumber != null) ...[
-                      const SizedBox(height: 2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        'فاتورة المورد: ${purchase.supplierInvoiceNumber}',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                        purchase.invoiceNumber,
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: semantic.info),
                       ),
+                      if (purchase.supplierInvoiceNumber != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'فاتورة المورد: ${purchase.supplierInvoiceNumber}',
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: statusBg,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    purchase.paymentStatus.arabicName,
-                    style: TextStyle(fontWeight: FontWeight.bold, color: statusColor, fontSize: 12),
                   ),
                 ),
+                StatusPill(label: purchase.paymentStatus.arabicName, tone: statusTone),
               ],
             ),
             const Divider(height: 24),
@@ -253,12 +253,8 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   }
 
   Widget _buildItemsCard(PurchaseInvoice purchase, List<PurchaseItem> items) {
+    final semantic = AppSemanticColors.of(context);
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -282,19 +278,19 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                         Expanded(
                           child: Text(
                             item.productName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
                           ),
                         ),
                         Text(
                           item.totalCost.formatted,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0284C7)),
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.info),
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '${item.quantity.toDouble()} ${item.unitName} × ${item.unitCost.formatted}',
-                      style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                      style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                     ),
                     if (item.unitCost.isPositive && _canCorrectPrice(purchase))
                       TextButton(
@@ -305,7 +301,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                       const SizedBox(height: 2),
                       Text(
                         'إجمالي الداخل للمخزن: ${item.totalBaseQuantity.toDouble()} وحدة أساسية',
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF0284C7)),
+                        style: TextStyle(fontSize: 11, color: semantic.info),
                       ),
                     ],
                     const SizedBox(height: 6),
@@ -313,17 +309,17 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: semantic.innerTile,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.auto_graph, size: 14, color: AppTheme.slateSecondary),
+                          Icon(AppIcons.autoGraph, size: 14, color: semantic.textSecondary),
                           const SizedBox(width: 4),
                           Text(
                             'متوسط التكلفة عند الاستلام: ${item.previousAverageCost.formatted} ➔ ${item.newAverageCost.formatted}',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: semantic.textPrimary),
                           ),
                         ],
                       ),
@@ -392,12 +388,8 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   }
 
   Widget _buildFinancialSummaryCard(PurchaseInvoice purchase) {
+    final semantic = AppSemanticColors.of(context);
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -408,14 +400,14 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             _buildDetailRow('إجمالي الأصناف:', purchase.subtotal.formatted),
             if (purchase.discountAmount > Money.zero()) ...[
               const SizedBox(height: 6),
-              _buildDetailRow('الخصم:', '- ${purchase.discountAmount.formatted}', valueColor: AppTheme.emeraldAction),
+              _buildDetailRow('الخصم:', '- ${purchase.discountAmount.formatted}', valueColor: semantic.danger),
             ],
             if (purchase.taxAmount > Money.zero()) ...[
               const SizedBox(height: 6),
               _buildDetailRow('الضريبة:', '+ ${purchase.taxAmount.formatted}'),
             ],
             const Divider(height: 20),
-            _buildDetailRow('الصافي الإجمالي:', purchase.totalAmount.formatted, isBold: true, valueColor: const Color(0xFF0284C7)),
+            _buildDetailRow('الصافي الإجمالي:', purchase.totalAmount.formatted, isBold: true, valueColor: semantic.info),
             const SizedBox(height: 6),
             _buildDetailRow(
               (purchase.supplierBalanceCredit.isPositive ||
@@ -424,7 +416,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                   ? 'المدفوع قبل التخفيض:'
                   : 'المدفوع:',
               purchase.paidAmount.formatted,
-              valueColor: AppTheme.emeraldAction,
+              valueColor: semantic.success,
             ),
             if (purchase.supplierBalanceCredit.isPositive) ...[
               const SizedBox(height: 6),
@@ -445,7 +437,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
               'المتبقي (آجل للمورد):',
               purchase.remainingAmount.formatted,
               isBold: true,
-              valueColor: purchase.remainingAmount > Money.zero() ? AppTheme.roseDanger : AppTheme.slateSecondary,
+              valueColor: purchase.remainingAmount > Money.zero() ? semantic.danger : semantic.textSecondary,
             ),
           ],
         ),
@@ -454,12 +446,8 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   }
 
   Widget _buildPaymentsCard(List<PurchasePayment> payments) {
+    final semantic = AppSemanticColors.of(context);
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -468,7 +456,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             Text('مدفوعات إصدار الفاتورة (${payments.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             const SizedBox(height: 12),
             if (payments.isEmpty)
-              const Text('لم تُسجّل دفعات عند إصدار الفاتورة', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13))
+              Text('لم تُسجّل دفعات عند إصدار الفاتورة', style: TextStyle(color: semantic.textSecondary, fontSize: 13))
             else
               ListView.separated(
                 shrinkWrap: true,
@@ -484,11 +472,11 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(p.moneyAccountName ?? 'الخزينة', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          Text('${p.paymentMethod.arabicName} • $payDate', style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary)),
+                          Text(p.moneyAccountName ?? 'الخزينة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.textPrimary)),
+                          Text('${p.paymentMethod.arabicName} • $payDate', style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
                         ],
                       ),
-                      Text(p.amount.formatted, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.emeraldAction)),
+                      Text(p.amount.formatted, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.success)),
                     ],
                   );
                 },
@@ -500,16 +488,17 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   }
 
   Widget _buildDetailRow(String label, String value, {bool isBold = false, Color? valueColor}) {
+    final semantic = AppSemanticColors.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(fontSize: 13, color: isBold ? AppTheme.slatePrimary : AppTheme.slateSecondary, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+        Text(label, style: TextStyle(fontSize: 13, color: isBold ? semantic.textPrimary : semantic.textSecondary, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
         Text(
           value,
           style: TextStyle(
             fontSize: isBold ? 15 : 13,
             fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-            color: valueColor ?? AppTheme.slatePrimary,
+            color: valueColor ?? semantic.textPrimary,
           ),
         ),
       ],
@@ -517,24 +506,25 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   }
 
   Widget _buildCancellationBanner(PurchaseInvoice purchase) {
+    final semantic = AppSemanticColors.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.roseLight,
+        color: semantic.dangerContainer,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.roseDanger),
+        border: Border.all(color: semantic.danger),
       ),
       child: Column(
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.cancel_outlined, color: AppTheme.roseDanger, size: 20),
-              SizedBox(width: 8),
+              Icon(AppIcons.blocked, color: semantic.danger, size: 20),
+              const SizedBox(width: 8),
               Text(
                 'فاتورة مشتريات ملغاة (VOIDED)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.roseDanger),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.danger),
               ),
             ],
           ),
@@ -542,14 +532,14 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             const SizedBox(height: 4),
             Text(
               'سبب الإلغاء: ${purchase.cancellationReason}',
-              style: const TextStyle(fontSize: 12, color: AppTheme.roseDanger),
+              style: TextStyle(fontSize: 12, color: semantic.danger),
             ),
           ],
           if (purchase.cancelledAt != null) ...[
             const SizedBox(height: 2),
             Text(
               'تاريخ الإلغاء: ${DateFormat('yyyy/MM/dd - hh:mm a').format(purchase.cancelledAt!)}',
-              style: const TextStyle(fontSize: 11, color: AppTheme.roseDanger),
+              style: TextStyle(fontSize: 11, color: semantic.danger),
             ),
           ],
         ],
@@ -560,19 +550,17 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   Widget _buildActionsCard(BuildContext context, PurchaseInvoice purchase) {
     if (purchase.status == PurchaseStatus.cancelled) return const SizedBox.shrink();
 
+    final semantic = AppSemanticColors.of(context);
     return Column(
       children: [
         Row(
           children: [
             Expanded(
-              child: ElevatedButton.icon(
-                icon: const Icon(Icons.keyboard_return_rounded, size: 18),
+              child: FilledButton.icon(
+                icon: const Icon(AppIcons.returns, size: 18),
                 label: const Text('إرجاع للمورد (مرتجع مشتريات)'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0284C7),
-                  foregroundColor: Colors.white,
+                style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: () {
                   context.push('/returns/new?purchaseId=${purchase.id}');
@@ -583,10 +571,10 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
         ),
         const SizedBox(height: 10),
         TextButton.icon(
-          icon: const Icon(Icons.cancel_outlined, color: AppTheme.roseDanger, size: 18),
-          label: const Text(
+          icon: Icon(AppIcons.blocked, color: semantic.danger, size: 18),
+          label: Text(
             'إلغاء الفاتورة بالكامل (Void)',
-            style: TextStyle(color: AppTheme.roseDanger, fontWeight: FontWeight.bold, fontSize: 13),
+            style: TextStyle(color: semantic.danger, fontWeight: FontWeight.bold, fontSize: 13),
           ),
           onPressed: () => _confirmCancelPurchase(context, purchase),
         ),
@@ -601,96 +589,87 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
     showDialog(
       context: context,
       builder: (dialogCtx) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: Text('إلغاء فاتورة المشتريات #${purchase.invoiceNumber}'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'تنبيه: سيؤدي إلغاء الفاتورة إلى خصم الكميات الموردة من المخزون، وعكس المدفوعات النقدية المسجلة، وتعديل مستحقات المورد، وتسجيل قيد تدقيق. هذا الإجراء غير قابل للتراجع.',
-                  style: TextStyle(fontSize: 13, color: AppTheme.roseDanger),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: reasonController,
-                  decoration: InputDecoration(
-                    labelText: 'سبب الإلغاء (مطلوب)',
-                    hintText: 'مثال: خطأ في استلام البضاعة، إلغاء أمر التوريد...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  maxLines: 2,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('تراجع'),
+        final semantic = AppSemanticColors.of(dialogCtx);
+        return AlertDialog(
+          title: Text('إلغاء فاتورة المشتريات #${purchase.invoiceNumber}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'تنبيه: سيؤدي إلغاء الفاتورة إلى خصم الكميات الموردة من المخزون، وعكس المدفوعات النقدية المسجلة، وتعديل مستحقات المورد، وتسجيل قيد تدقيق. هذا الإجراء غير قابل للتراجع.',
+                style: TextStyle(fontSize: 13, color: semantic.danger),
               ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.roseDanger,
-                  foregroundColor: Colors.white,
+              const SizedBox(height: 16),
+              TextField(
+                controller: reasonController,
+                decoration: InputDecoration(
+                  labelText: 'سبب الإلغاء (مطلوب)',
+                  hintText: 'مثال: خطأ في استلام البضاعة، إلغاء أمر التوريد...',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                 ),
-                onPressed: () async {
-                  if (_cancelInProgress) return;
-                  final reason = reasonController.text.trim();
-                  if (reason.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('يرجى إدخال سبب الإلغاء'),
-                        backgroundColor: AppTheme.roseDanger,
-                      ),
-                    );
-                    return;
-                  }
-                  _cancelInProgress = true;
-                  Navigator.pop(dialogCtx);
-                  try {
-                    final returnRepo = getIt<ReturnRepository>();
-                    Future<void> post([String? approvalId]) => returnRepo.cancelPurchaseInvoice(
-                      purchaseId: purchase.id,
-                      merchantId: purchase.merchantId,
-                      branchId: purchase.branchId,
-                      reason: reason,
-                      approvalId: approvalId,
-                    );
-                    try {
-                      await post();
-                    } on PostingApprovalRequired catch (review) {
-                      final approvalId = await _requestApproval(review);
-                      if (!mounted || approvalId == null) return;
-                      await post(approvalId);
-                    }
-                    if (context.mounted) {
-                      context.read<PurchasesCubit>().loadPurchaseDetails(purchase.id);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم إلغاء فاتورة المشتريات وعكس تأثيراتها بنجاح'),
-                          backgroundColor: AppTheme.emeraldAction,
-                        ),
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('فشل إلغاء الفاتورة: $e'),
-                          backgroundColor: AppTheme.roseDanger,
-                        ),
-                      );
-                    }
-                  } finally {
-                    _cancelInProgress = false;
-                  }
-                },
-                child: const Text('تأكيد الإلغاء'),
+                maxLines: 2,
               ),
             ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('تراجع'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: semantic.danger,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                if (_cancelInProgress) return;
+                final reason = reasonController.text.trim();
+                if (reason.isEmpty) {
+                  showAppSnackBar(context, 'يرجى إدخال سبب الإلغاء', type: AppSnackBarType.error);
+                  return;
+                }
+                _cancelInProgress = true;
+                Navigator.pop(dialogCtx);
+                try {
+                  final returnRepo = getIt<ReturnRepository>();
+                  Future<void> post([String? approvalId]) => returnRepo.cancelPurchaseInvoice(
+                    purchaseId: purchase.id,
+                    merchantId: purchase.merchantId,
+                    branchId: purchase.branchId,
+                    reason: reason,
+                    approvalId: approvalId,
+                  );
+                  try {
+                    await post();
+                  } on PostingApprovalRequired catch (review) {
+                    final approvalId = await _requestApproval(review);
+                    if (!mounted || approvalId == null) return;
+                    await post(approvalId);
+                  }
+                  if (context.mounted) {
+                    context.read<PurchasesCubit>().loadPurchaseDetails(purchase.id);
+                    showAppSnackBar(
+                      context,
+                      'تم إلغاء فاتورة المشتريات وعكس تأثيراتها بنجاح',
+                      type: AppSnackBarType.success,
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    showAppSnackBar(
+                      context,
+                      'فشل إلغاء الفاتورة: $e',
+                      type: AppSnackBarType.error,
+                    );
+                  }
+                } finally {
+                  _cancelInProgress = false;
+                }
+              },
+              child: const Text('تأكيد الإلغاء'),
+            ),
+          ],
         );
       },
     );

@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mini_business_os/core/design/app_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
@@ -93,7 +94,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.text('متزامن'), findsOneWidget);
-      expect(find.byIcon(Icons.cloud_done_rounded), findsOneWidget);
+      expect(find.byIcon(AppIcons.success), findsOneWidget);
     });
 
     testWidgets('initial state does not claim a completed sync', (
@@ -114,7 +115,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.text('3 معلق'), findsOneWidget);
-      expect(find.byIcon(Icons.cloud_queue_rounded), findsOneWidget);
+      expect(find.byIcon(AppIcons.sync), findsOneWidget);
     });
 
     testWidgets('renders "مزامنة..." when state is syncing', (tester) async {
@@ -146,7 +147,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.text('خطأ مزامنة'), findsOneWidget);
-      expect(find.byIcon(Icons.sync_problem_rounded), findsOneWidget);
+      expect(find.byIcon(AppIcons.warning), findsOneWidget);
     });
 
     testWidgets('closing the owner removes only the sync sheet', (

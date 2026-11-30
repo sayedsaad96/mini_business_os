@@ -26,6 +26,7 @@ jobs:
     env:
       MBOS_ANDROID_APPLICATION_ID: ${{ vars.MBOS_ANDROID_APPLICATION_ID }}
       MBOS_ANDROID_CERTIFICATE_SHA256: ${{ vars.MBOS_ANDROID_CERTIFICATE_SHA256 }}
+      MBOS_SERVER_URL: ${{ vars.MBOS_SERVER_URL }}
       ANDROID_BUILD_TOOLS_VERSION: '36.1.0'
     steps:
       - uses: actions/checkout@v6
@@ -52,13 +53,17 @@ jobs:
           MBOS_ANDROID_KEY_PASSWORD: ${{ secrets.MBOS_ANDROID_KEY_PASSWORD }}
         run: |
           : "${MBOS_ANDROID_KEYSTORE_B64:?Configure the Android signing keystore secret.}"
+          case "$MBOS_SERVER_URL" in
+            https://?*) ;;
+            *) echo 'Configure MBOS_SERVER_URL with the HTTPS candidate backend.' >&2; exit 1 ;;
+          esac
           umask 077
           export MBOS_ANDROID_KEYSTORE="$RUNNER_TEMP/android-release.keystore"
           trap 'rm -f -- "$MBOS_ANDROID_KEYSTORE"' EXIT
           printf '%s' "$MBOS_ANDROID_KEYSTORE_B64" | base64 --decode > "$MBOS_ANDROID_KEYSTORE"
           unset MBOS_ANDROID_KEYSTORE_B64
-          flutter build appbundle --release
-          flutter build apk --release
+          flutter build appbundle --release "--dart-define=MBOS_SERVER_URL=$MBOS_SERVER_URL"
+          flutter build apk --release "--dart-define=MBOS_SERVER_URL=$MBOS_SERVER_URL"
           git diff --exit-code -- pubspec.lock
       - name: Verify Android candidates
         shell: pwsh
@@ -83,6 +88,7 @@ jobs:
     env:
       MBOS_WINDOWS_CERTIFICATE_SHA256: ${{ vars.MBOS_WINDOWS_CERTIFICATE_SHA256 }}
       MBOS_WINDOWS_TIMESTAMP_URL: ${{ vars.MBOS_WINDOWS_TIMESTAMP_URL }}
+      MBOS_SERVER_URL: ${{ vars.MBOS_SERVER_URL }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -98,7 +104,12 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build Windows
         run: |
-          flutter build windows --release
+          $serverUri = $null
+          if (-not [Uri]::TryCreate($env:MBOS_SERVER_URL, [UriKind]::Absolute, [ref]$serverUri) -or
+              $serverUri.Scheme -ne 'https' -or -not $serverUri.Host) {
+            throw 'Configure MBOS_SERVER_URL with the HTTPS candidate backend.'
+          }
+          flutter build windows --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --exit-code -- pubspec.lock
       - name: Sign and verify the Windows executable

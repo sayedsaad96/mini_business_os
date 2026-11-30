@@ -3,9 +3,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/ui/app_snack_bar.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/party_transaction.dart';
@@ -75,9 +77,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_merchantId == null || _branchId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('يرجى تفعيل الفرع أولاً')));
+      showAppSnackBar(context, 'يرجى تفعيل الفرع أولاً', type: AppSnackBarType.warning);
       return;
     }
     setState(() => _isSaving = true);
@@ -118,19 +118,12 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم حفظ بيانات المورد بنجاح'),
-            backgroundColor: AppTheme.emeraldAction,
-          ),
-        );
+        showAppSnackBar(context, 'تم حفظ بيانات المورد بنجاح', type: AppSnackBarType.success);
         context.pop();
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('حدث خطأ أثناء الحفظ: $e'), backgroundColor: AppTheme.roseDanger),
-        );
+        showAppSnackBar(context, 'حدث خطأ أثناء الحفظ: $e', type: AppSnackBarType.error);
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -139,15 +132,14 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     return BlocProvider.value(
       value: _partiesCubit,
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.supplierToEdit == null ? 'إضافة مورد جديد' : 'تعديل بيانات المورد'),
         ),
-        body: Directionality(
-          textDirection: TextDirection.rtl,
-          child: SingleChildScrollView(
+        body: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
             child: Center(
               child: ConstrainedBox(
@@ -164,7 +156,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                         decoration: const InputDecoration(
                           labelText: 'اسم الشركة / المصنع / المورد (مطلوب) *',
                           hintText: 'مثال: شركة النصر للخيوط أو مؤسسة الهدى للأزرار',
-                          prefixIcon: Icon(Icons.business_outlined),
+                          prefixIcon: Icon(AppIcons.store),
                         ),
                         validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال اسم المورد' : null,
                       ),
@@ -178,7 +170,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'اسم مسؤول المبيعات / الموزع (اختياري)',
                                 hintText: 'أ / إبراهيم كمال',
-                                prefixIcon: Icon(Icons.badge_outlined),
+                                prefixIcon: Icon(AppIcons.person),
                               ),
                             ),
                           ),
@@ -190,7 +182,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'رقم الهاتف / واتساب',
                                 hintText: '01XXXXXXXXX',
-                                prefixIcon: Icon(Icons.phone_outlined),
+                                prefixIcon: Icon(AppIcons.phone),
                               ),
                             ),
                           ),
@@ -203,7 +195,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                         decoration: const InputDecoration(
                           labelText: 'العنوان أو مقر المصنع / المخزن',
                           hintText: 'مثال: العاشر من رمضان - المنطقة الصناعية',
-                          prefixIcon: Icon(Icons.location_on_outlined),
+                          prefixIcon: Icon(AppIcons.location),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -213,7 +205,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                         maxLines: 2,
                         decoration: const InputDecoration(
                           labelText: 'ملاحظات تجارية (شروط الدفع، فترات السماح)',
-                          prefixIcon: Icon(Icons.note_alt_outlined),
+                          prefixIcon: Icon(AppIcons.note),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -223,7 +215,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                         const SizedBox(height: 8),
                         Text(
                           'إذا كانت هناك مديونيات أو دفعات مقدمة مسجلة قبل استخدام النظام، أدخلها هنا لتوثيقها تلقائياً.',
-                          style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                          style: TextStyle(fontSize: 13, color: semantic.textSecondary),
                         ),
                         const SizedBox(height: 12),
                         Row(
@@ -236,7 +228,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                                 decoration: const InputDecoration(
                                   labelText: 'مبلغ الرصيد الافتتاحي (ج.م)',
                                   hintText: '0.00',
-                                  prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+                                  prefixIcon: Icon(AppIcons.wallet),
                                   suffixText: 'ج.م',
                                 ),
                               ),
@@ -270,18 +262,19 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                         const SizedBox(height: 28),
                       ],
 
-                      ElevatedButton(
+                      FilledButton.icon(
                         onPressed: _isSaving ? null : _submit,
-                        style: ElevatedButton.styleFrom(
+                        style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                         ),
-                        child: _isSaving
+                        icon: _isSaving
                             ? const SizedBox(
                                 height: 20,
                                 width: 20,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                child: CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : const Text('حفظ بيانات المورد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            : const Icon(AppIcons.save),
+                        label: const Text('حفظ بيانات المورد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
                     ],
                   ),
@@ -289,15 +282,15 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
               ),
             ),
           ),
-        ),
       ),
     );
   }
 
   Widget _buildSectionTitle(String title) {
+    final semantic = AppSemanticColors.of(context);
     return Text(
       title,
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: semantic.textPrimary),
     );
   }
 }

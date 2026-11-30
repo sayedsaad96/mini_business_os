@@ -1,11 +1,17 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/money.dart';
+import 'package:mini_business_os/core/posting/posting_gateway.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
+import 'package:mini_business_os/features/auth/data/repositories/policy_repository_impl.dart';
+import 'package:mini_business_os/features/auth/data/services/local_posting_approvals.dart';
+import 'package:mini_business_os/features/auth/data/services/local_posting_authorizer.dart';
 import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/backup/data/services/backup_deserializer.dart';
@@ -78,7 +84,7 @@ void main() {
     );
   }
 
-  Future<String> receive() => PurchaseRepositoryImpl(db).receivePurchase(
+  Future<String> receive() => PurchaseRepositoryImpl.forTesting(db).receivePurchase(
     purchase: PurchaseInvoice(
       id: 'purchase',
       merchantId: merchant,
@@ -365,6 +371,26 @@ void main() {
       );
     },
   );
+
+  test('operational count queues one bundle for the count and its adjustments', () async {
+    final approvals = LocalPostingApprovals(db, auth, PolicyRepositoryImpl(db));
+    counts = StockCountRepositoryImpl(db, auth, inventory,
+      postingGateway: PostingGateway(db, LocalPostingAuthorizer(db, auth, approvals)),
+    );
+    final count = await counts.start(branchId: branch, productIds: {counted});
+    await counts.submit(countId: count.id, quantities: {counted: const Quantity(8)});
+    await signIn('manager');
+    final posted = await counts.post(count.id);
+    expect((await counts.post(count.id)).status, StockCountStatus.posted);
+    final outbox = await (db.select(db.syncOutbox)
+      ..where((row) => row.entityId.equals(count.id))).getSingle();
+    final adjustmentId = posted.items.single.adjustmentMovementId!;
+    expect(await (db.select(db.syncOutbox)
+      ..where((row) => row.entityId.equals(adjustmentId))).get(), isEmpty);
+    final payload = jsonDecode(outbox.payload) as Map<String, dynamic>;
+    expect(payload['action'], 'stock_count.post');
+    expect(payload['effects']['stock_movements'].single['id'], adjustmentId);
+  });
 
   test('an unchanged count can post after its base unit is migrated', () async {
     final count = await counts.start(branchId: branch, productIds: {counted});

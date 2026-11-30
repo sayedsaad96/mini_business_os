@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/design/app_icons.dart';
+
 /// Predefined standard expense categories tailored for Egyptian retail and wholesale merchants.
 class ExpenseCategory {
   final String id;
@@ -16,47 +18,47 @@ class ExpenseCategory {
     ExpenseCategory(
       id: 'rent',
       nameArabic: 'إيجار المحل',
-      icon: Icons.store_rounded,
+      icon: AppIcons.store,
     ),
     ExpenseCategory(
       id: 'utilities',
       nameArabic: 'كهرباء ومياه وإنترنت',
-      icon: Icons.bolt_rounded,
+      icon: AppIcons.bolt,
     ),
     ExpenseCategory(
       id: 'salaries',
       nameArabic: 'مرتبات ويوميات',
-      icon: Icons.badge_outlined,
+      icon: AppIcons.badge,
     ),
     ExpenseCategory(
       id: 'packaging',
       nameArabic: 'تعبئة وتغليف وأكياس',
-      icon: Icons.inventory_2_outlined,
+      icon: AppIcons.products,
     ),
     ExpenseCategory(
       id: 'transport',
       nameArabic: 'نقل ومشال وبنزين',
-      icon: Icons.local_shipping_outlined,
+      icon: AppIcons.purchases,
     ),
     ExpenseCategory(
       id: 'maintenance',
       nameArabic: 'صيانة ونظافة',
-      icon: Icons.build_circle_outlined,
+      icon: AppIcons.maintenance,
     ),
     ExpenseCategory(
       id: 'hospitality',
       nameArabic: 'ضيافة وبوفيه',
-      icon: Icons.local_cafe_outlined,
+      icon: AppIcons.cafe,
     ),
     ExpenseCategory(
       id: 'government',
       nameArabic: 'ضرائب وتراخيص',
-      icon: Icons.gavel_outlined,
+      icon: AppIcons.gavel,
     ),
     ExpenseCategory(
       id: 'other',
       nameArabic: 'مصروفات نثرية وأخرى',
-      icon: Icons.more_horiz_rounded,
+      icon: AppIcons.more,
     ),
   ];
 
@@ -66,7 +68,7 @@ class ExpenseCategory {
       orElse: () => const ExpenseCategory(
         id: 'other',
         nameArabic: 'مصروفات أخرى',
-        icon: Icons.more_horiz_rounded,
+        icon: AppIcons.more,
       ),
     );
   }

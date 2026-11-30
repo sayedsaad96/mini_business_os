@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
 
 class AppModeSwitcher extends StatelessWidget {
   final bool isOwnerMode;
@@ -16,9 +18,10 @@ class AppModeSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final label = isOwnerMode ? 'نقطة البيع (الكاشير)' : 'وضع المالك';
-    final icon = isOwnerMode ? Icons.point_of_sale_rounded : Icons.admin_panel_settings_rounded;
-    final accentColor = isOwnerMode ? AppTheme.emeraldAction : const Color(0xFF38BDF8);
+    final icon = isOwnerMode ? AppIcons.pointOfSale : AppIcons.owner;
+    final accentColor = isOwnerMode ? semantic.success : semantic.info;
 
     return Tooltip(
       message: label,
@@ -42,10 +45,10 @@ class AppModeSwitcher extends StatelessWidget {
             vertical: 6,
           ),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.15),
+            color: semantic.innerTile,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.3),
+              color: semantic.cardBorder,
             ),
           ),
           child: Row(
@@ -60,8 +63,8 @@ class AppModeSwitcher extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: semantic.textPrimary,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),

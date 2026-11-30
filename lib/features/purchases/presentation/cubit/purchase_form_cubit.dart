@@ -26,6 +26,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   final ActivationRepository? _activationRepository;
   String? _merchantId;
   String? _branchId;
+  ({Object key, String id, DateTime createdAt, List<String> itemIds, String paymentId})? _submission;
   static const _uuid = Uuid();
 
   PurchaseFormCubit({
@@ -203,6 +204,10 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     String? branchId,
     String? notes,
   }) async {
+    if (state.status == PurchaseFormStatus.submitting ||
+        state.status == PurchaseFormStatus.success) {
+      return;
+    }
     merchantId ??= _merchantId;
     branchId ??= _branchId;
     if (merchantId == null || branchId == null) {
@@ -250,15 +255,25 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     emit(state.copyWith(status: PurchaseFormStatus.submitting));
 
     try {
-      final now = DateTime.now();
-      final purchaseId = _uuid.v4();
-      final invoiceNum = await _purchaseRepo.generateNextInvoiceNumber(merchantId, branchId);
+      final key = (merchantId, branchId, supplierId, state.cart, notes, paid,
+        state.selectedMoneyAccount?.id, state.paymentMethod);
+      final previous = _submission;
+      final submission = previous != null && previous.key == key ? previous : (
+        key: key,
+        id: _uuid.v4(),
+        createdAt: DateTime.now(),
+        itemIds: [for (final _ in state.cart.items) _uuid.v4()],
+        paymentId: _uuid.v4(),
+      );
+      _submission = submission;
+      final now = submission.createdAt;
+      final purchaseId = submission.id;
 
       final purchaseInvoice = PurchaseInvoice(
         id: purchaseId,
           merchantId: merchantId,
           branchId: branchId,
-        invoiceNumber: invoiceNum,
+        invoiceNumber: '',
         supplierInvoiceNumber: state.cart.supplierInvoiceNumber,
         supplierId: supplierId,
         supplierName: state.selectedSupplier?.name ?? state.cart.supplierName,
@@ -277,9 +292,10 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
         updatedAt: now,
       );
 
-      final purchaseItems = state.cart.items.map((item) {
+      final purchaseItems = state.cart.items.indexed.map((entry) {
+        final (index, item) = entry;
         return PurchaseItem(
-          id: _uuid.v4(),
+          id: submission.itemIds[index],
           purchaseId: purchaseId,
           productId: item.product.id,
           productName: item.product.name,
@@ -299,7 +315,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
       if (paid > Money.zero() && state.selectedMoneyAccount != null) {
         purchasePayments.add(
           PurchasePayment(
-            id: _uuid.v4(),
+            id: submission.paymentId,
             merchantId: merchantId,
             branchId: branchId,
             purchaseId: purchaseId,
@@ -331,6 +347,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   }
 
   void reset() {
+    _submission = null;
     emit(PurchaseFormState.initial().copyWith(
       products: state.products,
       suppliers: state.suppliers,

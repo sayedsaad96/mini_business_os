@@ -6,7 +6,7 @@ abstract class CloudSyncClient {
   /// Checks if the cloud backend is currently reachable
   Future<bool> checkConnection();
 
-  /// Pushes legacy events, returning exactly one outcome per submitted ID.
+  /// Pushes events, returning exactly one outcome per submitted ID.
   /// A retry must reuse the same event ID and must be idempotent on the server.
   Future<SyncPushResult> pushEvents(List<SyncEvent> events);
 
@@ -19,4 +19,8 @@ abstract class CloudSyncClient {
     String? branchId,
     String? after,
   });
+}
+
+abstract interface class PostingBundleTransport {
+  bool get supportsPostingBundles;
 }

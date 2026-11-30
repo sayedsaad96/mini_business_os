@@ -2,9 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/motion/motion.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
@@ -129,20 +137,10 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
     return BlocConsumer<ReturnCubit, ReturnState>(
       listener: (context, state) {
         if (state.errorMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.errorMessage!),
-              backgroundColor: AppTheme.roseDanger,
-            ),
-          );
+          showAppSnackBar(context, state.errorMessage!, type: AppSnackBarType.error);
         }
         if (state.isSuccess) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('تم حفظ ومعالجة المرتجع بنجاح'),
-              backgroundColor: AppTheme.emeraldAction,
-            ),
-          );
+          showAppSnackBar(context, 'تم حفظ ومعالجة المرتجع بنجاح', type: AppSnackBarType.success);
           context.pop(true);
         }
       },
@@ -150,38 +148,40 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
         final isSale = state.returnType == ReturnType.saleReturn;
         final title = isSale ? 'تسجيل مرتجع مبيعات' : 'تسجيل مرتجع مشتريات (للمورد)';
 
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(
-                title,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
-            body: state.isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 600),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildInfoCard(state),
-                            const SizedBox(height: 16),
-                            _buildItemsCard(context, state),
-                            const SizedBox(height: 16),
-                            _buildRefundMethodCard(context, state),
-                            const SizedBox(height: 16),
-                            _buildNotesCard(context),
-                            const SizedBox(height: 16),
-                            _buildSummaryCard(state),
-                            const SizedBox(height: 24),
-                            _buildSubmitButton(context, state),
-                            const SizedBox(height: 24),
-                          ],
+          ),
+          body: AppSwitcher(
+            child: state.isLoading
+                ? const LoadingView(items: 6, key: ValueKey('return-form-loading'))
+                : KeyedSubtree(
+                    key: const ValueKey('return-form-content'),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 600),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              StaggeredEntrance(index: 0, child: _buildInfoCard(state)),
+                              const SizedBox(height: 16),
+                              StaggeredEntrance(index: 1, child: _buildItemsCard(context, state)),
+                              const SizedBox(height: 16),
+                              StaggeredEntrance(index: 2, child: _buildRefundMethodCard(context, state)),
+                              const SizedBox(height: 16),
+                              StaggeredEntrance(index: 3, child: _buildNotesCard(context)),
+                              const SizedBox(height: 16),
+                              StaggeredEntrance(index: 4, child: _buildSummaryCard(state)),
+                              const SizedBox(height: 24),
+                              _buildSubmitButton(context, state),
+                              const SizedBox(height: 24),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -193,24 +193,23 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
   }
 
   Widget _buildInfoCard(ReturnState state) {
+    final semantic = AppSemanticColors.of(context);
     final isSale = state.returnType == ReturnType.saleReturn;
+    final (accent, container) = isSale ? AppTone.info.resolveColors(context) : AppTone.warning.resolveColors(context);
 
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            CircleAvatar(
-              backgroundColor: isSale ? const Color(0xFFE0F2FE) : const Color(0xFFFEF3C7),
-              child: Icon(
-                isSale ? Icons.assignment_return_rounded : Icons.keyboard_return_rounded,
-                color: isSale ? const Color(0xFF0284C7) : const Color(0xFFD97706),
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: container,
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
+              child: Icon(AppIcons.returns, color: accent),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -221,30 +220,19 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                     state.sourceInvoiceNumber != null
                         ? 'فاتورة أصلية: ${state.sourceInvoiceNumber}'
                         : 'مرتجع مباشر (بدون فاتورة)',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'الطرف: ${state.partyName ?? (isSale ? 'عميل نقدي' : 'مورد عام')}',
-                    style: const TextStyle(color: AppTheme.slateSecondary, fontSize: 12),
+                    style: TextStyle(color: semantic.textSecondary, fontSize: 12),
                   ),
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: isSale ? AppTheme.emeraldLight : AppTheme.amberLight,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                isSale ? 'مبيعات' : 'مشتريات',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                  color: isSale ? AppTheme.emeraldAction : AppTheme.amberWarning,
-                ),
-              ),
+            StatusPill(
+              label: isSale ? 'مبيعات' : 'مشتريات',
+              tone: isSale ? AppTone.success : AppTone.warning,
             ),
           ],
         ),
@@ -253,14 +241,10 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
   }
 
   Widget _buildItemsCard(BuildContext context, ReturnState state) {
+    final semantic = AppSemanticColors.of(context);
     final cubit = context.read<ReturnCubit>();
 
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -275,7 +259,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                 ),
                 Text(
                   '(${state.items.length} أصناف)',
-                  style: const TextStyle(color: AppTheme.slateSecondary, fontSize: 12),
+                  style: TextStyle(color: semantic.textSecondary, fontSize: 12),
                 ),
               ],
             ),
@@ -283,11 +267,9 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
             if (state.items.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(
-                  child: Text(
-                    'لا توجد أصناف في المرتجع',
-                    style: TextStyle(color: AppTheme.slateSecondary),
-                  ),
+                child: EmptyStateView(
+                  icon: AppIcons.returns,
+                  title: 'لا توجد أصناف في المرتجع',
                 ),
               )
             else
@@ -312,21 +294,21 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                               children: [
                                 Text(
                                   item.productName,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
                                 ),
                                 Text(
                                   'سعر الوحدة: ${item.unitPrice.formatted} • ${item.unitName}',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                                  style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                                 ),
                               ],
                             ),
                           ),
                           Text(
                             item.totalAmount.formatted,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
-                              color: AppTheme.emeraldAction,
+                              color: semantic.danger,
                             ),
                           ),
                         ],
@@ -341,14 +323,14 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                           // Quantity Controls
                           Container(
                             decoration: BoxDecoration(
-                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                              border: Border.all(color: semantic.cardBorder),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  icon: const Icon(Icons.remove, size: 16),
+                                  icon: const Icon(AppIcons.remove, size: 16),
                                   visualDensity: VisualDensity.compact,
                                   onPressed: item.quantity.toDouble() > 1
                                       ? () {
@@ -368,7 +350,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                                       : (quantity) => cubit.updateItemQuantity(index, quantity),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.add, size: 16),
+                                  icon: const Icon(AppIcons.add, size: 16),
                                   visualDensity: VisualDensity.compact,
                                   onPressed: () {
                                     final newRaw = item.quantity.rawValue + (1 * item.quantity.scale);
@@ -388,7 +370,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                               ChoiceChip(
                                 label: const Text('صالح لإعادة البيع', style: TextStyle(fontSize: 11)),
                                 selected: !isDamaged,
-                                selectedColor: AppTheme.emeraldLight,
+                                selectedColor: semantic.successContainer,
                                 onSelected: (val) {
                                   if (val) cubit.toggleItemCondition(index, ReturnCondition.resaleable);
                                 },
@@ -397,7 +379,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                               ChoiceChip(
                                 label: const Text('تالف / هالك', style: TextStyle(fontSize: 11)),
                                 selected: isDamaged,
-                                selectedColor: AppTheme.roseLight,
+                                selectedColor: semantic.dangerContainer,
                                 onSelected: (val) {
                                   if (val) cubit.toggleItemCondition(index, ReturnCondition.damaged);
                                 },
@@ -421,11 +403,6 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
     final isSale = state.returnType == ReturnType.saleReturn;
 
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: RadioGroup<RefundMethod>(
@@ -491,11 +468,6 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
     final cubit = context.read<ReturnCubit>();
 
     return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -523,13 +495,8 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
   }
 
   Widget _buildSummaryCard(ReturnState state) {
+    final semantic = AppSemanticColors.of(context);
     return Card(
-      elevation: 0,
-      color: const Color(0xFFF8FAFC),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFCBD5E1)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
@@ -539,24 +506,24 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'إجمالي القيمة المستردة',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
                   ),
                   if (state.taxAmount.isPositive)
                     Text(
                       'تشمل ضريبة ${state.taxAmount.formatted}',
-                      style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
+                      style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                     ),
                 ],
               ),
             ),
             Text(
               state.totalAmount.formatted,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 20,
-                color: AppTheme.emeraldAction,
+                color: semantic.danger,
               ),
             ),
           ],
@@ -568,21 +535,19 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
   Widget _buildSubmitButton(BuildContext context, ReturnState state) {
     return SizedBox(
       height: 48,
-      child: ElevatedButton.icon(
+      child: FilledButton.icon(
         icon: state.isSubmitting
-            ? const SizedBox(
+            ? SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                child: CircularProgressIndicator(color: Theme.of(context).colorScheme.onPrimary, strokeWidth: 2),
               )
-            : const Icon(Icons.check_circle_outline),
+            : const Icon(AppIcons.success),
         label: Text(
           state.isSubmitting ? 'جاري المعالجة...' : 'تأكيد وحفظ المرتجع',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
         ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppTheme.emeraldAction,
-          foregroundColor: Colors.white,
+        style: FilledButton.styleFrom(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
         onPressed: state.isSubmitting || state.items.isEmpty || _merchantId == null || _branchId == null

@@ -81,3 +81,28 @@ scroll check loaded a later page. The largest rendered-opening sample was
 2,024.862 ms. Both report p95 results exceeded their existing ceilings in this
 run and require investigation and controlled remeasurement. Process RSS at the
 end was 312.0 MiB. Android reference-device measurements remain pending.
+
+## Windows UI-pass verification run — November 28, 2026
+
+A profile run after the UI modernization pass (design tokens, Cairo font,
+Material Symbols icons, shared widgets) on the same host and OS build, now
+under an otherwise idle load with the full committed state. Three warm-ups and
+30 samples per operation; the [raw samples and query plans](t16-ui-pass-windows.json)
+include the complete run. Same fixture and measurement methodology as above.
+
+| Operation | Median | p95 | Existing p95 ceiling | Status |
+| --- | ---: | ---: | ---: | --- |
+| Rendered POS mount to settled catalog | 250.654 ms | 272.577 ms | Not yet set | ~2× faster than the Nov 24 run |
+| POS controller startup, first 50 products | 4.299 ms | 6.384 ms | Not comparable to full-catalog startup | Faster than Nov 24 (38.292 ms p95) |
+| POS database search, distant match | 83.644 ms | 107.718 ms | Not comparable to in-memory filtering | Faster than Nov 24 (456.991 ms p95) |
+| Sales report, 10,000 invoices | 168.477 ms | 202.188 ms | 400 ms | Within ceiling |
+| Sales report, 50,000 invoices | 795.252 ms | 906.243 ms | 2,000 ms | Within ceiling |
+
+Both report p95 ceilings that failed in the November 24 run are now met.
+Attribution is mixed: the November 24 run explicitly noted concurrent
+verification load, and the committed data-layer work since `9ac00af` also
+contributes; this pass's UI changes (bounded low-stock list in the inventory
+report, load-once home dashboard instead of per-build SQL, no full
+materialization regressions) remove UI-thread jank rather than query time.
+Process RSS at the end was 376.7 MiB. Android reference-device measurements
+remain pending.

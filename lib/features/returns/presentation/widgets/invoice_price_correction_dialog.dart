@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:uuid/uuid.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity_input.dart';
@@ -201,12 +201,11 @@ class _InvoicePriceCorrectionDialogState
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final quote = _quote;
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: PopScope(
-        canPop: !_busy,
-        child: AlertDialog(
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
           title: Text('تخفيض سعر ${widget.productName}'),
           content: SingleChildScrollView(
             child: Column(
@@ -408,7 +407,7 @@ class _InvoicePriceCorrectionDialogState
                 if (_error != null)
                   Text(
                     _error!,
-                    style: const TextStyle(color: AppTheme.roseDanger),
+                    style: TextStyle(color: semantic.danger),
                   ),
                 if (_busy) const Center(child: CircularProgressIndicator()),
               ],
@@ -419,12 +418,11 @@ class _InvoicePriceCorrectionDialogState
               onPressed: _busy ? null : () => Navigator.pop(context),
               child: const Text('تراجع'),
             ),
-            ElevatedButton(
+            FilledButton(
               onPressed: _busy || quote == null ? null : _submit,
               child: const Text('تأكيد التخفيض'),
             ),
           ],
-        ),
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/sync_delta.dart';
 import '../../domain/models/sync_event.dart';
 import '../../domain/models/sync_remote_update.dart';
@@ -56,7 +57,7 @@ Future<Map<String, dynamic>> defaultSyncTransport(
 /// with the same identities. Pulled batches follow the server-issued cursor
 /// until the delta is exhausted, and the final cursor is returned for the
 /// caller to persist atomically with the applied batch.
-class ServerCloudSyncClient implements CloudSyncClient {
+class ServerCloudSyncClient implements CloudSyncClient, PostingBundleTransport {
   ServerCloudSyncClient({
     required String baseUrl,
     SyncTransport? transport,
@@ -68,6 +69,7 @@ class ServerCloudSyncClient implements CloudSyncClient {
   final Uri _base;
   final SyncTransport _transport;
   final Map<String, String> Function()? _authHeaders;
+  bool _serverSupportsBundles = false;
 
   /// Safety bound so a misbehaving server cannot loop a pull forever.
   final int _maxDeltaPages;
@@ -86,9 +88,23 @@ class ServerCloudSyncClient implements CloudSyncClient {
   };
 
   @override
+  bool get supportsPostingBundles => _serverSupportsBundles && _hasBearer(_headers);
+
+  bool _hasBearer(Map<String, String> headers) => headers.entries.any((header) =>
+    header.key.toLowerCase() == HttpHeaders.authorizationHeader &&
+    header.value.startsWith('Bearer ') && header.value.substring(7).trim().isNotEmpty,
+  );
+
+  @override
   Future<bool> checkConnection() async {
-    final response = await _transport(_endpoint('/sync/health'), headers: _headers);
-    return response['ok'] == true || response['status'] != null;
+    _serverSupportsBundles = false;
+    final headers = _headers;
+    final response = await _transport(_endpoint('/sync/health'), headers: headers);
+    final connected = response['ok'] == true || response['status'] != null;
+    final capabilities = response['capabilities'];
+    _serverSupportsBundles = connected && _hasBearer(headers) &&
+        capabilities is List && capabilities.contains('posting_bundles_v2');
+    return connected;
   }
 
   @override
@@ -101,10 +117,15 @@ class ServerCloudSyncClient implements CloudSyncClient {
         start,
         (start + _maxEventsPerBatch).clamp(0, events.length),
       );
+      final headers = _headers;
+      if (batch.any((event) => event.entityType == postingBundleEntityType) &&
+          (!_serverSupportsBundles || !_hasBearer(headers))) {
+        throw StateError('Authenticated posting bundle delivery is unavailable');
+      }
       final response = await _transport(
         _endpoint('/sync/push'),
         method: 'POST',
-        headers: _headers,
+        headers: headers,
         body: {'events': batch.map((event) => event.toJson()).toList()},
       );
       _collectOutcomes(batch, response, successful, failed);
@@ -129,18 +150,25 @@ class ServerCloudSyncClient implements CloudSyncClient {
         'sync acknowledgement is missing event outcomes',
       );
     }
-    final submittedIds = batch.map((event) => event.id).toSet();
+    final submitted = {for (final event in batch) event.id: event};
     final acknowledgedIds = <String>{};
     for (final entry in results) {
       if (entry is! Map<String, dynamic>) {
         throw const FormatException('sync outcome is not an object');
       }
       final id = entry['id'] as String?;
-      if (id == null || !submittedIds.contains(id) || acknowledgedIds.contains(id)) {
+      final event = submitted[id];
+      if (id == null || event == null || acknowledgedIds.contains(id)) {
         throw const FormatException('sync acknowledgement does not match events');
       }
       acknowledgedIds.add(id);
       if (entry['ok'] == true) {
+        if (event.entityType == postingBundleEntityType) {
+          final hash = event.payload['payload_hash'];
+          if (hash is! String || hash.isEmpty || entry['payload_hash'] != hash) {
+            throw const FormatException('sync acknowledgement fingerprint does not match the bundle');
+          }
+        }
         successful.add(id);
       } else {
         final error = entry['error'];
@@ -149,7 +177,7 @@ class ServerCloudSyncClient implements CloudSyncClient {
             : 'لم يؤكد الخادم استلام هذه العملية.';
       }
     }
-    if (!acknowledgedIds.containsAll(submittedIds)) {
+    if (!acknowledgedIds.containsAll(submitted.keys)) {
       throw const FormatException('sync acknowledgement is missing event outcomes');
     }
   }

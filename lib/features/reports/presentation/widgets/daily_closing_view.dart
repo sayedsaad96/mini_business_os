@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import 'report_kpi_card.dart';
 
@@ -10,10 +15,11 @@ class DailyClosingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final isDesktop = MediaQuery.of(context).size.width >= 800;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -22,155 +28,153 @@ class DailyClosingView extends StatelessWidget {
             crossAxisCount: isDesktop ? 4 : 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
+            crossAxisSpacing: AppSpacing.md,
+            mainAxisSpacing: AppSpacing.md,
             childAspectRatio: isDesktop ? 2.2 : 1.5,
             children: [
-              ReportKpiCard(
-                title: 'صافي مبيعات اليوم',
-                value: summary.netSales.formatted,
-                subtitle: 'الإجمالي: ${summary.grossSales.formatted}',
-                icon: Icons.point_of_sale_rounded,
-                accentColor: AppTheme.emeraldAction,
+              StaggeredEntrance(
+                index: 0,
+                child: ReportKpiCard(
+                  title: 'صافي مبيعات اليوم',
+                  value: summary.netSales.formatted,
+                  subtitle: 'الإجمالي: ${summary.grossSales.formatted}',
+                  icon: AppIcons.pointOfSale,
+                  accentColor: semantic.success,
+                ),
               ),
-              ReportKpiCard(
-                title: 'عدد فواتير البيع',
-                value: '${summary.salesCount} فاتورة',
-                subtitle: 'المتوسط عند الإصدار: ${summary.averageInvoiceValue.formatted}',
-                icon: Icons.receipt_long_rounded,
-                accentColor: AppTheme.slatePrimary,
+              StaggeredEntrance(
+                index: 1,
+                child: ReportKpiCard(
+                  title: 'عدد فواتير البيع',
+                  value: '${summary.salesCount} فاتورة',
+                  subtitle: 'المتوسط عند الإصدار: ${summary.averageInvoiceValue.formatted}',
+                  icon: AppIcons.sales,
+                  accentColor: semantic.textPrimary,
+                ),
               ),
-              ReportKpiCard(
-                title: 'إجمالي المصروفات',
-                value: summary.totalExpenses.formatted,
-                subtitle: '${summary.expensesCount} سندات صرف',
-                icon: Icons.money_off_rounded,
-                accentColor: AppTheme.roseDanger,
+              StaggeredEntrance(
+                index: 2,
+                child: ReportKpiCard(
+                  title: 'إجمالي المصروفات',
+                  value: summary.totalExpenses.formatted,
+                  subtitle: '${summary.expensesCount} سندات صرف',
+                  icon: AppIcons.debt,
+                  accentColor: semantic.danger,
+                ),
               ),
-              ReportKpiCard(
-                title: summary.hasEstimatedCosts ? 'مجمل الربح التقديري' : 'مجمل الربح',
-                value: summary.estimatedGrossProfit.formatted,
-                subtitle: 'صافي بعد المصروفات: ${summary.netProfitAfterExpenses.formatted}',
-                icon: Icons.trending_up_rounded,
-                accentColor: const Color(0xFF0284C7),
+              StaggeredEntrance(
+                index: 3,
+                child: ReportKpiCard(
+                  title: summary.hasEstimatedCosts ? 'مجمل الربح التقديري' : 'مجمل الربح',
+                  value: summary.estimatedGrossProfit.formatted,
+                  subtitle: 'صافي بعد المصروفات: ${summary.netProfitAfterExpenses.formatted}',
+                  icon: AppIcons.profit,
+                  accentColor: semantic.info,
+                ),
               ),
             ],
           ),
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: AppSpacing.md),
             child: Text('صافي ضريبة المبيعات ${summary.netTax.formatted}'),
           ),
           if (summary.salePriceCredits.isPositive)
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.only(top: AppSpacing.md),
               child: Text('تخفيضات أسعار البيع: ${summary.salePriceCredits.formatted}'),
             ),
           if (summary.salePriceRefunds.isPositive)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Text('المبالغ المردودة من تصحيح الأسعار: ${summary.salePriceRefunds.formatted}'),
             ),
           if (summary.purchasePriceRefunds.isPositive)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Text('المسترد من تصحيح أسعار الشراء: ${summary.purchasePriceRefunds.formatted}'),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
 
           // 2. Payments Breakdown Card
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.account_balance_wallet_rounded, color: AppTheme.slatePrimary, size: 20),
-                      SizedBox(width: 8),
-                      Text(
-                        'التحصيل ودفعات البيع',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 20),
-                  _buildPaymentRow(
-                    'صافي التحصيل المؤكد',
-                    summary.netCollections.formatted,
-                    Icons.account_balance_wallet_outlined,
-                    AppTheme.emeraldAction,
-                  ),
-                  const Divider(height: 20),
-                  _buildPaymentRow('نقداً (كاش بالدرج)', summary.cashSales.formatted, Icons.payments_rounded, AppTheme.emeraldAction),
-                  _buildPaymentRow('بطاقات بنكية (Visa/Mastercard)', summary.cardSales.formatted, Icons.credit_card_rounded, const Color(0xFF6366F1)),
-                  _buildPaymentRow('إنستاباي (InstaPay)', summary.instaPaySales.formatted, Icons.bolt_rounded, const Color(0xFFD97706)),
-                  _buildPaymentRow('محافظ إلكترونية (فودافون كاش)', summary.vodafoneCashSales.formatted, Icons.phone_android_rounded, const Color(0xFFDC2626)),
-                  _buildPaymentRow('مبيعات آجلة (على الحساب)', summary.creditSales.formatted, Icons.history_rounded, AppTheme.slateSecondary),
-                ],
-              ),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(AppIcons.wallet, color: semantic.textPrimary, size: 20),
+                    const SizedBox(width: AppSpacing.sm),
+                    const Text(
+                      'التحصيل ودفعات البيع',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20),
+                _buildPaymentRow(
+                  context,
+                  'صافي التحصيل المؤكد',
+                  summary.netCollections.formatted,
+                  AppIcons.wallet,
+                  semantic.success,
+                ),
+                const Divider(height: 20),
+                _buildPaymentRow(context, 'نقداً (كاش بالدرج)', summary.cashSales.formatted, AppIcons.moneyIn, semantic.success),
+                _buildPaymentRow(context, 'بطاقات بنكية (Visa/Mastercard)', summary.cardSales.formatted, AppIcons.credit, semantic.info),
+                _buildPaymentRow(context, 'إنستاباي (InstaPay)', summary.instaPaySales.formatted, AppIcons.bolt, semantic.warning),
+                _buildPaymentRow(context, 'محافظ إلكترونية (فودافون كاش)', summary.vodafoneCashSales.formatted, AppIcons.smartphone, semantic.danger),
+                _buildPaymentRow(context, 'مبيعات آجلة (على الحساب)', summary.creditSales.formatted, AppIcons.history, semantic.textSecondary),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
 
           // 3. Cash Shifts & Drawer Reconciliation Card
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.inventory_rounded, color: AppTheme.slatePrimary, size: 20),
-                      SizedBox(width: 8),
-                      Text(
-                        'مطابقة الخزينة والورديات التشغيلية',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(AppIcons.inventory, color: semantic.textPrimary, size: 20),
+                    const SizedBox(width: AppSpacing.sm),
+                    const Text(
+                      'مطابقة الخزينة والورديات التشغيلية',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildShiftBox(context, 'عهدة البداية (افتتاح)', summary.openingCash.formatted, semantic.innerTile, semantic.textPrimary),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildShiftBox(context, 'النقدية المتوقعة', summary.expectedCash.formatted, semantic.infoContainer, semantic.infoOnContainer),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildShiftBox(context, 'النقدية الفعلية', summary.actualCash.formatted, semantic.successContainer, semantic.successOnContainer),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildShiftBox(
+                        context,
+                        'عجز / زيادة',
+                        summary.cashVariance.formatted,
+                        summary.cashVariance.isNegative
+                            ? semantic.dangerContainer
+                            : (summary.cashVariance.isPositive ? semantic.warningContainer : semantic.innerTile),
+                        summary.cashVariance.isNegative
+                            ? semantic.dangerOnContainer
+                            : (summary.cashVariance.isPositive ? semantic.warningOnContainer : semantic.textPrimary),
                       ),
-                    ],
-                  ),
-                  const Divider(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildShiftBox('عهدة البداية (افتتاح)', summary.openingCash.formatted, Colors.grey.shade100, AppTheme.slatePrimary),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildShiftBox('النقدية المتوقعة', summary.expectedCash.formatted, const Color(0xFFEFF6FF), const Color(0xFF1D4ED8)),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildShiftBox('النقدية الفعلية', summary.actualCash.formatted, const Color(0xFFECFDF5), AppTheme.emeraldAction),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildShiftBox(
-                          'عجز / زيادة',
-                          summary.cashVariance.formatted,
-                          summary.cashVariance.isNegative
-                              ? const Color(0xFFFFF1F2)
-                              : (summary.cashVariance.isPositive ? const Color(0xFFFFFBEB) : const Color(0xFFF8FAFC)),
-                          summary.cashVariance.isNegative
-                              ? AppTheme.roseDanger
-                              : (summary.cashVariance.isPositive ? AppTheme.amberWarning : AppTheme.slatePrimary),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -178,34 +182,36 @@ class DailyClosingView extends StatelessWidget {
     );
   }
 
-  Widget _buildPaymentRow(String label, String amount, IconData icon, Color color) {
+  Widget _buildPaymentRow(BuildContext context, String label, String amount, IconData icon, Color color) {
+    final semantic = AppSemanticColors.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Icon(icon, size: 18, color: color),
           const SizedBox(width: 10),
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 13, color: AppTheme.slateSecondary))),
+          Expanded(child: Text(label, style: TextStyle(fontSize: 13, color: semantic.textSecondary))),
           Text(
             amount,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.slatePrimary),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildShiftBox(String title, String value, Color bgColor, Color textColor) {
+  Widget _buildShiftBox(BuildContext context, String title, String value, Color bgColor, Color textColor) {
+    final semantic = AppSemanticColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary), overflow: TextOverflow.ellipsis),
+          Text(title, style: TextStyle(fontSize: 11, color: semantic.textSecondary), overflow: TextOverflow.ellipsis),
           const SizedBox(height: 6),
           Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textColor), overflow: TextOverflow.ellipsis),
         ],

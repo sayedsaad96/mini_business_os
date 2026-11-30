@@ -1,6 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../domain/models/user_profile.dart';
 import '../../domain/models/user_role.dart';
 import '../cubit/staff_management_cubit.dart';
@@ -18,111 +27,111 @@ class StaffManagementScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('فريق العمل والصلاحيات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          centerTitle: false,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: () => context.read<StaffManagementCubit>().loadStaff(merchantId: merchantId, branchId: branchId),
-            ),
-          ],
-        ),
-        body: BlocBuilder<StaffManagementCubit, StaffManagementState>(
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('فريق العمل والصلاحيات'),
+        centerTitle: false,
+        actions: [
+          IconButton(
+            icon: const Icon(AppIcons.refresh),
+            onPressed: () => context.read<StaffManagementCubit>().loadStaff(merchantId: merchantId, branchId: branchId),
+          ),
+        ],
+      ),
+      body: AppSwitcher(
+        child: BlocBuilder<StaffManagementCubit, StaffManagementState>(
           builder: (context, state) {
             if (state.isLoading && state.staff.isEmpty) {
-              return const Center(child: CircularProgressIndicator());
+              return const LoadingView(key: ValueKey('staff-loading'), items: 6);
             }
 
             if (state.staff.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.people_outline_rounded, size: 64, color: AppTheme.slateSecondary),
-                    const SizedBox(height: 16),
-                    const Text('لا يوجد موظفون مسجلون حالياً', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    const Text('أضف الكاشير أو مديري الفروع لتخصيص الصلاحيات وأرقام PIN', style: TextStyle(color: AppTheme.slateSecondary, fontSize: 13)),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      onPressed: () => _openAddStaffDialog(context),
-                      icon: const Icon(Icons.add),
-                      label: const Text('إضافة موظف جديد'),
-                    ),
-                  ],
+              return EmptyStateView(
+                key: const ValueKey('staff-empty'),
+                icon: AppIcons.customers,
+                title: 'لا يوجد موظفون مسجلون حالياً',
+                hint: 'أضف الكاشير أو مديري الفروع لتخصيص الصلاحيات وأرقام PIN',
+                action: FilledButton.icon(
+                  onPressed: () => _openAddStaffDialog(context),
+                  icon: const Icon(AppIcons.add, size: 18),
+                  label: const Text('إضافة موظف جديد'),
                 ),
               );
             }
 
             return ListView.separated(
-              padding: const EdgeInsets.all(16),
+              key: const ValueKey('staff-list'),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               itemCount: state.staff.length,
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final user = state.staff[index];
-                return _buildStaffCard(context, user);
+                return _buildStaffCard(context, user, index);
               },
             );
           },
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => _openAddStaffDialog(context),
-          backgroundColor: AppTheme.slatePrimary,
-          icon: const Icon(Icons.person_add_outlined, color: Colors.white),
-          label: const Text('إضافة موظف', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        ),
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openAddStaffDialog(context),
+        icon: const Icon(AppIcons.person),
+        label: const Text('إضافة موظف'),
       ),
     );
   }
 
-  Widget _buildStaffCard(BuildContext context, UserProfile user) {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+  Widget _buildStaffCard(BuildContext context, UserProfile user, int index) {
+    final semantic = AppSemanticColors.of(context);
+    final ownerActive = !user.needsPinEnrollment && user.isOwner;
+
+    return StaggeredEntrance(
+      index: index,
+      child: AppCard(
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: !user.needsPinEnrollment && user.isOwner ? AppTheme.slatePrimary : AppTheme.emeraldAction,
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: ownerActive ? semantic.innerTile : semantic.successContainer,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
               child: Text(
                 user.name.isNotEmpty ? user.name[0] : 'U',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  color: ownerActive ? semantic.textPrimary : semantic.success,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Flexible(child: Text(user.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15))),
-                      const SizedBox(width: 8),
-                      Flexible(child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: !user.needsPinEnrollment && user.isOwner ? const Color(0xFFEFF6FF) : const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+                      Flexible(
                         child: Text(
-                          user.needsPinEnrollment ? 'بانتظار إعادة التسجيل' : user.role.arabicName,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: !user.needsPinEnrollment && user.isOwner ? AppTheme.slatePrimary : AppTheme.emeraldAction,
-                          ),
+                          user.name,
                           overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: semantic.textPrimary,
+                          ),
                         ),
-                      )),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: StatusPill(
+                          label: user.needsPinEnrollment ? 'بانتظار إعادة التسجيل' : user.role.arabicName,
+                          tone: ownerActive ? AppTone.info : AppTone.success,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -130,7 +139,7 @@ class StaffManagementScreen extends StatelessWidget {
                     user.needsPinEnrollment
                         ? 'اختر الدور وأعد تعيين رمز الدخول'
                         : user.isAllBranches ? 'صلاحية عامة (كل الفروع)' : 'فرع محدد',
-                    style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
+                    style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                   ),
                 ],
               ),
@@ -160,7 +169,7 @@ class StaffManagementScreen extends StatelessWidget {
                   value: 'reset_pin',
                   child: Row(
                     children: [
-                      Icon(Icons.lock_reset, size: 18),
+                      Icon(AppIcons.lock, size: 18),
                       SizedBox(width: 8),
                       Text('إعادة ضبط رمز PIN'),
                     ],
@@ -170,7 +179,7 @@ class StaffManagementScreen extends StatelessWidget {
                   value: 'toggle_status',
                   child: Row(
                     children: [
-                      Icon(user.isActive ? Icons.block : Icons.check_circle_outline, size: 18),
+                      Icon(user.isActive ? AppIcons.blocked : AppIcons.success, size: 18),
                       SizedBox(width: 8),
                       Text(user.isActive ? 'تعطيل الحساب' : 'تنشيط الحساب'),
                     ],
@@ -208,65 +217,62 @@ class StaffManagementScreen extends StatelessWidget {
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (context, setDialogState) {
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(
-              title: const Text('إضافة موظف جديد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(labelText: 'اسم الموظف ثلاثي', border: OutlineInputBorder()),
+          return AlertDialog(
+            title: const Text('إضافة موظف جديد'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'اسم الموظف ثلاثي', border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  DropdownButtonFormField<UserRole>(
+                    initialValue: selectedRole,
+                    decoration: const InputDecoration(labelText: 'الدور الوظيفي', border: OutlineInputBorder()),
+                    items: UserRole.values.where((r) => r != UserRole.owner).map((r) {
+                      return DropdownMenuItem(value: r, child: Text(r.arabicName));
+                    }).toList(),
+                    onChanged: (r) {
+                      if (r != null) setDialogState(() => selectedRole = r);
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: pinCtrl,
+                    keyboardType: TextInputType.number,
+                    maxLength: 4,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'رمز PIN للدخول السريع (4 أرقام)',
+                      border: OutlineInputBorder(),
+                      counterText: '',
                     ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<UserRole>(
-                      initialValue: selectedRole,
-                      decoration: const InputDecoration(labelText: 'الدور الوظيفي', border: OutlineInputBorder()),
-                      items: UserRole.values.where((r) => r != UserRole.owner).map((r) {
-                        return DropdownMenuItem(value: r, child: Text(r.arabicName));
-                      }).toList(),
-                      onChanged: (r) {
-                        if (r != null) setDialogState(() => selectedRole = r);
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: pinCtrl,
-                      keyboardType: TextInputType.number,
-                      maxLength: 4,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'رمز PIN للدخول السريع (4 أرقام)',
-                        border: OutlineInputBorder(),
-                        counterText: '',
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('إلغاء')),
-                ElevatedButton(
-                  onPressed: () {
-                    final name = nameCtrl.text.trim();
-                    final pin = pinCtrl.text.trim();
-                    if (name.isNotEmpty && pin.length == 4) {
-                      context.read<StaffManagementCubit>().addStaffMember(
-                            merchantId: merchantId,
-                            branchId: branchId,
-                            name: name,
-                            role: selectedRole,
-                            pin: pin,
-                          );
-                      Navigator.pop(dialogCtx);
-                    }
-                  },
-                  child: const Text('إضافة'),
-                ),
-              ],
             ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('إلغاء')),
+              FilledButton(
+                onPressed: () {
+                  final name = nameCtrl.text.trim();
+                  final pin = pinCtrl.text.trim();
+                  if (name.isNotEmpty && pin.length == 4) {
+                    context.read<StaffManagementCubit>().addStaffMember(
+                          merchantId: merchantId,
+                          branchId: branchId,
+                          name: name,
+                          role: selectedRole,
+                          pin: pin,
+                        );
+                    Navigator.pop(dialogCtx);
+                  }
+                },
+                child: const Text('إضافة'),
+              ),
+            ],
           );
         },
       ),
@@ -277,35 +283,32 @@ class StaffManagementScreen extends StatelessWidget {
     final pinCtrl = TextEditingController();
     showDialog(
       context: context,
-      builder: (dialogCtx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text('إعادة ضبط PIN لـ ${user.name}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          content: TextField(
-            controller: pinCtrl,
-            keyboardType: TextInputType.number,
-            maxLength: 4,
-            obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'رمز PIN الجديد (4 أرقام)',
-              border: OutlineInputBorder(),
-              counterText: '',
-            ),
+      builder: (dialogCtx) => AlertDialog(
+        title: Text('إعادة ضبط PIN لـ ${user.name}'),
+        content: TextField(
+          controller: pinCtrl,
+          keyboardType: TextInputType.number,
+          maxLength: 4,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'رمز PIN الجديد (4 أرقام)',
+            border: OutlineInputBorder(),
+            counterText: '',
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('إلغاء')),
-            ElevatedButton(
-              onPressed: () {
-                final pin = pinCtrl.text.trim();
-                if (pin.length == 4) {
-                  context.read<StaffManagementCubit>().resetStaffPin(id: user.id, newPin: pin);
-                  Navigator.pop(dialogCtx);
-                }
-              },
-              child: const Text('حفظ الرمز'),
-            ),
-          ],
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogCtx), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              final pin = pinCtrl.text.trim();
+              if (pin.length == 4) {
+                context.read<StaffManagementCubit>().resetStaffPin(id: user.id, newPin: pin);
+                Navigator.pop(dialogCtx);
+              }
+            },
+            child: const Text('حفظ الرمز'),
+          ),
+        ],
       ),
     );
   }
@@ -357,7 +360,7 @@ class _ReenrollStaffDialogState extends State<_ReenrollStaffDialog> {
     if (success) {
       final reloadError = cubit.state.errorMessage;
       if (reloadError != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(reloadError)));
+        showAppSnackBar(context, reloadError, type: AppSnackBarType.error);
       }
       Navigator.of(context).pop();
     } else {
@@ -370,56 +373,55 @@ class _ReenrollStaffDialogState extends State<_ReenrollStaffDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+
     return PopScope(
       canPop: !_saving,
-      child: Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text('إعادة تسجيل ${widget.user.name}'),
-          content: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<UserRole>(
-                    initialValue: _role,
-                    decoration: const InputDecoration(labelText: 'الدور الوظيفي', border: OutlineInputBorder()),
-                    items: UserRole.values.where((role) => role != UserRole.owner).map((role) {
-                      return DropdownMenuItem(value: role, child: Text(role.arabicName));
-                    }).toList(),
-                    onChanged: _saving ? null : (role) => setState(() => _role = role),
-                    validator: (role) => role == null ? 'اختر الدور الوظيفي' : null,
+      child: AlertDialog(
+        title: Text('إعادة تسجيل ${widget.user.name}'),
+        content: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<UserRole>(
+                  initialValue: _role,
+                  decoration: const InputDecoration(labelText: 'الدور الوظيفي', border: OutlineInputBorder()),
+                  items: UserRole.values.where((role) => role != UserRole.owner).map((role) {
+                    return DropdownMenuItem(value: role, child: Text(role.arabicName));
+                  }).toList(),
+                  onChanged: _saving ? null : (role) => setState(() => _role = role),
+                  validator: (role) => role == null ? 'اختر الدور الوظيفي' : null,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextFormField(
+                  controller: _pinController,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'رمز PIN الجديد (4 أرقام)',
+                    border: OutlineInputBorder(),
+                    counterText: '',
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _pinController,
-                    enabled: !_saving,
-                    keyboardType: TextInputType.number,
-                    maxLength: 4,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'رمز PIN الجديد (4 أرقام)',
-                      border: OutlineInputBorder(),
-                      counterText: '',
-                    ),
-                    validator: (pin) => pin != '0000' && RegExp(r'^\d{4}$').hasMatch(pin ?? '')
-                        ? null
-                        : 'اختر رمز PIN من أربعة أرقام غير 0000',
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                  ],
+                  validator: (pin) => pin != '0000' && RegExp(r'^\d{4}$').hasMatch(pin ?? '')
+                      ? null
+                      : 'اختر رمز PIN من أربعة أرقام غير 0000',
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text(_error!, style: TextStyle(color: semantic.danger)),
                 ],
-              ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('إلغاء')),
-            ElevatedButton(onPressed: _saving ? null : _save, child: const Text('إعادة تسجيل الموظف')),
-          ],
         ),
+        actions: [
+          TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('إلغاء')),
+          FilledButton(onPressed: _saving ? null : _save, child: const Text('إعادة تسجيل الموظف')),
+        ],
       ),
     );
   }

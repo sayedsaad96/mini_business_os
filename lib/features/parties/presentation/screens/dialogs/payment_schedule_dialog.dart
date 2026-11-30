@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/design/app_colors.dart';
+import '../../../../../core/design/app_icons.dart';
 import '../../../../../core/money/money.dart';
 import '../../../../../core/quantity/quantity_input.dart';
 import '../../../domain/models/payment_allocation.dart';
@@ -133,9 +135,9 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: AlertDialog(
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    return AlertDialog(
       title: const Text('إعداد أقساط الفاتورة'),
       content: SizedBox(
         width: 460,
@@ -210,7 +212,7 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
                                   rows.remove(row);
                                   row.amount.dispose();
                                 }),
-                          icon: const Icon(Icons.delete_outline),
+                          icon: const Icon(AppIcons.delete),
                         ),
                     ],
                   ),
@@ -218,12 +220,12 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
                   onPressed: saving
                       ? null
                       : () => setState(() => rows.add(_ScheduleRow())),
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(AppIcons.add),
                   label: const Text('إضافة قسط'),
                 ),
               ],
               if (error != null)
-                Text(error!, style: const TextStyle(color: Colors.red)),
+                Text(error!, style: TextStyle(color: semantic.danger)),
               if (targets == null && error != null)
                 TextButton(
                   onPressed: _load,
@@ -238,11 +240,11 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
           onPressed: saving ? null : () => Navigator.pop(context),
           child: const Text('إلغاء'),
         ),
-        ElevatedButton(
+        FilledButton(
           onPressed: saving || selected == null ? null : _save,
           child: const Text('حفظ الأقساط'),
         ),
       ],
-    ),
-  );
+    );
+  }
 }

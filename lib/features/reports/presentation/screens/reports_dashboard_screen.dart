@@ -1,13 +1,20 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' hide TextDirection;
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/files/export_destination.dart';
 import '../../../../core/time/business_time_zone.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../data/services/branch_business_time_settings.dart';
+import '../../data/services/report_file_export.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
@@ -23,19 +30,23 @@ import '../widgets/profit_loss_view.dart';
 import '../widgets/sales_profit_view.dart';
 
 class ReportsDashboardScreen extends StatelessWidget {
-  const ReportsDashboardScreen({super.key});
+  const ReportsDashboardScreen({super.key, this.exportDestination = const ExportDestination()});
+
+  final ExportDestination exportDestination;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) => getIt<ReportsCubit>(),
-      child: const _ReportsDashboardView(),
+      child: _ReportsDashboardView(exportDestination),
     );
   }
 }
 
 class _ReportsDashboardView extends StatefulWidget {
-  const _ReportsDashboardView();
+  const _ReportsDashboardView(this.exportDestination);
+
+  final ExportDestination exportDestination;
 
   @override
   State<_ReportsDashboardView> createState() => _ReportsDashboardViewState();
@@ -96,9 +107,9 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
 
         context.read<ReportsCubit>().configureBranchTimeZone(_timeZoneId);
         context.read<ReportsCubit>().loadReportData(
-              merchantId: _merchantId!,
-              branchId: _branchId,
-            );
+          merchantId: _merchantId!,
+          branchId: _branchId,
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -109,9 +120,9 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         });
         context.read<ReportsCubit>().configureBranchTimeZone(_timeZoneId);
         context.read<ReportsCubit>().loadReportData(
-              merchantId: _merchantId!,
-              branchId: _branchId,
-            );
+          merchantId: _merchantId!,
+          branchId: _branchId,
+        );
       }
     }
   }
@@ -119,9 +130,14 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
   bool _isCurrentBranchOwner(StaffAuthService auth) {
     final user = auth.activeUser;
     final session = auth.activeSession;
-    return !auth.isLocked && user != null && user.isActive && user.isOwner &&
-        session != null && user.id == session.userId &&
-        user.merchantId == _merchantId && session.merchantId == _merchantId &&
+    return !auth.isLocked &&
+        user != null &&
+        user.isActive &&
+        user.isOwner &&
+        session != null &&
+        user.id == session.userId &&
+        user.merchantId == _merchantId &&
+        session.merchantId == _merchantId &&
         session.branchId == _branchId &&
         (user.isAllBranches || user.branchId == _branchId);
   }
@@ -137,7 +153,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         stream: auth.lockStatusStream,
         builder: (context, _) => _isCurrentBranchOwner(auth)
             ? IconButton(
-                icon: const Icon(Icons.schedule_rounded),
+                icon: const Icon(AppIcons.shifts),
                 tooltip: 'المنطقة الزمنية للفرع',
                 onPressed: _changeTimeZone,
               )
@@ -152,56 +168,71 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       builder: (dialogContext) {
         var query = '';
         var choice = _timeZoneId;
-        return StatefulBuilder(builder: (context, setDialogState) {
-          final search = query.trim().toLowerCase();
-          final zones = BusinessTimeZone.ids
-              .where((id) =>
-                  id.toLowerCase().contains(search) ||
-                  (_zoneLabels[id]?.contains(search) ?? false))
-              .toList();
-          return AlertDialog(
-            title: const Text('المنطقة الزمنية للفرع'),
-            content: SizedBox(
-              width: 400,
-              height: 400,
-              child: Column(children: [
-                TextField(
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'بحث عن منطقة زمنية',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                  onChanged: (value) => setDialogState(() => query = value),
-                ),
-                Expanded(child: ListView.builder(
-                  itemCount: zones.length,
-                  itemBuilder: (context, index) {
-                    final zone = zones[index];
-                    final label = _zoneLabels[zone];
-                    return ListTile(
-                      title: Text(
-                        label ?? zone,
-                        textDirection: label == null ? TextDirection.ltr : null,
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final search = query.trim().toLowerCase();
+            final zones = BusinessTimeZone.ids
+                .where(
+                  (id) =>
+                      id.toLowerCase().contains(search) ||
+                      (_zoneLabels[id]?.contains(search) ?? false),
+                )
+                .toList();
+            return AlertDialog(
+              title: const Text('المنطقة الزمنية للفرع'),
+              content: SizedBox(
+                width: 400,
+                height: 400,
+                child: Column(
+                  children: [
+                    TextField(
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'بحث عن منطقة زمنية',
+                        prefixIcon: Icon(AppIcons.search),
                       ),
-                      subtitle: label == null
-                          ? null
-                          : Text(zone, textDirection: TextDirection.ltr),
-                      trailing: zone == choice ? const Icon(Icons.check) : null,
-                      onTap: () => setDialogState(() => choice = zone),
-                    );
-                  },
-                )),
-              ]),
-            ),
-            actions: [TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('إلغاء'),
-            ), TextButton(
-              onPressed: () => Navigator.pop(dialogContext, choice),
-              child: const Text('حفظ'),
-            )],
-          );
-        });
+                      onChanged: (value) => setDialogState(() => query = value),
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: zones.length,
+                        itemBuilder: (context, index) {
+                          final zone = zones[index];
+                          final label = _zoneLabels[zone];
+                          return ListTile(
+                            title: Text(
+                              label ?? zone,
+                              textDirection: label == null
+                                  ? TextDirection.ltr
+                                  : null,
+                            ),
+                            subtitle: label == null
+                                ? null
+                                : Text(zone, textDirection: TextDirection.ltr),
+                            trailing: zone == choice
+                                ? const Icon(AppIcons.success)
+                                : null,
+                            onTap: () => setDialogState(() => choice = zone),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                OutlinedButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, choice),
+                  child: const Text('حفظ'),
+                ),
+              ],
+            );
+          },
+        );
       },
     );
     if (!mounted || selected == null || selected == _timeZoneId) return;
@@ -215,20 +246,26 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
     }
     try {
       await getIt<BranchBusinessTimeSettings>().save(
-        merchantId: merchantId, branchId: branchId, timeZoneId: selected,
+        merchantId: merchantId,
+        branchId: branchId,
+        timeZoneId: selected,
       );
       if (!mounted) return;
       setState(() => _timeZoneId = selected);
       final cubit = context.read<ReportsCubit>();
       cubit.configureBranchTimeZone(selected);
       cubit.loadReportData(merchantId: merchantId, branchId: branchId);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم حفظ المنطقة الزمنية للفرع')),
+      showAppSnackBar(
+        context,
+        'تم حفظ المنطقة الزمنية للفرع',
+        type: AppSnackBarType.success,
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر حفظ المنطقة الزمنية للفرع')),
+      showAppSnackBar(
+        context,
+        'تعذر حفظ المنطقة الزمنية للفرع',
+        type: AppSnackBarType.error,
       );
     }
   }
@@ -248,67 +285,70 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
           start: currentRange.firstDay,
           end: currentRange.lastDay,
         ),
-        builder: (context, child) {
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: child!,
-          );
-        },
       );
 
       if (picked != null && mounted) {
         context.read<ReportsCubit>().changeDateFilter(
-              ReportDateFilterType.custom,
-              customStart: picked.start,
-              customEnd: picked.end,
-              merchantId: _merchantId!,
-              branchId: _branchId,
-            );
-      }
-    } else {
-      context.read<ReportsCubit>().changeDateFilter(
-            filterType,
-            merchantId: _merchantId!,
-            branchId: _branchId,
-          );
-    }
-  }
-
-  Future<void> _handleExportCsv() async {
-    final cubit = context.read<ReportsCubit>();
-    final csv = cubit.exportCurrentReportToCsv();
-
-    if (csv != null && csv.isNotEmpty) {
-      try {
-        Clipboard.setData(ClipboardData(text: csv));
-      } catch (_) {}
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'تم نسخ بيانات التقرير بتنسيق Excel CSV إلى الحافظة بنجاح (${cubit.state.selectedTab.arabicName})',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: AppTheme.emeraldAction,
-            duration: const Duration(seconds: 4),
-          ),
+          ReportDateFilterType.custom,
+          customStart: picked.start,
+          customEnd: picked.end,
+          merchantId: _merchantId!,
+          branchId: _branchId,
         );
       }
     } else {
+      context.read<ReportsCubit>().changeDateFilter(
+        filterType,
+        merchantId: _merchantId!,
+        branchId: _branchId,
+      );
+    }
+  }
+
+  Future<void> _handleExport({required bool pdf}) async {
+    final cubit = context.read<ReportsCubit>();
+    final state = cubit.state;
+    final available = switch (state.selectedTab) {
+      ReportsTab.dailyClosing => state.dailyClosing != null,
+      ReportsTab.sales => state.salesReport != null,
+      ReportsTab.profit => state.profitLossReport != null,
+      ReportsTab.inventory => state.inventoryReport != null,
+      ReportsTab.debts => state.debtsReport != null,
+    };
+    if (state.isLoading || state.errorMessage != null || !available) {
+      showAppSnackBar(
+        context,
+        'لا توجد بيانات متاحة للتصدير حالياً',
+        type: AppSnackBarType.warning,
+      );
+      return;
+    }
+    final csv = cubit.exportCurrentReportToCsv();
+    if (csv == null || csv.isEmpty) return;
+    try {
+      final bytes = pdf
+          ? await ReportFileExport.pdfBytes(csv)
+          : ReportFileExport.csvBytes(csv);
+      final extension = pdf ? 'pdf' : 'csv';
+      final result = await widget.exportDestination.deliver(
+        name: 'report_${state.selectedTab.name}.$extension',
+        mimeType: pdf ? 'application/pdf' : 'text/csv',
+        bytes: bytes,
+      );
+      if (!mounted || result == ExportResult.cancelled) return;
+      showAppSnackBar(
+        context,
+        result == ExportResult.saved
+            ? 'تم حفظ التقرير'
+            : 'تم فتح المشاركة للتقرير',
+        type: AppSnackBarType.success,
+      );
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('لا توجد بيانات متاحة للتصدير في هذا التقرير حالياً'),
-            backgroundColor: AppTheme.amberWarning,
-          ),
+        showAppSnackBar(
+          context,
+          'تعذر تصدير التقرير',
+          type: AppSnackBarType.warning,
         );
       }
     }
@@ -322,75 +362,78 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('التقارير والتحليلات واليومية'),
-          actions: [
-            _buildTimeZoneAction(),
-            IconButton(
-              icon: const Icon(Icons.file_download_outlined),
-              tooltip: 'تصدير التقرير الحالي إلى CSV (Excel)',
-              onPressed: _handleExportCsv,
-            ),
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              tooltip: 'تحديث التقرير',
-              onPressed: () {
-                if (_merchantId != null) {
-                  context.read<ReportsCubit>().loadReportData(
-                        merchantId: _merchantId!,
-                        branchId: _branchId,
-                      );
-                }
-              },
-            ),
-          ],
-          bottom: TabBar(
-            controller: _tabController,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            indicatorColor: Colors.white,
-            indicatorWeight: 3,
-            tabs: _tabs.map((tab) => Tab(text: tab.arabicName)).toList(),
+    final semantic = AppSemanticColors.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('التقارير والتحليلات واليومية'),
+        actions: [
+          _buildTimeZoneAction(),
+          PopupMenuButton<bool>(
+            icon: const Icon(AppIcons.import),
+            tooltip: 'تصدير التقرير الحالي',
+            onSelected: (pdf) => _handleExport(pdf: pdf),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: false, child: Text('تصدير CSV (Excel)')),
+              PopupMenuItem(value: true, child: Text('تصدير PDF')),
+            ],
           ),
+          IconButton(
+            icon: const Icon(AppIcons.refresh),
+            tooltip: 'تحديث التقرير',
+            onPressed: () {
+              if (_merchantId != null) {
+                context.read<ReportsCubit>().loadReportData(
+                  merchantId: _merchantId!,
+                  branchId: _branchId,
+                );
+              }
+            },
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          indicatorColor: semantic.success,
+          indicatorWeight: 3,
+          tabs: _tabs.map((tab) => Tab(text: tab.arabicName)).toList(),
         ),
-        body: BlocBuilder<ReportsCubit, ReportsState>(
-          builder: (context, state) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Filter bar for date presets
-                _buildFilterBar(state),
+      ),
+      body: BlocBuilder<ReportsCubit, ReportsState>(
+        builder: (context, state) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Filter bar for date presets
+              _buildFilterBar(state),
 
-                // Active Tab Content
-                Expanded(
-                  child: _buildTabBody(state),
-                ),
-              ],
-            );
-          },
-        ),
+              // Active Tab Content
+              Expanded(child: _buildTabBody(state)),
+            ],
+          );
+        },
       ),
     );
   }
 
   Widget _buildFilterBar(ReportsState state) {
+    final semantic = AppSemanticColors.of(context);
     final dateFormat = DateFormat('yyyy/MM/dd');
     final formattedRange =
         '${dateFormat.format(state.dateRange.firstDay)} - ${dateFormat.format(state.dateRange.lastDay)}';
 
-    final isPointInTimeTab = state.selectedTab == ReportsTab.inventory ||
+    final isPointInTimeTab =
+        state.selectedTab == ReportsTab.inventory ||
         state.selectedTab == ReportsTab.debts;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(
-          bottom: BorderSide(color: Color(0xFFE2E8F0)),
-        ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: semantic.cardBackground,
+        border: Border(bottom: BorderSide(color: semantic.cardBorder)),
       ),
       child: Row(
         children: [
@@ -405,35 +448,35 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
                     label: 'أمس',
                     type: ReportDateFilterType.yesterday,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
                     label: 'هذا الأسبوع',
                     type: ReportDateFilterType.thisWeek,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
                     label: 'هذا الشهر',
                     type: ReportDateFilterType.thisMonth,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
                     label: 'الشهر الماضي',
                     type: ReportDateFilterType.lastMonth,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
                     label: 'فترة مخصصة 📅',
                     type: ReportDateFilterType.custom,
@@ -444,19 +487,22 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.md),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: 4,
+            ),
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
+              color: semantic.innerTile,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
               isPointInTimeTab ? 'الرصيد الفعلي الحالي' : formattedRange,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.slateSecondary,
+                color: semantic.textSecondary,
               ),
             ),
           ),
@@ -477,68 +523,34 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       label: Text(label),
       selected: isSelected,
       onSelected: (_) => _handleDateFilterChange(type, currentRange),
-      selectedColor: AppTheme.slatePrimary,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        color: isSelected ? Colors.white : AppTheme.slatePrimary,
-      ),
-      backgroundColor: const Color(0xFFF8FAFC),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(
-          color: isSelected ? AppTheme.slatePrimary : const Color(0xFFE2E8F0),
-        ),
-      ),
       visualDensity: VisualDensity.compact,
     );
   }
 
   Widget _buildTabBody(ReportsState state) {
     if (state.isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const LoadingView(items: 4, gridStyle: true);
     }
 
     if (state.errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.error_outline_rounded,
-                  size: 48, color: AppTheme.roseDanger),
-              const SizedBox(height: 12),
-              Text(
-                state.errorMessage!,
-                style: const TextStyle(fontSize: 14, color: AppTheme.slatePrimary),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () {
-                  if (_merchantId != null) {
-                    context.read<ReportsCubit>().loadReportData(
-                          merchantId: _merchantId!,
-                          branchId: _branchId,
-                        );
-                  }
-                },
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('إعادة المحاولة'),
-              ),
-            ],
-          ),
-        ),
+      return ErrorStateView(
+        message: state.errorMessage!,
+        onRetry: () {
+          if (_merchantId != null) {
+            context.read<ReportsCubit>().loadReportData(
+              merchantId: _merchantId!,
+              branchId: _branchId,
+            );
+          }
+        },
       );
     }
 
     switch (state.selectedTab) {
       case ReportsTab.dailyClosing:
         return DailyClosingView(
-          summary: state.dailyClosing ??
+          summary:
+              state.dailyClosing ??
               DailyClosingSummary.empty(
                 merchantId: _merchantId ?? 'm-default',
                 branchId: _branchId,
@@ -548,7 +560,8 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
 
       case ReportsTab.sales:
         return SalesProfitView(
-          report: state.salesReport ??
+          report:
+              state.salesReport ??
               SalesReport.empty(
                 startDate: state.dateRange.startInclusive,
                 endDate: state.dateRange.endExclusive,
@@ -557,7 +570,8 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
 
       case ReportsTab.profit:
         return ProfitLossView(
-          report: state.profitLossReport ??
+          report:
+              state.profitLossReport ??
               ProfitLossReport.empty(
                 startDate: state.dateRange.startInclusive,
                 endDate: state.dateRange.endExclusive,

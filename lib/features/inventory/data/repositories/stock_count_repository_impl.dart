@@ -7,6 +7,8 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/posting/posting_context.dart';
+import '../../../../core/posting/posting_gateway.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../auth/domain/models/staff_session.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
@@ -15,11 +17,12 @@ import '../../domain/repositories/inventory_repository.dart';
 import '../../domain/repositories/stock_count_repository.dart';
 
 class StockCountRepositoryImpl implements StockCountRepository {
-  StockCountRepositoryImpl(this._db, this._auth, this._inventory);
+  StockCountRepositoryImpl(this._db, this._auth, this._inventory, {this._postingGateway});
 
   final AppDatabase _db;
   final StaffAuthService _auth;
   final InventoryRepository _inventory;
+  final PostingGateway? _postingGateway;
   static const _uuid = Uuid();
 
   @override
@@ -170,6 +173,55 @@ class StockCountRepositoryImpl implements StockCountRepository {
     final session = _captureSession();
     return _db.transaction(() async {
       final header = await _header(countId);
+      final gateway = _postingGateway;
+      if (gateway == null) {
+        await _postCount(header, session, enqueueLegacy: true);
+      } else {
+        await _requireActor(session, header.branchId, write: true, merchantId: header.merchantId);
+        final items = await _items(countId);
+        final payloadHash = sha256.convert(utf8.encode(jsonEncode([
+          for (final item in items) [item.productId, item.snapshotVersion, item.countedQuantity?.toString()],
+        ]))).toString();
+        await gateway.post(
+          PostingRequest(
+            transactionId: countId,
+            action: stockCountPostAction,
+            payloadHash: payloadHash,
+            merchantId: header.merchantId,
+            branchId: header.branchId,
+            sessionId: session.id,
+          ),
+          (_) async {
+            await _postCount(header, session, enqueueLegacy: false);
+            final posted = await _header(countId);
+            final postedItems = await _items(countId);
+            final movements = await (_db.select(_db.stockMovements)
+              ..where((row) => row.id.isIn(postedItems.map((item) => item.adjustmentMovementId).nonNulls))).get();
+            return PostingCommit(
+              effectiveAt: posted.closedAt,
+              effects: {
+                'stock_count': posted.toJson(),
+                'stock_count_items': [for (final item in postedItems) {
+                  ...item.toJson(),
+                  'snapshotQuantity': item.snapshotQuantity.toString(),
+                  'countedQuantity': item.countedQuantity?.toString(),
+                }],
+                'stock_movements': [for (final movement in movements) {
+                  ...movement.toJson(),
+                  'quantityValue': movement.quantityValue.toString(),
+                  'inventoryValueDelta': movement.inventoryValueDelta?.toString(),
+                }],
+              },
+            );
+          },
+        );
+      }
+      return _result(countId, session);
+    });
+  }
+
+  Future<void> _postCount(StockCountEntry header, StaffSession session, {required bool enqueueLegacy}) async {
+      final countId = header.id;
       final actor = await _requireActor(
         session,
         header.branchId,
@@ -249,7 +301,7 @@ class StockCountRepositoryImpl implements StockCountRepository {
       // The transaction prevents any other writer from observing the release early.
       await _releaseClaims(header);
       for (final movement in adjustments) {
-        await _inventory.recordMovement(movement);
+        await _inventory.recordMovement(movement, enqueueLegacy: enqueueLegacy);
         await (_db.update(_db.stockCountItems)..where(
               (row) =>
                   row.countId.equals(countId) &
@@ -268,8 +320,6 @@ class StockCountRepositoryImpl implements StockCountRepository {
         closedAt: DateTime.now(),
       );
       await _audit(header, actor.id, 'stock_count_posted');
-      return _result(countId, session);
-    });
   }
 
   @override

@@ -2,10 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../app/app_theme.dart';
 import '../../../../core/config/activation_mode.dart';
 import '../../../../core/config/server_config.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../domain/models/business_preset.dart';
 import '../cubit/activation_cubit.dart';
 import '../cubit/activation_state.dart';
@@ -27,17 +32,9 @@ class ActivationScreen extends StatelessWidget {
           title: const Text('تفعيل النشاط والجهاز التشغيلي'),
           centerTitle: true,
         ),
-        body: const Directionality(
-          textDirection: TextDirection.rtl,
-          child: Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                productionActivationUnavailableMessage,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ),
+        body: EmptyStateView(
+          icon: AppIcons.blocked,
+          title: productionActivationUnavailableMessage,
         ),
       );
     }
@@ -83,16 +80,16 @@ class _ActivationViewState extends State<_ActivationView> {
     final device = _deviceController.text.trim();
 
     if (code.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى إدخال رمز التفعيل')),
-      );
+      showAppSnackBar(context, 'يرجى إدخال رمز التفعيل', type: AppSnackBarType.warning);
       return;
     }
 
     final pin = _pinController.text;
     if (!RegExp(r'^\d{4}$').hasMatch(pin) || pin == '0000') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اختر رمز PIN من أربعة أرقام غير 0000')),
+      showAppSnackBar(
+        context,
+        'اختر رمز PIN من أربعة أرقام غير 0000',
+        type: AppSnackBarType.warning,
       );
       return;
     }
@@ -107,19 +104,15 @@ class _ActivationViewState extends State<_ActivationView> {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
+    final semantic = AppSemanticColors.of(context);
 
     return BlocConsumer<ActivationCubit, ActivationState>(
       listener: (context, state) {
         if (state is ActivationSuccess) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: AppTheme.emeraldAction,
-              content: Text(
-                'تم تفعيل نقطة البيع لـ "${state.merchant.businessName}" (${state.branch.name}) بنجاح!',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
+          showAppSnackBar(
+            context,
+            'تم تفعيل نقطة البيع لـ "${state.merchant.businessName}" (${state.branch.name}) بنجاح!',
+            type: AppSnackBarType.success,
           );
           context.go('/home');
         }
@@ -130,29 +123,43 @@ class _ActivationViewState extends State<_ActivationView> {
             title: const Text('تفعيل النشاط والجهاز التشغيلي'),
             centerTitle: true,
           ),
-          body: Directionality(
-            textDirection: TextDirection.rtl,
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
+          body: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: AppCard(
+                  radius: AppRadius.lg,
+                  padding: const EdgeInsets.all(AppSpacing.xl),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Header Icon & Title
-                      const Center(
-                        child: Icon(
-                          Icons.verified_user_rounded,
-                          size: 56,
-                          color: AppTheme.emeraldAction,
+                      // Brand tile & title
+                      Center(
+                        child: Container(
+                          width: 76,
+                          height: 76,
+                          decoration: BoxDecoration(
+                            color: semantic.successContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.xl),
+                          ),
+                          child: Icon(
+                            AppIcons.store,
+                            size: 38,
+                            color: semantic.success,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      const Center(
+                      const SizedBox(height: AppSpacing.md),
+                      Center(
                         child: Text(
                           'ربط وتفعيل نقطة البيع بالفرع',
-                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                            color: semantic.textPrimary,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -162,56 +169,79 @@ class _ActivationViewState extends State<_ActivationView> {
                               ? 'اختر رمز عرض لتجربة تفعيل نقطة البيع'
                               : 'أدخل رمز التفعيل الصادر من إدارة النشاط',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppTheme.slateSecondary, fontSize: 13),
+                          style: TextStyle(
+                            color: semantic.textSecondary,
+                            fontSize: 13,
+                            height: 1.5,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: AppSpacing.xl),
 
                       // Failure Alert Banner
                       if (state is ActivationFailure) ...[
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: AppTheme.roseLight,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppTheme.roseDanger),
+                            color: semantic.dangerContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            border: Border.all(
+                              color: semantic.danger.withValues(alpha: 0.4),
+                            ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.error_outline, color: AppTheme.roseDanger),
+                              Icon(AppIcons.error, color: semantic.danger, size: 20),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   state.message,
-                                  style: const TextStyle(color: AppTheme.roseDanger, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                    color: semantic.dangerOnContainer,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    height: 1.5,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: AppSpacing.lg),
                       ],
 
                       // Business Presets Selector (demo builds resolve the
                       // preset locally; production gets it from the server).
                       if (widget.allowDemoSelection) ...[
-                        const Text(
+                        Text(
                           '1. نوع النشاط التجاري (Business Preset)',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: semantic.textPrimary,
+                          ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'يضبط النظام وحدات القياس الافتراضية المناسبة لنشاطك دون تعقيد محاسبي',
-                          style: TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: semantic.textSecondary,
+                            height: 1.5,
+                          ),
                         ),
                         const SizedBox(height: 10),
-                        _buildPresetGrid(isDesktop),
+                        _buildPresetGrid(),
                         const SizedBox(height: 20),
 
                         // Demo Quick Fill Chips
-                        const Text(
+                        Text(
                           'رموز تجريبية سريعة للاختبار:',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.slateSecondary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: semantic.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Wrap(
@@ -219,12 +249,12 @@ class _ActivationViewState extends State<_ActivationView> {
                           runSpacing: 8,
                           children: [
                             ActionChip(
-                              avatar: const Icon(Icons.content_cut, size: 16),
+                              avatar: const Icon(AppIcons.cut, size: 16),
                               label: const Text('محل أقمشة وخياطة (ACT-GARMENT-2026)'),
                               onPressed: () => _fillDemo('ACT-GARMENT-2026', BusinessPreset.garmentSupplies),
                             ),
                             ActionChip(
-                              avatar: const Icon(Icons.shopping_cart, size: 16),
+                              avatar: const Icon(AppIcons.cart, size: 16),
                               label: const Text('سوبرماركت الخير (ACT-SUPERMARKET-2026)'),
                               onPressed: () => _fillDemo('ACT-SUPERMARKET-2026', BusinessPreset.supermarket),
                             ),
@@ -238,7 +268,11 @@ class _ActivationViewState extends State<_ActivationView> {
                         widget.allowDemoSelection
                             ? '2. رمز التفعيل (Activation Code)'
                             : '1. رمز التفعيل (Activation Code)',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: semantic.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       TextField(
@@ -246,24 +280,28 @@ class _ActivationViewState extends State<_ActivationView> {
                         textCapitalization: TextCapitalization.characters,
                         decoration: const InputDecoration(
                           hintText: 'مثال: ACT-GARMENT-2026',
-                          prefixIcon: Icon(Icons.vpn_key_rounded),
+                          prefixIcon: Icon(AppIcons.activation),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.lg),
 
                       // Input 2: Device Name
                       Text(
                         widget.allowDemoSelection
                             ? '3. اسم هذا الجهاز التشغيلي'
                             : '2. اسم هذا الجهاز التشغيلي',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: semantic.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       TextField(
                         controller: _deviceController,
                         decoration: const InputDecoration(
                           hintText: 'مثال: جهاز الكاشير 1، POS شباك 2',
-                          prefixIcon: Icon(Icons.computer_rounded),
+                          prefixIcon: Icon(AppIcons.database),
                         ),
                       ),
                       const SizedBox(height: 28),
@@ -272,7 +310,11 @@ class _ActivationViewState extends State<_ActivationView> {
                         widget.allowDemoSelection
                             ? '4. رمز PIN للمالك'
                             : '3. رمز PIN للمالك',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: semantic.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       TextField(
@@ -280,20 +322,28 @@ class _ActivationViewState extends State<_ActivationView> {
                         obscureText: true,
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                        decoration: const InputDecoration(labelText: 'رمز PIN للمالك', hintText: 'أربعة أرقام', prefixIcon: Icon(Icons.lock_outline)),
+                        decoration: const InputDecoration(
+                          labelText: 'رمز PIN للمالك',
+                          hintText: 'أربعة أرقام',
+                          prefixIcon: Icon(AppIcons.lock),
+                        ),
                       ),
                       const SizedBox(height: 28),
+
                       // Submit Activation Button
-                      ElevatedButton(
+                      FilledButton(
                         onPressed: state is ActivationLoading ? null : _submit,
-                        style: ElevatedButton.styleFrom(
+                        style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                         ),
                         child: state is ActivationLoading
-                            ? const SizedBox(
+                            ? SizedBox(
                                 height: 22,
                                 width: 22,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Theme.of(context).colorScheme.onPrimary,
+                                ),
                               )
                             : const Text(
                                 'تفعيل الجهاز والبدء في التشغيل',
@@ -311,7 +361,10 @@ class _ActivationViewState extends State<_ActivationView> {
     );
   }
 
-  Widget _buildPresetGrid(bool isDesktop) {
+  Widget _buildPresetGrid() {
+    final semantic = AppSemanticColors.of(context);
+    final accent = semantic.success;
+
     return RadioGroup<BusinessPreset>(
       groupValue: _selectedPreset,
       onChanged: (val) {
@@ -323,7 +376,7 @@ class _ActivationViewState extends State<_ActivationView> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               onTap: () {
                 setState(() {
                   _selectedPreset = preset;
@@ -332,10 +385,10 @@ class _ActivationViewState extends State<_ActivationView> {
               child: Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: isSelected ? AppTheme.emeraldLight : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
+                  color: isSelected ? semantic.successContainer : semantic.cardBackground,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   border: Border.all(
-                    color: isSelected ? AppTheme.emeraldAction : const Color(0xFFE2E8F0),
+                    color: isSelected ? accent : semantic.cardBorder,
                     width: isSelected ? 2 : 1,
                   ),
                 ),
@@ -345,33 +398,37 @@ class _ActivationViewState extends State<_ActivationView> {
                       value: preset,
                     ),
                     const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          preset.nameArabic,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: isSelected ? AppTheme.emeraldAction : AppTheme.slatePrimary,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            preset.nameArabic,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: isSelected ? accent : semantic.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          preset.descriptionArabic,
-                          style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                        ),
-                      ],
+                          const SizedBox(height: 2),
+                          Text(
+                            preset.descriptionArabic,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: semantic.textSecondary,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      }).toList(),
-    ),
-  );
-}
+          );
+        }).toList(),
+      ),
+    );
+  }
 }

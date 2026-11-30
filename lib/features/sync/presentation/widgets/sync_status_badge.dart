@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../domain/models/sync_event.dart';
 import '../cubit/sync_cubit.dart';
 import '../cubit/sync_state.dart';
@@ -33,71 +34,59 @@ class SyncStatusBadge extends StatelessWidget {
         return InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () => _openSyncSheet(context, effectiveCubit),
-          child: _buildBadgeContent(state),
+          child: _buildBadgeContent(context, state),
         );
       },
     );
   }
 
-  Widget _buildBadgeContent(SyncState state) {
-    Color bg;
-    Color border;
-    Color fg;
+  Widget _buildBadgeContent(BuildContext context, SyncState state) {
+    final AppTone tone;
     IconData icon;
     String label;
     bool showSpinner = false;
 
     if (state.hasError) {
-      bg = const Color(0xFFFEF2F2);
-      border = const Color(0xFFFECACA);
-      fg = AppTheme.roseDanger;
-      icon = Icons.sync_problem_rounded;
+      tone = AppTone.danger;
+      icon = AppIcons.warning;
       label = state.pendingCount > 0
           ? '${state.pendingCount} معلق'
           : 'خطأ مزامنة';
     } else if (state.isSyncing) {
-      bg = const Color(0xFFFEF3C7);
-      border = const Color(0xFFFDE68A);
-      fg = const Color(0xFFD97706);
-      icon = Icons.sync_rounded;
+      tone = AppTone.warning;
+      icon = AppIcons.sync;
       label = 'مزامنة...';
       showSpinner = true;
     } else if (!state.isOnline) {
-      bg = const Color(0xFFF1F5F9);
-      border = const Color(0xFFCBD5E1);
-      fg = AppTheme.slateSecondary;
-      icon = Icons.cloud_off_rounded;
+      tone = AppTone.neutral;
+      icon = AppIcons.cloudOff;
       label = state.pendingCount > 0
           ? '${state.pendingCount} معلق'
           : 'غير متصل';
     } else if (state.hasPendingEvents) {
-      bg = const Color(0xFFEFF6FF);
-      border = const Color(0xFFBFDBFE);
-      fg = const Color(0xFF2563EB);
-      icon = Icons.cloud_queue_rounded;
+      tone = AppTone.info;
+      icon = AppIcons.sync;
       label = '${state.pendingCount} معلق';
     } else if (state.lastSyncedAt == null &&
         state.status != SyncStatus.success) {
-      bg = const Color(0xFFF1F5F9);
-      border = const Color(0xFFCBD5E1);
-      fg = AppTheme.slateSecondary;
-      icon = Icons.cloud_queue_rounded;
+      tone = AppTone.neutral;
+      icon = AppIcons.sync;
       label = 'لم تتم المزامنة';
     } else {
       // Healthy synced
-      bg = const Color(0xFFECFDF5);
-      border = const Color(0xFFA7F3D0);
-      fg = const Color(0xFF059669);
-      icon = Icons.cloud_done_rounded;
+      tone = AppTone.success;
+      icon = AppIcons.success;
       label = 'متزامن';
     }
+
+    final (fg, bg) = tone.resolveColors(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: border),
+        border: Border.all(color: fg.withValues(alpha: 0.3)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -132,7 +121,6 @@ class SyncStatusBadge extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => BlocProvider.value(
         value: cubit,
         child: _CloseSheetWithCubit(

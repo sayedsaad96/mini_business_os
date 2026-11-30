@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../parties/data/services/invoice_party_ledger.dart';
@@ -8,10 +11,13 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
+import '../../../../core/database/posting_accounts.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/posting/posting_context.dart';
+import '../../../../core/posting/posting_gateway.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
 import '../../../sales/domain/models/sale_payment.dart';
@@ -22,9 +28,13 @@ import '../../domain/repositories/purchase_repository.dart';
 
 class PurchaseRepositoryImpl implements PurchaseRepository {
   final AppDatabase _db;
+  final PostingGateway? _postingGateway;
   static const _uuid = Uuid();
 
-  PurchaseRepositoryImpl(this._db);
+  PurchaseRepositoryImpl(this._db, PostingGateway postingGateway)
+      : _postingGateway = postingGateway;
+
+  PurchaseRepositoryImpl.forTesting(this._db) : _postingGateway = null;
 
   @override
   Future<String> receivePurchase({
@@ -33,6 +43,64 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required List<PurchasePayment> payments,
   }) async {
     final purchaseItems = List<PurchaseItem>.unmodifiable(items);
+    final purchasePayments = List<PurchasePayment>.unmodifiable(payments);
+    final gateway = _postingGateway;
+    if (gateway == null) {
+      return _receive(purchase, purchaseItems, purchasePayments);
+    }
+    final payloadHash = sha256.convert(utf8.encode(jsonEncode([
+      purchase.supplierId, purchase.supplierInvoiceNumber,
+      purchase.subtotal.minorUnits, purchase.discountAmount.minorUnits,
+      purchase.taxAmount.minorUnits, purchase.totalAmount.minorUnits,
+      purchase.paidAmount.minorUnits, purchase.remainingAmount.minorUnits,
+      purchase.paymentStatus.name, purchase.paymentTerms.name,
+      purchase.dueDate?.toUtc().toIso8601String(), purchase.status.name, purchase.notes,
+      purchase.createdAt.toUtc().toIso8601String(),
+      purchase.updatedAt.toUtc().toIso8601String(),
+      for (final item in purchaseItems) [
+        item.id, item.productId, item.productName, item.unitId, item.unitName,
+        item.quantity.rawValue, item.quantity.scale, item.baseUnitMultiplier,
+        item.unitCost.minorUnits, item.discountAmount.minorUnits,
+        item.totalCost.minorUnits, item.totalCost.currency.code,
+        item.taxRule?.mode.name, item.taxRule?.rateBasisPoints,
+      ],
+      for (final payment in purchasePayments) [
+        payment.id, payment.moneyAccountId, payment.amount.minorUnits,
+        payment.amount.currency.code, payment.paymentMethod.name,
+        payment.referenceNumber, payment.notes,
+      ],
+    ]))).toString();
+    final receipt = await gateway.post(
+      PostingRequest(
+        transactionId: purchase.id,
+        action: purchaseReceiveAction,
+        payloadHash: payloadHash,
+        merchantId: purchase.merchantId,
+        branchId: purchase.branchId,
+      ),
+      (context) async {
+        await PostingAccounts(_db).requireOpenDrawerShift(
+          context,
+          purchasePayments.where((payment) => payment.amount.isPositive)
+              .map((payment) => payment.moneyAccountId),
+        );
+        final number = await context.allocateDocumentNumber(
+          documentType: 'purchase_invoice', documentId: purchase.id,
+        );
+        await _receive(purchase.copyWith(invoiceNumber: number), purchaseItems,
+          purchasePayments, context: context);
+        return _purchaseCommit(purchase);
+      },
+    );
+    return receipt.transactionId;
+  }
+
+  Future<String> _receive(
+    PurchaseInvoice purchase,
+    List<PurchaseItem> purchaseItems,
+    List<PurchasePayment> payments, {
+    PostingContext? context,
+  }) async {
     final taxQuote = calculateInvoiceTax(
       invoiceDiscount: purchase.discountAmount.minorUnits,
       lines: [for (final item in purchaseItems) InvoiceTaxLine(
@@ -49,7 +117,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       invoiceDiscount: purchase.discountAmount.minorUnits,
       invoiceTax: purchase.taxAmount.minorUnits,
     ) : null;
-    return await _db.transaction(() async {
+    return _db.transaction(() async {
       final supplier = await BranchParties(_db).supplier(
         purchase.merchantId, purchase.branchId, purchase.supplierId,
       );
@@ -186,6 +254,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 inventoryValueDelta: Value(change.valueDelta),
                 referenceType: const Value('purchase_invoice'),
                 referenceId: Value(purchase.id),
+                createdByUserId: Value(context?.actorId),
                 notes: Value('فاتورة مشتريات #$invoiceNum'),
                 createdAt: Value(purchase.createdAt),
               ),
@@ -228,6 +297,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             signedAmount: -payment.amount.minorUnits,
             effectiveAt: purchase.createdAt,
             currency: payment.amount.currency.code,
+            actorId: context?.actorId,
+            deviceId: context?.deviceId,
+            sessionId: context?.sessionId,
           );
         }
       }
@@ -252,6 +324,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
               id: _uuid.v4(),
               merchantId: purchase.merchantId,
               branchId: Value(purchase.branchId),
+              userId: Value(context?.actorId),
               action: 'purchase_completed',
               entityType: 'purchase',
               entityId: purchase.id,
@@ -264,6 +337,41 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
 
       return purchase.id;
     });
+  }
+
+  Future<PostingCommit> _purchaseCommit(PurchaseInvoice purchase) async {
+    final invoice = await (_db.select(_db.purchases)
+      ..where((row) => row.id.equals(purchase.id))).getSingle();
+    final items = await (_db.select(_db.purchaseItems)
+      ..where((row) => row.purchaseId.equals(purchase.id))).get();
+    final payments = await (_db.select(_db.purchasePayments)
+      ..where((row) => row.purchaseId.equals(purchase.id))).get();
+    final stock = await (_db.select(_db.stockMovements)
+      ..where((row) => row.merchantId.equals(purchase.merchantId) &
+          row.branchId.equals(purchase.branchId) & row.referenceType.equals('purchase_invoice') &
+          row.referenceId.equals(purchase.id))).get();
+    final money = await (_db.select(_db.moneyAccountMovements)
+      ..where((row) => row.merchantId.equals(purchase.merchantId) &
+          row.branchId.equals(purchase.branchId) & row.transactionId.equals(purchase.id))).get();
+    final party = await (_db.select(_db.partyTransactions)
+      ..where((row) => row.merchantId.equals(purchase.merchantId) &
+          row.branchId.equals(purchase.branchId) & row.partyId.equals(purchase.supplierId) &
+          row.partyType.equals('supplier') & row.referenceId.equals(purchase.id))).get();
+    return PostingCommit(
+      effectiveAt: purchase.createdAt,
+      effects: {
+        'purchase': invoice.toJson(),
+        'purchase_items': [for (final row in items) row.toJson()],
+        'purchase_payments': [for (final row in payments) row.toJson()],
+        'stock_movements': [for (final row in stock) {
+          ...row.toJson(),
+          'quantityValue': row.quantityValue.toString(),
+          'inventoryValueDelta': row.inventoryValueDelta?.toString(),
+        }],
+        'money_account_movements': [for (final row in money) row.toJson()],
+        'party_transactions': [for (final row in party) row.toJson()],
+      },
+    );
   }
 
   @override

@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/ui/app_snack_bar.dart';
 import '../../../parties/domain/models/customer.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../domain/models/sale_payment.dart';
@@ -71,134 +74,129 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
         if (state.status == PosStatus.checkoutSuccess) {
           Navigator.of(context).pop(true);
         } else if (state.errorMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(state.errorMessage!), backgroundColor: AppTheme.roseDanger),
-          );
+          showAppSnackBar(context, state.errorMessage!, type: AppSnackBarType.error);
         }
       },
       builder: (context, state) {
+        final semantic = AppSemanticColors.of(context);
         final total = state.cart.total;
 
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Dialog(
-            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 580, maxHeight: 720),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Header with Total Banner
-                    Row(
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 580, maxHeight: 720),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Header with Total Banner
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(AppIcons.pointOfSale, color: semantic.success, size: 28),
+                          const SizedBox(width: 8),
+                          Text(
+                            'إتمام وإنهاء الفاتورة',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: semantic.textPrimary),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(AppIcons.close),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Big Invoice Total display
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: semantic.successContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.point_of_sale_rounded, color: AppTheme.emeraldAction, size: 28),
-                            SizedBox(width: 8),
-                            Text(
-                              'إتمام وإنهاء الفاتورة',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.slatePrimary),
-                            ),
-                          ],
+                        Text(
+                          'المطلوب سداده:',
+                          style: TextStyle(color: semantic.successOnContainer.withValues(alpha: 0.75), fontSize: 15),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () => Navigator.of(context).pop(),
+                        Text(
+                          total.formatArabic(),
+                          style: TextStyle(
+                            color: semantic.successOnContainer,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-
-                    // Big Invoice Total display
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: AppTheme.slatePrimary,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'المطلوب سداده:',
-                            style: TextStyle(color: Colors.white70, fontSize: 15),
-                          ),
-                          Text(
-                            total.formatArabic(),
-                            style: const TextStyle(
-                              color: Color(0xFF34D399),
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (state.cart.taxAmount.isPositive) ...[
-                      const SizedBox(height: 8),
+                  ),
+                  if (state.cart.taxAmount.isPositive) ...[
+                    const SizedBox(height: 8),
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Expanded(child: Text('المجموع قبل الخصم والضريبة', style: TextStyle(color: semantic.textSecondary))),
+                      const SizedBox(width: 8),
+                      Text(state.cart.subtotal.formatArabic(), style: TextStyle(color: semantic.textPrimary, fontWeight: FontWeight.w700)),
+                    ]),
+                    if (state.cart.invoiceDiscount.isPositive)
                       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        const Expanded(child: Text('المجموع قبل الخصم والضريبة')),
+                        Expanded(child: Text('خصم الفاتورة', style: TextStyle(color: semantic.textSecondary))),
                         const SizedBox(width: 8),
-                        Text(state.cart.subtotal.formatArabic()),
+                        Text('- ${state.cart.invoiceDiscount.formatArabic()}', style: TextStyle(color: semantic.textPrimary, fontWeight: FontWeight.w700)),
                       ]),
-                      if (state.cart.invoiceDiscount.isPositive)
-                        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                          const Expanded(child: Text('خصم الفاتورة')),
-                          const SizedBox(width: 8),
-                          Text('- ${state.cart.invoiceDiscount.formatArabic()}'),
-                        ]),
-                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        const Expanded(child: Text('الضريبة')),
-                        const SizedBox(width: 8),
-                        Text(state.cart.taxAmount.formatArabic()),
-                      ]),
-                    ],
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _discountController,
-                      enabled: state.status != PosStatus.checkingOut,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: 'خصم الفاتورة', suffixText: total.currency.symbolArabic,
-                        errorText: _discountError, isDense: true,
-                      ),
-                      onChanged: _changeInvoiceDiscount,
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Payment Method Tabs
-                    TabBar(
-                      controller: _tabController,
-                      labelColor: AppTheme.emeraldAction,
-                      unselectedLabelColor: AppTheme.slateSecondary,
-                      indicatorColor: AppTheme.emeraldAction,
-                      indicatorWeight: 3,
-                      tabs: const [
-                        Tab(icon: Icon(Icons.payments_outlined), text: 'كاش (نقداً)'),
-                        Tab(icon: Icon(Icons.account_balance_wallet_outlined), text: 'آجل (شكك)'),
-                        Tab(icon: Icon(Icons.call_split_rounded), text: 'دفع متعدد'),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Tab Views
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildCashTab(context, state),
-                          _buildCreditTab(context, state),
-                          _buildSplitTab(context, state),
-                        ],
-                      ),
-                    ),
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Expanded(child: Text('الضريبة', style: TextStyle(color: semantic.textSecondary))),
+                      const SizedBox(width: 8),
+                      Text(state.cart.taxAmount.formatArabic(), style: TextStyle(color: semantic.textPrimary, fontWeight: FontWeight.w700)),
+                    ]),
                   ],
-                ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _discountController,
+                    enabled: state.status != PosStatus.checkingOut,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'خصم الفاتورة', suffixText: total.currency.symbolArabic,
+                      errorText: _discountError, isDense: true,
+                    ),
+                    onChanged: _changeInvoiceDiscount,
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Payment Method Tabs
+                  TabBar(
+                    controller: _tabController,
+                    labelColor: semantic.success,
+                    unselectedLabelColor: semantic.textSecondary,
+                    indicatorColor: semantic.success,
+                    indicatorWeight: 3,
+                    tabs: const [
+                      Tab(icon: Icon(AppIcons.credit), text: 'كاش (نقداً)'),
+                      Tab(icon: Icon(AppIcons.wallet), text: 'آجل (شكك)'),
+                      Tab(icon: Icon(AppIcons.exchange), text: 'دفع متعدد'),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Tab Views
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _buildCashTab(context, state),
+                        _buildCreditTab(context, state),
+                        _buildSplitTab(context, state),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -242,6 +240,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
   // 1. CASH PAYMENT TAB
   // ==========================================
   Widget _buildCashTab(BuildContext context, PosState state) {
+    final semantic = AppSemanticColors.of(context);
     final total = state.cart.total;
     final change = _tenderedCash - total;
     final isSufficient = change >= Money.zero();
@@ -258,7 +257,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             decoration: const InputDecoration(
               suffixText: 'ج.م',
-              prefixIcon: Icon(Icons.attach_money),
+              prefixIcon: Icon(AppIcons.credit),
             ),
             onChanged: (val) {
               final parsed = double.tryParse(val.trim());
@@ -276,8 +275,8 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
             children: [
               ActionChip(
                 label: const Text('المبلغ بالضبط'),
-                backgroundColor: AppTheme.emeraldLight,
-                labelStyle: const TextStyle(color: AppTheme.emeraldAction, fontWeight: FontWeight.bold),
+                backgroundColor: semantic.successContainer,
+                labelStyle: TextStyle(color: semantic.success, fontWeight: FontWeight.bold),
                 onPressed: () {
                   setState(() {
                     _tenderedCash = total;
@@ -304,9 +303,9 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: isSufficient ? AppTheme.emeraldLight : AppTheme.roseLight,
+              color: isSufficient ? semantic.successContainer : semantic.dangerContainer,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: isSufficient ? AppTheme.emeraldAction : AppTheme.roseDanger),
+              border: Border.all(color: isSufficient ? semantic.success : semantic.danger),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -314,15 +313,15 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                 Row(
                   children: [
                     Icon(
-                      isSufficient ? Icons.check_circle : Icons.error_outline,
-                      color: isSufficient ? AppTheme.emeraldAction : AppTheme.roseDanger,
+                      isSufficient ? AppIcons.success : AppIcons.error,
+                      color: isSufficient ? semantic.success : semantic.danger,
                     ),
                     const SizedBox(width: 8),
                     Text(
                       isSufficient ? 'الباقي للعميل:' : 'المبلغ المدفوع غير كافٍ:',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: isSufficient ? AppTheme.emeraldAction : AppTheme.roseDanger,
+                        color: isSufficient ? semantic.success : semantic.danger,
                       ),
                     ),
                   ],
@@ -332,7 +331,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: isSufficient ? AppTheme.emeraldAction : AppTheme.roseDanger,
+                    color: isSufficient ? semantic.success : semantic.danger,
                   ),
                 ),
               ],
@@ -341,10 +340,10 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
           const SizedBox(height: 24),
 
           // Confirm Button
-          ElevatedButton.icon(
+          FilledButton.icon(
             icon: state.status == PosStatus.checkingOut
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Icon(Icons.check_circle_outline),
+                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: semantic.cardBackground, strokeWidth: 2))
+                : const Icon(AppIcons.success),
             label: const Text('إتمام الدفع وتسجيل الفاتورة'),
             onPressed: (isSufficient && _discountError == null && state.status != PosStatus.checkingOut)
                 ? () {
@@ -361,6 +360,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
   // 2. CREDIT PAYMENT TAB (آجل / شكك)
   // ==========================================
   Widget _buildCreditTab(BuildContext context, PosState state) {
+    final semantic = AppSemanticColors.of(context);
     final isGeneralCash =
         state.customers.any(
           (c) => c.id == state.cart.customerId && c.isWalkIn,
@@ -375,18 +375,18 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.amberLight,
+                color: semantic.warningContainer,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.amberWarning),
+                border: Border.all(color: semantic.warning),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.warning_amber_rounded, color: AppTheme.amberWarning),
-                  SizedBox(width: 10),
+                  Icon(AppIcons.warning, color: semantic.warning),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'البيع بالآجل يتطلب اختيار عميل مسجل لإضافة الدين إلى حسابه.',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF92400E)),
+                      style: TextStyle(fontSize: 13, color: semantic.warningOnContainer),
                     ),
                   ),
                 ],
@@ -415,19 +415,19 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                color: semantic.cardBackground,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: semantic.cardBorder),
               ),
               child: Column(
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('اسم العميل:', style: TextStyle(color: AppTheme.slateSecondary)),
+                      Text('اسم العميل:', style: TextStyle(color: semantic.textSecondary)),
                       Text(
                         state.cart.customerName,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                       ),
                     ],
                   ),
@@ -435,10 +435,10 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('الرصيد الحالي:', style: TextStyle(color: AppTheme.slateSecondary)),
+                      Text('الرصيد الحالي:', style: TextStyle(color: semantic.textSecondary)),
                       Text(
                         state.selectedCustomer?.currentBalance.formatArabic() ?? '0.00 ج.م',
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(fontWeight: FontWeight.bold, color: semantic.textPrimary),
                       ),
                     ],
                   ),
@@ -446,12 +446,12 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('حد الائتمان:', style: TextStyle(color: AppTheme.slateSecondary)),
+                      Text('حد الائتمان:', style: TextStyle(color: semantic.textSecondary)),
                       Text(
                         state.selectedCustomer?.creditLimit != null
                             ? state.selectedCustomer!.creditLimit!.formatArabic()
                             : 'غير محدد',
-                        style: const TextStyle(color: AppTheme.slateSecondary),
+                        style: TextStyle(color: semantic.textSecondary),
                       ),
                     ],
                   ),
@@ -462,7 +462,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                       const Text('الرصيد المتوقع بعد الفاتورة:', style: TextStyle(fontWeight: FontWeight.bold)),
                       Text(
                         ((state.selectedCustomer?.currentBalance ?? Money.zero()) + state.cart.total).formatArabic(),
-                        style: const TextStyle(color: AppTheme.roseDanger, fontWeight: FontWeight.bold, fontSize: 16),
+                        style: TextStyle(color: semantic.danger, fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                     ],
                   ),
@@ -475,15 +475,18 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
             controller: _notesController,
             decoration: const InputDecoration(
               labelText: 'ملاحظات الفاتورة / استحقاق الدين (اختياري)',
-              prefixIcon: Icon(Icons.edit_note),
+              prefixIcon: Icon(AppIcons.edit),
             ),
           ),
           const SizedBox(height: 20),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.amberWarning),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: semantic.warning,
+              foregroundColor: semantic.warningContainer,
+            ),
             icon: state.status == PosStatus.checkingOut
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Icon(Icons.receipt_long),
+                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: semantic.warningContainer, strokeWidth: 2))
+                : const Icon(AppIcons.sales),
             label: const Text('تسجيل الفاتورة على حساب العميل (آجل)'),
             onPressed: (!isGeneralCash && _discountError == null && state.status != PosStatus.checkingOut)
                 ? () {
@@ -500,6 +503,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
   // 3. SPLIT MULTI-PAYMENT TAB
   // ==========================================
   Widget _buildSplitTab(BuildContext context, PosState state) {
+    final semantic = AppSemanticColors.of(context);
     final total = state.cart.total;
 
     Money totalAllocated = Money.zero();
@@ -521,14 +525,14 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
           ...state.moneyAccounts.map((account) {
             final controller = _splitControllers.putIfAbsent(account.id, () => TextEditingController(text: '0'));
             final icon = account.type == MoneyAccountType.cash
-                ? Icons.payments_outlined
-                : (account.type == MoneyAccountType.bank ? Icons.account_balance : Icons.phone_android);
+                ? AppIcons.credit
+                : (account.type == MoneyAccountType.bank ? AppIcons.treasury : AppIcons.smartphone);
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
-                  Icon(icon, color: AppTheme.slateSecondary, size: 22),
+                  Icon(icon, color: semantic.textSecondary, size: 22),
                   const SizedBox(width: 8),
                   Expanded(
                     flex: 2,
@@ -557,9 +561,9 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: isExact ? AppTheme.emeraldLight : AppTheme.amberLight,
+              color: isExact ? semantic.successContainer : semantic.warningContainer,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: isExact ? AppTheme.emeraldAction : AppTheme.amberWarning),
+              border: Border.all(color: isExact ? semantic.success : semantic.warning),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -568,7 +572,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                   isExact ? 'تم توزيع المبلغ بالكامل' : 'المتبقي للتوزيع أو كدين آجل:',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: isExact ? AppTheme.emeraldAction : AppTheme.amberWarning,
+                    color: isExact ? semantic.success : semantic.warning,
                   ),
                 ),
                 Text(
@@ -576,7 +580,7 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
-                    color: isExact ? AppTheme.emeraldAction : AppTheme.amberWarning,
+                    color: isExact ? semantic.success : semantic.warning,
                   ),
                 ),
               ],
@@ -584,10 +588,10 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
           ),
           const SizedBox(height: 20),
 
-          ElevatedButton.icon(
+          FilledButton.icon(
             icon: state.status == PosStatus.checkingOut
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Icon(Icons.check_circle_outline),
+                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: semantic.cardBackground, strokeWidth: 2))
+                : const Icon(AppIcons.success),
             label: const Text('تأكيد الدفع المتعدد'),
             onPressed: (totalAllocated <= total && _discountError == null && state.status != PosStatus.checkingOut)
                 ? () {

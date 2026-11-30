@@ -1,6 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../domain/models/debts_aging_report.dart';
 import 'report_kpi_card.dart';
 
@@ -11,12 +17,13 @@ class DebtsReportView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final isDesktop = MediaQuery.of(context).size.width >= 800;
     final netDebtPosition =
         report.totalCustomerReceivables - report.totalSupplierPayables;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -25,149 +32,160 @@ class DebtsReportView extends StatelessWidget {
             crossAxisCount: isDesktop ? 3 : 1,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
+            crossAxisSpacing: AppSpacing.md,
+            mainAxisSpacing: AppSpacing.md,
             childAspectRatio: isDesktop ? 2.5 : 2.0,
             children: [
-              ReportKpiCard(
-                title: 'مستحقات على العملاء (لنا بالخارج)',
-                value: report.totalCustomerReceivables.formatted,
-                icon: Icons.person_search_rounded,
-                accentColor: AppTheme.amberWarning,
+              StaggeredEntrance(
+                index: 0,
+                child: ReportKpiCard(
+                  title: 'مستحقات على العملاء (لنا بالخارج)',
+                  value: report.totalCustomerReceivables.formatted,
+                  icon: AppIcons.person,
+                  accentColor: semantic.warning,
+                ),
               ),
-              ReportKpiCard(
-                title: 'التزامات للموردين (علينا للموردين)',
-                value: report.totalSupplierPayables.formatted,
-                icon: Icons.local_shipping_rounded,
-                accentColor: AppTheme.roseDanger,
+              StaggeredEntrance(
+                index: 1,
+                child: ReportKpiCard(
+                  title: 'التزامات للموردين (علينا للموردين)',
+                  value: report.totalSupplierPayables.formatted,
+                  icon: AppIcons.purchases,
+                  accentColor: semantic.danger,
+                ),
               ),
-              ReportKpiCard(
-                title: 'صافي الرصيد النقدي للآجل',
-                value: netDebtPosition.formatted,
-                subtitle: netDebtPosition.isNegative
-                    ? 'التزامات الموردين تفوق مستحقات العملاء'
-                    : 'مستحقات العملاء تغطي التزامات الموردين',
-                icon: Icons.account_balance_rounded,
-                accentColor: netDebtPosition.isNegative
-                    ? AppTheme.roseDanger
-                    : AppTheme.emeraldAction,
+              StaggeredEntrance(
+                index: 2,
+                child: ReportKpiCard(
+                  title: 'صافي الرصيد النقدي للآجل',
+                  value: netDebtPosition.formatted,
+                  subtitle: netDebtPosition.isNegative
+                      ? 'التزامات الموردين تفوق مستحقات العملاء'
+                      : 'مستحقات العملاء تغطي التزامات الموردين',
+                  icon: AppIcons.treasury,
+                  accentColor: netDebtPosition.isNegative ? semantic.danger : semantic.success,
+                ),
               ),
-              ReportKpiCard(
-                title: 'أرصدة دائنة للعملاء',
-                value: report.customerCredits.formatted,
-                icon: Icons.account_balance_wallet_outlined,
+              StaggeredEntrance(
+                index: 3,
+                child: ReportKpiCard(
+                  title: 'أرصدة دائنة للعملاء',
+                  value: report.customerCredits.formatted,
+                  icon: AppIcons.wallet,
+                ),
               ),
-              ReportKpiCard(
-                title: 'دفعات مقدّمة للموردين',
-                value: report.supplierAdvances.formatted,
-                icon: Icons.payments_outlined,
+              StaggeredEntrance(
+                index: 4,
+                child: ReportKpiCard(
+                  title: 'دفعات مقدّمة للموردين',
+                  value: report.supplierAdvances.formatted,
+                  icon: AppIcons.credit,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
 
           // 2. Customer Receivables Aging Buckets
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.schedule_rounded,
-                          color: AppTheme.slatePrimary, size: 20),
-                      SizedBox(width: 8),
-                      Text(
-                        'أعمار ديون العملاء (مخاطر التحصيل)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(AppIcons.shifts, color: semantic.textPrimary, size: 20),
+                    const SizedBox(width: AppSpacing.sm),
+                    const Text(
+                      'أعمار ديون العملاء (مخاطر التحصيل)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
                       ),
-                    ],
-                  ),
-                  const Divider(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildAgingBucketCard(
-                          title: '0 - 30 يوم',
-                          subtitle: 'مستحقة أو متأخرة',
-                          amount: report.receivables0To30,
-                          color: AppTheme.emeraldAction,
-                          backgroundColor: const Color(0xFFECFDF5),
-                        ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildAgingBucketCard(
+                        context,
+                        title: '0 - 30 يوم',
+                        subtitle: 'مستحقة أو متأخرة',
+                        amount: report.receivables0To30,
+                        color: semantic.success,
+                        backgroundColor: semantic.successContainer,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildAgingBucketCard(
-                          title: '31 - 60 يوم',
-                          subtitle: 'ديون متأخرة',
-                          amount: report.receivables31To60,
-                          color: const Color(0xFFD97706),
-                          backgroundColor: const Color(0xFFFFFBEB),
-                        ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _buildAgingBucketCard(
+                        context,
+                        title: '31 - 60 يوم',
+                        subtitle: 'ديون متأخرة',
+                        amount: report.receivables31To60,
+                        color: semantic.warning,
+                        backgroundColor: semantic.warningContainer,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildAgingBucketCard(
-                          title: '+60 يوم',
-                          subtitle: 'ديون متأخرة',
-                          amount: report.receivables60Plus,
-                          color: AppTheme.roseDanger,
-                          backgroundColor: const Color(0xFFFEF2F2),
-                        ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _buildAgingBucketCard(
+                        context,
+                        title: '+60 يوم',
+                        subtitle: 'ديون متأخرة',
+                        amount: report.receivables60Plus,
+                        color: semantic.danger,
+                        backgroundColor: semantic.dangerContainer,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _balanceLine('أقساط لم يحل موعدها', report.receivablesNotDue),
-                  _balanceLine(
-                    'ديون بلا موعد استحقاق مؤكد',
-                    report.receivablesWithoutVerifiedDueDate,
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                _balanceLine(context, 'أقساط لم يحل موعدها', report.receivablesNotDue),
+                _balanceLine(
+                  context,
+                  'ديون بلا موعد استحقاق مؤكد',
+                  report.receivablesWithoutVerifiedDueDate,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.lg),
 
           // 3. Top Debtors & Creditors
           if (isDesktop)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: _buildCustomerDebtorsCard()),
-                const SizedBox(width: 16),
-                Expanded(child: _buildSupplierCreditorsCard()),
+                Expanded(child: _buildCustomerDebtorsCard(context)),
+                const SizedBox(width: AppSpacing.lg),
+                Expanded(child: _buildSupplierCreditorsCard(context)),
               ],
             )
           else ...[
-            _buildCustomerDebtorsCard(),
-            const SizedBox(height: 16),
-            _buildSupplierCreditorsCard(),
+            _buildCustomerDebtorsCard(context),
+            const SizedBox(height: AppSpacing.lg),
+            _buildSupplierCreditorsCard(context),
           ],
         ],
       ),
     );
   }
 
-  Widget _balanceLine(String label, Money amount) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      children: [
-        Expanded(child: Text(label)),
-        const SizedBox(width: 8),
-        Text(amount.formatted),
-      ],
-    ),
-  );
+  Widget _balanceLine(BuildContext context, String label, Money amount) {
+    final semantic = AppSemanticColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: TextStyle(color: semantic.textSecondary))),
+          const SizedBox(width: AppSpacing.sm),
+          Text(amount.formatted, style: TextStyle(fontWeight: FontWeight.w600, color: semantic.textPrimary)),
+        ],
+      ),
+    );
+  }
 
   String _contactAndActivity(DebtorPartyItem party) => [
     party.phone ?? 'بدون هاتف',
@@ -175,18 +193,20 @@ class DebtsReportView extends StatelessWidget {
       'آخر حركة منذ $days يوم',
   ].join(' • ');
 
-  Widget _buildAgingBucketCard({
+  Widget _buildAgingBucketCard(
+    BuildContext context, {
     required String title,
     required String subtitle,
     required Money amount,
     required Color color,
     required Color backgroundColor,
   }) {
+    final semantic = AppSemanticColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
@@ -211,9 +231,9 @@ class DebtsReportView extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
-              color: AppTheme.slateSecondary,
+              color: semantic.textSecondary,
             ),
             textAlign: TextAlign.center,
           ),
@@ -222,162 +242,136 @@ class DebtsReportView extends StatelessWidget {
     );
   }
 
-  Widget _buildCustomerDebtorsCard() {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.people_outline_rounded,
-                    color: AppTheme.slatePrimary, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'أعلى العملاء مديونية',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-              ],
-            ),
-            const Divider(height: 20),
-            if (report.topDebtorCustomers.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(
-                  child: Text(
-                    'لا توجد ديون مستحقة على العملاء',
-                    style: TextStyle(color: AppTheme.slateSecondary, fontSize: 12),
-                  ),
-                ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: report.topDebtorCustomers.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final customer = report.topDebtorCustomers[index];
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: const Color(0xFFFEF3C7),
-                      child: Text(
-                        '${index + 1}',
-                        style: const TextStyle(
-                          color: Color(0xFFB45309),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    title: Text(
-                      customer.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                    subtitle: Text(
-                      _contactAndActivity(customer),
-                      style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
-                    ),
-                    trailing: Text(
-                      customer.balance.formatted,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: AppTheme.amberWarning,
-                      ),
-                    ),
-                  );
-                },
+  Widget _buildCustomerDebtorsCard(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(AppIcons.customers, color: semantic.textPrimary, size: 20),
+              const SizedBox(width: AppSpacing.sm),
+              const Text(
+                'أعلى العملاء مديونية',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
-          ],
-        ),
+            ],
+          ),
+          const Divider(height: 20),
+          if (report.topDebtorCustomers.isEmpty)
+            EmptyStateView(
+              icon: AppIcons.customers,
+              title: 'لا توجد ديون مستحقة على العملاء',
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: report.topDebtorCustomers.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final customer = report.topDebtorCustomers[index];
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: CircleAvatar(
+                    backgroundColor: semantic.warningContainer,
+                    child: Text(
+                      '${index + 1}',
+                      style: TextStyle(
+                        color: semantic.warningOnContainer,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    customer.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  subtitle: Text(
+                    _contactAndActivity(customer),
+                    style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                  ),
+                  trailing: Text(
+                    customer.balance.formatted,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: semantic.warning,
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildSupplierCreditorsCard() {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.inventory_rounded,
-                    color: AppTheme.slatePrimary, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'أعلى مستحقات الموردين',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-              ],
-            ),
-            const Divider(height: 20),
-            if (report.topCreditorSuppliers.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(
-                  child: Text(
-                    'لا توجد مستحقات مسجلة للموردين',
-                    style: TextStyle(color: AppTheme.slateSecondary, fontSize: 12),
-                  ),
-                ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: report.topCreditorSuppliers.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final supplier = report.topCreditorSuppliers[index];
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundColor: const Color(0xFFFEE2E2),
-                      child: Text(
-                        '${index + 1}',
-                        style: const TextStyle(
-                          color: AppTheme.roseDanger,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    title: Text(
-                      supplier.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                    subtitle: Text(
-                      _contactAndActivity(supplier),
-                      style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
-                    ),
-                    trailing: Text(
-                      supplier.balance.formatted,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: AppTheme.roseDanger,
-                      ),
-                    ),
-                  );
-                },
+  Widget _buildSupplierCreditorsCard(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(AppIcons.inventory, color: semantic.textPrimary, size: 20),
+              const SizedBox(width: AppSpacing.sm),
+              const Text(
+                'أعلى مستحقات الموردين',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
-          ],
-        ),
+            ],
+          ),
+          const Divider(height: 20),
+          if (report.topCreditorSuppliers.isEmpty)
+            EmptyStateView(
+              icon: AppIcons.suppliers,
+              title: 'لا توجد مستحقات مسجلة للموردين',
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: report.topCreditorSuppliers.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final supplier = report.topCreditorSuppliers[index];
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: CircleAvatar(
+                    backgroundColor: semantic.dangerContainer,
+                    child: Text(
+                      '${index + 1}',
+                      style: TextStyle(
+                        color: semantic.dangerOnContainer,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    supplier.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  subtitle: Text(
+                    _contactAndActivity(supplier),
+                    style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                  ),
+                  trailing: Text(
+                    supplier.balance.formatted,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: semantic.danger,
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
       ),
     );
   }

@@ -1,6 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../domain/models/payment_cheque.dart';
 import '../../domain/repositories/party_repository.dart';
 
@@ -77,8 +84,7 @@ class _ChequesScreenState extends State<ChequesScreen> {
       if (mounted) setState(_reload);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('تعذر تحديث الشيك: $e')));
+        showAppSnackBar(context, 'تعذر تحديث الشيك: $e', type: AppSnackBarType.error);
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -87,101 +93,123 @@ class _ChequesScreenState extends State<ChequesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('الشيكات'),
-          actions: [
-            IconButton(
-              tooltip: 'تحديث',
-              onPressed: _working ? null : () => setState(_reload),
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        body: FutureBuilder<List<PaymentCheque>>(
-          future: _cheques,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(
-                child: Text('تعذر تحميل الشيكات: ${snapshot.error}'),
-              );
-            }
-            final cheques = snapshot.data ?? [];
-            if (cheques.isEmpty) {
-              return const Center(child: Text('لا توجد شيكات لهذا الفرع'));
-            }
-            return ListView.builder(
-              itemCount: cheques.length,
-              itemBuilder: (context, index) {
-                final cheque = cheques[index];
-                final status = switch (cheque.status) {
-                  PaymentChequeStatus.pending => 'معلق',
-                  PaymentChequeStatus.cleared => 'تمت التصفية',
-                  PaymentChequeStatus.reversed => 'معكوس',
-                  PaymentChequeStatus.cancelled => 'ملغى',
-                };
-                return Card(
-                  child: ListTile(
-                    title: Text(
-                      'شيك ${cheque.chequeNumber} — ${cheque.partyName}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      '${cheque.accountName} • ${cheque.amount.formatArabic()} • $status',
-                    ),
-                    trailing:
-                        cheque.status == PaymentChequeStatus.reversed ||
-                            cheque.status == PaymentChequeStatus.cancelled
-                        ? null
-                        : Wrap(
-                            children: [
-                              if (cheque.status == PaymentChequeStatus.pending)
-                                IconButton(
-                                  tooltip: 'تصفية',
-                                  onPressed: _working
-                                      ? null
-                                      : () => _changeStatus(
-                                          cheque,
-                                          _ChequeAction.clear,
-                                        ),
-                                  icon: const Icon(Icons.check_circle_outline),
-                                ),
-                              if (cheque.status == PaymentChequeStatus.pending)
-                                IconButton(
-                                  tooltip: 'إلغاء الشيك',
-                                  onPressed: _working
-                                      ? null
-                                      : () => _changeStatus(
-                                          cheque,
-                                          _ChequeAction.cancel,
-                                        ),
-                                  icon: const Icon(Icons.cancel_outlined),
-                                ),
-                              if (cheque.status == PaymentChequeStatus.cleared)
-                                IconButton(
-                                  tooltip: 'عكس',
-                                  onPressed: _working
-                                      ? null
-                                      : () => _changeStatus(
-                                          cheque,
-                                          _ChequeAction.reverse,
-                                        ),
-                                  icon: const Icon(Icons.undo),
-                                ),
-                            ],
-                          ),
-                  ),
-                );
-              },
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('الشيكات'),
+        actions: [
+          IconButton(
+            tooltip: 'تحديث',
+            onPressed: _working ? null : () => setState(_reload),
+            icon: const Icon(AppIcons.refresh),
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<PaymentCheque>>(
+        future: _cheques,
+        builder: (context, snapshot) {
+          Widget content;
+          if (snapshot.connectionState != ConnectionState.done) {
+            content = const KeyedSubtree(
+              key: ValueKey('loading'),
+              child: LoadingView(items: 6),
             );
-          },
-        ),
+          } else if (snapshot.hasError) {
+            content = KeyedSubtree(
+              key: const ValueKey('error'),
+              child: ErrorStateView(message: 'تعذر تحميل الشيكات: ${snapshot.error}'),
+            );
+          } else if ((snapshot.data ?? const []).isEmpty) {
+            content = const KeyedSubtree(
+              key: ValueKey('empty'),
+              child: EmptyStateView(
+                icon: AppIcons.cheques,
+                title: 'لا توجد شيكات لهذا الفرع',
+                hint: 'شيكات العملاء والموردين المسجلة ستظهر هنا',
+              ),
+            );
+          } else {
+            final cheques = snapshot.data!;
+            content = KeyedSubtree(
+              key: const ValueKey('content'),
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                ),
+                itemCount: cheques.length,
+                itemBuilder: (context, index) {
+                  final cheque = cheques[index];
+                  final status = switch (cheque.status) {
+                    PaymentChequeStatus.pending => 'معلق',
+                    PaymentChequeStatus.cleared => 'تمت التصفية',
+                    PaymentChequeStatus.reversed => 'معكوس',
+                    PaymentChequeStatus.cancelled => 'ملغى',
+                  };
+                  return StaggeredEntrance(
+                    index: index,
+                    child: AppCard(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: ListTile(
+                        title: Text(
+                          'شيك ${cheque.chequeNumber} — ${cheque.partyName}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '${cheque.accountName} • ${cheque.amount.formatArabic()} • $status',
+                        ),
+                        trailing:
+                            cheque.status == PaymentChequeStatus.reversed ||
+                                cheque.status == PaymentChequeStatus.cancelled
+                            ? null
+                            : Wrap(
+                                children: [
+                                  if (cheque.status == PaymentChequeStatus.pending)
+                                    IconButton(
+                                      tooltip: 'تصفية',
+                                      onPressed: _working
+                                          ? null
+                                          : () => _changeStatus(
+                                              cheque,
+                                              _ChequeAction.clear,
+                                            ),
+                                      icon: const Icon(AppIcons.success),
+                                    ),
+                                  if (cheque.status == PaymentChequeStatus.pending)
+                                    IconButton(
+                                      tooltip: 'إلغاء الشيك',
+                                      onPressed: _working
+                                          ? null
+                                          : () => _changeStatus(
+                                              cheque,
+                                              _ChequeAction.cancel,
+                                            ),
+                                      icon: const Icon(AppIcons.close),
+                                    ),
+                                  if (cheque.status == PaymentChequeStatus.cleared)
+                                    IconButton(
+                                      tooltip: 'عكس',
+                                      onPressed: _working
+                                          ? null
+                                          : () => _changeStatus(
+                                              cheque,
+                                              _ChequeAction.reverse,
+                                            ),
+                                      icon: const Icon(AppIcons.undo),
+                                    ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            );
+          }
+          return AppSwitcher(child: content);
+        },
       ),
     );
   }

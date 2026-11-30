@@ -1,10 +1,19 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' hide TextDirection;
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../../app/app_theme.dart';
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/motion/motion.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/models/user_role.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
@@ -82,170 +91,182 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
 
     if (!context.mounted) return;
 
+    final semantic = AppSemanticColors.of(context);
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (ctx) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Container(
-            height: MediaQuery.of(ctx).size.height * 0.7,
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'تفاصيل المرتجع #${record.returnNumber}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                    ),
-                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'التاريخ: ${DateFormat('yyyy/MM/dd - hh:mm a').format(record.createdAt)}',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                ),
-                Text(
-                  'الطرف: ${record.partyName ?? (record.returnType == ReturnType.saleReturn ? 'عميل نقدي' : 'مورد عام')}',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                ),
-                if (record.sourceInvoiceNumber != null)
-                  Text(
-                    'رقم الفاتورة الأصلية: ${record.sourceInvoiceNumber}',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF2563EB), fontWeight: FontWeight.w600),
-                  ),
-                if (record.notes != null && record.notes!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
+        return Container(
+          height: MediaQuery.of(ctx).size.height * 0.7,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
                     child: Text(
-                      'ملاحظات / سبب الإرجاع: ${record.notes}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                      'تفاصيل المرتجع #${record.returnNumber}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: semantic.textPrimary,
+                      ),
                     ),
                   ),
-                const Divider(height: 24),
-                const Text('الأصناف المرتجعة:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: items.isEmpty
-                      ? const Center(child: Text('لا توجد تفاصيل أصناف'))
-                      : ListView.separated(
-                          itemCount: items.length,
-                          separatorBuilder: (_, _) => const Divider(height: 12),
-                          itemBuilder: (ctx, idx) {
-                            final item = items[idx];
-                            final isDamaged = item.condition == ReturnCondition.damaged;
-
-                            return Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.productName,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppTheme.slateSecondary,
-                                        ),
-                                      ),
-                                      Container(
-                                        margin: const EdgeInsets.only(top: 2),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isDamaged
-                                              ? AppTheme.roseLight
-                                              : AppTheme.emeraldLight,
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          isDamaged
-                                              ? 'تالف / هالك'
-                                              : 'صالح للبيع',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            color: isDamaged
-                                                ? AppTheme.roseDanger
-                                                : AppTheme.emeraldAction,
-                                          ),
-                                        ),
-                                      ),
-                                      if (canReconcile &&
-                                          !isDamaged &&
-                                          item.sourceInvoiceItemId != null)
-                                        TextButton(
-                                          onPressed: () async {
-                                            final done = await showDialog<bool>(
-                                              context: ctx,
-                                              builder: (_) =>
-                                                  HistoricalReturnCreditDialog(
-                                                    record: record,
-                                                    item: item,
-                                                  ),
-                                            );
-                                            if (done == true && ctx.mounted) {
-                                              ScaffoldMessenger.of(ctx)
-                                                  .showSnackBar(
-                                                    const SnackBar(
-                                                      content: Text(
-                                                        'تم تسجيل تسوية تكلفة المرتجع',
-                                                      ),
-                                                    ),
-                                                  );
-                                            }
-                                          },
-                                          child: const Text(
-                                            'معاينة تسوية التكلفة',
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  item.totalAmount.formatted,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.emeraldAction),
-                                ),
-                              ],
-                            );
-                          },
+                  IconButton(
+                    icon: const Icon(AppIcons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'التاريخ: ${DateFormat('yyyy/MM/dd - hh:mm a').format(record.createdAt)}',
+                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+              ),
+              Text(
+                'الطرف: ${record.partyName ?? (record.returnType == ReturnType.saleReturn ? 'عميل نقدي' : 'مورد عام')}',
+                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+              ),
+              if (record.sourceInvoiceNumber != null)
+                Text(
+                  'رقم الفاتورة الأصلية: ${record.sourceInvoiceNumber}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: semantic.info,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              if (record.notes != null && record.notes!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'ملاحظات / سبب الإرجاع: ${record.notes}',
+                    style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                  ),
+                ),
+              const Divider(height: 24),
+              Text(
+                'الأصناف المرتجعة:',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: semantic.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: items.isEmpty
+                    ? Center(
+                        child: Text(
+                          'لا توجد تفاصيل أصناف',
+                          style: TextStyle(color: semantic.textSecondary),
                         ),
-                ),
-                const Divider(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('الإجمالي المسترد:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                    Text(
-                      record.totalAmount.formatted,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.emeraldAction),
+                      )
+                    : ListView.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const Divider(height: 12),
+                        itemBuilder: (ctx, idx) {
+                          final item = items[idx];
+                          final isDamaged = item.condition == ReturnCondition.damaged;
+
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.productName,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: semantic.textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: semantic.textSecondary,
+                                      ),
+                                    ),
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 2),
+                                      child: StatusPill(
+                                        label: isDamaged ? 'تالف / هالك' : 'صالح للبيع',
+                                        tone: isDamaged ? AppTone.danger : AppTone.success,
+                                      ),
+                                    ),
+                                    if (canReconcile &&
+                                        !isDamaged &&
+                                        item.sourceInvoiceItemId != null)
+                                      TextButton(
+                                        onPressed: () async {
+                                          final done = await showDialog<bool>(
+                                            context: ctx,
+                                            builder: (_) =>
+                                                HistoricalReturnCreditDialog(
+                                                  record: record,
+                                                  item: item,
+                                                ),
+                                          );
+                                          if (done == true && ctx.mounted) {
+                                            showAppSnackBar(
+                                              ctx,
+                                              'تم تسجيل تسوية تكلفة المرتجع',
+                                              type: AppSnackBarType.success,
+                                            );
+                                          }
+                                        },
+                                        child: const Text(
+                                          'معاينة تسوية التكلفة',
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                item.totalAmount.formatted,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: semantic.success,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+              ),
+              const Divider(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'الإجمالي المسترد:',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: semantic.textPrimary,
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                  Text(
+                    record.totalAmount.formatted,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      color: semantic.success,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         );
       },
@@ -254,140 +275,153 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('سجل المرتجعات والاستبدال', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'تحديث',
-              onPressed: () => _fetchReturns(_selectedFilter),
-            ),
-          ],
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          icon: const Icon(Icons.add),
-          label: const Text('مرتجع / استبدال جديد'),
-          backgroundColor: AppTheme.emeraldAction,
-          foregroundColor: Colors.white,
-          onPressed: () {
-            showModalBottomSheet(
-              context: context,
-              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-              builder: (sheetCtx) {
-                return Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ListTile(
-                            leading: const CircleAvatar(
-                              backgroundColor: Color(0xFFE0F2FE),
-                              child: Icon(Icons.assignment_return_rounded, color: Color(0xFF0284C7)),
-                            ),
-                            title: const Text('تسجيل مرتجع مبيعات أو مشتريات', style: TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: const Text('إرجاع كامل أو جزئي من فاتورة سابقة أو إرجاع مباشر'),
-                            onTap: () {
-                              Navigator.pop(sheetCtx);
-                              context.push('/returns/new').then((_) => _fetchReturns(_selectedFilter));
-                            },
-                          ),
-                          const Divider(),
-                          ListTile(
-                            leading: const CircleAvatar(
-                              backgroundColor: Color(0xFFFEF3C7),
-                              child: Icon(Icons.swap_horiz_rounded, color: Color(0xFFD97706)),
-                            ),
-                            title: const Text('تسجيل عملية استبدال أصناف', style: TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: const Text('استبدال صنف بآخر مع احتساب وتسوية الفارق المالي'),
-                            onTap: () {
-                              Navigator.pop(sheetCtx);
-                              context.push('/exchanges/new').then((_) => _fetchReturns(_selectedFilter));
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-        body: Column(
-          children: [
-            _buildFilterBar(),
-            Expanded(
-              child: BlocBuilder<ReturnsListCubit, ReturnsListState>(
-                builder: (context, state) {
-                  if (state.isLoading) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (state.errorMessage != null) {
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.error_outline, size: 48, color: AppTheme.roseDanger),
-                          const SizedBox(height: 12),
-                          Text(state.errorMessage!),
-                          const SizedBox(height: 12),
-                          ElevatedButton(
-                            onPressed: () => _fetchReturns(_selectedFilter),
-                            child: const Text('إعادة المحاولة'),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  if (state.returns.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.keyboard_return_rounded, size: 64, color: Colors.grey.shade400),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'لا توجد عمليات إرجاع أو استبدال مسجلة',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.slateSecondary),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'يمكنك تسجيل مرتجع جديد أو بدء استبدال من خلال الزر بالأسفل',
-                            style: TextStyle(fontSize: 13, color: AppTheme.slateSecondary),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
+    final semantic = AppSemanticColors.of(context);
+    final (infoAccent, infoContainer) = AppTone.info.resolveColors(context);
+    final (warningAccent, warningContainer) = AppTone.warning.resolveColors(context);
 
-                  return ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: state.returns.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final r = state.returns[index];
-                      return _buildReturnCard(context, r);
-                    },
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('سجل المرتجعات والاستبدال'),
+        actions: [
+          IconButton(
+            icon: const Icon(AppIcons.refresh),
+            tooltip: 'تحديث',
+            onPressed: () => _fetchReturns(_selectedFilter),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(AppIcons.add),
+        label: const Text('مرتجع / استبدال جديد'),
+        onPressed: () {
+          showModalBottomSheet(
+            context: context,
+            builder: (sheetCtx) {
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: infoContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Icon(AppIcons.returns, color: infoAccent, size: 22),
+                        ),
+                        title: Text(
+                          'تسجيل مرتجع مبيعات أو مشتريات',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: semantic.textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'إرجاع كامل أو جزئي من فاتورة سابقة أو إرجاع مباشر',
+                          style: TextStyle(color: semantic.textSecondary),
+                        ),
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          context.push('/returns/new').then((_) => _fetchReturns(_selectedFilter));
+                        },
+                      ),
+                      const Divider(),
+                      ListTile(
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: warningContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Icon(AppIcons.exchange, color: warningAccent, size: 22),
+                        ),
+                        title: Text(
+                          'تسجيل عملية استبدال أصناف',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: semantic.textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'استبدال صنف بآخر مع احتساب وتسوية الفارق المالي',
+                          style: TextStyle(color: semantic.textSecondary),
+                        ),
+                        onTap: () {
+                          Navigator.pop(sheetCtx);
+                          context.push('/exchanges/new').then((_) => _fetchReturns(_selectedFilter));
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+      body: Column(
+        children: [
+          _buildFilterBar(),
+          Expanded(
+            child: BlocBuilder<ReturnsListCubit, ReturnsListState>(
+              builder: (context, state) {
+                Widget content;
+                if (state.isLoading) {
+                  content = const KeyedSubtree(
+                    key: ValueKey('loading'),
+                    child: LoadingView(items: 6),
                   );
-                },
-              ),
+                } else if (state.errorMessage != null) {
+                  content = KeyedSubtree(
+                    key: const ValueKey('error'),
+                    child: ErrorStateView(
+                      message: state.errorMessage!,
+                      onRetry: () => _fetchReturns(_selectedFilter),
+                    ),
+                  );
+                } else if (state.returns.isEmpty) {
+                  content = const KeyedSubtree(
+                    key: ValueKey('empty'),
+                    child: EmptyStateView(
+                      icon: AppIcons.returns,
+                      title: 'لا توجد عمليات إرجاع أو استبدال مسجلة',
+                      hint: 'يمكنك تسجيل مرتجع جديد أو بدء استبدال من خلال الزر بالأسفل',
+                    ),
+                  );
+                } else {
+                  content = KeyedSubtree(
+                    key: const ValueKey('content'),
+                    child: ListView.separated(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      itemCount: state.returns.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) {
+                        final r = state.returns[index];
+                        return StaggeredEntrance(
+                          index: index,
+                          child: _buildReturnCard(context, r),
+                        );
+                      },
+                    ),
+                  );
+                }
+                return AppSwitcher(child: content);
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildFilterBar() {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 10),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -416,104 +450,94 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
   }
 
   Widget _buildReturnCard(BuildContext context, ReturnRecord record) {
+    final semantic = AppSemanticColors.of(context);
     final isSale = record.returnType == ReturnType.saleReturn;
     final isExchange = record.refundMethod == RefundMethod.exchange;
     final dateStr = DateFormat('yyyy/MM/dd - hh:mm a').format(record.createdAt);
 
-    Color badgeBg;
-    Color badgeColor;
-    String badgeText;
+    final AppTone badgeTone;
+    final String badgeText;
 
     if (isExchange) {
-      badgeBg = const Color(0xFFFEF3C7);
-      badgeColor = const Color(0xFFD97706);
+      badgeTone = AppTone.warning;
       badgeText = 'استبدال';
     } else if (isSale) {
-      badgeBg = AppTheme.emeraldLight;
-      badgeColor = AppTheme.emeraldAction;
+      badgeTone = AppTone.success;
       badgeText = 'مرتجع مبيعات';
     } else {
-      badgeBg = const Color(0xFFE0F2FE);
-      badgeColor = const Color(0xFF0284C7);
+      badgeTone = AppTone.info;
       badgeText = 'مرتجع مشتريات';
     }
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _showReturnDetails(context, record),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return AppCard(
+      onTap: () => _showReturnDetails(context, record),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        '#${record.returnNumber}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: badgeBg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          badgeText,
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: badgeColor),
-                        ),
-                      ),
-                    ],
-                  ),
                   Text(
-                    record.totalAmount.formatted,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.emeraldAction),
+                    '#${record.returnNumber}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: semantic.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  StatusPill(
+                    label: badgeText,
+                    tone: badgeTone,
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'الطرف: ${record.partyName ?? (isSale ? 'عميل نقدي' : 'مورد عام')}',
-                    style: const TextStyle(fontSize: 13, color: AppTheme.slatePrimary),
-                  ),
-                  Text(
-                    dateStr,
-                    style: const TextStyle(fontSize: 11, color: AppTheme.slateSecondary),
-                  ),
-                ],
+              Text(
+                record.totalAmount.formatted,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: semantic.success,
+                ),
               ),
-              if (record.sourceInvoiceNumber != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'فاتورة أصلية: ${record.sourceInvoiceNumber}',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF2563EB)),
-                ),
-              ],
-              if (record.notes != null && record.notes!.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'ملاحظات: ${record.notes}',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.slateSecondary),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
             ],
           ),
-        ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'الطرف: ${record.partyName ?? (isSale ? 'عميل نقدي' : 'مورد عام')}',
+                  style: TextStyle(fontSize: 13, color: semantic.textPrimary),
+                ),
+              ),
+              Text(
+                dateStr,
+                style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+              ),
+            ],
+          ),
+          if (record.sourceInvoiceNumber != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'فاتورة أصلية: ${record.sourceInvoiceNumber}',
+              style: TextStyle(fontSize: 12, color: semantic.info),
+            ),
+          ],
+          if (record.notes != null && record.notes!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'ملاحظات: ${record.notes}',
+              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
       ),
     );
   }

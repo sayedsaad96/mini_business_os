@@ -8,9 +8,14 @@ import 'package:mini_business_os/core/config/activation_mode.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/posting/posting_context.dart';
+import 'package:mini_business_os/core/posting/posting_gateway.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/auth/data/repositories/staff_repository_impl.dart';
+import 'package:mini_business_os/features/auth/data/repositories/policy_repository_impl.dart';
+import 'package:mini_business_os/features/auth/data/services/local_posting_approvals.dart';
+import 'package:mini_business_os/features/auth/data/services/local_posting_authorizer.dart';
+import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/purchases/data/repositories/purchase_repository_impl.dart';
 import 'package:mini_business_os/features/purchases/domain/models/purchase_invoice.dart';
@@ -161,8 +166,13 @@ void main() {
               name: 'Synthetic supplier',
             ),
           );
-      // forTesting and FixtureCheckoutAuthorization bypass live staff authorization.
-      final shifts = ShiftRepositoryImpl.forTesting(db);
+      final auth = StaffAuthServiceImpl(staff, activation, db: db);
+      addTearDown(auth.dispose);
+      expect(await auth.switchActiveUser(userId: cashier.id, pin: '3827'), isTrue);
+      final authority = LocalPostingAuthorizer(
+        db, auth, LocalPostingApprovals(db, auth, PolicyRepositoryImpl(db)),
+      );
+      final shifts = ShiftRepositoryImpl(db, authority);
       final shift = await shifts.openShift(
         merchantId: merchant,
         branchId: branch,
@@ -171,7 +181,7 @@ void main() {
         openingCash: Money.zero(),
       );
       final now = DateTime.now();
-      await PurchaseRepositoryImpl(db).receivePurchase(
+      await PurchaseRepositoryImpl(db, PostingGateway(db, authority)).receivePurchase(
         purchase: PurchaseInvoice(
           id: 'journey-purchase',
           merchantId: merchant,

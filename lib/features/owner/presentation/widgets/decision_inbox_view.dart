@@ -1,7 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../app/app_theme.dart';
+
+import '../../../../core/design/app_colors.dart';
+import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/ui/app_snack_bar.dart';
 import '../../domain/models/decision_item.dart';
 import '../cubit/decision_inbox_cubit.dart';
 import '../cubit/decision_inbox_state.dart';
@@ -52,7 +57,6 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'سبب الرفض',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
@@ -70,7 +74,6 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
               controller: reasonController,
               decoration: const InputDecoration(
                 hintText: 'اكتب سبب الرفض هنا...',
-                border: OutlineInputBorder(),
               ),
               maxLines: 2,
             ),
@@ -81,15 +84,15 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('إلغاء'),
           ),
-          ElevatedButton(
+          FilledButton(
             onPressed: () {
               if (reasonController.text.trim().isNotEmpty) {
                 Navigator.of(dialogContext).pop(true);
               }
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.roseDanger,
-              foregroundColor: Colors.white,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppSemanticColors.of(context).danger,
+              foregroundColor: AppSemanticColors.of(context).dangerContainer,
             ),
             child: const Text('تأكيد الرفض'),
           ),
@@ -104,15 +107,11 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     return BlocConsumer<DecisionInboxCubit, DecisionInboxState>(
       listener: (context, state) {
         if (state.errorMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.errorMessage!),
-              backgroundColor: AppTheme.roseDanger,
-            ),
-          );
+          showAppSnackBar(context, state.errorMessage!, type: AppSnackBarType.error);
         }
       },
       builder: (context, state) {
@@ -125,13 +124,9 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
         return Column(
           children: [
             Container(
-              color: Colors.white,
+              color: semantic.cardBackground,
               child: TabBar(
                 controller: _tabController,
-                indicatorColor: AppTheme.slatePrimary,
-                labelColor: AppTheme.slatePrimary,
-                unselectedLabelColor: Colors.grey.shade600,
-                labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 tabs: [
                   Tab(
                     child: Row(
@@ -149,13 +144,13 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppTheme.amberWarning,
+                              color: semantic.warning,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               '${state.pendingDecisions.length}',
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: semantic.warningContainer,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -188,6 +183,7 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
   }
 
   Widget _buildPendingTab(BuildContext context, DecisionInboxState state) {
+    final semantic = AppSemanticColors.of(context);
     final items = state.pendingDecisions;
     if (items.isEmpty) {
       return Center(
@@ -199,28 +195,28 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.emeraldAction.withValues(alpha: 0.1),
+                  color: semantic.successContainer,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.check_circle_outline_rounded,
+                child: Icon(
+                  AppIcons.success,
                   size: 56,
-                  color: AppTheme.emeraldAction,
+                  color: semantic.success,
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'لا توجد قرارات معلقة',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.slatePrimary,
+                  color: semantic.textPrimary,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 'كل طلبات الفروع تم البت فيها بنجاح',
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 13, color: semantic.textSecondary),
               ),
             ],
           ),
@@ -241,6 +237,7 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
   }
 
   Widget _buildResolvedTab(BuildContext context, DecisionInboxState state) {
+    final semantic = AppSemanticColors.of(context);
     final items = state.resolvedDecisions;
     if (items.isEmpty) {
       return Center(
@@ -249,14 +246,14 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.history_rounded, size: 56, color: Colors.grey.shade400),
+              Icon(AppIcons.history, size: 56, color: semantic.textFaint),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'لا توجد قرارات سابقة',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.slatePrimary,
+                  color: semantic.textPrimary,
                 ),
               ),
             ],
@@ -282,15 +279,13 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
     required bool isPending,
     bool isLoading = false,
   }) {
-    final categoryColor = _getCategoryColor(item.category);
+    final semantic = AppSemanticColors.of(context);
+    final categoryTone = _getCategoryTone(item.category);
+    final (categoryColor, categoryContainer) = categoryTone.resolveColors(context);
     final categoryLabel = _getCategoryLabel(item.category);
 
     return Card(
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Colors.grey.shade200, width: 1),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -303,7 +298,7 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: categoryColor.withValues(alpha: 0.1),
+                    color: categoryContainer,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -319,23 +314,23 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppTheme.amberWarning.withValues(alpha: 0.12),
+                      color: semantic.warningContainer,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: AppTheme.amberWarning.withValues(alpha: 0.4),
+                        color: semantic.warning.withValues(alpha: 0.4),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.lock_rounded, size: 14, color: AppTheme.amberWarning),
-                        SizedBox(width: 4),
+                        Icon(AppIcons.lock, size: 14, color: semantic.warning),
+                        const SizedBox(width: 4),
                         Text(
                           'يتطلب رمز المالك',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.amberWarning,
+                            color: semantic.warning,
                           ),
                         ),
                       ],
@@ -346,8 +341,8 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: item.status == DecisionStatus.approved
-                          ? AppTheme.emeraldAction.withValues(alpha: 0.1)
-                          : AppTheme.roseDanger.withValues(alpha: 0.1),
+                          ? semantic.successContainer
+                          : semantic.dangerContainer,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -356,8 +351,8 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: item.status == DecisionStatus.approved
-                            ? AppTheme.emeraldAction
-                            : AppTheme.roseDanger,
+                            ? semantic.success
+                            : semantic.danger,
                       ),
                     ),
                   ),
@@ -368,10 +363,10 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
             // Title & Description
             Text(
               item.title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.slatePrimary,
+                color: semantic.textPrimary,
               ),
             ),
             const SizedBox(height: 4),
@@ -379,7 +374,7 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
               item.description,
               style: TextStyle(
                 fontSize: 13,
-                color: Colors.grey.shade700,
+                color: semantic.textSecondary,
               ),
             ),
             const SizedBox(height: 12),
@@ -390,22 +385,22 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                 Expanded(
                   child: Row(
                     children: [
-                      Icon(Icons.person_outline_rounded, size: 16, color: Colors.grey.shade500),
+                      Icon(AppIcons.person, size: 16, color: semantic.textFaint),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           item.requesterName,
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Icon(Icons.storefront_outlined, size: 16, color: Colors.grey.shade500),
+                      Icon(AppIcons.store, size: 16, color: semantic.textFaint),
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           item.branchName,
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -416,10 +411,10 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                   const SizedBox(width: 8),
                   Text(
                     Money(item.requestedValue).formatted,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.slatePrimary,
+                      color: semantic.textPrimary,
                     ),
                   ),
                 ],
@@ -433,12 +428,12 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                 width: double.infinity,
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(8),
+                  color: semantic.innerTile,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Text(
                   'ملاحظة: ${item.resolutionNote!}',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                  style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                 ),
               ),
             ],
@@ -458,13 +453,10 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                 Row(
                   children: [
                     Expanded(
-                      child: ElevatedButton(
+                      child: FilledButton(
                         key: Key('approve_btn_${item.id}'),
                         onPressed: () => _handleApprove(context, item),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.emeraldAction,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         child: const Text('موافقة', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -476,9 +468,8 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                         key: Key('reject_btn_${item.id}'),
                         onPressed: () => _handleReject(context, item),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.roseDanger,
-                          side: const BorderSide(color: AppTheme.roseDanger),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          foregroundColor: semantic.danger,
+                          side: BorderSide(color: semantic.danger),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         child: const Text('رفض', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -493,18 +484,18 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
     );
   }
 
-  Color _getCategoryColor(DecisionCategory category) {
+  AppTone _getCategoryTone(DecisionCategory category) {
     switch (category) {
       case DecisionCategory.discountOverride:
-        return const Color(0xFF0284C7); // Sky blue
+        return AppTone.info;
       case DecisionCategory.creditLimitOverride:
-        return AppTheme.amberWarning;
+        return AppTone.warning;
       case DecisionCategory.largeExpense:
-        return const Color(0xFF7C3AED); // Purple
+        return AppTone.danger;
       case DecisionCategory.unusualReturn:
-        return AppTheme.roseDanger;
+        return AppTone.danger;
       case DecisionCategory.shiftVariance:
-        return const Color(0xFFD97706);
+        return AppTone.warning;
     }
   }
 

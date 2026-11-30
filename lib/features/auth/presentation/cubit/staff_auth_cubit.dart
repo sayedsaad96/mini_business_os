@@ -49,6 +49,8 @@ class StaffAuthCubit extends Cubit<StaffAuthState> {
         ),
       );
       return success;
+    } on StaffHandoffBlocked {
+      return _showError('أغلق الوردية الحالية واعتمد فرق النقدية قبل تبديل الموظف');
     } on PinTemporarilyBlocked catch (error) {
       return _showError(pinCooldownMessage(error.retryAfter));
     } catch (_) {
@@ -74,6 +76,8 @@ class StaffAuthCubit extends Cubit<StaffAuthState> {
         ),
       );
       return success;
+    } on StaffHandoffBlocked {
+      return _showError('هذه الوردية تخص موظفًا آخر');
     } on PinTemporarilyBlocked catch (error) {
       return _showError(pinCooldownMessage(error.retryAfter));
     } catch (_) {

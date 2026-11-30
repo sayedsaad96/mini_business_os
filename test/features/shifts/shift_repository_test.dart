@@ -114,6 +114,19 @@ void main() {
       );
     });
 
+    test('pending reconciliation remains the active shift and blocks handoff', () async {
+      final shift = await shiftRepo.openShift(
+        merchantId: 'm-shift-1', branchId: 'b-shift-1',
+        openingCash: const Money(50000),
+      );
+      await (db.update(db.cashShifts)..where((s) => s.id.equals(shift.id)))
+          .write(const CashShiftsCompanion(status: Value('close_pending_approval')));
+      expect((await shiftRepo.getActiveShift('b-shift-1'))?.id, shift.id);
+      await expectLater(
+        shiftRepo.openShift(merchantId: 'm-shift-1', branchId: 'b-shift-1', openingCash: const Money(0)),
+        throwsStateError,
+      );
+    });
     test('calculateShiftSummary aggregates cash sales, collections, disbursements, expenses and transfers', () async {
       final shift = await shiftRepo.openShift(
         merchantId: 'm-shift-1',

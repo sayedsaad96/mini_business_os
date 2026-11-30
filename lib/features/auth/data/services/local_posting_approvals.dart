@@ -153,6 +153,7 @@ class LocalPostingApprovals {
               requestedByUserId: context.actorId,
               approvedByUserId: Value(approver.id),
               actionType: switch (terms) {
+                ShiftCloseApprovalTerms() => 'shiftVariance',
                 ExpenseApprovalTerms() => 'expense',
                 ReturnApprovalTerms()
                     when isInvoicePriceCreditAction(request.action) =>
@@ -166,6 +167,7 @@ class LocalPostingApprovals {
               },
               targetEntityId: request.transactionId,
               targetEntityDescription: switch (terms) {
+                ShiftCloseApprovalTerms() => 'إقفال الوردية',
                 ExpenseApprovalTerms() => terms.categoryName,
                 ReturnApprovalTerms() => terms.description,
                 _ => 'فاتورة نقطة بيع',
@@ -191,6 +193,7 @@ class LocalPostingApprovals {
     final terms = switch (request.action) {
       saleCheckoutAction => request.checkoutTerms,
       expenseRecordAction => request.expenseTerms,
+      shiftCloseAction => request.shiftCloseTerms,
       saleReturnAction ||
       purchaseReturnAction ||
       saleExchangeAction ||
@@ -209,7 +212,8 @@ class LocalPostingApprovals {
                 terms.discountMinor < 0 ||
                 terms.catalogGrossMinor < 0)) ||
         (terms is ExpenseApprovalTerms && terms.amountMinor == 0) ||
-        (isInvoicePriceCreditAction(request.action) && terms.amountMinor == 0) ||
+        (isInvoicePriceCreditAction(request.action) &&
+            terms.amountMinor == 0) ||
         terms.currency.isEmpty ||
         terms.documentRevision.isEmpty ||
         (request.merchantId != null &&
@@ -227,6 +231,9 @@ class LocalPostingApprovals {
     PostingApprovalTerms terms,
   ) async {
     final role = await _roleOf(context.actorId, context);
+    if (terms is ShiftCloseApprovalTerms) {
+      return _shiftRequirement(request, context, terms, role);
+    }
     if (terms is ExpenseApprovalTerms) {
       return _expenseRequirement(request, context, terms, role);
     }
@@ -238,6 +245,57 @@ class LocalPostingApprovals {
       context,
       terms as CheckoutApprovalTerms,
       role,
+    );
+  }
+
+  Future<PostingApprovalRequired?> _shiftRequirement(
+    PostingRequest request,
+    PostingContext context,
+    ShiftCloseApprovalTerms terms,
+    UserRole? role,
+  ) async {
+    if (role == UserRole.owner) return null;
+    if (role == null || role == UserRole.viewer) {
+      throw StateError('لا يملك الموظف صلاحية إقفال الوردية');
+    }
+    final actor = await _policies.getPolicyForRole(
+      merchantId: context.merchantId,
+      role: role,
+    );
+    if (terms.currency != actor.maxShiftVariance.currency.code) {
+      throw StateError('عملة الوردية لا تطابق السياسة');
+    }
+    if (terms.amountMinor <= actor.maxShiftVariance.minorUnits) return null;
+    final manager = role == UserRole.cashier
+        ? await _policies.getPolicyForRole(
+            merchantId: context.merchantId,
+            role: UserRole.manager,
+          )
+        : null;
+    final reviewer =
+        manager != null &&
+            manager.maxShiftVariance.currency.code == terms.currency &&
+            terms.amountMinor <= manager.maxShiftVariance.minorUnits
+        ? UserRole.manager
+        : UserRole.owner;
+    return PostingApprovalRequired(
+      'يتطلب فرق الوردية موافقة المسؤول',
+      request: request,
+      context: context,
+      requiredRole: reviewer,
+      policyRevision: _hash([
+        'shift-variance-v1',
+        actor.id,
+        actor.revision,
+        actor.maxShiftVariance.minorUnits,
+        actor.maxShiftVariance.currency.code,
+        if (manager != null) ...[
+          manager.id,
+          manager.revision,
+          manager.maxShiftVariance.minorUnits,
+          manager.maxShiftVariance.currency.code,
+        ],
+      ]),
     );
   }
 
@@ -486,6 +544,17 @@ class LocalPostingApprovals {
     PostingRequest request,
     PostingContext context,
   ) async {
+    if (request.action == shiftCloseAction) {
+      final shift =
+          await (_db.select(_db.cashShifts)..where(
+                (row) =>
+                    row.id.equals(request.transactionId) &
+                    row.merchantId.equals(context.merchantId) &
+                    row.branchId.equals(context.branchId),
+              ))
+              .getSingleOrNull();
+      return shift == null || shift.status != 'close_pending_approval';
+    }
     if (request.action == saleCheckoutAction) {
       return _saleExists(request.transactionId, context);
     }

@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart';
+
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/database/app_database.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/staff_session.dart';
 import '../../domain/models/user_profile.dart';
@@ -10,8 +13,13 @@ import '../../domain/repositories/staff_repository.dart';
 import '../../domain/services/staff_auth_service.dart';
 
 class StaffAuthServiceImpl implements StaffAuthService {
-  StaffAuthServiceImpl(this._staffRepository, this._activationRepository);
+  StaffAuthServiceImpl(
+    this._staffRepository,
+    this._activationRepository, {
+    this.db,
+  });
 
+  final AppDatabase? db;
   final StaffRepository _staffRepository;
   final ActivationRepository _activationRepository;
   UserProfile? _activeUser;
@@ -89,6 +97,28 @@ class StaffAuthServiceImpl implements StaffAuthService {
         before!.role != after!.role ||
         before.name != after.name) {
       return false;
+    }
+    final db = this.db;
+    if (db != null) {
+      final shifts =
+          await (db.select(db.cashShifts)..where(
+                (row) =>
+                    row.merchantId.equals(scope.merchantId) &
+                    row.branchId.equals(scope.branchId) &
+                    row.status.isIn(['open', 'close_pending_approval']),
+              ))
+              .get();
+      if (shifts.any((shift) {
+        final ownerCanRecover = shift.status == 'open' && after.role == UserRole.owner;
+        final matchesStaff = shift.userId == userId ||
+            (shift.userId == null && ownerCanRecover);
+        final matchesDevice = shift.deviceId == scope.deviceId ||
+            (shift.deviceId == null && shift.status == 'open');
+        return !matchesStaff || !matchesDevice;
+      })) {
+        throw const StaffHandoffBlocked();
+      }
+      if (attempt != _attempt || scope != await _scope()) return false;
     }
     _activeUser = after;
     _session = StaffSession(

@@ -1,4 +1,5 @@
 import 'package:get_it/get_it.dart';
+import '../../app/theme_cubit.dart';
 import '../config/server_config.dart';
 import '../database/app_database.dart';
 import '../../features/activation/data/services/http_activation_client.dart';
@@ -89,6 +90,9 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   final pinCredentials = staffPinCredentials ?? StaffPinCredentials();
   if (getIt.isRegistered<OwnerPulseCubit>()) {
     await getIt.unregister<OwnerPulseCubit>();
+  }
+  if (getIt.isRegistered<ThemeCubit>()) {
+    await getIt.unregister<ThemeCubit>();
   }
   if (getIt.isRegistered<DecisionInboxCubit>()) {
     await getIt.unregister<DecisionInboxCubit>();
@@ -255,6 +259,11 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Register local SQLite database
   getIt.registerLazySingleton<AppDatabase>(() => testDb ?? AppDatabase());
+
+  // App appearance (theme mode persisted on device)
+  getIt.registerLazySingleton<ThemeCubit>(
+    () => ThemeCubit(storage: SecureThemeModeStorage()),
+  );
   getIt.registerLazySingleton<LocalPostingApprovals>(() => LocalPostingApprovals(
     getIt<AppDatabase>(), getIt<StaffAuthService>(), getIt<PolicyRepository>(),
   ));
@@ -302,6 +311,7 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   getIt.registerLazySingleton<StockCountRepository>(
     () => StockCountRepositoryImpl(
       getIt<AppDatabase>(), getIt<StaffAuthService>(), getIt<InventoryRepository>(),
+      postingGateway: getIt<PostingGateway>(),
     ),
   );
   getIt.registerFactory<InventoryCubit>(
@@ -335,7 +345,7 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Purchases & Supplier Invoicing
   getIt.registerLazySingleton<PurchaseRepository>(
-    () => PurchaseRepositoryImpl(getIt<AppDatabase>()),
+    () => PurchaseRepositoryImpl(getIt<AppDatabase>(), getIt<PostingGateway>()),
   );
   getIt.registerFactory<PurchaseFormCubit>(
     () => PurchaseFormCubit(
@@ -415,6 +425,7 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
     () => StaffAuthServiceImpl(
       getIt<StaffRepository>(),
       getIt<ActivationRepository>(),
+      db: getIt<AppDatabase>(),
     ),
   );
   getIt.registerLazySingleton<ApprovalService>(
