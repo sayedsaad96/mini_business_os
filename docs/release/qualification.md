@@ -5,6 +5,20 @@ below passing on the target platforms and the approved staging deployment.
 Record the commit, app and schema versions, package hash, platform and device,
 test date, result, and evidence link for each run. Use synthetic branch data.
 
+## Candidate baseline A0 — 12 December 2026
+
+The local A0 baseline is frozen at
+`69c9e4686839056ad2e3511e5d8d67d1ccef3c80` on `release/v1-candidate`, with a
+green Flutter CI run (`48985589287`) covering analyze, 676 tests, Windows and
+Android builds, Deno gateway contracts, and pgTAP on both a clean database and
+the 0005→0006 upgrade path.
+It records the toolchain, Drift schema 33, Supabase migration head `0006`,
+build identities, the 676-test Flutter run, the 11-case gateway contract, the
+Windows staging-sentinel build, and the migration review in the
+[A0 candidate record](candidate-a0-2026-12-12.md). This is not a release
+approval: staging, signed packages, signing fingerprints, and device runs
+remain in E1–E2.
+
 ## Local verification on 24 November 2026
 
 | Check | Evidence |
