@@ -71,7 +71,9 @@ select is(
   'the code records exactly one consumption'
 );
 
--- 8-9: Tenant isolation through claims.
+-- 8-9: Tenant isolation through claims. The test runs as the table owner,
+-- which bypasses RLS unless the client role is assumed.
+set local role authenticated;
 set local request.jwt.claims = '{"merchant_id": "22222222-2222-2222-2222-222222222222", "device_id": "00000000-0000-0000-0000-000000000000"}';
 select is(
   (select count(*) from public.merchants),
@@ -83,6 +85,7 @@ select is(
   0::bigint,
   'activation codes are never readable by clients'
 );
+reset role;
 
 -- 10: A replaced device keeps no active writer role in the decisions flow.
 set local request.jwt.claims = '{"merchant_id": "11111111-1111-1111-1111-111111111111", "device_id": "11111111-1111-1111-1111-111111111115"}';

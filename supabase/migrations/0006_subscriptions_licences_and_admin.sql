@@ -448,7 +448,7 @@ begin
           coalesce(nullif(trim(p_business_time_zone), ''), 'Africa/Cairo'));
 
   insert into private.merchant_signing_keys (merchant_id, signing_key)
-  values (v_merchant, extensions.encode(extensions.gen_random_bytes(32), 'hex'));
+  values (v_merchant, encode(extensions.gen_random_bytes(32), 'hex'));
 
   v_period_end := pg_catalog.now() + make_interval(days => p_trial_days);
   insert into public.subscriptions
@@ -658,7 +658,7 @@ begin
   end if;
 
   loop
-    v_hex := upper(extensions.encode(extensions.gen_random_bytes(10), 'hex'));
+    v_hex := upper(encode(extensions.gen_random_bytes(10), 'hex'));
     v_code := 'MBOS-' || substr(v_hex, 1, 4) || '-' || substr(v_hex, 5, 4)
       || '-' || substr(v_hex, 9, 4) || '-' || substr(v_hex, 13, 4)
       || '-' || substr(v_hex, 17, 4);
