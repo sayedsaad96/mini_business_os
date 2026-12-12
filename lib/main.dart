@@ -1,15 +1,13 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/app.dart';
 import 'core/di/injection.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Supabase.initialize(
-    url: 'https://ntmihfmuyhhizoyorxpb.supabase.co',
-    publishableKey: 'sb_publishable_Cnz9mjbyKyVIhzkqxO0Etw_Ac_mT46M',
-  );
+  // Cloud auth is only initialized by the owner build once the owner pairing
+  // path (B2) is wired; merchant builds talk to the gateway exclusively and
+  // must not carry a Supabase URL or key in source.
 
   // Initialize service locator and core services
   await setupInjection();

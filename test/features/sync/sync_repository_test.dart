@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -6,8 +7,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
+import 'package:mini_business_os/features/activation/data/services/device_licence_store_impl.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
+import 'package:mini_business_os/features/sync/domain/models/licence_refresh_result.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_delta.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_event.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_remote_update.dart';
@@ -25,6 +28,40 @@ class _ControlledCloudClient extends MockCloudSyncClient {
 
   @override
   Future<SyncPushResult> pushEvents(List<SyncEvent> events) => push(events);
+}
+
+class _LicenceRefreshingClient extends MockCloudSyncClient
+    implements LicenceRefreshingClient {
+  _LicenceRefreshingClient(this._result) : _failure = null;
+  _LicenceRefreshingClient.failing(this._failure) : _result = null;
+
+  final LicenceRefreshResult? _result;
+  final Object? _failure;
+
+  @override
+  Future<LicenceRefreshResult?> refreshLicence() async {
+    final failure = _failure;
+    if (failure != null) throw failure;
+    return _result;
+  }
+}
+
+/// Unsigned licence token: the repository test wires no verifier, so the
+/// payload shape (merchant/branch binding) is what gets exercised.
+String _licenceToken(String merchantId, String branchId) {
+  final now = DateTime.now().toUtc();
+  final payload = {
+    'merchant_id': merchantId,
+    'branch_id': branchId,
+    'device_id': 'device-1',
+    'writer_id': 'writer-1',
+    'writer_epoch': 1,
+    'subscription_status': 'active',
+    'valid_until': now.add(const Duration(days: 20)).toIso8601String(),
+    'offline_grace_until': now.add(const Duration(days: 27)).toIso8601String(),
+    'issued_at': now.toIso8601String(),
+  };
+  return '${base64Url.encode(utf8.encode(jsonEncode(payload)))}.signature';
 }
 
 void main() {
@@ -123,6 +160,55 @@ void main() {
       final event = (await appRepository.watchOutboxEvents(merchantId).first).single;
       expect(event.status, SyncEventStatus.pending);
       expect(event.syncedAt, isNull);
+    });
+
+    test('sync refreshes the licence and stores fresh credentials', () async {
+      await queueSale('licence-sale', inBranch: branchId);
+      final store = InMemoryDeviceLicenceStore();
+      final token = _licenceToken(merchantId, branchId);
+      final refreshing = _LicenceRefreshingClient(
+        LicenceRefreshResult(licenceToken: token, deviceToken: 'fresh-token'),
+      );
+      final licenceRepository = SyncRepositoryImpl(
+        db,
+        refreshing,
+        connectivityService,
+        licenceStore: store,
+      );
+
+      final result = await licenceRepository.syncAll(
+        merchantId: merchantId,
+        branchId: branchId,
+        force: true,
+      );
+
+      expect(result.pushedCount, 1);
+      expect(store.cached?.licenceToken, token);
+      expect(store.cached?.deviceToken, 'fresh-token');
+      expect(store.cached?.production, isTrue);
+    });
+
+    test('a failed licence refresh still delivers the committed outbox', () async {
+      await queueSale('recovery-sale', inBranch: branchId);
+      final store = InMemoryDeviceLicenceStore();
+      final failing = _LicenceRefreshingClient.failing(
+        StateError('gateway down'),
+      );
+      final licenceRepository = SyncRepositoryImpl(
+        db,
+        failing,
+        connectivityService,
+        licenceStore: store,
+      );
+
+      final result = await licenceRepository.syncAll(
+        merchantId: merchantId,
+        branchId: branchId,
+        force: true,
+      );
+
+      expect(result.pushedCount, 1);
+      expect(store.cached, isNull);
     });
 
     test('a branch session only sends events belonging to that branch', () async {

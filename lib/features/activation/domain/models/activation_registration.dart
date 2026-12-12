@@ -18,6 +18,11 @@ class ActivationRegistration extends Equatable {
     required this.businessPresetCode,
     required this.entitlementExpiresAt,
     required this.entitlementSignature,
+    this.writerEpoch,
+    this.subscriptionStatus,
+    this.offlineGraceUntil,
+    this.licenceToken,
+    this.deviceToken,
   });
 
   final String merchantId;
@@ -43,10 +48,34 @@ class ActivationRegistration extends Equatable {
   /// public key bound to the merchant.
   final String entitlementSignature;
 
+  /// Active writer epoch issued with this registration, when the server
+  /// reports it.
+  final int? writerEpoch;
+
+  /// Subscription status at redemption (`active`, `suspended`, ...).
+  final String? subscriptionStatus;
+
+  /// Offline grace deadline from the signed licence, when issued.
+  final DateTime? offlineGraceUntil;
+
+  /// Signed offline licence token verified by the device (see
+  /// DeviceLicence). Production gateways always issue one; older servers
+  /// may omit it.
+  final String? licenceToken;
+
+  /// Bearer token authenticating this device to the sync gateway.
+  final String? deviceToken;
+
   static DateTime _parseDate(Object? value) {
     if (value is String) return DateTime.parse(value);
     throw const FormatException('entitlement expiry is missing');
   }
+
+  static int? _optionalInt(Object? value) =>
+      value is num ? value.toInt() : null;
+
+  static DateTime? _optionalDate(Object? value) =>
+      value is String ? DateTime.parse(value) : null;
 
   factory ActivationRegistration.fromJson(Map<String, dynamic> json) {
     final registration = json['registration'] as Map<String, dynamic>? ?? json;
@@ -67,6 +96,20 @@ class ActivationRegistration extends Equatable {
       ),
       entitlementSignature:
           entitlement['signature'] ?? registration['entitlement_signature'],
+      writerEpoch: _optionalInt(
+        registration['writer_epoch'] ?? entitlement['writer_epoch'],
+      ),
+      subscriptionStatus:
+          registration['subscription_status'] as String? ??
+          entitlement['subscription_status'] as String?,
+      offlineGraceUntil: _optionalDate(registration['offline_grace_until']),
+      licenceToken:
+          registration['licence_token'] as String? ??
+          entitlement['licence_token'] as String? ??
+          json['licence_token'] as String?,
+      deviceToken:
+          registration['device_token'] as String? ??
+          json['device_token'] as String?,
     ).requireValid();
   }
 
@@ -83,6 +126,12 @@ class ActivationRegistration extends Equatable {
       'business_preset': businessPresetCode,
       'entitlement_expires_at': entitlementExpiresAt.toIso8601String(),
       'entitlement_signature': entitlementSignature,
+      if (writerEpoch != null) 'writer_epoch': writerEpoch,
+      if (subscriptionStatus != null) 'subscription_status': subscriptionStatus,
+      if (offlineGraceUntil != null)
+        'offline_grace_until': offlineGraceUntil!.toIso8601String(),
+      if (licenceToken != null) 'licence_token': licenceToken,
+      if (deviceToken != null) 'device_token': deviceToken,
     },
   };
 
@@ -104,6 +153,9 @@ class ActivationRegistration extends Equatable {
     require('branch_name', branchName);
     require('business_preset', businessPresetCode);
     require('entitlement_signature', entitlementSignature);
+    if (licenceToken != null && licenceToken!.split('.').length != 2) {
+      invalid.add('licence_token');
+    }
     if (invalid.isNotEmpty) {
       throw FormatException('registration missing ${invalid.join(', ')}');
     }
@@ -123,5 +175,10 @@ class ActivationRegistration extends Equatable {
     businessPresetCode,
     entitlementExpiresAt,
     entitlementSignature,
+    writerEpoch,
+    subscriptionStatus,
+    offlineGraceUntil,
+    licenceToken,
+    deviceToken,
   ];
 }

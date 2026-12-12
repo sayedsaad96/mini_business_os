@@ -358,29 +358,49 @@ class ReportRepositoryImpl implements ReportRepository {
       refundedTaxMinor += note.taxAmount;
     }
     if (returnsList.isNotEmpty) {
-      final returnIds = _db.selectOnly(returns)
-        ..addColumns([returns.id])
-        ..where(returnScope);
-      final lines = await (_db.select(_db.returnItems)
-        ..where((line) => line.returnId.isInQuery(returnIds))
-        ..orderBy([(line) => OrderingTerm.asc(line.rowId)])).get();
-      for (final line in lines) {
+      // Aggregate return lines in SQL instead of hydrating every row: the
+      // report only needs per-product revenue and resaleable cost credits.
+      final lineRows = await _db
+          .customSelect(
+            '''
+      SELECT ri.product_id AS product_id, ri.product_name AS product_name,
+             ri.unit_name AS unit_name, ri.quantity_scale AS quantity_scale,
+             SUM(ri.total_amount - COALESCE(ri.line_tax_amount, 0)) AS revenue,
+             SUM(CASE WHEN ri.condition = 'resaleable'
+                      THEN COALESCE(ri.allocated_inventory_value, 0)
+                      ELSE 0 END) AS cost
+      FROM return_items ri
+      JOIN returns r ON r.id = ri.return_id
+      WHERE r.merchant_id = ? AND r.return_type = 'sale_return'
+        AND r.created_at >= ? AND r.created_at < ?
+        ${branchId == null ? '' : 'AND r.branch_id = ?'}
+      GROUP BY ri.product_id, ri.quantity_scale
+      ''',
+            variables: [
+              Variable(merchantId),
+              Variable(startDate.toUtc()),
+              Variable(endDate.toUtc()),
+              if (branchId != null) Variable(branchId),
+            ],
+            readsFrom: {_db.returnItems, returns},
+          )
+          .get();
+      for (final line in lineRows) {
+        final productId = line.read<String>('product_id');
         final product = adjustmentsByProduct.putIfAbsent(
-          line.productId,
+          productId,
           () => _ProductAggregation(
-            productId: line.productId,
-            name: line.productName,
-            unitName: line.unitName ?? '',
+            productId: productId,
+            name: line.read<String>('product_name'),
+            unitName: line.read<String?>('unit_name') ?? '',
             quantityValue: 0,
-            quantityScale: line.quantityScale ?? 1,
+            quantityScale: line.read<int?>('quantity_scale') ?? 1,
             revenue: 0,
             cost: BigInt.zero,
           ),
         );
-        product.revenue -= line.totalAmount - (line.lineTaxAmount ?? 0);
-        if (line.condition == 'resaleable') {
-          product.cost -= line.allocatedInventoryValue ?? BigInt.zero;
-        }
+        product.revenue -= line.read<int>('revenue');
+        product.cost -= BigInt.from(line.read<int>('cost'));
       }
       final originalIds = _db.selectOnly(returns)
         ..addColumns([returns.sourceInvoiceId])
@@ -410,34 +430,56 @@ class ReportRepositoryImpl implements ReportRepository {
 
 
     if (invoicesCount != 0 || adjustmentsByProduct.isNotEmpty) {
-      final itemsList = invoicesCount == 0
-          ? const <SaleItemEntry>[]
-          : await (_db.select(_db.saleItems)
-              ..where((row) => row.saleId.isInQuery(_scopedSaleIds(saleScope)))
-              ..orderBy([(row) => OrderingTerm.asc(row.rowId)])).get();
-
-      // Group by productId
+      // Aggregate sale lines per product in SQL. Hydrating every line of a
+      // 50,000-invoice period into Dart objects dominated the report time;
+      // SQLite now returns one row per product (and quantity scale).
       final productMap = <String, _ProductAggregation>{};
 
-      for (final it in itemsList) {
-        final existing = productMap[it.productId];
-        final lineRevenue = it.lineNetAmount ?? (it.totalPrice - (it.lineTaxAmount ?? 0));
-        final lineCost = it.issuedInventoryValue ?? _estimatedLineCost(it);
+      if (invoicesCount != 0) {
+        final itemRows = await _db
+            .customSelect(
+              '''
+      SELECT si.product_id AS product_id, si.product_name AS product_name,
+             si.unit_name AS unit_name, si.quantity_scale AS quantity_scale,
+             SUM(si.quantity_value) AS quantity_value,
+             SUM(COALESCE(si.line_net_amount,
+                          si.total_price - COALESCE(si.line_tax_amount, 0))) AS revenue,
+             SUM(COALESCE(si.issued_inventory_value, $_estimatedLineCostSql)) AS cost
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      WHERE s.merchant_id = ? AND s.status <> 'cancelled'
+        AND s.created_at >= ? AND s.created_at < ?
+        ${branchId == null ? '' : 'AND s.branch_id = ?'}
+      GROUP BY si.product_id, si.quantity_scale
+      ''',
+              variables: [
+                Variable(merchantId),
+                Variable(startDate.toUtc()),
+                Variable(endDate.toUtc()),
+                if (branchId != null) Variable(branchId),
+              ],
+              readsFrom: {_db.saleItems, sales},
+            )
+            .get();
 
-        if (existing == null) {
-          productMap[it.productId] = _ProductAggregation(
-            productId: it.productId,
-            name: it.productName,
-            unitName: it.unitName,
-            quantityValue: it.quantityValue,
-            quantityScale: it.quantityScale,
-            revenue: lineRevenue,
-            cost: lineCost,
-          );
-        } else {
-          existing.quantityValue += it.quantityValue;
-          existing.revenue += lineRevenue;
-          existing.cost += lineCost;
+        for (final row in itemRows) {
+          final productId = row.read<String>('product_id');
+          final existing = productMap[productId];
+          if (existing == null) {
+            productMap[productId] = _ProductAggregation(
+              productId: productId,
+              name: row.read<String>('product_name'),
+              unitName: row.read<String>('unit_name'),
+              quantityValue: row.read<int>('quantity_value'),
+              quantityScale: row.read<int>('quantity_scale'),
+              revenue: row.read<int>('revenue'),
+              cost: BigInt.from(row.read<int>('cost')),
+            );
+          } else {
+            existing.quantityValue += row.read<int>('quantity_value');
+            existing.revenue += row.read<int>('revenue');
+            existing.cost += BigInt.from(row.read<int>('cost'));
+          }
         }
       }
 
@@ -773,11 +815,6 @@ class ReportRepositoryImpl implements ReportRepository {
     );
   });
 
-  JoinedSelectStatement<$SalesTable, SaleEntry> _scopedSaleIds(Expression<bool> scope) =>
-      _db.selectOnly(_db.sales)
-        ..addColumns([_db.sales.id])
-        ..where(scope);
-
   Future<ProfitLossReport> _calculateProfit({
     required String merchantId,
     required String? branchId,
@@ -795,22 +832,54 @@ class ReportRepositoryImpl implements ReportRepository {
             ? _within(column, startDate, endDate)
             : _onBranchDays(column, branch, branchDays);
 
-    // 2. Fetch Cost of Goods Sold
+    // 2. Fetch Cost of Goods Sold with one aggregate query instead of
+    // hydrating every sale line in the period.
     var postedCogs = BigInt.zero;
     var hasEstimatedCosts = false;
     if (hasSales) {
-      final itemsQuery = _db.select(_db.saleItems)
-        ..where((i) => i.saleId.isInQuery(_scopedSaleIds(saleScope)));
-      final itemsList = await itemsQuery.get();
-
-      for (final it in itemsList) {
-        if (it.issuedInventoryValue case final issued?) {
-          postedCogs += issued;
+      final periodVariables = <Variable>[];
+      final String periodSql;
+      if (branchDays != null) {
+        if (branchDays.isEmpty) {
+          periodSql = '1 = 0';
         } else {
-          hasEstimatedCosts = true;
-          postedCogs += _estimatedLineCost(it);
+          periodSql = branchDays.map((day) {
+            periodVariables.addAll([
+              Variable(day.branchId),
+              Variable(day.start.toUtc()),
+              Variable(day.end.toUtc()),
+            ]);
+            return '(s.branch_id = ? AND s.created_at >= ? AND s.created_at < ?)';
+          }).join(' OR ');
         }
+      } else {
+        periodSql =
+            '''(s.created_at >= ? AND s.created_at < ?${branchId == null ? '' : ' AND s.branch_id = ?'})''';
+        periodVariables.addAll([
+          Variable(startDate.toUtc()),
+          Variable(endDate.toUtc()),
+          if (branchId != null) Variable(branchId),
+        ]);
       }
+      final costRows = await _db
+          .customSelect(
+            '''
+      SELECT COALESCE(SUM(COALESCE(si.issued_inventory_value, $_estimatedLineCostSql)), 0) AS cogs,
+             COALESCE(SUM(CASE WHEN si.issued_inventory_value IS NULL THEN 1 ELSE 0 END), 0) AS estimated
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      WHERE s.merchant_id = ? AND s.status <> 'cancelled' AND ($periodSql)
+      ''',
+            variables: [
+              Variable(merchantId),
+              ...periodVariables,
+            ],
+            readsFrom: {_db.saleItems, _db.sales},
+          )
+          .get();
+      final costRow = costRows.single;
+      postedCogs = BigInt.from(costRow.read<int>('cogs'));
+      hasEstimatedCosts = costRow.read<int>('estimated') > 0;
     }
 
     final returnNote = _db.returns;
@@ -991,16 +1060,17 @@ Expression<bool> _saleReturnScope(Returns note, String merchantId, String? branc
   return (revenue: gross - tax, tax: tax);
 }
 
-BigInt _estimatedLineCost(SaleItemEntry line) {
-  if (line.costPriceSnapshot <= 0 || line.quantityScale <= 0 || line.quantityValue <= 0 || line.baseUnitMultiplier <= 0) {
-    return BigInt.zero;
-  }
-  return StockValuation.roundRatio(
-    StockValuation.fromMinorUnits(line.costPriceSnapshot) *
-        BigInt.from(line.quantityValue) * BigInt.from(line.baseUnitMultiplier),
-    BigInt.from(line.quantityScale),
-  );
-}
+/// Estimated line cost for a `sale_items si` row, computed in SQL:
+/// round-half-up of `cost * 100 * quantity * multiplier / scale` in raw
+/// inventory units (see StockValuation.roundRatio), zero when the snapshot
+/// inputs cannot produce a cost.
+const _estimatedLineCostSql = '''
+CASE WHEN si.cost_price_snapshot > 0 AND si.quantity_scale > 0
+          AND si.quantity_value > 0 AND si.base_unit_multiplier > 0
+     THEN ((si.cost_price_snapshot * 100 * si.quantity_value
+            * si.base_unit_multiplier * 2 + si.quantity_scale)
+           / (2 * si.quantity_scale))
+     ELSE 0 END''';
 
 int _costInMinorUnits(BigInt cost) => cost.isNegative
     ? -StockValuation.toMinorUnits(-cost)

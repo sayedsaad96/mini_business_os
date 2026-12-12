@@ -106,3 +106,24 @@ report, load-once home dashboard instead of per-build SQL, no full
 materialization regressions) remove UI-thread jank rather than query time.
 Process RSS at the end was 376.7 MiB. Android reference-device measurements
 remain pending.
+
+## SQL report aggregation — December 5, 2026
+
+A project audit on commit `95eedfd` (Flutter 3.50.1) again exceeded both
+report ceilings (10,000 invoices: 722 ms p95 vs 400 ms; 50,000 invoices:
+3.11 s p95 vs 2 s) while the POS catalog opened in 372 ms p95. The sales
+report and the profit COGS calculation hydrated every sale line of the
+period into Dart objects before aggregating.
+
+The report queries now aggregate in SQL: per-product quantity, revenue and
+cost for the sales report (with the estimated-cost fallback expressed in
+SQL), per-product return credits, and a single conditional SUM for COGS.
+A returns scope index was added to the always-at-open performance indexes.
+The 100,000-invoice
+exact-totals test and the report repository tests pass unchanged, so the
+figures are byte-for-byte the same; only the materialization moved.
+
+These ceilings still need a controlled-load profile remeasurement on the
+same fixture before they can be called met again — the audit samples above
+are the last profile numbers. Android reference-device measurements remain
+pending.

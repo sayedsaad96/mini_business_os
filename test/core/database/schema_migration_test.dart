@@ -137,6 +137,27 @@ void main() {
     );
   }
 
+  test('v32 upgrade adds sync pull cursors without touching branch records', () async {
+    final initial = AppDatabase.forTesting(NativeDatabase(file));
+    await initial.customSelect('SELECT 1').get();
+    await initial.close();
+    final raw = sqlite.sqlite3.open(file.path);
+    raw.execute('DROP TABLE IF EXISTS sync_pull_cursors');
+    raw.execute(
+      "INSERT INTO branches (id, merchant_id, branch_code, name) VALUES ('b32','m1','B32','Main 32')",
+    );
+    raw.execute('PRAGMA user_version = 32');
+    raw.close();
+
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(db.close);
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.read<int>('user_version'), 33);
+    final branch = await db.select(db.branches).getSingle();
+    expect(branch.name, 'Main 32');
+    expect(await db.select(db.syncPullCursors).get(), isEmpty);
+  });
+
   test('v17 keeps existing note revisions when adding sale price credits', () async {
     final initial = AppDatabase.forTesting(NativeDatabase(file));
     await initial.customSelect('SELECT 1').get();

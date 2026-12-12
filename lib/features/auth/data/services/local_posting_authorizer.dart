@@ -2,6 +2,9 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/posting/posting_context.dart';
+import '../../../activation/domain/models/device_licence.dart';
+import '../../../activation/domain/services/device_licence_store.dart';
+import '../../domain/models/staff_session.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/services/staff_auth_service.dart';
 import 'local_posting_approvals.dart';
@@ -9,11 +12,22 @@ import 'local_posting_approvals.dart';
 /// Resolves the actor from the current device session and its stored membership.
 class LocalPostingAuthorizer
     implements PostingAuthority, CheckoutAuthorization {
-  LocalPostingAuthorizer(this._db, this._auth, this._approvals);
+  LocalPostingAuthorizer(
+    this._db,
+    this._auth,
+    this._approvals, {
+    this._licenceStore,
+    this._licenceVerifier,
+  });
 
   final AppDatabase _db;
   final StaffAuthService _auth;
   final LocalPostingApprovals _approvals;
+
+  /// When wired, production devices must present a currently usable signed
+  /// licence for every posting. Unwired (demo/tests) keeps local behaviour.
+  final DeviceLicenceStore? _licenceStore;
+  final DeviceLicenceVerifier? _licenceVerifier;
   static const _invoiceRevisionHistory = 'invoice.revisions.read';
 
   @override
@@ -108,7 +122,9 @@ class LocalPostingAuthorizer
       purchaseVoidAction ||
       salePriceCreditAction ||
       purchasePriceCreditAction => request.returnTerms != null,
-      expenseReverseAction || shiftOpenAction || purchaseReceiveAction ||
+      expenseReverseAction ||
+      shiftOpenAction ||
+      purchaseReceiveAction ||
       stockCountPostAction => request.approvalId == null,
       invoiceNotesCorrectionAction ||
       branchBusinessTimeChangeAction ||
@@ -188,17 +204,62 @@ class LocalPostingAuthorizer
         'الموظف أو الجهاز غير مصرح له بهذه العملية في هذا الفرع',
       );
     }
+    final writerEpoch = await _licensedWriterEpoch(session);
     final context = PostingContext(
       merchantId: session.merchantId,
       branchId: session.branchId,
       deviceId: session.deviceId,
-      writerEpoch: 1,
+      writerEpoch: writerEpoch,
       actorId: session.userId,
       sessionId: session.id,
       shiftId: shiftId,
     );
     verifyCurrentSession(context);
     return context;
+  }
+
+  /// Returns the writer epoch authorized by the device licence.
+  ///
+  /// Without a licence store this is the legacy single-epoch behaviour.
+  /// With one, a production device must hold a licence that verifies, is
+  /// bound to this session's merchant/branch/device, and is still inside
+  /// its offline grace window; anything else refuses new postings while
+  /// reads, exports and outbox delivery remain available.
+  Future<int> _licensedWriterEpoch(StaffSession session) async {
+    final store = _licenceStore;
+    if (store == null) return 1;
+    final credentials = store.cached ?? await store.load();
+    if (credentials == null) return 1;
+    final token = credentials.licenceToken;
+    if (token == null || token.isEmpty) {
+      if (credentials.production) {
+        throw StateError(
+          'ترخيص الجهاز غير مكتمل. وصّل الجهاز بالإنترنت لتجديد الترخيص.',
+        );
+      }
+      return 1;
+    }
+    final DeviceLicence licence;
+    try {
+      final verifier = _licenceVerifier;
+      licence = verifier != null
+          ? verifier.verify(token)
+          : DeviceLicence.parse(token);
+    } on FormatException {
+      throw StateError('ترخيص الجهاز غير صالح. وصّل الجهاز بالإنترنت للتجديد.');
+    }
+    if (licence.merchantId != session.merchantId ||
+        licence.branchId != session.branchId ||
+        licence.deviceId != session.deviceId) {
+      throw StateError('ترخيص الجهاز لا يطابق جلسة العمل الحالية.');
+    }
+    if (!licence.isUsableAt(DateTime.now())) {
+      throw StateError(
+        'انتهت صلاحية ترخيص الجهاز أو مهلة العمل دون اتصال. '
+        'وصّل الجهاز بالإنترنت للتجديد أو جدّد الاشتراك.',
+      );
+    }
+    return licence.writerEpoch;
   }
 
   @override

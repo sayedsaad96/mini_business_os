@@ -30,8 +30,9 @@ Future<Map<String, dynamic>> defaultActivationTransport(
     final response = await request.close();
     final text = await response.transform(utf8.decoder).join();
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      final preview = text.length > 200 ? text.substring(0, 200) : text;
       throw HttpException(
-        'activation service returned ${response.statusCode}',
+        'activation service returned ${response.statusCode}: $preview',
         uri: uri,
       );
     }

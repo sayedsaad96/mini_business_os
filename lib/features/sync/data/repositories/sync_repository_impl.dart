@@ -5,6 +5,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/posting/posting_context.dart';
+import '../../../activation/domain/models/device_licence.dart';
+import '../../../activation/domain/services/device_licence_store.dart';
 import '../../domain/models/sync_event.dart';
 import '../../domain/models/sync_remote_update.dart';
 import '../../domain/models/sync_result.dart';
@@ -23,8 +25,21 @@ class SyncRepositoryImpl implements SyncRepository {
   static const _unconfirmedPush = 'تعذّر تأكيد استلام العمليات المرسلة.';
   static const _eventRejected = 'لم يؤكد الخادم استلام هذه العملية.';
 
-  SyncRepositoryImpl(this._db, this._client, this._connectivity, [Uuid? uuid])
-    : _uuid = uuid ?? const Uuid();
+  SyncRepositoryImpl(
+    this._db,
+    this._client,
+    this._connectivity, {
+    Uuid? uuid,
+    this._licenceStore,
+    this._licenceVerifier,
+  }) : _uuid = uuid ?? const Uuid();
+
+  /// When wired, each sync session first refreshes the signed device
+  /// licence (subscription status/grace) from the gateway. A failed refresh
+  /// keeps the cached licence and never blocks delivery of the committed
+  /// outbox.
+  final DeviceLicenceStore? _licenceStore;
+  final DeviceLicenceVerifier? _licenceVerifier;
 
   @override
   Future<void> enqueueEvent({
@@ -164,7 +179,13 @@ class SyncRepositoryImpl implements SyncRepository {
       );
     }
 
-    final supportsBundles = client is PostingBundleTransport &&
+    // Reconnect order: refresh entitlement first, then deliver/push. The
+    // refreshed licence gates new local postings; committed outbox events
+    // are still delivered below either way (recovery intake).
+    await _refreshLicence(client, merchantId, branchId);
+
+    final supportsBundles =
+        client is PostingBundleTransport &&
         (client as PostingBundleTransport).supportsPostingBundles;
     final eligibleScope = supportsBundles
         ? _outboxScope(merchantId, branchId)
@@ -271,12 +292,11 @@ class SyncRepositoryImpl implements SyncRepository {
     if (cursorToken == null) {
       // The server retired its cursor for this scope; restart from the
       // beginning on the next pull.
-      await (_db.delete(_db.syncPullCursors)
-            ..where(
-              (tbl) =>
-                  tbl.merchantId.equals(merchantId) &
-                  tbl.scopeKey.equals(scopeKey),
-            ))
+      await (_db.delete(_db.syncPullCursors)..where(
+            (tbl) =>
+                tbl.merchantId.equals(merchantId) &
+                tbl.scopeKey.equals(scopeKey),
+          ))
           .go();
       return;
     }
@@ -290,7 +310,9 @@ class SyncRepositoryImpl implements SyncRepository {
               ..limit(1))
             .getSingleOrNull();
     if (existing == null) {
-      await _db.into(_db.syncPullCursors).insert(
+      await _db
+          .into(_db.syncPullCursors)
+          .insert(
             SyncPullCursorsCompanion.insert(
               merchantId: merchantId,
               scopeKey: scopeKey,
@@ -299,18 +321,49 @@ class SyncRepositoryImpl implements SyncRepository {
             ),
           );
     } else {
-      await (_db.update(_db.syncPullCursors)
-            ..where(
-              (tbl) =>
-                  tbl.merchantId.equals(merchantId) &
-                  tbl.scopeKey.equals(scopeKey),
-            ))
+      await (_db.update(_db.syncPullCursors)..where(
+            (tbl) =>
+                tbl.merchantId.equals(merchantId) &
+                tbl.scopeKey.equals(scopeKey),
+          ))
           .write(
-        SyncPullCursorsCompanion(
-          cursorToken: Value(cursorToken),
-          updatedAt: Value(DateTime.now()),
+            SyncPullCursorsCompanion(
+              cursorToken: Value(cursorToken),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+    }
+  }
+
+  Future<void> _refreshLicence(
+    CloudSyncClient client,
+    String merchantId,
+    String? branchId,
+  ) async {
+    final store = _licenceStore;
+    if (store == null) return;
+    if (client is! LicenceRefreshingClient) return;
+    final refreshingClient = client as LicenceRefreshingClient;
+    try {
+      final result = await refreshingClient.refreshLicence();
+      if (result == null) return;
+      final verifier = _licenceVerifier;
+      final licence = verifier != null
+          ? verifier.verify(result.licenceToken)
+          : DeviceLicence.parse(result.licenceToken);
+      if (licence.merchantId != merchantId ||
+          (branchId != null && licence.branchId != branchId)) {
+        return;
+      }
+      await store.save(
+        StoredDeviceCredentials(
+          licenceToken: result.licenceToken,
+          deviceToken: result.deviceToken ?? store.cached?.deviceToken,
+          production: true,
         ),
       );
+    } catch (_) {
+      // Keep the cached licence; the existing outbox delivery proceeds.
     }
   }
 

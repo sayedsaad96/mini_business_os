@@ -16,7 +16,9 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: '3.47.9'
+  # Must match the toolchain that produced pubspec.lock (test_api 0.7.14);
+  # 3.47.9 pins test_api 0.7.12 and rejects the lockfile.
+  FLUTTER_VERSION: '3.50.1'
 
 jobs:
   windows:
@@ -100,6 +102,32 @@ jobs:
           name: android-debug-ci-build
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+
+  supabase:
+    name: Supabase pgTAP and gateway contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: Check gateway types
+        run: deno check supabase/functions/gateway/index.ts
+      - name: Run gateway contract tests
+        run: deno test --allow-env supabase/functions/gateway/contract_test.ts
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.6.0
+      - name: Start local Supabase
+        run: supabase start
+      - name: Run pgTAP database tests
+        run: supabase test db
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup
 
   android-journeys:
     name: Run Android qualification journeys

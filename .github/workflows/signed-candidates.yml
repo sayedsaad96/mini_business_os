@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: '3.47.9'
+  FLUTTER_VERSION: '3.50.1'
 
 jobs:
   checks:
@@ -27,6 +27,7 @@ jobs:
       MBOS_ANDROID_APPLICATION_ID: ${{ vars.MBOS_ANDROID_APPLICATION_ID }}
       MBOS_ANDROID_CERTIFICATE_SHA256: ${{ vars.MBOS_ANDROID_CERTIFICATE_SHA256 }}
       MBOS_SERVER_URL: ${{ vars.MBOS_SERVER_URL }}
+      MBOS_LICENCE_PUBLIC_KEY: ${{ vars.MBOS_LICENCE_PUBLIC_KEY }}
       ANDROID_BUILD_TOOLS_VERSION: '36.1.0'
     steps:
       - uses: actions/checkout@v6
@@ -57,13 +58,17 @@ jobs:
             https://?*) ;;
             *) echo 'Configure MBOS_SERVER_URL with the HTTPS candidate backend.' >&2; exit 1 ;;
           esac
+          if [ -z "$MBOS_LICENCE_PUBLIC_KEY" ]; then
+            echo 'Configure MBOS_LICENCE_PUBLIC_KEY (P-256 public point matching the gateway signing key).' >&2
+            exit 1
+          fi
           umask 077
           export MBOS_ANDROID_KEYSTORE="$RUNNER_TEMP/android-release.keystore"
           trap 'rm -f -- "$MBOS_ANDROID_KEYSTORE"' EXIT
           printf '%s' "$MBOS_ANDROID_KEYSTORE_B64" | base64 --decode > "$MBOS_ANDROID_KEYSTORE"
           unset MBOS_ANDROID_KEYSTORE_B64
-          flutter build appbundle --release "--dart-define=MBOS_SERVER_URL=$MBOS_SERVER_URL"
-          flutter build apk --release "--dart-define=MBOS_SERVER_URL=$MBOS_SERVER_URL"
+          flutter build appbundle --release "--dart-define=MBOS_SERVER_URL=$MBOS_SERVER_URL" "--dart-define=MBOS_LICENCE_PUBLIC_KEY=$MBOS_LICENCE_PUBLIC_KEY"
+          flutter build apk --release "--dart-define=MBOS_SERVER_URL=$MBOS_SERVER_URL" "--dart-define=MBOS_LICENCE_PUBLIC_KEY=$MBOS_LICENCE_PUBLIC_KEY"
           git diff --exit-code -- pubspec.lock
       - name: Verify Android candidates
         shell: pwsh
@@ -89,6 +94,7 @@ jobs:
       MBOS_WINDOWS_CERTIFICATE_SHA256: ${{ vars.MBOS_WINDOWS_CERTIFICATE_SHA256 }}
       MBOS_WINDOWS_TIMESTAMP_URL: ${{ vars.MBOS_WINDOWS_TIMESTAMP_URL }}
       MBOS_SERVER_URL: ${{ vars.MBOS_SERVER_URL }}
+      MBOS_LICENCE_PUBLIC_KEY: ${{ vars.MBOS_LICENCE_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -104,12 +110,15 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build Windows
         run: |
-          $serverUri = $null
-          if (-not [Uri]::TryCreate($env:MBOS_SERVER_URL, [UriKind]::Absolute, [ref]$serverUri) -or
+          $serverUri = [Uri]$null
+          if (-not [Uri]::TryCreate([string]$env:MBOS_SERVER_URL, [UriKind]::Absolute, [ref]$serverUri) -or
               $serverUri.Scheme -ne 'https' -or -not $serverUri.Host) {
             throw 'Configure MBOS_SERVER_URL with the HTTPS candidate backend.'
           }
-          flutter build windows --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL"
+          if (-not $env:MBOS_LICENCE_PUBLIC_KEY) {
+            throw 'Configure MBOS_LICENCE_PUBLIC_KEY (P-256 public point matching the gateway signing key).'
+          }
+          flutter build windows --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL" "--dart-define=MBOS_LICENCE_PUBLIC_KEY=$env:MBOS_LICENCE_PUBLIC_KEY"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --exit-code -- pubspec.lock
       - name: Sign and verify the Windows executable

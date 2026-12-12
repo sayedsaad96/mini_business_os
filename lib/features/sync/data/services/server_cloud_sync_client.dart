@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../../core/posting/posting_context.dart';
+import '../../domain/models/licence_refresh_result.dart';
 import '../../domain/models/sync_delta.dart';
 import '../../domain/models/sync_event.dart';
 import '../../domain/models/sync_remote_update.dart';
@@ -35,8 +36,9 @@ Future<Map<String, dynamic>> defaultSyncTransport(
     final response = await request.close();
     final text = await response.transform(utf8.decoder).join();
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      final preview = text.length > 200 ? text.substring(0, 200) : text;
       throw HttpException(
-        'sync service returned ${response.statusCode}',
+        'sync service returned ${response.statusCode}: $preview',
         uri: uri,
       );
     }
@@ -57,7 +59,8 @@ Future<Map<String, dynamic>> defaultSyncTransport(
 /// with the same identities. Pulled batches follow the server-issued cursor
 /// until the delta is exhausted, and the final cursor is returned for the
 /// caller to persist atomically with the applied batch.
-class ServerCloudSyncClient implements CloudSyncClient, PostingBundleTransport {
+class ServerCloudSyncClient
+    implements CloudSyncClient, PostingBundleTransport, LicenceRefreshingClient {
   ServerCloudSyncClient({
     required String baseUrl,
     SyncTransport? transport,
@@ -105,6 +108,20 @@ class ServerCloudSyncClient implements CloudSyncClient, PostingBundleTransport {
     _serverSupportsBundles = connected && _hasBearer(headers) &&
         capabilities is List && capabilities.contains('posting_bundles_v2');
     return connected;
+  }
+
+  @override
+  Future<LicenceRefreshResult?> refreshLicence() async {
+    final response = await _transport(
+      _endpoint('/sync/licence'),
+      headers: _headers,
+    );
+    final token = response['licence_token'];
+    if (token is! String || token.isEmpty) return null;
+    return LicenceRefreshResult(
+      licenceToken: token,
+      deviceToken: response['device_token'] as String?,
+    );
   }
 
   @override

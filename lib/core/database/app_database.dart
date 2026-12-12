@@ -322,6 +322,7 @@ class AppDatabase extends _$AppDatabase {
       'sales_merchant_date ON sales (merchant_id, created_at)',
       'sale_items_sale ON sale_items (sale_id)',
       'payments_scope_date ON payments (merchant_id, branch_id, created_at)',
+      'returns_scope_date ON returns (merchant_id, return_type, created_at)',
       'return_items_return ON return_items (return_id)',
       'product_units_product ON product_units (product_id)',
     ];

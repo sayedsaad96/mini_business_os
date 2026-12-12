@@ -1,3 +1,4 @@
+import '../models/licence_refresh_result.dart';
 import '../models/sync_delta.dart';
 import '../models/sync_event.dart';
 import '../models/sync_result.dart';
@@ -23,4 +24,10 @@ abstract class CloudSyncClient {
 
 abstract interface class PostingBundleTransport {
   bool get supportsPostingBundles;
+}
+
+/// Optional capability: fetch a fresh signed licence (and device token)
+/// from the gateway before pushing the outbox during a sync session.
+abstract interface class LicenceRefreshingClient {
+  Future<LicenceRefreshResult?> refreshLicence();
 }

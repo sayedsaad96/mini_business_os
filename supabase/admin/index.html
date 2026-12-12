@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>لوحة مشغّل Mini Business OS</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171f27; --panel2: #1e2935; --line: #2c3a48;
+    --text: #e8eef4; --muted: #93a5b5; --accent: #e0a100; --accent2: #2f6fed;
+    --ok: #3fae6a; --bad: #d9534f; --warn: #d99000;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Cairo", "Segoe UI", Tahoma, sans-serif; }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--line);
+    display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; }
+  header .hint { color: var(--muted); font-size: 13px; }
+  main { padding: 16px 20px 40px; max-width: 1200px; margin: 0 auto; }
+  section { background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  section h2 { font-size: 16px; margin: 0 0 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
+  input, select, textarea { width: 100%; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
+  button { padding: 8px 14px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--accent2); color: #fff; font-weight: 600; }
+  button.gold { background: var(--accent); color: #201601; }
+  button.danger { background: var(--bad); }
+  button.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  .row > div { flex: 1 1 160px; }
+  .row > button { flex: 0 0 auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: right; }
+  th { color: var(--muted); font-weight: 600; }
+  tr[data-id] { cursor: pointer; }
+  tr[data-id]:hover td { background: var(--panel2); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+  .badge.active { background: rgba(63,174,106,.18); color: #7fd6a4; }
+  .badge.suspended, .badge.cancelled { background: rgba(217,83,79,.18); color: #f0a19c; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .error { color: #f0a19c; background: rgba(217,83,79,.12); padding: 8px 12px;
+    border-radius: 8px; margin-bottom: 12px; display: none; }
+  .success { color: #7fd6a4; background: rgba(63,174,106,.12); padding: 8px 12px;
+    border-radius: 8px; margin-bottom: 12px; display: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  code.code { font-size: 16px; letter-spacing: .5px; background: var(--panel2);
+    padding: 6px 10px; border-radius: 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>لوحة مشغّل Mini Business OS</h1>
+  <span class="hint">إدارة العملاء والاشتراكات وأكواد التفعيل — الدخول بتوكن مشغّل من Supabase Auth (مع MFA) عبر البوابة.</span>
+</header>
+<main>
+  <div id="err" class="error"></div>
+  <div id="ok" class="success"></div>
+
+  <section id="conn">
+    <h2>الاتصال بالبوابة</h2>
+    <div class="row">
+      <div style="flex:2">
+        <label>رابط البوابة (Gateway URL)</label>
+        <input id="gatewayUrl" dir="ltr" placeholder="https://<project>.supabase.co/functions/v1/gateway" />
+      </div>
+      <div style="flex:2">
+        <label>توكن المشغّل (جلسة Supabase Auth)</label>
+        <input id="operatorToken" type="password" dir="ltr" placeholder="access_token" autocomplete="off" />
+      </div>
+      <button id="connectBtn" class="gold">اتصال وبحث</button>
+    </div>
+    <p class="muted">التوكن يُحفظ في ذاكرة المتصفح فقط (sessionStorage). في الإنتاج يُستخدم توكن جلسة مستخدم مشغّل في Supabase Auth مع تفعيل MFA و<dir style="display:inline">ADMIN_REQUIRE_MFA=true</dir> على البوابة.</p>
+  </section>
+
+  <section>
+    <h2>العملاء</h2>
+    <div class="row">
+      <div style="flex:3">
+        <label>بحث بالاسم أو التليفون أو كود العميل الدائم</label>
+        <input id="search" placeholder="مثال: محل النور / 0100 / MBOS-…" />
+      </div>
+      <button id="searchBtn">بحث</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th>كود العميل</th><th>النشاط</th><th>التواصل</th><th>حالة الاشتراك</th>
+        <th>ينتهي في</th><th>مهلة أوفلاين</th><th>أجهزة نشطة</th><th>آخر مزامنة</th>
+      </tr></thead>
+      <tbody id="merchantsBody"><tr><td colspan="8" class="muted">لا توجد نتائج بعد.</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>إضافة عميل جديد</h2>
+    <form id="createForm">
+      <div class="grid">
+        <div><label>اسم النشاط *</label><input id="c_name" required /></div>
+        <div><label>اسم مسؤول التواصل</label><input id="c_contact" /></div>
+        <div><label>رقم التليفون</label><input id="c_phone" dir="ltr" /></div>
+        <div><label>نوع النشاط</label>
+          <select id="c_preset">
+            <option value="general_trade">تجارة عامة</option>
+            <option value="supermarket">سوبر ماركت</option>
+            <option value="clothing">ملابس</option>
+            <option value="garment_supplies">مستلزمات خياطة وملابس</option>
+          </select>
+        </div>
+        <div><label>اسم الفرع الأول</label><input id="c_branch" value="الفرع الرئيسي" /></div>
+        <div><label>أيام الفترة التجريبية</label><input id="c_trial" type="number" value="14" min="0" /></div>
+        <div><label>مهلة العمل أوفلاين (أيام)</label><input id="c_grace" type="number" value="7" min="0" max="30" /></div>
+      </div>
+      <p><button type="submit" class="gold">إنشاء العميل والفرع والاشتراك</button></p>
+    </form>
+  </section>
+
+  <section id="detail" class="hidden">
+    <h2 id="detailTitle">تفاصيل العميل</h2>
+    <div id="detailBody"></div>
+    <div class="grid">
+      <div>
+        <h3>إصدار كود تفعيل لجهاز</h3>
+        <label>الفرع</label><select id="d_codeBranch"></select>
+        <label>صلاحية الكود (ساعات)</label><input id="d_codeHours" type="number" value="48" min="1" />
+        <p><button id="issueCodeBtn" class="gold">إصدار الكود</button></p>
+        <p id="issuedCode" class="hidden">كود التفعيل (يظهر مرة واحدة): <code class="code" id="issuedCodeText"></code>
+          <button type="button" class="ghost" id="copyCodeBtn">نسخ</button></p>
+      </div>
+      <div>
+        <h3>تسجيل تحصيل / تجديد (يدوي)</h3>
+        <label>المبلغ (EGP)</label><input id="d_amount" type="number" min="0" step="0.01" />
+        <label>طريقة الدفع</label>
+        <select id="d_method">
+          <option value="cash">نقدي</option>
+          <option value="vodafone_cash">فودافون كاش</option>
+          <option value="instapay">إنستا باي</option>
+          <option value="bank_transfer">تحويل بنكي</option>
+          <option value="card">بطاقة</option>
+        </select>
+        <label>مدة التجديد (أيام)</label><input id="d_period" type="number" value="30" min="1" />
+        <label>ملاحظات</label><input id="d_notes" />
+        <p><button id="payBtn" class="gold">تسجيل التحصيل والتجديد</button></p>
+      </div>
+      <div>
+        <h3>حالة الاشتراك وتعديل البيانات</h3>
+        <label>اسم النشاط</label><input id="d_name" />
+        <label>مسؤول التواصل</label><input id="d_contact" />
+        <label>التليفون</label><input id="d_phone" dir="ltr" />
+        <p>
+          <button id="saveMerchantBtn">حفظ البيانات</button>
+          <button id="suspendBtn" class="danger">إيقاف الاشتراك</button>
+          <button id="reactivateBtn">إعادة التفعيل</button>
+        </p>
+      </div>
+      <div>
+        <h3>إضافة فرع</h3>
+        <label>اسم الفرع</label><input id="d_newBranch" />
+        <p><button id="addBranchBtn">إضافة الفرع</button></p>
+      </div>
+    </div>
+    <h3>سجل الدفعات</h3>
+    <div id="paymentsBody" class="muted">—</div>
+    <h3>أكواد التفعيل</h3>
+    <div id="codesBody" class="muted">—</div>
+    <h3>سجل إجراءات المشغّل لهذا العميل</h3>
+    <div id="auditBody" class="muted">—</div>
+  </section>
+
+  <section>
+    <h2>آخر إجراءات المشغّلين (كل العملاء)</h2>
+    <button id="auditBtn">عرض السجل</button>
+    <div id="globalAudit" class="muted"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const gatewayUrl = () => $("gatewayUrl").value.trim().replace(/\/$/, "");
+const token = () => $("operatorToken").value.trim();
+
+function showError(text) {
+  const el = $("err"); el.textContent = text; el.style.display = "block";
+  $("ok").style.display = "none";
+}
+function showOk(text) {
+  const el = $("ok"); el.textContent = text; el.style.display = "block";
+  $("err").style.display = "none";
+}
+async function api(path, options = {}) {
+  if (!gatewayUrl()) throw new Error("أدخل رابط البوابة أولًا.");
+  if (!token()) throw new Error("أدخل توكن المشغّل أولًا.");
+  const response = await fetch(gatewayUrl() + path, {
+    method: options.method || "GET",
+    headers: {
+      "Authorization": "Bearer " + token(),
+      "Content-Type": "application/json",
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
+  return data.data;
+}
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtDate = (v) => v ? new Date(v).toLocaleString("ar-EG") : "—";
+const statusBadge = (s) =>
+  `<span class="badge ${esc(s)}">${esc(s)}</span>`;
+
+let currentMerchantId = null;
+let currentDetail = null;
+
+async function loadMerchants() {
+  const q = encodeURIComponent($("search").value.trim());
+  const rows = await api("/admin/merchants?search=" + q);
+  const body = $("merchantsBody");
+  if (!rows.length) {
+    body.innerHTML = `<tr><td colspan="8" class="muted">لا توجد نتائج.</td></tr>`;
+    return;
+  }
+  body.innerHTML = rows.map((m) => `
+    <tr data-id="${esc(m.merchant_id)}">
+      <td dir="ltr">${esc(m.merchant_code)}</td>
+      <td>${esc(m.business_name)}<br><span class="muted">${esc(m.business_preset)}</span></td>
+      <td>${esc(m.contact_name || "")}<br><span class="muted" dir="ltr">${esc(m.phone || "")}</span></td>
+      <td>${statusBadge(m.subscription_status || "—")}</td>
+      <td>${fmtDate(m.current_period_end)}</td>
+      <td>${esc(m.grace_days ?? "—")} يوم</td>
+      <td>${esc(m.active_device_count)}</td>
+      <td>${fmtDate(m.last_sync_at)}</td>
+    </tr>`).join("");
+  body.querySelectorAll("tr[data-id]").forEach((tr) =>
+    tr.addEventListener("click", () => loadDetail(tr.dataset.id)));
+}
+
+async function loadDetail(id) {
+  currentMerchantId = id;
+  const d = await api("/admin/merchants/" + id);
+  currentDetail = d;
+  $("detail").classList.remove("hidden");
+  $("detailTitle").textContent = "تفاصيل: " + (d.merchant.business_name || "");
+  const s = d.subscription;
+  const branchesHtml = (d.branches || []).map((b) => `
+    <p><strong>${esc(b.branch.code)} — ${esc(b.branch.name)}</strong>
+    <span class="muted">(${esc(b.branch.status)})</span></p>
+    ${(b.devices || []).map((dev) => `
+      <p style="margin:4px 0 4px 16px">جهاز: ${esc(dev.device_name)} (${esc(dev.platform)})
+      — ${esc(dev.status)} — epoch ${esc(dev.writer_epoch ?? "—")}
+      — آخر مزامنة: ${fmtDate(dev.last_sync_at)}</p>`).join("") || `<p class="muted">لا أجهزة بعد.</p>`}
+  `).join("");
+  $("detailBody").innerHTML = `
+    <p>كود العميل الدائم: <code class="code" dir="ltr">${esc(d.merchant.code)}</code>
+    الاشتراك: ${statusBadge(s?.status || "—")}
+    الفترة: ${fmtDate(s?.current_period_start)} ← ${fmtDate(s?.current_period_end)}
+    (مهلة أوفلاين ${esc(s?.grace_days ?? "—")} يوم)</p>
+    ${branchesHtml}`;
+  $("d_codeBranch").innerHTML = (d.branches || []).map((b) =>
+    `<option value="${esc(b.branch.id)}">${esc(b.branch.code)} — ${esc(b.branch.name)}</option>`).join("");
+  $("d_name").value = d.merchant.business_name || "";
+  $("d_contact").value = d.merchant.contact_name || "";
+  $("d_phone").value = d.merchant.phone || "";
+  $("paymentsBody").innerHTML = (d.payments || []).length
+    ? "<table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>المدة</th><th>حتى</th><th>سجّلها</th></tr></thead><tbody>" +
+      d.payments.map((p) => `<tr><td>${fmtDate(p.recorded_at)}</td>
+        <td>${(p.amount_minor / 100).toFixed(2)} ${esc(p.currency)}</td>
+        <td>${esc(p.method)}</td><td>${esc(p.period_days)} يوم</td>
+        <td>${fmtDate(p.period_end)}</td><td>${esc(p.recorded_by)}</td></tr>`).join("") + "</tbody></table>"
+    : "لا دفعات مسجلة.";
+  $("codesBody").innerHTML = (d.activation_codes || []).length
+    ? (d.activation_codes || []).map((c) =>
+      `<p dir="ltr" style="text-align:right">…${esc(String(c.code).slice(-4))}
+      — ينتهي ${fmtDate(c.expires_at)} — ${c.consumed_at ? "مُستهلك " + fmtDate(c.consumed_at) : "غير مُستهلك"}</p>`).join("")
+    : "لا أكواد.";
+  renderAudit($("auditBody"), d.audit_logs || []);
+  $("detail").scrollIntoView({ behavior: "smooth" });
+}
+
+function renderAudit(el, logs) {
+  el.innerHTML = logs.length
+    ? logs.map((a) => `<p>${fmtDate(a.created_at)} — <strong>${esc(a.action)}</strong>
+      بواسطة ${esc(a.actor)}</p>`).join("")
+    : "لا إجراءات مسجلة.";
+}
+
+async function guard(fn) {
+  try { await fn(); }
+  catch (e) { showError(e.message || String(e)); }
+}
+
+$("connectBtn").addEventListener("click", () => guard(async () => {
+  localStorage.setItem("mbos_gateway_url", gatewayUrl());
+  sessionStorage.setItem("mbos_operator_token", token());
+  await loadMerchants();
+  showOk("تم الاتصال بالبوابة.");
+}));
+$("searchBtn").addEventListener("click", () => guard(loadMerchants));
+$("search").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") guard(loadMerchants);
+});
+$("createForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  guard(async () => {
+    const created = await api("/admin/merchants", {
+      method: "POST",
+      body: {
+        business_name: $("c_name").value,
+        contact_name: $("c_contact").value || null,
+        phone: $("c_phone").value || null,
+        business_preset: $("c_preset").value,
+        branch_name: $("c_branch").value || "الفرع الرئيسي",
+        trial_days: Number($("c_trial").value || 14),
+        grace_days: Number($("c_grace").value || 7),
+      },
+    });
+    showOk(`تم إنشاء العميل ${created.merchant_code} (فترة تجريبية حتى ${fmtDate(created.current_period_end)}).`);
+    await loadMerchants();
+    await loadDetail(created.merchant_id);
+  });
+});
+$("issueCodeBtn").addEventListener("click", () => guard(async () => {
+  const issued = await api(`/admin/merchants/${currentMerchantId}/activation-codes`, {
+    method: "POST",
+    body: {
+      branch_id: $("d_codeBranch").value,
+      expires_hours: Number($("d_codeHours").value || 48),
+    },
+  });
+  $("issuedCodeText").textContent = issued.code;
+  $("issuedCode").classList.remove("hidden");
+  showOk("صدر كود تفعيل جديد لجهاز واحد. ينتهي في " + fmtDate(issued.expires_at));
+}));
+$("copyCodeBtn").addEventListener("click", () =>
+  navigator.clipboard.writeText($("issuedCodeText").textContent));
+$("payBtn").addEventListener("click", () => guard(async () => {
+  const amount = Number($("d_amount").value);
+  if (!(amount > 0)) throw new Error("أدخل مبلغ التحصيل.");
+  const result = await api(`/admin/merchants/${currentMerchantId}/payments`, {
+    method: "POST",
+    body: {
+      amount_minor: Math.round(amount * 100),
+      currency: "EGP",
+      method: $("d_method").value,
+      period_days: Number($("d_period").value || 30),
+      notes: $("d_notes").value || null,
+    },
+  });
+  showOk(`تم تسجيل التحصيل. الاشتراك نشط حتى ${fmtDate(result.period_end)}.`);
+  await loadDetail(currentMerchantId);
+  await loadMerchants();
+}));
+$("saveMerchantBtn").addEventListener("click", () => guard(async () => {
+  await api(`/admin/merchants/${currentMerchantId}`, {
+    method: "PATCH",
+    body: {
+      business_name: $("d_name").value,
+      contact_name: $("d_contact").value,
+      phone: $("d_phone").value,
+    },
+  });
+  showOk("تم حفظ البيانات.");
+  await loadDetail(currentMerchantId);
+  await loadMerchants();
+}));
+$("suspendBtn").addEventListener("click", () => guard(async () => {
+  if (!confirm("إيقاف اشتراك هذا العميل؟ ستتوقف الأجهزة عن البيع بعد انتهاء مهلة الترخيص المخزّنة لديها.")) return;
+  await api(`/admin/merchants/${currentMerchantId}/subscription-status`, {
+    method: "POST", body: { status: "suspended" },
+  });
+  showOk("تم إيقاف الاشتراك.");
+  await loadDetail(currentMerchantId);
+  await loadMerchants();
+}));
+$("reactivateBtn").addEventListener("click", () => guard(async () => {
+  await api(`/admin/merchants/${currentMerchantId}/subscription-status`, {
+    method: "POST", body: { status: "active" },
+  });
+  showOk("تمت إعادة تفعيل الاشتراك. سجّل دفعة لتجديد الفترة إن لزم.");
+  await loadDetail(currentMerchantId);
+  await loadMerchants();
+}));
+$("addBranchBtn").addEventListener("click", () => guard(async () => {
+  const name = $("d_newBranch").value.trim();
+  if (!name) throw new Error("أدخل اسم الفرع.");
+  await api(`/admin/merchants/${currentMerchantId}/branches`, {
+    method: "POST", body: { name },
+  });
+  showOk("تمت إضافة الفرع.");
+  await loadDetail(currentMerchantId);
+}));
+$("auditBtn").addEventListener("click", () => guard(async () => {
+  const logs = await api("/admin/audit-logs?limit=100");
+  renderAudit($("globalAudit"), logs);
+}));
+
+// Restore connection settings for this browser session.
+$("gatewayUrl").value = localStorage.getItem("mbos_gateway_url") || "";
+$("operatorToken").value = sessionStorage.getItem("mbos_operator_token") || "";
+</script>
+</body>
+</html>

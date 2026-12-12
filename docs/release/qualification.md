@@ -25,12 +25,16 @@ artifacts to its run.
 
 | Environment | Variables | Secrets |
 | --- | --- | --- |
-| `android-signing` | `MBOS_ANDROID_APPLICATION_ID`, `MBOS_ANDROID_CERTIFICATE_SHA256` | `MBOS_ANDROID_KEYSTORE_B64`, `MBOS_ANDROID_STORE_PASSWORD`, `MBOS_ANDROID_KEY_ALIAS`, `MBOS_ANDROID_KEY_PASSWORD` |
-| `windows-signing` | `MBOS_WINDOWS_CERTIFICATE_SHA256`, `MBOS_WINDOWS_TIMESTAMP_URL` | `MBOS_WINDOWS_PFX_B64`, `MBOS_WINDOWS_PFX_PASSWORD` |
+| `android-signing` | `MBOS_ANDROID_APPLICATION_ID`, `MBOS_ANDROID_CERTIFICATE_SHA256`, `MBOS_LICENCE_PUBLIC_KEY` | `MBOS_ANDROID_KEYSTORE_B64`, `MBOS_ANDROID_STORE_PASSWORD`, `MBOS_ANDROID_KEY_ALIAS`, `MBOS_ANDROID_KEY_PASSWORD` |
+| `windows-signing` | `MBOS_WINDOWS_CERTIFICATE_SHA256`, `MBOS_WINDOWS_TIMESTAMP_URL`, `MBOS_LICENCE_PUBLIC_KEY` | `MBOS_WINDOWS_PFX_B64`, `MBOS_WINDOWS_PFX_PASSWORD` |
 
 Set `MBOS_SERVER_URL` in both signing environments to the approved HTTPS
-candidate backend. The workflow passes the URL to the Flutter build so the
-installed candidate can reach activation and sync during qualification.
+candidate backend (the deployed gateway function URL). The workflow passes
+the URL to the Flutter build so the installed candidate can reach activation
+and sync during qualification. Also set `MBOS_LICENCE_PUBLIC_KEY` to the
+65-byte uncompressed P-256 public point matching the gateway's
+`LICENCE_SIGNING_KEY_PKCS8_B64` secret; the signed-candidate builds now fail
+without it, so a candidate can never ship unable to verify licences offline.
 
 Use the owner-approved package ID and certificate fingerprints. Use the Android
 key that signs the build artifacts. With Play App Signing, also verify the
@@ -44,8 +48,8 @@ installed Android SDK build-tools directory before running verification.
 
 ```powershell
 flutter pub get --enforce-lockfile
-flutter build appbundle --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL"
-flutter build apk --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL"
+flutter build appbundle --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL" "--dart-define=MBOS_LICENCE_PUBLIC_KEY=$env:MBOS_LICENCE_PUBLIC_KEY"
+flutter build apk --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL" "--dart-define=MBOS_LICENCE_PUBLIC_KEY=$env:MBOS_LICENCE_PUBLIC_KEY"
 ./tool/release/verify-android.ps1 `
   -Apk build/app/outputs/flutter-apk/app-release.apk `
   -Bundle build/app/outputs/bundle/release/app-release.aab
@@ -62,7 +66,7 @@ key provider using the Windows certificate store, make the approved signing key
 available in the current user store and run the local script on that runner.
 
 ```powershell
-flutter build windows --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL"
+flutter build windows --release "--dart-define=MBOS_SERVER_URL=$env:MBOS_SERVER_URL" "--dart-define=MBOS_LICENCE_PUBLIC_KEY=$env:MBOS_LICENCE_PUBLIC_KEY"
 ./tool/release/sign-windows.ps1 `
   -Executable build/windows/x64/runner/Release/mini_business_os.exe
 ```

@@ -1,8 +1,13 @@
 import 'package:get_it/get_it.dart';
+
 import '../../app/theme_cubit.dart';
+import '../config/licence_config.dart';
 import '../config/server_config.dart';
 import '../database/app_database.dart';
+import '../../features/activation/data/services/device_licence_store_impl.dart';
 import '../../features/activation/data/services/http_activation_client.dart';
+import '../../features/activation/domain/models/device_licence.dart';
+import '../../features/activation/domain/services/device_licence_store.dart';
 import '../../features/auth/data/services/local_posting_authorizer.dart';
 import '../../features/auth/data/services/local_posting_approvals.dart';
 import '../posting/posting_gateway.dart';
@@ -86,7 +91,10 @@ import '../../features/owner/presentation/cubit/decision_inbox_cubit.dart';
 final getIt = GetIt.instance;
 
 /// Initializes dependency injection for the entire application.
-Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinCredentials}) async {
+Future<void> setupInjection({
+  AppDatabase? testDb,
+  StaffPinCredentials? staffPinCredentials,
+}) async {
   final pinCredentials = staffPinCredentials ?? StaffPinCredentials();
   if (getIt.isRegistered<OwnerPulseCubit>()) {
     await getIt.unregister<OwnerPulseCubit>();
@@ -260,27 +268,53 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   // Register local SQLite database
   getIt.registerLazySingleton<AppDatabase>(() => testDb ?? AppDatabase());
 
+  // Device licence credentials: loaded once so sync auth headers and the
+  // posting authorizer share the cached licence/device token. Test widgets
+  // keep credentials in memory instead of touching the platform keystore.
+  final DeviceLicenceStore licenceStore = testDb != null
+      ? InMemoryDeviceLicenceStore()
+      : SecureDeviceLicenceStore();
+  await licenceStore.load();
+  final licencePublicKey = configuredLicencePublicKey();
+  final DeviceLicenceVerifier? licenceVerifier = licencePublicKey == null
+      ? null
+      : DeviceLicenceVerifier(licencePublicKey);
+
   // App appearance (theme mode persisted on device)
   getIt.registerLazySingleton<ThemeCubit>(
     () => ThemeCubit(storage: SecureThemeModeStorage()),
   );
-  getIt.registerLazySingleton<LocalPostingApprovals>(() => LocalPostingApprovals(
-    getIt<AppDatabase>(), getIt<StaffAuthService>(), getIt<PolicyRepository>(),
-  ));
+  getIt.registerLazySingleton<LocalPostingApprovals>(
+    () => LocalPostingApprovals(
+      getIt<AppDatabase>(),
+      getIt<StaffAuthService>(),
+      getIt<PolicyRepository>(),
+    ),
+  );
   getIt.registerLazySingleton<LocalPostingAuthorizer>(
-    () => LocalPostingAuthorizer(getIt<AppDatabase>(), getIt<StaffAuthService>(), getIt<LocalPostingApprovals>()),
+    () => LocalPostingAuthorizer(
+      getIt<AppDatabase>(),
+      getIt<StaffAuthService>(),
+      getIt<LocalPostingApprovals>(),
+      licenceStore: licenceStore,
+      licenceVerifier: licenceVerifier,
+    ),
   );
   getIt.registerLazySingleton<PostingGateway>(
     () => PostingGateway(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
   );
   getIt.registerLazySingleton<InvoiceRevisionRepository>(
     () => InvoiceRevisionRepositoryImpl(
-      getIt<AppDatabase>(), getIt<PostingGateway>(), getIt<LocalPostingAuthorizer>(),
+      getIt<AppDatabase>(),
+      getIt<PostingGateway>(),
+      getIt<LocalPostingAuthorizer>(),
     ),
   );
   getIt.registerLazySingleton<HistoricalReturnCreditReconciliation>(
     () => HistoricalReturnCreditReconciliation(
-      getIt<AppDatabase>(), getIt<PostingGateway>(), getIt<LocalPostingAuthorizer>(),
+      getIt<AppDatabase>(),
+      getIt<PostingGateway>(),
+      getIt<LocalPostingAuthorizer>(),
     ),
   );
 
@@ -289,7 +323,11 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
     () => ActivationRepositoryImpl(
       getIt<AppDatabase>(),
       credentials: pinCredentials,
-      client: isServerConfigured ? HttpActivationClient(baseUrl: serverBaseUrl) : null,
+      client: isServerConfigured
+          ? HttpActivationClient(baseUrl: serverBaseUrl)
+          : null,
+      licenceStore: licenceStore,
+      licenceVerifier: licenceVerifier,
     ),
   );
   getIt.registerFactory<ActivationCubit>(
@@ -310,7 +348,9 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   );
   getIt.registerLazySingleton<StockCountRepository>(
     () => StockCountRepositoryImpl(
-      getIt<AppDatabase>(), getIt<StaffAuthService>(), getIt<InventoryRepository>(),
+      getIt<AppDatabase>(),
+      getIt<StaffAuthService>(),
+      getIt<InventoryRepository>(),
       postingGateway: getIt<PostingGateway>(),
     ),
   );
@@ -328,7 +368,10 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Sales & POS Engine
   getIt.registerLazySingleton<SaleRepository>(
-    () => SaleRepositoryImpl(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
+    () => SaleRepositoryImpl(
+      getIt<AppDatabase>(),
+      getIt<LocalPostingAuthorizer>(),
+    ),
   );
   getIt.registerFactory<PosCubit>(
     () => PosCubit(
@@ -339,9 +382,7 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
       staffAuth: getIt<StaffAuthService>(),
     ),
   );
-  getIt.registerFactory<SalesCubit>(
-    () => SalesCubit(getIt<SaleRepository>()),
-  );
+  getIt.registerFactory<SalesCubit>(() => SalesCubit(getIt<SaleRepository>()));
 
   // Feature: Purchases & Supplier Invoicing
   getIt.registerLazySingleton<PurchaseRepository>(
@@ -369,10 +410,14 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Expenses ("صرفت")
   getIt.registerLazySingleton<ExpenseRepository>(
-    () => ExpenseRepositoryImpl(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
+    () => ExpenseRepositoryImpl(
+      getIt<AppDatabase>(),
+      getIt<LocalPostingAuthorizer>(),
+    ),
   );
   getIt.registerFactory<ExpenseFormCubit>(
-    () => ExpenseFormCubit(getIt<ExpenseRepository>(), getIt<PartyRepository>()),
+    () =>
+        ExpenseFormCubit(getIt<ExpenseRepository>(), getIt<PartyRepository>()),
   );
   getIt.registerFactory<ExpensesListCubit>(
     () => ExpensesListCubit(getIt<ExpenseRepository>()),
@@ -380,15 +425,20 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
 
   // Feature: Shifts & Reconciliation
   getIt.registerLazySingleton<ShiftRepository>(
-    () => ShiftRepositoryImpl(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
+    () => ShiftRepositoryImpl(
+      getIt<AppDatabase>(),
+      getIt<LocalPostingAuthorizer>(),
+    ),
   );
-  getIt.registerFactory<ShiftCubit>(
-    () => ShiftCubit(getIt<ShiftRepository>()),
-  );
+  getIt.registerFactory<ShiftCubit>(() => ShiftCubit(getIt<ShiftRepository>()));
 
   // Feature: Returns, Exchanges & Cancellations
   getIt.registerLazySingleton<ReturnRepository>(
-    () => ReturnRepositoryImpl(getIt<AppDatabase>(), getIt<SaleRepository>(), getIt<LocalPostingAuthorizer>()),
+    () => ReturnRepositoryImpl(
+      getIt<AppDatabase>(),
+      getIt<SaleRepository>(),
+      getIt<LocalPostingAuthorizer>(),
+    ),
   );
   getIt.registerFactory<ReturnCubit>(
     () => ReturnCubit(
@@ -412,7 +462,9 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
   // Feature: Roles, Staff Permissions & Approval Engine
   getIt.registerLazySingleton<StaffRepository>(
     () => StaffRepositoryImpl.forActiveDevice(
-      getIt<AppDatabase>(), () => getIt<StaffAuthService>().activeSession, credentials: pinCredentials,
+      getIt<AppDatabase>(),
+      () => getIt<StaffAuthService>().activeSession,
+      credentials: pinCredentials,
     ),
   );
   getIt.registerLazySingleton<PolicyRepository>(
@@ -493,9 +545,19 @@ Future<void> setupInjection({AppDatabase? testDb, StaffPinCredentials? staffPinC
       // The real client is wired only when the build carries a server URL;
       // unprovisioned builds keep local-only operation.
       isServerConfigured
-          ? ServerCloudSyncClient(baseUrl: serverBaseUrl)
+          ? ServerCloudSyncClient(
+              baseUrl: serverBaseUrl,
+              authHeaders: () {
+                final token = licenceStore.cached?.deviceToken;
+                return token == null || token.isEmpty
+                    ? const <String, String>{}
+                    : {'Authorization': 'Bearer $token'};
+              },
+            )
           : null,
       getIt<ConnectivityService>(),
+      licenceStore: licenceStore,
+      licenceVerifier: licenceVerifier,
     ),
   );
   getIt.registerFactoryParam<SyncCubit, String?, String?>(

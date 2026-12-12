@@ -11,10 +11,13 @@ import '../../../auth/data/repositories/staff_repository_impl.dart';
 import '../../../auth/data/services/staff_pin_credentials.dart';
 import '../../../auth/domain/models/user_role.dart';
 import '../../domain/models/activation_payload.dart';
+import '../../domain/models/activation_registration.dart';
 import '../../domain/models/activation_request.dart';
 import '../../domain/models/business_preset.dart';
+import '../../domain/models/device_licence.dart';
 import '../../domain/repositories/activation_repository.dart';
 import '../../domain/services/activation_client.dart';
+import '../../domain/services/device_licence_store.dart';
 
 class ActivationRepositoryImpl implements ActivationRepository {
   final AppDatabase _db;
@@ -32,6 +35,16 @@ class ActivationRepositoryImpl implements ActivationRepository {
   /// the application support directory.
   final Future<String> Function()? _deviceFingerprint;
 
+  /// Secure store for the signed licence and device token. Wired in
+  /// production; null keeps the legacy entitlement-only behaviour (used by
+  /// tests driving fake clients).
+  final DeviceLicenceStore? _licenceStore;
+
+  /// Verifies licence signatures when the build carries the gateway public
+  /// key. When configured, a server response without a valid licence is
+  /// refused outright.
+  final DeviceLicenceVerifier? _licenceVerifier;
+
   ActivationRepositoryImpl(
     this._db, {
     Uuid? uuid,
@@ -39,6 +52,8 @@ class ActivationRepositoryImpl implements ActivationRepository {
     this._client,
     this._deviceFingerprint,
     this.mode = buildActivationMode,
+    this._licenceStore,
+    this._licenceVerifier,
   }) : _uuid = uuid ?? const Uuid();
 
   bool get _allowsDemo => buildActivationMode.allowsDemo && mode.allowsDemo;
@@ -217,84 +232,131 @@ class ActivationRepositoryImpl implements ActivationRepository {
         platform: _resolvePlatform(),
       ),
     );
+    // Verify the signed licence before persisting anything: a build with a
+    // configured public key refuses responses that carry no valid licence.
+    // The credentials are stored first so a failed database transaction can
+    // simply clear them again instead of orphaning an activated device.
+    final credentials = _resolveCredentials(registration);
+    if (credentials != null) await _licenceStore?.save(credentials);
     final now = DateTime.now();
-    await _db.transaction(() async {
-      if (await getActiveDevice() != null) {
-        throw StateError('هذا الجهاز مفعّل بالفعل');
-      }
-      await _db
-          .into(_db.merchants)
-          .insert(
-            MerchantsCompanion.insert(
-              id: registration.merchantId,
-              merchantCode: registration.merchantCode,
-              businessName: registration.businessName,
-              businessPreset: registration.businessPresetCode,
-              currency: const Value('EGP'),
-              createdAt: Value(now),
-              syncStatus: const Value('pending'),
-            ),
-          );
-
-      await _db
-          .into(_db.branches)
-          .insert(
-            BranchesCompanion.insert(
-              id: registration.branchId,
-              merchantId: registration.merchantId,
-              branchCode: registration.branchCode,
-              name: registration.branchName,
-              status: const Value('active'),
-              createdAt: Value(now),
-            ),
-          );
-
-      await _db
-          .into(_db.devices)
-          .insert(
-            DevicesCompanion.insert(
-              id: registration.deviceId,
-              merchantId: registration.merchantId,
-              branchId: Value(registration.branchId),
-              deviceName: deviceName,
-              platform: _resolvePlatform(),
-              isActive: const Value(true),
-              activatedAt: Value(now),
-            ),
-          );
-
-      final owner =
-          await StaffRepositoryImpl(
-            _db,
-            uuid: _uuid,
-            credentials: _credentials,
-          ).createStaffMember(
-            merchantId: registration.merchantId,
-            branchId: registration.branchId,
-            name: 'المالك الأساسي',
-            role: UserRole.owner,
-            pin: ownerPin,
-          );
-
-      await _db
-          .into(_db.auditLogs)
-          .insert(
-            AuditLogsCompanion.insert(
-              id: _uuid.v4(),
-              merchantId: registration.merchantId,
-              branchId: Value(registration.branchId),
-              userId: Value(owner.id),
-              action: 'device_activated',
-              entityType: 'device',
-              entityId: registration.deviceId,
-              detailsJson: Value(
-                '{"mode":"production","writer_id":"${registration.writerId}",'
-                '"entitlement_expires_at":"${registration.entitlementExpiresAt.toIso8601String()}"}',
+    try {
+      await _db.transaction(() async {
+        if (await getActiveDevice() != null) {
+          throw StateError('هذا الجهاز مفعّل بالفعل');
+        }
+        await _db
+            .into(_db.merchants)
+            .insert(
+              MerchantsCompanion.insert(
+                id: registration.merchantId,
+                merchantCode: registration.merchantCode,
+                businessName: registration.businessName,
+                businessPreset: registration.businessPresetCode,
+                currency: const Value('EGP'),
+                createdAt: Value(now),
+                syncStatus: const Value('pending'),
               ),
-              createdAt: Value(now),
-            ),
-          );
-    });
+            );
+
+        await _db
+            .into(_db.branches)
+            .insert(
+              BranchesCompanion.insert(
+                id: registration.branchId,
+                merchantId: registration.merchantId,
+                branchCode: registration.branchCode,
+                name: registration.branchName,
+                status: const Value('active'),
+                createdAt: Value(now),
+              ),
+            );
+
+        await _db
+            .into(_db.devices)
+            .insert(
+              DevicesCompanion.insert(
+                id: registration.deviceId,
+                merchantId: registration.merchantId,
+                branchId: Value(registration.branchId),
+                deviceName: deviceName,
+                platform: _resolvePlatform(),
+                isActive: const Value(true),
+                activatedAt: Value(now),
+              ),
+            );
+
+        final owner =
+            await StaffRepositoryImpl(
+              _db,
+              uuid: _uuid,
+              credentials: _credentials,
+            ).createStaffMember(
+              merchantId: registration.merchantId,
+              branchId: registration.branchId,
+              name: 'المالك الأساسي',
+              role: UserRole.owner,
+              pin: ownerPin,
+            );
+
+        await _db
+            .into(_db.auditLogs)
+            .insert(
+              AuditLogsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: registration.merchantId,
+                branchId: Value(registration.branchId),
+                userId: Value(owner.id),
+                action: 'device_activated',
+                entityType: 'device',
+                entityId: registration.deviceId,
+                detailsJson: Value(
+                  '{"mode":"production","writer_id":"${registration.writerId}",'
+                  '"entitlement_expires_at":"${registration.entitlementExpiresAt.toIso8601String()}"}',
+                ),
+                createdAt: Value(now),
+              ),
+            );
+      });
+    } catch (_) {
+      if (credentials != null) await _licenceStore?.clear();
+      rethrow;
+    }
+  }
+
+  /// Verifies the licence carried by [registration] and binds it to the
+  /// registered identities. Returns the credentials to persist, or null for
+  /// legacy server responses without a licence when no verifier is
+  /// configured.
+  StoredDeviceCredentials? _resolveCredentials(
+    ActivationRegistration registration,
+  ) {
+    final token = registration.licenceToken;
+    final verifier = _licenceVerifier;
+    if (token == null || token.isEmpty) {
+      if (verifier != null) {
+        throw const FormatException('server licence is missing');
+      }
+      return null;
+    }
+    final licence = verifier != null
+        ? verifier.verify(token)
+        : DeviceLicence.parse(token);
+    if (licence.merchantId != registration.merchantId ||
+        licence.branchId != registration.branchId ||
+        licence.deviceId != registration.deviceId ||
+        licence.writerId != registration.writerId ||
+        (registration.writerEpoch != null &&
+            licence.writerEpoch != registration.writerEpoch)) {
+      throw const FormatException('licence does not match the registration');
+    }
+    if (licence.writerEpoch <= 0) {
+      throw const FormatException('licence writer epoch is invalid');
+    }
+    return StoredDeviceCredentials(
+      licenceToken: token,
+      deviceToken: registration.deviceToken,
+      production: true,
+    );
   }
 
   Future<String> _resolveDeviceFingerprint() async {

@@ -19,13 +19,21 @@ major_version = 15
 enabled = true
 port = 54323
 
-[inbucket]
+[local_smtp]
 enabled = true
 port = 54324
 
 [auth]
-enabled = false
+# Operator admin login (the gateway verifies these sessions for /admin).
+# Enable MFA (TOTP) for operator users in the hosted dashboard and set
+# ADMIN_REQUIRE_MFA=true on the gateway function.
+enabled = true
 site_url = "http://localhost:3000"
 
 [storage]
 enabled = false
+
+[functions.gateway]
+# The gateway verifies device tokens and operator sessions itself; the
+# platform JWT check would reject device tokens before they reach it.
+verify_jwt = false

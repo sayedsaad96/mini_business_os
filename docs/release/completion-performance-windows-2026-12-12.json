@@ -1,0 +1,261 @@
+{
+  "fixture": {
+    "branches": 2,
+    "products": 10000,
+    "sales": 100000,
+    "sale_items": 100000
+  },
+  "environment": {
+    "platform": "windows",
+    "os_version": "\"Windows 10 Pro\" 10.0 (Build 26300)",
+    "dart_version": "3.14.0 (stable) (Wed Nov 4 16:28:39 2026 -0800) on \"windows_x64\"",
+    "device": "local-windows",
+    "app_version": "95eedfd-plus-working-tree",
+    "run_label": "completion-verification-2026-12-12"
+  },
+  "warmups": 3,
+  "rss_bytes_after_measurements": 301264896,
+  "pos_rendered_catalog_open": {
+    "unit": "microseconds",
+    "samples": [
+      287171,
+      283851,
+      286657,
+      267138,
+      268443,
+      252217,
+      250785,
+      254341,
+      282885,
+      283386,
+      267463,
+      265575,
+      251577,
+      254976,
+      253529,
+      256116,
+      269667,
+      268719,
+      250792,
+      250130,
+      250944,
+      249011,
+      249443,
+      248559,
+      251806,
+      253356,
+      285084,
+      252635,
+      251356,
+      267529
+    ],
+    "median": 254658.5,
+    "p95": 286657
+  },
+  "pos_cubit_startup": {
+    "unit": "microseconds",
+    "samples": [
+      4245,
+      4109,
+      6349,
+      4388,
+      4477,
+      4955,
+      4385,
+      4275,
+      5270,
+      5263,
+      4478,
+      4429,
+      6527,
+      4589,
+      4473,
+      4822,
+      5422,
+      6195,
+      6282,
+      6294,
+      6448,
+      7121,
+      6997,
+      6544,
+      6327,
+      5732,
+      6194,
+      6192,
+      5868,
+      5506
+    ],
+    "median": 5464.0,
+    "p95": 6997
+  },
+  "pos_cubit_catalog_search": {
+    "unit": "microseconds",
+    "samples": [
+      93425,
+      93201,
+      92074,
+      99631,
+      85976,
+      93969,
+      87442,
+      77397,
+      79115,
+      77949,
+      76796,
+      76073,
+      74521,
+      71741,
+      73903,
+      75968,
+      68578,
+      73762,
+      80142,
+      84251,
+      77069,
+      74232,
+      80636,
+      83889,
+      66906,
+      77037,
+      77849,
+      79161,
+      83292,
+      76051
+    ],
+    "median": 77899.0,
+    "p95": 93969
+  },
+  "sales_report_smaller_window": {
+    "unit": "microseconds",
+    "samples": [
+      74651,
+      70814,
+      79655,
+      64348,
+      79666,
+      70797,
+      76356,
+      63803,
+      65234,
+      67296,
+      67697,
+      73782,
+      69532,
+      72141,
+      62646,
+      61169,
+      69447,
+      67148,
+      64241,
+      69495,
+      63201,
+      65109,
+      71338,
+      62642,
+      61165,
+      58642,
+      65189,
+      75780,
+      81947,
+      64428
+    ],
+    "median": 67496.5,
+    "p95": 79666
+  },
+  "sales_report": {
+    "unit": "microseconds",
+    "samples": [
+      149938,
+      170830,
+      152336,
+      160651,
+      150636,
+      157885,
+      147841,
+      153743,
+      165765,
+      146052,
+      161757,
+      136378,
+      131363,
+      136590,
+      135632,
+      130371,
+      132768,
+      147466,
+      139782,
+      137682,
+      139274,
+      142886,
+      142066,
+      138464,
+      152526,
+      151036,
+      160305,
+      151877,
+      153829,
+      151567
+    ],
+    "median": 148889.5,
+    "p95": 165765
+  },
+  "query_plans": {
+    "sales_scope": [
+      {
+        "id": 3,
+        "parent": 0,
+        "notused": 49,
+        "detail": "SEARCH sales USING INDEX sales_scope_date (merchant_id=? AND branch_id=? AND created_at>? AND created_at<?)"
+      }
+    ],
+    "sale_items_join": [
+      {
+        "id": 5,
+        "parent": 0,
+        "notused": 49,
+        "detail": "SEARCH sales USING INDEX sales_scope_date (merchant_id=? AND branch_id=? AND created_at>? AND created_at<?)"
+      },
+      {
+        "id": 13,
+        "parent": 0,
+        "notused": 61,
+        "detail": "SEARCH sale_items USING INDEX sale_items_sale (sale_id=?)"
+      }
+    ],
+    "sale_items_subquery": [
+      {
+        "id": 4,
+        "parent": 0,
+        "notused": 107,
+        "detail": "SEARCH sale_items USING INDEX sale_items_sale (sale_id=?)"
+      },
+      {
+        "id": 8,
+        "parent": 0,
+        "notused": 0,
+        "detail": "LIST SUBQUERY 1"
+      },
+      {
+        "id": 11,
+        "parent": 8,
+        "notused": 49,
+        "detail": "SEARCH sales USING INDEX sales_scope_date (merchant_id=? AND branch_id=? AND created_at>? AND created_at<?)"
+      },
+      {
+        "id": 61,
+        "parent": 0,
+        "notused": 0,
+        "detail": "USE TEMP B-TREE FOR ORDER BY"
+      }
+    ],
+    "products_scope": [
+      {
+        "id": 3,
+        "parent": 0,
+        "notused": 61,
+        "detail": "SEARCH products USING INDEX products_catalog_scope (merchant_id=? AND branch_id=?)"
+      }
+    ]
+  }
+}
