@@ -125,6 +125,11 @@ jobs:
         run: supabase start
       - name: Run pgTAP database tests
         run: supabase test db
+      - name: Test the 0005 to 0006 upgrade path
+        run: |
+          supabase db reset --last 1
+          supabase migration up
+          supabase test db
       - name: Stop local Supabase
         if: always()
         run: supabase stop --no-backup
