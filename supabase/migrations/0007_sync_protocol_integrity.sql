@@ -96,12 +96,21 @@ begin
   end if;
   if jsonb_typeof(p_value) = 'object' then
     -- Drift serialises row payloads with camelCase keys while protocol
-    -- envelopes use snake_case; accept both and ignore absent/null values.
-    v_scope := coalesce(p_value ->> 'merchant_id', p_value ->> 'merchantId');
+    -- envelopes use snake_case; check both keys independently so an extra
+    -- foreign alias cannot hide behind a correct one.
+    v_scope := p_value ->> 'merchant_id';
     if v_scope is not null and v_scope <> p_merchant then
       return true;
     end if;
-    v_scope := coalesce(p_value ->> 'branch_id', p_value ->> 'branchId');
+    v_scope := p_value ->> 'merchantId';
+    if v_scope is not null and v_scope <> p_merchant then
+      return true;
+    end if;
+    v_scope := p_value ->> 'branch_id';
+    if v_scope is not null and v_scope <> p_branch then
+      return true;
+    end if;
+    v_scope := p_value ->> 'branchId';
     if v_scope is not null and v_scope <> p_branch then
       return true;
     end if;
