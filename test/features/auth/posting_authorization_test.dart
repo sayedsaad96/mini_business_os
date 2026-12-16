@@ -618,7 +618,9 @@ void main() {
     expect(source.remainingAmount, const Money(0));
     expect((await db.select(db.customers).getSingle()).currentBalance, 0);
     expect((await db.select(db.payments).getSingle()).amount, 2000);
-    expect(await db.select(db.postingReceipts).get(), hasLength(1));
+    final exchangeReceipts = (await db.select(db.postingReceipts).get())
+        .where((receipt) => receipt.action == saleExchangeAction);
+    expect(exchangeReceipts, hasLength(1));
     await expectLater(
       getIt<ReturnRepository>().cancelSaleInvoice(
         saleId: 'replacement',
@@ -655,10 +657,9 @@ void main() {
     await cancel(approvalId: approvalId);
     await cancel(approvalId: approvalId);
     expect((await db.select(db.sales).getSingle()).status, 'cancelled');
-    expect(
-      (await db.select(db.postingReceipts).getSingle()).action,
-      saleVoidAction,
-    );
+    final voidReceipts = (await db.select(db.postingReceipts).get())
+        .where((receipt) => receipt.action == saleVoidAction);
+    expect(voidReceipts, hasLength(1));
     expect((await db.select(db.customers).getSingle()).currentBalance, 0);
   });
 
@@ -4255,7 +4256,7 @@ void main() {
     final sync = await db.select(db.syncOutbox).get();
     expect(
       sync.map((event) => event.entityType),
-      containsAll(['approval_request', 'sale']),
+      containsAll(['approval_request', 'posting_bundle']),
     );
   });
 

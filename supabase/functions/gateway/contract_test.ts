@@ -80,6 +80,17 @@ Deno.test("health without a device token advertises no capabilities", async () =
   assert.deepEqual(body.capabilities, []);
 });
 
+Deno.test("health with a device token advertises scoped pulls", async () => {
+  const token = await issueDeviceToken(deviceClaims);
+  const response = await handleRequest(request("/sync/health", {
+    headers: { Authorization: `Bearer ${token}` },
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.ok(body.capabilities.includes("posting_bundles_v2"));
+  assert.ok(body.capabilities.includes("sync_scope_v1"));
+});
+
 Deno.test("admin routes refuse anonymous callers", async () => {
   const response = await handleRequest(request("/admin/merchants"));
   assert.equal(response.status, 401);
@@ -104,6 +115,41 @@ Deno.test("a token cannot read a branch outside its claim", async () => {
     { headers: { Authorization: `Bearer ${token}` } },
   ));
   assert.equal(response.status, 403);
+});
+
+Deno.test("only control and posting pull scopes are accepted", async () => {
+  const token = await issueDeviceToken(deviceClaims);
+  const response = await handleRequest(request(
+    `/sync/delta?merchant_id=${deviceClaims.merchant_id}` +
+      `&branch_id=${deviceClaims.branch_id}&scope=legacy`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  ));
+  assert.equal(response.status, 400);
+});
+
+Deno.test("an event id that disagrees with its payload is refused", async () => {
+  const token = await issueDeviceToken(deviceClaims);
+  const response = await handleRequest(request("/sync/push", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      events: [{
+        id: "66666666-6666-6666-6666-666666666666",
+        entity_type: "posting_bundle",
+        payload: {
+          event_id: "77777777-7777-7777-7777-777777777777",
+          merchant_id: deviceClaims.merchant_id,
+          branch_id: deviceClaims.branch_id,
+          device_id: deviceClaims.device_id,
+          writer_epoch: deviceClaims.writer_epoch,
+        },
+      }],
+    }),
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.results[0].ok, false);
+  assert.equal(body.results[0].error_code, "event_id_mismatch");
 });
 
 Deno.test("legacy events are refused without being treated as bundles", async () => {
@@ -131,6 +177,7 @@ Deno.test("a bundle from another device scope is refused", async () => {
         id: "event-2",
         entity_type: "posting_bundle",
         payload: {
+          event_id: "event-2",
           merchant_id: deviceClaims.merchant_id,
           branch_id: deviceClaims.branch_id,
           device_id: "55555555-5555-5555-5555-555555555555",
@@ -142,6 +189,7 @@ Deno.test("a bundle from another device scope is refused", async () => {
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.results[0].ok, false);
+  assert.equal(body.results[0].error_code, "scope_mismatch");
   assert.match(String(body.results[0].error), /scope does not match/);
 });
 

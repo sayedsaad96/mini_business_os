@@ -10,6 +10,7 @@ import '../../../activation/domain/services/device_licence_store.dart';
 import '../../domain/models/sync_event.dart';
 import '../../domain/models/sync_remote_update.dart';
 import '../../domain/models/sync_result.dart';
+import '../../domain/models/sync_scope.dart';
 import '../../domain/repositories/sync_repository.dart';
 import '../../domain/services/cloud_sync_client.dart';
 import '../services/connectivity_service.dart';
@@ -24,6 +25,21 @@ class SyncRepositoryImpl implements SyncRepository {
   static const _unfinishedStatuses = ['pending', 'syncing', 'failed'];
   static const _unconfirmedPush = 'تعذّر تأكيد استلام العمليات المرسلة.';
   static const _eventRejected = 'لم يؤكد الخادم استلام هذه العملية.';
+
+  /// Rejections that cannot become valid by retrying the same event.
+  static const _permanentRejections = {
+    'identity_incomplete',
+    'unsupported_schema_version',
+    'writer_scope_invalid',
+    'payload_hash_mismatch',
+    'effects_invalid',
+    'scope_mismatch',
+    'transaction_mismatch',
+    'event_identity_conflict',
+    'sequence_conflict',
+    'invalid_bundle',
+    'event_id_mismatch',
+  };
 
   SyncRepositoryImpl(
     this._db,
@@ -242,41 +258,84 @@ class SyncRepositoryImpl implements SyncRepository {
   ) async {
     final pushed = pushOutcome.successfulEventIds.length;
     final failed = pushOutcome.failedEventErrors.length;
+
+    // Reconnect order: owner decisions and access changes are applied before
+    // anything else. Posting history has its own cursor and never replays the
+    // branch's own committed bundles into the local ledger.
+    final control = await _pullScope(
+      client,
+      merchantId,
+      branchId,
+      SyncScope.control,
+    );
+    if (control.error != null) {
+      return _session(pushed: pushed, failed: failed, error: control.error);
+    }
+    final posting = await _pullScope(
+      client,
+      merchantId,
+      branchId,
+      SyncScope.posting,
+    );
+    return _session(
+      pushed: pushed,
+      failed: failed,
+      pulled: control.applied,
+      error: posting.error,
+    );
+  }
+
+  Future<({int applied, String? error})> _pullScope(
+    CloudSyncClient client,
+    String merchantId,
+    String? branchId,
+    SyncScope scope,
+  ) async {
     try {
       final delta = await client.pullDelta(
         merchantId: merchantId,
         branchId: branchId,
-        after: await _readPullCursor(merchantId, branchId),
+        after: await _readPullCursor(merchantId, branchId, scope),
+        scope: scope,
       );
-      // The server-issued cursor is persisted in the same transaction as the
-      // applied batch, so a failed application re-delivers the same updates.
-      final pulled = await _db.transaction(() async {
-        var applied = 0;
-        for (final update in delta.updates) {
-          applied += await _applyRemoteUpdate(update, merchantId, branchId);
+      // The page is applied and its cursor stored in one local transaction:
+      // a crash either replays the same idempotent page or keeps the old
+      // cursor, never a half-applied batch with an advanced pointer.
+      final applied = await _db.transaction(() async {
+        var count = 0;
+        if (scope == SyncScope.control) {
+          for (final update in delta.updates) {
+            count += await _applyRemoteUpdate(update, merchantId, branchId);
+          }
         }
-        await _savePullCursor(merchantId, branchId, delta.nextCursor);
-        return applied;
+        await _savePullCursor(merchantId, branchId, scope, delta.nextCursor);
+        return count;
       });
-      return _session(pushed: pushed, failed: failed, pulled: pulled);
+      return (applied: applied, error: null);
     } catch (_) {
-      return _session(
-        pushed: pushed,
-        failed: failed,
-        error: 'تعذّر تطبيق تحديثات المزامنة الواردة.',
+      return (
+        applied: 0,
+        error: scope == SyncScope.control
+            ? 'تعذّر تطبيق تحديثات المزامنة الواردة.'
+            : 'تعذّر تحديث مؤشر حزم الترحيل.',
       );
     }
   }
 
-  String _pullScopeKey(String? branchId) => branchId ?? '';
+  String _pullScopeKey(SyncScope scope, String? branchId) =>
+      '${scope.wireValue}:${branchId ?? ''}';
 
-  Future<String?> _readPullCursor(String merchantId, String? branchId) async {
+  Future<String?> _readPullCursor(
+    String merchantId,
+    String? branchId,
+    SyncScope scope,
+  ) async {
     final row =
         await (_db.select(_db.syncPullCursors)
               ..where(
                 (tbl) =>
                     tbl.merchantId.equals(merchantId) &
-                    tbl.scopeKey.equals(_pullScopeKey(branchId)),
+                    tbl.scopeKey.equals(_pullScopeKey(scope, branchId)),
               )
               ..limit(1))
             .getSingleOrNull();
@@ -286,9 +345,10 @@ class SyncRepositoryImpl implements SyncRepository {
   Future<void> _savePullCursor(
     String merchantId,
     String? branchId,
+    SyncScope scope,
     String? cursorToken,
   ) async {
-    final scopeKey = _pullScopeKey(branchId);
+    final scopeKey = _pullScopeKey(scope, branchId);
     if (cursorToken == null) {
       // The server retired its cursor for this scope; restart from the
       // beginning on the next pull.
@@ -417,14 +477,18 @@ class SyncRepositoryImpl implements SyncRepository {
 
     for (final entry in entries) {
       if (!result.failedEventErrors.containsKey(entry.id)) continue;
+      final error = result.failedEventErrors[entry.id] ?? _eventRejected;
       final retries = entry.retryCount + 1;
+      final permanent = _permanentRejections.any(
+        (code) => error == code || error.startsWith('$code:'),
+      );
       await (_db.update(
         _db.syncOutbox,
       )..where((tbl) => tbl.id.equals(entry.id))).write(
         SyncOutboxCompanion(
-          status: Value(retries >= 5 ? 'failed' : 'pending'),
+          status: Value(permanent || retries >= 5 ? 'failed' : 'pending'),
           retryCount: Value(retries),
-          lastError: const Value(_eventRejected),
+          lastError: Value(error),
         ),
       );
     }
@@ -453,10 +517,16 @@ class SyncRepositoryImpl implements SyncRepository {
     switch ((update.entityType, update.action)) {
       case ('approval_request', 'approval'):
         final status = update.data['status'];
-        if (status is! String ||
-            (status != 'approvedLocally' && status != 'rejected')) {
+        const resolved = {
+          'approved',
+          'approvedLocally',
+          'emergencyOverride',
+          'rejected',
+        };
+        if (status is! String || !resolved.contains(status)) {
           throw const FormatException('Unsupported approval decision');
         }
+        final note = update.data['decision_notes'] ?? update.data['reason'];
         return (_db.update(_db.approvalRequests)..where(
               (row) =>
                   _scope(row.merchantId, row.branchId, merchantId, branchId) &
@@ -466,7 +536,7 @@ class SyncRepositoryImpl implements SyncRepository {
             .write(
               ApprovalRequestsCompanion(
                 status: Value(status),
-                reason: Value(update.data['decision_notes'] as String?),
+                reason: Value(note is String ? note : null),
                 resolvedAt: Value(update.timestamp),
               ),
             );
@@ -505,7 +575,19 @@ class SyncRepositoryImpl implements SyncRepository {
               ),
             );
 
+      // A posting/legacy bundle is committed history, never a local mutation.
+      // It advances the posting cursor without touching inventory, parties,
+      // cash, tax, document numbers or the outbox.
+      case ('posting_bundle', _):
+      case ('sale', 'insert'):
+      case ('sale', 'upsert'):
+      case ('sale', 'update'):
+        return Future.value(0);
+
       default:
+        if (update.action == 'upsert' && update.data['effects'] is Map) {
+          return Future.value(0);
+        }
         throw const FormatException('Unsupported sync update');
     }
   }
@@ -514,7 +596,7 @@ class SyncRepositoryImpl implements SyncRepository {
   Future<void> retryFailedEvents(String merchantId, {String? branchId}) =>
       _serialize(() async {
         await (_db.update(_db.syncOutbox)
-              ..where((_) => _legacyEventsInScope(merchantId, branchId))
+              ..where((_) => _outboxScope(merchantId, branchId))
               ..where((tbl) => tbl.status.equals('failed')))
             .write(
               const SyncOutboxCompanion(

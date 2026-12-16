@@ -8,17 +8,17 @@ import '../../domain/models/sync_delta.dart';
 import '../../domain/models/sync_event.dart';
 import '../../domain/models/sync_remote_update.dart';
 import '../../domain/models/sync_result.dart';
+import '../../domain/models/sync_scope.dart';
 import '../../domain/services/cloud_sync_client.dart';
 
 /// Injectable transport so contract tests can drive the server boundary
 /// without sockets. The default transport issues one HTTP request per call.
-typedef SyncTransport =
-    Future<Map<String, dynamic>> Function(
-      Uri uri, {
-      String method,
-      Map<String, String> headers,
-      Map<String, dynamic>? body,
-    });
+typedef SyncTransport = Future<Map<String, dynamic>> Function(
+  Uri uri, {
+  String method,
+  Map<String, String> headers,
+  Map<String, dynamic>? body,
+});
 
 Future<Map<String, dynamic>> defaultSyncTransport(
   Uri uri, {
@@ -26,8 +26,7 @@ Future<Map<String, dynamic>> defaultSyncTransport(
   Map<String, String> headers = const {},
   Map<String, dynamic>? body,
 }) async {
-  final client = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 15);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
   try {
     final request = await client.openUrl(method, uri);
     request.headers.contentType = ContentType.json;
@@ -60,7 +59,10 @@ Future<Map<String, dynamic>> defaultSyncTransport(
 /// until the delta is exhausted, and the final cursor is returned for the
 /// caller to persist atomically with the applied batch.
 class ServerCloudSyncClient
-    implements CloudSyncClient, PostingBundleTransport, LicenceRefreshingClient {
+    implements
+        CloudSyncClient,
+        PostingBundleTransport,
+        LicenceRefreshingClient {
   ServerCloudSyncClient({
     required String baseUrl,
     SyncTransport? transport,
@@ -91,22 +93,31 @@ class ServerCloudSyncClient
   };
 
   @override
-  bool get supportsPostingBundles => _serverSupportsBundles && _hasBearer(_headers);
+  bool get supportsPostingBundles =>
+      _serverSupportsBundles && _hasBearer(_headers);
 
-  bool _hasBearer(Map<String, String> headers) => headers.entries.any((header) =>
-    header.key.toLowerCase() == HttpHeaders.authorizationHeader &&
-    header.value.startsWith('Bearer ') && header.value.substring(7).trim().isNotEmpty,
+  bool _hasBearer(Map<String, String> headers) => headers.entries.any(
+    (header) =>
+        header.key.toLowerCase() == HttpHeaders.authorizationHeader &&
+        header.value.startsWith('Bearer ') &&
+        header.value.substring(7).trim().isNotEmpty,
   );
 
   @override
   Future<bool> checkConnection() async {
     _serverSupportsBundles = false;
     final headers = _headers;
-    final response = await _transport(_endpoint('/sync/health'), headers: headers);
+    final response = await _transport(
+      _endpoint('/sync/health'),
+      headers: headers,
+    );
     final connected = response['ok'] == true || response['status'] != null;
     final capabilities = response['capabilities'];
-    _serverSupportsBundles = connected && _hasBearer(headers) &&
-        capabilities is List && capabilities.contains('posting_bundles_v2');
+    _serverSupportsBundles =
+        connected &&
+        _hasBearer(headers) &&
+        capabilities is List &&
+        capabilities.contains('posting_bundles_v2');
     return connected;
   }
 
@@ -137,7 +148,9 @@ class ServerCloudSyncClient
       final headers = _headers;
       if (batch.any((event) => event.entityType == postingBundleEntityType) &&
           (!_serverSupportsBundles || !_hasBearer(headers))) {
-        throw StateError('Authenticated posting bundle delivery is unavailable');
+        throw StateError(
+          'Authenticated posting bundle delivery is unavailable',
+        );
       }
       final response = await _transport(
         _endpoint('/sync/push'),
@@ -176,26 +189,38 @@ class ServerCloudSyncClient
       final id = entry['id'] as String?;
       final event = submitted[id];
       if (id == null || event == null || acknowledgedIds.contains(id)) {
-        throw const FormatException('sync acknowledgement does not match events');
+        throw const FormatException(
+          'sync acknowledgement does not match events',
+        );
       }
       acknowledgedIds.add(id);
       if (entry['ok'] == true) {
         if (event.entityType == postingBundleEntityType) {
           final hash = event.payload['payload_hash'];
-          if (hash is! String || hash.isEmpty || entry['payload_hash'] != hash) {
-            throw const FormatException('sync acknowledgement fingerprint does not match the bundle');
+          if (hash is! String ||
+              hash.isEmpty ||
+              entry['payload_hash'] != hash) {
+            throw const FormatException(
+              'sync acknowledgement fingerprint does not match the bundle',
+            );
           }
         }
         successful.add(id);
       } else {
         final error = entry['error'];
-        failed[id] = error is String && error.isNotEmpty
+        final code = entry['error_code'];
+        final message = error is String && error.isNotEmpty
             ? error
             : 'لم يؤكد الخادم استلام هذه العملية.';
+        failed[id] = code is String && code.isNotEmpty
+            ? '$code: $message'
+            : message;
       }
     }
     if (!acknowledgedIds.containsAll(submitted.keys)) {
-      throw const FormatException('sync acknowledgement is missing event outcomes');
+      throw const FormatException(
+        'sync acknowledgement is missing event outcomes',
+      );
     }
   }
 
@@ -204,6 +229,7 @@ class ServerCloudSyncClient
     required String merchantId,
     String? branchId,
     String? after,
+    SyncScope scope = SyncScope.control,
   }) async {
     final updates = <SyncRemoteUpdate>[];
     var cursor = after;
@@ -215,18 +241,24 @@ class ServerCloudSyncClient
           'merchant_id': merchantId,
           'branch_id': ?branchId,
           'after': ?cursor,
+          'scope': scope.wireValue,
         }),
         headers: _headers,
       );
+      final echoedScope = response['scope'];
+      if (echoedScope is String && echoedScope != scope.wireValue) {
+        throw const FormatException(
+          'sync delta scope does not match the request',
+        );
+      }
       final rawUpdates = response['updates'];
       if (rawUpdates is! List) {
         throw const FormatException('sync delta is missing updates');
       }
       updates.addAll(
         rawUpdates.map(
-          (raw) => SyncRemoteUpdate.fromJson(
-            Map<String, dynamic>.from(raw as Map),
-          ),
+          (raw) =>
+              SyncRemoteUpdate.fromJson(Map<String, dynamic>.from(raw as Map)),
         ),
       );
       nextCursor = response['next_cursor'] as String?;

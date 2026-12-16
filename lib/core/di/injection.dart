@@ -371,6 +371,7 @@ Future<void> setupInjection({
     () => SaleRepositoryImpl(
       getIt<AppDatabase>(),
       getIt<LocalPostingAuthorizer>(),
+      getIt<PostingGateway>(),
     ),
   );
   getIt.registerFactory<PosCubit>(

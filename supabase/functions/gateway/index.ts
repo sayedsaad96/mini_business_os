@@ -308,7 +308,7 @@ async function handleHealth(req: Request): Promise<Response> {
   let capabilities: string[] = [];
   try {
     await requireDevice(req, 30 * 24 * 60 * 60);
-    capabilities = ["posting_bundles_v2"];
+    capabilities = ["posting_bundles_v2", "sync_scope_v1"];
   } catch {
     capabilities = [];
   }
@@ -328,13 +328,28 @@ async function handlePush(req: Request): Promise<Response> {
       results.push({ id, ok: false, error: "legacy sync events are not accepted; posting bundles required" });
       continue;
     }
+    if (payload.event_id !== id) {
+      results.push({
+        id,
+        ok: false,
+        error_code: "event_id_mismatch",
+        error: "event id does not match payload.event_id",
+      });
+      continue;
+    }
     if (
       payload.merchant_id !== claims.merchant_id
       || payload.branch_id !== claims.branch_id
       || payload.device_id !== claims.device_id
       || Number(payload.writer_epoch) !== claims.writer_epoch
     ) {
-      results.push({ id, ok: false, error: "device token scope does not match the bundle" });
+      results.push({
+        id,
+        ok: false,
+        error_code: "scope_mismatch",
+        error: "device token scope does not match the bundle",
+        retryable: false,
+      });
       continue;
     }
     try {
@@ -344,7 +359,11 @@ async function handlePush(req: Request): Promise<Response> {
         ok: accepted.ok === true,
         payload_hash: accepted.payload_hash ?? payload.payload_hash,
         duplicate: accepted.duplicate === true,
-        ...(accepted.ok === true ? {} : { error: "لم يؤكد الخادم استلام هذه العملية." }),
+        ...(accepted.ok === true ? {} : {
+          error_code: accepted.error_code,
+          error: accepted.error ?? "لم يؤكد الخادم استلام هذه العملية.",
+          retryable: accepted.retryable === true,
+        }),
       });
     } catch (error) {
       results.push({ id, ok: false, error: error instanceof Error ? error.message : "push failed" });
@@ -360,10 +379,15 @@ async function handleDelta(req: Request, url: URL): Promise<Response> {
   if (merchantId !== claims.merchant_id || branchId !== claims.branch_id) {
     return errorResponse(403, "device token scope does not match the requested branch");
   }
+  const scope = url.searchParams.get("scope") ?? "posting";
+  if (scope !== "control" && scope !== "posting") {
+    return errorResponse(400, "unsupported sync scope");
+  }
   const delta = await rpc("pull_delta", {
     p_merchant: merchantId,
     p_branch: branchId,
     p_after: url.searchParams.get("after"),
+    p_scope: scope,
   }, "sync");
   return jsonResponse(delta);
 }

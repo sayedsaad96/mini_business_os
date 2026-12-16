@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/posting/posting_context.dart';
+import '../../../../core/posting/posting_gateway.dart';
 import '../../../parties/data/services/invoice_party_ledger.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../../parties/domain/models/party_transaction.dart';
@@ -29,7 +30,12 @@ class SaleRepositoryImpl implements SaleRepository {
 
   final CheckoutAuthorization _authorization;
 
-  SaleRepositoryImpl(this._db, this._authorization);
+  /// When wired, a checkout is committed as one versioned posting bundle with
+  /// its outbox record. The legacy path stays available for fixtures and for
+  /// repositories that run without a posting gateway.
+  final PostingGateway? _postingGateway;
+
+  SaleRepositoryImpl(this._db, this._authorization, [this._postingGateway]);
 
   @override
   Future<String> checkoutSale({
@@ -41,7 +47,41 @@ class SaleRepositoryImpl implements SaleRepository {
     final sessionId = _authorization.captureSession();
     final checkoutItems = List<SaleItem>.unmodifiable(items);
     final checkoutPayments = List<SalePayment>.unmodifiable(payments);
-    return await _db.transaction(() async {
+    final gateway = _postingGateway;
+    if (gateway != null) {
+      // The checkout row names the cashier and device, so bind them to the
+      // active session before the gateway resolves its own posting context.
+      await _authorization.authorizeCheckout(
+        merchantId: sale.merchantId,
+        branchId: sale.branchId,
+        sessionId: sessionId,
+        cashierId: sale.cashierId,
+        deviceId: sale.deviceId,
+      );
+      final (request: postingRequest, :taxQuote) = await SalePostingRequest(_db)
+          .build(
+            sale,
+            checkoutItems,
+            checkoutPayments,
+            sessionId: sessionId,
+            approvalId: approvalId,
+          );
+      final receipt = await gateway.post(postingRequest, (posting) async {
+        final effects = await _checkout(
+          sale,
+          checkoutItems,
+          checkoutPayments,
+          posting: posting,
+          sessionId: sessionId,
+          taxQuote: taxQuote,
+          approvalId: approvalId,
+          emitLegacyOutbox: false,
+        );
+        return PostingCommit(effectiveAt: sale.createdAt, effects: effects);
+      });
+      return receipt.transactionId;
+    }
+    return _db.transaction(() async {
       final posting = await _authorization.authorizeCheckout(
         merchantId: sale.merchantId,
         branchId: sale.branchId,
@@ -49,228 +89,322 @@ class SaleRepositoryImpl implements SaleRepository {
         cashierId: sale.cashierId,
         deviceId: sale.deviceId,
       );
-      final (request: postingRequest, :taxQuote) = await SalePostingRequest(_db).build(
-        sale, checkoutItems, checkoutPayments, sessionId: sessionId, approvalId: approvalId,
-      );
-      if (await _authorization.authorizeCheckoutRequest(postingRequest, posting)) {
+      final (request: postingRequest, :taxQuote) = await SalePostingRequest(_db)
+          .build(
+            sale,
+            checkoutItems,
+            checkoutPayments,
+            sessionId: sessionId,
+            approvalId: approvalId,
+          );
+      if (await _authorization.authorizeCheckoutRequest(
+        postingRequest,
+        posting,
+      )) {
         _authorization.verifyCurrentSession(posting);
         return sale.id;
       }
-      final lineAmounts = taxQuote == null ? calculateInvoiceLineAmounts(
-        lineSubtotals: checkoutItems
-            .map((item) => item.totalPrice.minorUnits)
-            .toList(),
-        invoiceDiscount: sale.discountAmount.minorUnits,
-        invoiceTax: sale.taxAmount.minorUnits,
-      ) : null;
-      final customer = await BranchParties(_db).customer(
-        sale.merchantId, sale.branchId, sale.customerId,
+      await _checkout(
+        sale,
+        checkoutItems,
+        checkoutPayments,
+        posting: posting,
+        sessionId: sessionId,
+        taxQuote: taxQuote,
+        approvalId: approvalId,
+        emitLegacyOutbox: true,
       );
-      if (customer.isWalkIn) {
-        final postedPayments = checkoutPayments.fold(BigInt.zero,
-            (total, payment) => total + BigInt.from(payment.amount.minorUnits));
-        final linkedReturn = await (_db.select(_db.returns)
-              ..where((row) => row.merchantId.equals(sale.merchantId) &
-                  row.branchId.equals(sale.branchId) & row.partyId.equals(customer.id) &
-                  row.exchangeInvoiceId.equals(sale.id) &
-                  row.returnType.equals('sale_return') & row.refundMethod.equals('exchange')))
-            .getSingleOrNull();
-        final exchangeCredit = BigInt.from(linkedReturn?.totalAmount ?? 0);
-        final total = BigInt.from(sale.totalAmount.minorUnits);
-        if (!sale.remainingAmount.isZero ||
-            BigInt.from(sale.paidAmount.minorUnits) + exchangeCredit < total ||
-            postedPayments + exchangeCredit < total) {
-          throw StateError('العميل النقدي العام لا يقبل البيع الآجل');
-        }
+      _authorization.verifyCurrentSession(posting);
+      return sale.id;
+    });
+  }
+
+  Future<Map<String, Object?>> _checkout(
+    SaleInvoice sale,
+    List<SaleItem> checkoutItems,
+    List<SalePayment> checkoutPayments, {
+    required PostingContext posting,
+    required String sessionId,
+    required InvoiceTaxQuote? taxQuote,
+    required String? approvalId,
+    required bool emitLegacyOutbox,
+  }) async {
+    final lineAmounts = taxQuote == null
+        ? calculateInvoiceLineAmounts(
+            lineSubtotals: checkoutItems
+                .map((item) => item.totalPrice.minorUnits)
+                .toList(),
+            invoiceDiscount: sale.discountAmount.minorUnits,
+            invoiceTax: sale.taxAmount.minorUnits,
+          )
+        : null;
+    final customer = await BranchParties(_db)
+        .customer(sale.merchantId, sale.branchId, sale.customerId);
+    if (customer.isWalkIn) {
+      final postedPayments = checkoutPayments.fold(
+        BigInt.zero,
+        (total, payment) => total + BigInt.from(payment.amount.minorUnits),
+      );
+      final linkedReturn =
+          await (_db.select(_db.returns)..where(
+                (row) =>
+                    row.merchantId.equals(sale.merchantId) &
+                    row.branchId.equals(sale.branchId) &
+                    row.partyId.equals(customer.id) &
+                    row.exchangeInvoiceId.equals(sale.id) &
+                    row.returnType.equals('sale_return') &
+                    row.refundMethod.equals('exchange'),
+              ))
+              .getSingleOrNull();
+      final exchangeCredit = BigInt.from(linkedReturn?.totalAmount ?? 0);
+      final total = BigInt.from(sale.totalAmount.minorUnits);
+      if (!sale.remainingAmount.isZero ||
+          BigInt.from(sale.paidAmount.minorUnits) + exchangeCredit < total ||
+          postedPayments + exchangeCredit < total) {
+        throw StateError('العميل النقدي العام لا يقبل البيع الآجل');
       }
-      // 1. Generate or verify invoice number
-      final invoiceNum = sale.invoiceNumber.isNotEmpty
-          ? sale.invoiceNumber
-          : await generateNextInvoiceNumber(sale.merchantId, sale.branchId);
+    }
+    // 1. Generate or verify invoice number
+    final invoiceNum = sale.invoiceNumber.isNotEmpty
+        ? sale.invoiceNumber
+        : await generateNextInvoiceNumber(sale.merchantId, sale.branchId);
 
-      // 2. Insert Sale header
-      await _db.into(_db.sales).insert(
-            SalesCompanion.insert(
-              id: sale.id,
-              merchantId: sale.merchantId,
-              branchId: sale.branchId,
-              deviceId: Value(posting.deviceId),
-              cashierId: Value(posting.actorId),
-              invoiceNumber: invoiceNum,
-              customerId: sale.customerId,
-              subtotal: sale.subtotal.minorUnits,
-              discountAmount: Value(sale.discountAmount.minorUnits),
-              taxAmount: Value(sale.taxAmount.minorUnits),
-              totalAmount: sale.totalAmount.minorUnits,
-              paidAmount: Value(sale.paidAmount.minorUnits),
-              remainingAmount: Value(sale.remainingAmount.minorUnits),
-              paymentStatus: Value(sale.paymentStatus.name),
-              status: Value(sale.status.name),
-              notes: Value(sale.notes),
-              createdAt: Value(sale.createdAt),
-              updatedAt: Value(sale.updatedAt),
-            ),
-          );
+    // 2. Insert Sale header
+    await _db
+        .into(_db.sales)
+        .insert(
+          SalesCompanion.insert(
+            id: sale.id,
+            merchantId: sale.merchantId,
+            branchId: sale.branchId,
+            deviceId: Value(posting.deviceId),
+            cashierId: Value(posting.actorId),
+            invoiceNumber: invoiceNum,
+            customerId: sale.customerId,
+            subtotal: sale.subtotal.minorUnits,
+            discountAmount: Value(sale.discountAmount.minorUnits),
+            taxAmount: Value(sale.taxAmount.minorUnits),
+            totalAmount: sale.totalAmount.minorUnits,
+            paidAmount: Value(sale.paidAmount.minorUnits),
+            remainingAmount: Value(sale.remainingAmount.minorUnits),
+            paymentStatus: Value(sale.paymentStatus.name),
+            status: Value(sale.status.name),
+            notes: Value(sale.notes),
+            createdAt: Value(sale.createdAt),
+            updatedAt: Value(sale.updatedAt),
+          ),
+        );
 
-      // 3. Process each line item: snapshot cost, insert item, update stock
-      for (final (index, item) in checkoutItems.indexed) {
-        final tax = taxQuote?.lines[index];
-        // Query product and existing stock level to snapshot MWA cost
-        final stock = await StockQuantity.load(_db, merchantId: sale.merchantId,
-            branchId: sale.branchId, productId: item.productId);
-        await stock.requireCatalogConversion(_db, item.unitId, item.baseUnitMultiplier);
-        final stockRow = stock.level;
-        final issue = stock.product.trackStock
-            ? stock.issue(stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier))
-            : null;
-        final valueDelta = issue?.valueDelta;
+    // 3. Process each line item: snapshot cost, insert item, update stock
+    for (final (index, item) in checkoutItems.indexed) {
+      final tax = taxQuote?.lines[index];
+      // Query product and existing stock level to snapshot MWA cost
+      final stock = await StockQuantity.load(
+        _db,
+        merchantId: sale.merchantId,
+        branchId: sale.branchId,
+        productId: item.productId,
+      );
+      await stock.requireCatalogConversion(
+        _db,
+        item.unitId,
+        item.baseUnitMultiplier,
+      );
+      final stockRow = stock.level;
+      final issue = stock.product.trackStock
+          ? stock.issue(
+              stock.normalize(
+                item.quantity,
+                multiplier: item.baseUnitMultiplier,
+              ),
+            )
+          : null;
+      final valueDelta = issue?.valueDelta;
 
-        final effectiveCost = (stockRow != null &&
-                (stockRow.inventoryValue != null || stockRow.averageCost > 0))
-            ? stockRow.averageCost
-            : (item.costPriceSnapshot.minorUnits > 0
+      final effectiveCost =
+          (stockRow != null &&
+              (stockRow.inventoryValue != null || stockRow.averageCost > 0))
+          ? stockRow.averageCost
+          : (item.costPriceSnapshot.minorUnits > 0
                 ? item.costPriceSnapshot.minorUnits
                 : stock.product.purchaseCost);
 
-        // Insert SaleItem record
-        await _db.into(_db.saleItems).insert(
-              SaleItemsCompanion.insert(
-                id: item.id,
-                saleId: sale.id,
+      // Insert SaleItem record
+      await _db
+          .into(_db.saleItems)
+          .insert(
+            SaleItemsCompanion.insert(
+              id: item.id,
+              saleId: sale.id,
+              productId: item.productId,
+              productName: item.productName,
+              productBarcode: Value(item.productBarcode),
+              unitId: item.unitId,
+              unitName: item.unitName,
+              quantityValue: item.quantity.rawValue,
+              quantityScale: item.quantity.scale,
+              baseUnitMultiplier: Value(item.baseUnitMultiplier),
+              unitPrice: item.unitPrice.minorUnits,
+              costPriceSnapshot: Value(effectiveCost),
+              issuedInventoryValue: Value(
+                valueDelta == null ? null : -valueDelta,
+              ),
+              discountAmount: Value(item.discountAmount.minorUnits),
+              totalPrice: item.totalPrice.minorUnits,
+              invoiceDiscountShare: Value(
+                tax?.discountShare ?? lineAmounts![index].discountShare,
+              ),
+              lineTaxAmount: Value(
+                tax?.taxAmount ?? lineAmounts?[index].taxAmount,
+              ),
+              taxMode: Value(tax?.rule.mode.name),
+              taxRateBasisPoints: Value(tax?.rule.rateBasisPoints),
+              unitNetPrice: Value(tax?.unitNetPrice),
+              unitGrossPrice: Value(tax?.unitGrossPrice),
+              lineNetAmount: Value(tax?.netAmount),
+              createdAt: Value(sale.createdAt),
+            ),
+          );
+
+      // Deduct inventory if product tracks stock
+      if (issue != null) {
+        final level = stockRow!;
+        final scale = stock.onHand.scale;
+        await (_db.update(
+          _db.stockLevels,
+        )..where((s) => s.id.equals(level.id))).write(
+          StockLevelsCompanion(
+            currentQuantityValue: Value(issue.quantityRaw),
+            quantityScale: Value(scale),
+            inventoryValue: Value(issue.inventoryValue),
+            needsValuationReview: Value(issue.needsReview),
+            averageCost: Value(issue.averageCost(scale) ?? level.averageCost),
+            updatedAt: Value(sale.createdAt),
+          ),
+        );
+
+        // Record immutable stock movement
+        await _db
+            .into(_db.stockMovements)
+            .insert(
+              StockMovementsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: sale.merchantId,
+                branchId: sale.branchId,
                 productId: item.productId,
-                productName: item.productName,
-                productBarcode: Value(item.productBarcode),
-                unitId: item.unitId,
-                unitName: item.unitName,
-                quantityValue: item.quantity.rawValue,
-                quantityScale: item.quantity.scale,
-                baseUnitMultiplier: Value(item.baseUnitMultiplier),
-                unitPrice: item.unitPrice.minorUnits,
-                costPriceSnapshot: Value(effectiveCost),
-                issuedInventoryValue: Value(valueDelta == null ? null : -valueDelta),
-                discountAmount: Value(item.discountAmount.minorUnits),
-                totalPrice: item.totalPrice.minorUnits,
-                invoiceDiscountShare: Value(tax?.discountShare ?? lineAmounts![index].discountShare),
-                lineTaxAmount: Value(tax?.taxAmount ?? lineAmounts?[index].taxAmount),
-                taxMode: Value(tax?.rule.mode.name),
-                taxRateBasisPoints: Value(tax?.rule.rateBasisPoints),
-                unitNetPrice: Value(tax?.unitNetPrice),
-                unitGrossPrice: Value(tax?.unitGrossPrice),
-                lineNetAmount: Value(tax?.netAmount),
+                movementType: 'sale',
+                quantityValue:
+                    issue.quantityRaw - BigInt.from(stock.onHand.rawValue),
+                quantityScale: scale,
+                costPrice: effectiveCost,
+                inventoryValueDelta: Value(valueDelta),
+                referenceType: const Value('sale_invoice'),
+                referenceId: Value(sale.id),
+                notes: Value('فاتورة مبيعات #$invoiceNum'),
+                createdAt: Value(sale.createdAt),
+                createdByUserId: Value(posting.actorId),
+              ),
+            );
+      }
+    }
+
+    // 4. Process payments & update drawer (money accounts)
+    for (final payment in checkoutPayments) {
+      if (payment.amount > Money.zero()) {
+        await _db
+            .into(_db.payments)
+            .insert(
+              PaymentsCompanion.insert(
+                id: payment.id,
+                merchantId: sale.merchantId,
+                branchId: sale.branchId,
+                saleId: sale.id,
+                moneyAccountId: payment.moneyAccountId,
+                amount: payment.amount.minorUnits,
+                paymentMethod: payment.paymentMethod.name,
+                referenceNumber: Value(payment.referenceNumber),
+                notes: Value(payment.notes),
                 createdAt: Value(sale.createdAt),
               ),
             );
 
-        // Deduct inventory if product tracks stock
-        if (issue != null) {
-          final level = stockRow!;
-          final scale = stock.onHand.scale;
-          await (_db.update(_db.stockLevels)..where((s) => s.id.equals(level.id))).write(
-            StockLevelsCompanion(
-              currentQuantityValue: Value(issue.quantityRaw),
-              quantityScale: Value(scale),
-              inventoryValue: Value(issue.inventoryValue),
-              needsValuationReview: Value(issue.needsReview),
-              averageCost: Value(issue.averageCost(scale) ?? level.averageCost),
-              updatedAt: Value(sale.createdAt),
-            ),
-          );
-
-          // Record immutable stock movement
-          await _db.into(_db.stockMovements).insert(
-                StockMovementsCompanion.insert(
-                  id: _uuid.v4(),
-                  merchantId: sale.merchantId,
-                  branchId: sale.branchId,
-                  productId: item.productId,
-                  movementType: 'sale',
-                  quantityValue: issue.quantityRaw - BigInt.from(stock.onHand.rawValue),
-                  quantityScale: scale,
-                  costPrice: effectiveCost,
-                  inventoryValueDelta: Value(valueDelta),
-                  referenceType: const Value('sale_invoice'),
-                  referenceId: Value(sale.id),
-                  notes: Value('فاتورة مبيعات #$invoiceNum'),
-                  createdAt: Value(sale.createdAt),
-                  createdByUserId: Value(posting.actorId),
-                ),
-              );
-        }
+        await MoneyAccountLedger(_db).post(
+          merchantId: sale.merchantId,
+          branchId: sale.branchId,
+          accountId: payment.moneyAccountId,
+          transactionId: sale.id,
+          kind: 'sale',
+          signedAmount: payment.amount.minorUnits,
+          effectiveAt: sale.createdAt,
+          currency: payment.amount.currency.code,
+          actorId: posting.actorId,
+          deviceId: posting.deviceId,
+          sessionId: posting.sessionId,
+        );
       }
+    }
 
-      // 4. Process payments & update drawer (money accounts)
-      for (final payment in checkoutPayments) {
-        if (payment.amount > Money.zero()) {
-          await _db.into(_db.payments).insert(
-                PaymentsCompanion.insert(
-                  id: payment.id,
-                  merchantId: sale.merchantId,
-                  branchId: sale.branchId,
-                  saleId: sale.id,
-                  moneyAccountId: payment.moneyAccountId,
-                  amount: payment.amount.minorUnits,
-                  paymentMethod: payment.paymentMethod.name,
-                  referenceNumber: Value(payment.referenceNumber),
-                  notes: Value(payment.notes),
-                  createdAt: Value(sale.createdAt),
-                ),
-              );
+    // 5. Record the invoice and settlement, then carry its outstanding debt forward.
+    if (!customer.isWalkIn) {
+      await InvoicePartyLedger(_db).record(
+        merchantId: sale.merchantId,
+        branchId: sale.branchId,
+        partyType: PartyType.customer,
+        partyId: customer.id,
+        invoiceId: sale.id,
+        invoiceNumber: invoiceNum,
+        total: sale.totalAmount,
+        outstanding: sale.remainingAmount,
+        issuedAt: sale.createdAt,
+      );
+    }
+    if (sale.remainingAmount > Money.zero()) {
+      final balance = MoneyAccountLedger.checkedMinorUnits(
+        BigInt.from(customer.currentBalance) +
+            BigInt.from(sale.remainingAmount.minorUnits),
+      );
+      await (_db.update(
+        _db.customers,
+      )..where((c) => c.id.equals(customer.id))).write(
+        CustomersCompanion(
+          currentBalance: Value(balance),
+          updatedAt: Value(sale.createdAt),
+        ),
+      );
+    }
 
-          await MoneyAccountLedger(_db).post(
+    // 6. Append audit log entry
+    await _db
+        .into(_db.auditLogs)
+        .insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
             merchantId: sale.merchantId,
-            branchId: sale.branchId,
-            accountId: payment.moneyAccountId,
-            transactionId: sale.id,
-            kind: 'sale',
-            signedAmount: payment.amount.minorUnits,
-            effectiveAt: sale.createdAt,
-            currency: payment.amount.currency.code,
-            actorId: posting.actorId,
-            deviceId: posting.deviceId,
-            sessionId: posting.sessionId,
-          );
-        }
-      }
-
-      // 5. Record the invoice and settlement, then carry its outstanding debt forward.
-      if (!customer.isWalkIn) {
-        await InvoicePartyLedger(_db).record(merchantId: sale.merchantId, branchId: sale.branchId,
-          partyType: PartyType.customer, partyId: customer.id, invoiceId: sale.id, invoiceNumber: invoiceNum,
-          total: sale.totalAmount, outstanding: sale.remainingAmount, issuedAt: sale.createdAt);
-      }
-      if (sale.remainingAmount > Money.zero()) {
-        final balance = MoneyAccountLedger.checkedMinorUnits(
-          BigInt.from(customer.currentBalance) + BigInt.from(sale.remainingAmount.minorUnits),
-        );
-        await (_db.update(_db.customers)..where((c) => c.id.equals(customer.id))).write(
-          CustomersCompanion(currentBalance: Value(balance), updatedAt: Value(sale.createdAt)),
-        );
-
-      }
-
-      // 6. Append audit log entry
-      await _db.into(_db.auditLogs).insert(
-            AuditLogsCompanion.insert(
-              id: _uuid.v4(),
-              merchantId: sale.merchantId,
-              branchId: Value(sale.branchId),
-              userId: Value(posting.actorId),
-              action: 'sale_completed',
-              entityType: 'sale',
-              entityId: sale.id,
-              detailsJson: Value(
-                jsonEncode({
-                  'invoiceNumber': invoiceNum, 'total': sale.totalAmount.minorUnits,
-                  'paid': sale.paidAmount.minorUnits, 'remaining': sale.remainingAmount.minorUnits,
-                  'items': checkoutItems.length, 'approvalId': ?approvalId,
-                }),
-              ),
-              createdAt: Value(sale.createdAt),
+            branchId: Value(sale.branchId),
+            userId: Value(posting.actorId),
+            action: 'sale_completed',
+            entityType: 'sale',
+            entityId: sale.id,
+            detailsJson: Value(
+              jsonEncode({
+                'invoiceNumber': invoiceNum,
+                'total': sale.totalAmount.minorUnits,
+                'paid': sale.paidAmount.minorUnits,
+                'remaining': sale.remainingAmount.minorUnits,
+                'items': checkoutItems.length,
+                'approvalId': ?approvalId,
+              }),
             ),
-          );
+            createdAt: Value(sale.createdAt),
+          ),
+        );
 
-      // 7. Enqueue into sync outbox
-      await _db.into(_db.syncOutbox).insert(
+    if (emitLegacyOutbox) {
+      // 7. Legacy fixtures keep the pre-bundle outbox record. Production
+      // checkouts are emitted once by the posting gateway.
+      await _db
+          .into(_db.syncOutbox)
+          .insert(
             SyncOutboxCompanion.insert(
               id: _uuid.v4(),
               merchantId: sale.merchantId,
@@ -278,14 +412,65 @@ class SaleRepositoryImpl implements SaleRepository {
               entityType: 'sale',
               entityId: sale.id,
               operation: 'insert',
-              payload: '{"id":"${sale.id}","invoiceNumber":"$invoiceNum","total":${sale.totalAmount.minorUnits},"paid":${sale.paidAmount.minorUnits},"remaining":${sale.remainingAmount.minorUnits},"customerId":"${sale.customerId}"}',
+              payload:
+                  '{"id":"${sale.id}","invoiceNumber":"$invoiceNum","total":${sale.totalAmount.minorUnits},"paid":${sale.paidAmount.minorUnits},"remaining":${sale.remainingAmount.minorUnits},"customerId":"${sale.customerId}"}',
               createdAt: sale.createdAt,
             ),
           );
+      return const {};
+    }
+    return _saleEffects(sale.id);
+  }
 
-      _authorization.verifyCurrentSession(posting);
-      return sale.id;
-    });
+  /// Full local ledger rows for the bundle. Keeping the header, lines,
+  /// payments, stock, cash and party effects together lets the server verify
+  /// the same transaction identity the writer committed locally.
+  Future<Map<String, Object?>> _saleEffects(String saleId) async {
+    final sale = await (_db.select(
+      _db.sales,
+    )..where((row) => row.id.equals(saleId))).getSingleOrNull();
+    if (sale == null) return const {};
+    final items = await (_db.select(
+      _db.saleItems,
+    )..where((row) => row.saleId.equals(saleId))).get();
+    final payments = await (_db.select(
+      _db.payments,
+    )..where((row) => row.saleId.equals(saleId))).get();
+    final stock =
+        await (_db.select(_db.stockMovements)..where(
+              (row) =>
+                  row.referenceId.equals(saleId) &
+                  row.referenceType.equals('sale_invoice'),
+            ))
+            .get();
+    final money =
+        await (_db.select(_db.moneyAccountMovements)..where(
+              (row) =>
+                  row.transactionId.equals(saleId) & row.kind.equals('sale'),
+            ))
+            .get();
+    final parties =
+        await (_db.select(_db.partyTransactions)..where(
+              (row) =>
+                  row.referenceId.equals(saleId) &
+                  row.partyType.equals('customer'),
+            ))
+            .get();
+    return {
+      'sale': sale.toJson(),
+      'sale_items': [for (final row in items) row.toJson()],
+      'payments': [for (final row in payments) row.toJson()],
+      'stock_movements': [
+        for (final row in stock)
+          {
+            ...row.toJson(),
+            'quantityValue': row.quantityValue.toString(),
+            'inventoryValueDelta': row.inventoryValueDelta?.toString(),
+          },
+      ],
+      'money_account_movements': [for (final row in money) row.toJson()],
+      'party_transactions': [for (final row in parties) row.toJson()],
+    };
   }
 
   @override
@@ -298,8 +483,11 @@ class SaleRepositoryImpl implements SaleRepository {
     String? searchQuery,
   }) async {
     final query = _db.select(_db.sales).join([
-      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_db.sales.customerId) &
-          _db.customers.merchantId.equalsExp(_db.sales.merchantId)),
+      leftOuterJoin(
+        _db.customers,
+        _db.customers.id.equalsExp(_db.sales.customerId) &
+            _db.customers.merchantId.equalsExp(_db.sales.merchantId),
+      ),
     ]);
 
     if (merchantId != null) {
@@ -319,29 +507,39 @@ class SaleRepositoryImpl implements SaleRepository {
     }
     if (searchQuery != null && searchQuery.trim().isNotEmpty) {
       final term = '%${searchQuery.trim().toLowerCase()}%';
-      query.where(_db.sales.invoiceNumber.lower().like(term) | _db.customers.name.lower().like(term));
+      query.where(
+        _db.sales.invoiceNumber.lower().like(term) |
+            _db.customers.name.lower().like(term),
+      );
     }
 
     query.orderBy([OrderingTerm.desc(_db.sales.createdAt)]);
 
     final rows = await query.get();
     final settlements = await PaymentAllocator(_db).invoiceSettlements(
-      PartyType.customer, rows.map((row) => row.readTable(_db.sales).id),
+      PartyType.customer,
+      rows.map((row) => row.readTable(_db.sales).id),
     );
     return rows.map((row) {
       final saleEntry = row.readTable(_db.sales);
       final customerEntry = row.readTableOrNull(_db.customers);
-      return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name,
-          customerIsWalkIn: customerEntry?.isWalkIn ?? true,
-          settlement: settlements[saleEntry.id]);
+      return _mapSaleEntryToDomain(
+        saleEntry,
+        customerName: customerEntry?.name,
+        customerIsWalkIn: customerEntry?.isWalkIn ?? true,
+        settlement: settlements[saleEntry.id],
+      );
     }).toList();
   }
 
   @override
   Future<SaleInvoice?> getSaleById(String saleId) async {
     final query = _db.select(_db.sales).join([
-      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_db.sales.customerId) &
-          _db.customers.merchantId.equalsExp(_db.sales.merchantId)),
+      leftOuterJoin(
+        _db.customers,
+        _db.customers.id.equalsExp(_db.sales.customerId) &
+            _db.customers.merchantId.equalsExp(_db.sales.merchantId),
+      ),
     ])..where(_db.sales.id.equals(saleId));
 
     final row = await query.getSingleOrNull();
@@ -349,15 +547,21 @@ class SaleRepositoryImpl implements SaleRepository {
 
     final saleEntry = row.readTable(_db.sales);
     final customerEntry = row.readTableOrNull(_db.customers);
-    final settlements = await PaymentAllocator(_db).invoiceSettlements(PartyType.customer, [saleId]);
-    return _mapSaleEntryToDomain(saleEntry, customerName: customerEntry?.name,
+    final settlements = await PaymentAllocator(_db)
+        .invoiceSettlements(PartyType.customer, [saleId]);
+    return _mapSaleEntryToDomain(
+      saleEntry,
+      customerName: customerEntry?.name,
       customerIsWalkIn: customerEntry?.isWalkIn ?? true,
-      settlement: settlements[saleEntry.id]);
+      settlement: settlements[saleEntry.id],
+    );
   }
 
   @override
   Future<List<SaleItem>> getSaleItems(String saleId) async {
-    final sale = await (_db.select(_db.sales)..where((row) => row.id.equals(saleId))).getSingleOrNull();
+    final sale = await (_db.select(
+      _db.sales,
+    )..where((row) => row.id.equals(saleId))).getSingleOrNull();
     if (sale == null) return [];
     final prices = await loadEffectiveSalePrices(_db, sale);
     return prices.items.map(_mapSaleItemEntryToDomain).toList();
@@ -366,24 +570,38 @@ class SaleRepositoryImpl implements SaleRepository {
   @override
   Future<List<SalePayment>> getSalePayments(String saleId) async {
     final query = _db.select(_db.payments).join([
-      leftOuterJoin(_db.moneyAccounts, _db.moneyAccounts.id.equalsExp(_db.payments.moneyAccountId)),
+      leftOuterJoin(
+        _db.moneyAccounts,
+        _db.moneyAccounts.id.equalsExp(_db.payments.moneyAccountId),
+      ),
     ])..where(_db.payments.saleId.equals(saleId));
 
     final rows = await query.get();
     return rows.map((row) {
       final paymentEntry = row.readTable(_db.payments);
       final accountEntry = row.readTableOrNull(_db.moneyAccounts);
-      return _mapPaymentEntryToDomain(paymentEntry, moneyAccountName: accountEntry?.name);
+      return _mapPaymentEntryToDomain(
+        paymentEntry,
+        moneyAccountName: accountEntry?.name,
+      );
     }).toList();
   }
 
   @override
-  Future<String> generateNextInvoiceNumber(String merchantId, String branchId) async {
-    final lastSale = await (_db.select(_db.sales)
-          ..where((s) => s.merchantId.equals(merchantId) & s.branchId.equals(branchId))
-          ..orderBy([(s) => OrderingTerm.desc(s.createdAt)])
-          ..limit(1))
-        .getSingleOrNull();
+  Future<String> generateNextInvoiceNumber(
+    String merchantId,
+    String branchId,
+  ) async {
+    final lastSale =
+        await (_db.select(_db.sales)
+              ..where(
+                (s) =>
+                    s.merchantId.equals(merchantId) &
+                    s.branchId.equals(branchId),
+              )
+              ..orderBy([(s) => OrderingTerm.desc(s.createdAt)])
+              ..limit(1))
+            .getSingleOrNull();
 
     int nextSeq = 1;
     if (lastSale != null) {
@@ -398,15 +616,28 @@ class SaleRepositoryImpl implements SaleRepository {
     return 'INV-${nextSeq.toString().padLeft(4, '0')}';
   }
 
-  SaleInvoice _mapSaleEntryToDomain(SaleEntry entry, {
-    String? customerName, required bool customerIsWalkIn, InvoiceSettlement? settlement,
+  SaleInvoice _mapSaleEntryToDomain(
+    SaleEntry entry, {
+    String? customerName,
+    required bool customerIsWalkIn,
+    InvoiceSettlement? settlement,
   }) {
-    final active = entry.status == 'completed' || entry.status == 'partially_returned';
-    final remaining = active ? settlement?.outstanding(entry.remainingAmount) ?? entry.remainingAmount : 0;
+    final active =
+        entry.status == 'completed' || entry.status == 'partially_returned';
+    final remaining = active
+        ? settlement?.outstanding(entry.remainingAmount) ??
+              entry.remainingAmount
+        : 0;
     final paid = settlement?.paid(entry.paidAmount) ?? entry.paidAmount;
-    final credit = MoneyAccountLedger.checkedMinorUnits(settlement?.priceCredit ?? BigInt.zero);
-    final taxCredit = MoneyAccountLedger.checkedMinorUnits(settlement?.taxCredit ?? BigInt.zero);
-    final balanceCredit = MoneyAccountLedger.checkedMinorUnits(settlement?.customerBalanceCredit ?? BigInt.zero);
+    final credit = MoneyAccountLedger.checkedMinorUnits(
+      settlement?.priceCredit ?? BigInt.zero,
+    );
+    final taxCredit = MoneyAccountLedger.checkedMinorUnits(
+      settlement?.taxCredit ?? BigInt.zero,
+    );
+    final balanceCredit = MoneyAccountLedger.checkedMinorUnits(
+      settlement?.customerBalanceCredit ?? BigInt.zero,
+    );
     return SaleInvoice(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -424,12 +655,18 @@ class SaleRepositoryImpl implements SaleRepository {
       paidAmount: Money(paid),
       remainingAmount: Money(remaining),
       customerBalanceCredit: Money(balanceCredit),
-      priceRefundAmount: Money(MoneyAccountLedger.checkedMinorUnits(
-        settlement?.priceRefund ?? BigInt.zero,
-      )),
+      priceRefundAmount: Money(
+        MoneyAccountLedger.checkedMinorUnits(
+          settlement?.priceRefund ?? BigInt.zero,
+        ),
+      ),
       paymentStatus: !active || settlement == null
           ? PaymentStatus.fromString(entry.paymentStatus)
-          : remaining == 0 ? PaymentStatus.paid : paid > 0 ? PaymentStatus.partiallyPaid : PaymentStatus.unpaid,
+          : remaining == 0
+          ? PaymentStatus.paid
+          : paid > 0
+          ? PaymentStatus.partiallyPaid
+          : PaymentStatus.unpaid,
       status: SaleStatus.values.firstWhere(
         (e) => e.name == entry.status,
         orElse: () => SaleStatus.completed,
@@ -463,13 +700,21 @@ class SaleRepositoryImpl implements SaleRepository {
       lineTaxAmount: entry.lineTaxAmount == null
           ? null
           : Money(entry.lineTaxAmount!),
-      taxRule: InvoiceTaxRule.fromStorage(entry.taxMode, entry.taxRateBasisPoints),
-      lineNetAmount: entry.lineNetAmount == null ? null : Money(entry.lineNetAmount!),
+      taxRule: InvoiceTaxRule.fromStorage(
+        entry.taxMode,
+        entry.taxRateBasisPoints,
+      ),
+      lineNetAmount: entry.lineNetAmount == null
+          ? null
+          : Money(entry.lineNetAmount!),
       createdAt: entry.createdAt,
     );
   }
 
-  SalePayment _mapPaymentEntryToDomain(PaymentEntry entry, {String? moneyAccountName}) {
+  SalePayment _mapPaymentEntryToDomain(
+    PaymentEntry entry, {
+    String? moneyAccountName,
+  }) {
     return SalePayment(
       id: entry.id,
       merchantId: entry.merchantId,

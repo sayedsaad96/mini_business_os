@@ -2,6 +2,7 @@ import '../models/licence_refresh_result.dart';
 import '../models/sync_delta.dart';
 import '../models/sync_event.dart';
 import '../models/sync_result.dart';
+import '../models/sync_scope.dart';
 
 abstract class CloudSyncClient {
   /// Checks if the cloud backend is currently reachable
@@ -19,6 +20,7 @@ abstract class CloudSyncClient {
     required String merchantId,
     String? branchId,
     String? after,
+    SyncScope scope = SyncScope.control,
   });
 }
 

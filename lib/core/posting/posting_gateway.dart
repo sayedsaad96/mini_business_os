@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../database/app_database.dart';
+import 'canonical_json.dart';
 import 'posting_context.dart';
 
 class PostingGateway {
@@ -85,6 +85,7 @@ class PostingGateway {
     final sequence = await _nextSequence(context);
     final now = DateTime.now().toUtc();
     final documents = receipt.documents.map((d) => d.toJson()).toList();
+    final effects = jsonSafeValue(commit.effects);
     final bundle = <String, Object?>{
       'schema_version': 2,
       'event_id': eventId,
@@ -102,14 +103,12 @@ class PostingGateway {
       'approval_id': request.approvalId,
       'dependencies': commit.dependencies,
       'documents': documents,
-      'effects': commit.effects,
+      'effects': effects,
       'effective_at': (commit.effectiveAt ?? now).toUtc().toIso8601String(),
       'recorded_at': now.toIso8601String(),
     };
-    bundle['payload_hash'] = sha256
-        .convert(utf8.encode(jsonEncode(_canonical(bundle))))
-        .toString();
-    final payload = jsonEncode(bundle);
+    bundle['payload_hash'] = bundleContentHash(bundle);
+    final payload = canonicalJson(bundle);
     await _db
         .into(_db.postingReceipts)
         .insert(
@@ -159,15 +158,6 @@ class PostingGateway {
     _authority.verifyCurrentSession(context);
     return receipt;
   });
-
-  Object? _canonical(Object? value) {
-    if (value is Map<String, Object?>) {
-      final keys = value.keys.toList()..sort();
-      return {for (final key in keys) key: _canonical(value[key])};
-    }
-    if (value is List) return value.map(_canonical).toList();
-    return value;
-  }
 
   void _requireText(List<String> values) {
     if (values.any((value) => value.trim().isEmpty)) {

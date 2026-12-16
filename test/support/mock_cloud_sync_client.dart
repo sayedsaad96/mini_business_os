@@ -2,6 +2,7 @@ import 'package:mini_business_os/features/sync/domain/models/sync_delta.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_event.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_remote_update.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_result.dart';
+import 'package:mini_business_os/features/sync/domain/models/sync_scope.dart';
 import 'package:mini_business_os/features/sync/domain/services/cloud_sync_client.dart';
 
 class MockCloudSyncClient implements CloudSyncClient {
@@ -61,14 +62,19 @@ class MockCloudSyncClient implements CloudSyncClient {
     required String merchantId,
     String? branchId,
     String? after,
+    SyncScope scope = SyncScope.control,
   }) async {
     if (!isConnected) {
       throw Exception('Network unreachable');
     }
 
     return SyncDelta(
-      updates: List<SyncRemoteUpdate>.of(pendingRemoteUpdates),
-      nextCursor: 'mock-cursor',
+      updates: scope == SyncScope.control
+          ? List<SyncRemoteUpdate>.of(pendingRemoteUpdates)
+          : const [],
+      nextCursor: scope == SyncScope.control
+          ? 'mock-cursor'
+          : 'mock-posting-cursor',
     );
   }
 

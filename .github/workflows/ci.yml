@@ -125,7 +125,9 @@ jobs:
         run: supabase start
       - name: Run pgTAP database tests
         run: supabase test db
-      - name: Test the 0005 to 0006 upgrade path
+      # Applies every migration but the head, then upgrades that database to
+      # head. With 0007 as head this exercises the 0006 -> 0007 path.
+      - name: Test the previous-to-head upgrade path
         run: |
           supabase db reset --last 1
           supabase migration up
