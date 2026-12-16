@@ -19,6 +19,44 @@ Windows staging-sentinel build, and the migration review in the
 approval: staging, signed packages, signing fingerprints, and device runs
 remain in E1–E2.
 
+## Sync protocol integrity A1 — 17 December 2026
+
+A1 is recorded on `release/v1-candidate` at
+`58ae3822fd0bb9289eb491c29c9f3738861de3df`, with green Flutter CI run
+`49912641829`. The run covers analyze and 689 tests, the Windows build and
+qualification journeys, the Android debug build, Deno type checks and 14
+gateway contract tests, and pgTAP on both a clean database (migrations
+0001–0007) and the 0006→0007 upgrade path. The local run on the same commit
+also passed `flutter analyze --no-pub`, `flutter test --no-pub`, Deno check and
+the 14 gateway contract tests.
+
+The schema head is now `0007_sync_protocol_integrity.sql`; Drift remains at
+schema 33. A1 adds:
+
+- A shared canonical JSON and bundle fingerprint contract between Dart
+  (`lib/core/posting/canonical_json.dart`) and Postgres
+  (`sync.canonical_json` / `sync.bundle_hash`), including `BigInt` row values
+  encoded as decimal strings. A fixed fixture hash is asserted on both sides.
+- Strict version 2 bundle ingest in `sync.push_bundle`: identity and scope
+  checks, canonical `payload_hash` verification, effect scope and transaction
+  checks, duplicate acknowledgement by event identity, device sequence fencing
+  per writer epoch, and durable rejection rows in `sync.push_rejections` for
+  unsupported versions, hash mismatches, scope/transaction mismatches, gaps,
+  sequence conflicts, retired epochs and invalid bundles.
+- Sales posted through `PostingGateway` as version 2 `posting_bundle` outbox
+  rows, with authorization still bound to the checkout cashier and device.
+- Separate `control` and `posting` pull scopes and cursors (`sync_scope_v1`),
+  with control decisions emitted by a trigger on `owner.decision_requests`.
+  Posting pulls advance the posting cursor without replaying committed branch
+  sales into local inventory, parties, cash, tax, numbering or outbox.
+- Client handling for permanent server rejections, retryable gaps, >200-event
+  pagination and per-scope cursor persistence inside the local apply
+  transaction.
+
+Local pgTAP execution remains blocked by Docker `docker-vmm`, so the database
+suite is evidenced by CI. Staging runs, signed packages, Android qualification
+journeys and physical-device checks remain in E1–E2.
+
 ## Local verification on 24 November 2026
 
 | Check | Evidence |
