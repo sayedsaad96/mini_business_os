@@ -57,6 +57,57 @@ Local pgTAP execution remains blocked by Docker `docker-vmm`, so the database
 suite is evidenced by CI. Staging runs, signed packages, Android qualification
 journeys and physical-device checks remain in E1–E2.
 
+## Activation, writer identity and licences A2 — 18 December 2026
+
+A2 is recorded on `release/v1-candidate` at
+`ffd1d5e99ea4d19ec7e5579290ebc55580bd9599`, with green Flutter CI run
+`50296325279`. The run covers analyze and 712 tests, the Windows build and
+qualification journeys, the Android debug build, Deno type checks and 27
+gateway contract tests, and pgTAP on both a clean database (migrations
+0001–0008) and the 0007→0008 upgrade path. The local run on the same commit
+also passed `flutter analyze --no-pub`, `flutter test --no-pub`, Deno check and
+the 27 gateway contract tests. Local Supabase CLI execution remains blocked by
+Docker `docker-vmm`; a local PGlite harness with stubbed pgcrypto checks
+confirmed the four pgTAP files (10, 40, 18 and 45 assertions) and the 0007→0008
+upgrade reconciliation.
+
+The schema head is now `0008_activation_hardening.sql`; Drift remains at
+schema 33. A2 adds:
+
+- Forward-only migration `0008` separates `operational`, `owner_pairing`
+  (`OWN-`) and `replacement` (`REP-`) activation codes with expiry, attempt
+  limits, cancellation, one-time plaintext display and SHA-256-only storage
+  (`code_last4` for operator lists). Redemption verifies the expected kind,
+  is serialized per branch, rejects expired, cancelled, exhausted or
+  scope-conflicting codes, records device-bound idempotency registrations that
+  return the original response after a lost reply, and writes secret-free
+  audit events.
+- Device roles are split into `owner` and `writer`; an owner pairing rejects
+  operational posting and a branch admits at most one active writer with a
+  monotonically increasing, branch-scoped writer epoch. Replacement targets an
+  active writer, retires the previous device and writer identity with history,
+  and prevents silent reuse of retired epochs. Pre-existing overlapping active
+  devices are reconciled under an audited record before unique constraints are
+  enforced, and triggers plus SQL guards protect both direct writes and the
+  redemption path.
+- The gateway exposes role-aware device tokens and signed licence claims
+  (`role`, `writer_id`, `writer_epoch`, `key_id`), verifies the active signing
+  key from a keyring with rotation fallback, and adds operator endpoints to
+  issue, list and cancel codes. The admin console issues typed codes with
+  target devices and attempt limits, displays the secret and QR payload once,
+  lists masked code status, and cancels issued codes.
+- Flutter verifies licences against a public-key keyring
+  (`MBOS_LICENCE_PUBLIC_KEYRING`/`MBOS_LICENCE_PUBLIC_KEY_ID`, falling back to
+  `MBOS_LICENCE_PUBLIC_KEY`) and validates role, writer, merchant, branch,
+  device, epoch, entitlement and clock/grace bindings. Production mode is
+  pinned independently of stored licence data, demo credentials use a separate
+  storage namespace, and a cleared license, missing verification key, owner
+  device, expired grace or rolled-back clock restricts new postings while
+  committed outbox delivery and restriction-safe recovery continue. Sync
+  licence refresh rejects unsigned, wrong-device, wrong-branch, owner,
+  regressed-epoch and writer-swap licences without discarding the stored valid
+  licence or stopping queued deliveries.
+
 ## Local verification on 24 November 2026
 
 | Check | Evidence |
