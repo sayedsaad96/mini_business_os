@@ -17,14 +17,23 @@ insert into public.branches (id, merchant_id, code, name)
 
 insert into public.writer_identities (id, merchant_id, branch_id)
   values ('11111111-1111-1111-1111-111111111114', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112'),
-         ('22222222-2222-2222-2222-222222222224', '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222223');
+         ('22222222-2222-2222-2222-222222222224', '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222223'),
+         ('11111111-1111-1111-1111-111111111160', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111113');
 
 insert into public.devices (id, merchant_id, branch_id, fingerprint, device_name, platform, writer_id)
   values ('11111111-1111-1111-1111-111111111115', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112', 'fp-1', 'كاشير', 'windows', '11111111-1111-1111-1111-111111111114'),
-         ('22222222-2222-2222-2222-222222222225', '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222223', 'fp-2', 'كاشير 2', 'windows', '22222222-2222-2222-2222-222222222224');
+         ('22222222-2222-2222-2222-222222222225', '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222223', 'fp-2', 'كاشير 2', 'windows', '22222222-2222-2222-2222-222222222224'),
+         ('11111111-1111-1111-1111-111111111161', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111113', 'fp-page', 'كاشير الصفحات', 'windows', '11111111-1111-1111-1111-111111111160');
 
-insert into sync.writer_epochs (merchant_id, device_id, epoch)
-  values ('11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111115', 1);
+-- Owner devices have no writer identity; only an active owner may resolve or
+-- replace writers.
+insert into public.devices (id, merchant_id, branch_id, fingerprint, device_name, platform, role, writer_id)
+  values ('11111111-1111-1111-1111-111111111150', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112', 'fp-owner-1', 'Owner 1', 'windows', 'owner', null),
+         ('22222222-2222-2222-2222-222222222250', '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222223', 'fp-owner-2', 'Owner 2', 'windows', 'owner', null);
+
+insert into sync.writer_epochs (merchant_id, device_id, branch_id, epoch)
+  values ('11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111115', '11111111-1111-1111-1111-111111111112', 1),
+         ('11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111161', '11111111-1111-1111-1111-111111111113', 1);
 
 -- Build a sealed v2 bundle. Effects carry the same merchant/branch as the
 -- verified writer, exactly like the Dart posting gateway.
@@ -316,7 +325,7 @@ select is(
 insert into owner.decision_requests (id, merchant_id, branch_id, requested_by, action_type, requested_value, policy_limit)
   values ('11111111-1111-1111-1111-111111111118', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112', 'cashier-1', 'discount', 100, 100);
 
-set local request.jwt.claims = '{"merchant_id": "11111111-1111-1111-1111-111111111111", "device_id": "11111111-1111-1111-1111-111111111115"}';
+set local request.jwt.claims = '{"merchant_id": "11111111-1111-1111-1111-111111111111", "device_id": "11111111-1111-1111-1111-111111111150"}';
 select is(
   owner.resolve_decision('11111111-1111-1111-1111-111111111118', 'approved', 'owner-1', 'ok') ->> 'status',
   'approved',
@@ -341,7 +350,7 @@ select throws_ok(
   'rejecting without a reason fails'
 );
 
-set local request.jwt.claims = '{"merchant_id": "22222222-2222-2222-2222-222222222222", "device_id": "22222222-2222-2222-2222-222222222225"}';
+set local request.jwt.claims = '{"merchant_id": "22222222-2222-2222-2222-222222222222", "device_id": "22222222-2222-2222-2222-222222222250"}';
 select throws_ok(
   'select owner.resolve_decision(''11111111-1111-1111-1111-111111111119'', ''approved'', ''owner-2'')',
   'decision request belongs to another merchant',
@@ -427,9 +436,9 @@ insert into sync.bundles (
 )
 select '11111111-1111-1111-1111-111111111111',
        '11111111-1111-1111-1111-111111111113',
-       '11111111-1111-1111-1111-111111111115',
+       '11111111-1111-1111-1111-111111111161',
        'page-' || n, 'sale.checkout', 'hash-' || n,
-       2, 1 + (n % 2), (n / 2) + 1,
+       2, 1, (n / 2) + 1,
        gen_random_uuid(), '{}'::jsonb
 from generate_series(1, 201) n;
 
@@ -476,7 +485,7 @@ insert into sync.bundles (
 ) values (
   '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112',
   '11111111-1111-1111-1111-111111111115', 'replacement-first', 'sale.checkout',
-  'hash-replacement-first', 2, 3, 1, gen_random_uuid(), '{}'::jsonb
+  'hash-replacement-first', 2, 1, 1, gen_random_uuid(), '{}'::jsonb
 );
 
 select is(sync.pull_delta(

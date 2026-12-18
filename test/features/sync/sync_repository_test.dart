@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/features/activation/data/services/device_licence_store_impl.dart';
+import 'package:mini_business_os/features/activation/domain/services/device_licence_store.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
 import 'package:mini_business_os/features/sync/domain/models/licence_refresh_result.dart';
@@ -20,6 +21,7 @@ import 'package:mini_business_os/features/sync/domain/repositories/sync_reposito
 import 'package:mini_business_os/features/sync/domain/services/cloud_sync_client.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../support/licence_fixture.dart';
 import '../../support/mock_cloud_sync_client.dart';
 
 class _ControlledCloudClient extends MockCloudSyncClient {
@@ -47,30 +49,13 @@ class _LicenceRefreshingClient extends MockCloudSyncClient
   }
 }
 
-/// Unsigned licence token: the repository test wires no verifier, so the
-/// payload shape (merchant/branch binding) is what gets exercised.
-String _licenceToken(String merchantId, String branchId) {
-  final now = DateTime.now().toUtc();
-  final payload = {
-    'merchant_id': merchantId,
-    'branch_id': branchId,
-    'device_id': 'device-1',
-    'writer_id': 'writer-1',
-    'writer_epoch': 1,
-    'subscription_status': 'active',
-    'valid_until': now.add(const Duration(days: 20)).toIso8601String(),
-    'offline_grace_until': now.add(const Duration(days: 27)).toIso8601String(),
-    'issued_at': now.toIso8601String(),
-  };
-  return '${base64Url.encode(utf8.encode(jsonEncode(payload)))}.signature';
-}
-
 void main() {
   late AppDatabase db;
   late MockCloudSyncClient cloudClient;
   late ConnectivityService connectivityService;
   late SyncRepositoryImpl repository;
   const uuid = Uuid();
+  final licenceKey = TestLicenceKey();
 
   final merchantId = uuid.v4();
   final branchId = uuid.v4();
@@ -104,6 +89,18 @@ void main() {
             branchCode: 'B001',
             name: 'الفرع الرئيسي',
             createdAt: Value(DateTime.now()),
+          ),
+        );
+
+    await db
+        .into(db.devices)
+        .insert(
+          DevicesCompanion.insert(
+            id: 'device-1',
+            merchantId: merchantId,
+            branchId: Value(branchId),
+            deviceName: 'كاشير 1',
+            platform: 'windows',
           ),
         );
   }
@@ -174,7 +171,15 @@ void main() {
     test('sync refreshes the licence and stores fresh credentials', () async {
       await queueSale('licence-sale', inBranch: branchId);
       final store = InMemoryDeviceLicenceStore();
-      final token = _licenceToken(merchantId, branchId);
+      final token = licenceKey.sign(
+        licencePayload(
+          merchantId: merchantId,
+          branchId: branchId,
+          deviceId: 'device-1',
+          writerId: 'writer-1',
+          writerEpoch: 1,
+        ),
+      );
       final refreshing = _LicenceRefreshingClient(
         LicenceRefreshResult(licenceToken: token, deviceToken: 'fresh-token'),
       );
@@ -183,6 +188,7 @@ void main() {
         refreshing,
         connectivityService,
         licenceStore: store,
+        licenceVerifier: licenceKey.verifier,
       );
 
       final result = await licenceRepository.syncAll(
@@ -195,6 +201,7 @@ void main() {
       expect(store.cached?.licenceToken, token);
       expect(store.cached?.deviceToken, 'fresh-token');
       expect(store.cached?.production, isTrue);
+      expect(store.productionPinned, isTrue);
     });
 
     test(
@@ -210,6 +217,7 @@ void main() {
           failing,
           connectivityService,
           licenceStore: store,
+          licenceVerifier: licenceKey.verifier,
         );
 
         final result = await licenceRepository.syncAll(
@@ -222,6 +230,158 @@ void main() {
         expect(store.cached, isNull);
       },
     );
+
+    test('a licence refresh rejects unsigned, wrong-device and owner licences '
+        'while keeping the outbox flowing', () async {
+      await queueSale('rejected-refresh', inBranch: branchId);
+      final store = InMemoryDeviceLicenceStore();
+      final validToken = licenceKey.sign(
+        licencePayload(
+          merchantId: merchantId,
+          branchId: branchId,
+          deviceId: 'device-1',
+          writerId: 'writer-1',
+          writerEpoch: 2,
+        ),
+      );
+      await store.save(
+        StoredDeviceCredentials(
+          licenceToken: validToken,
+          deviceToken: 'current-token',
+          production: true,
+        ),
+      );
+
+      final badTokens = <String>[
+        // Unsigned/forged payload.
+        '${base64Url.encode(utf8.encode(jsonEncode(licencePayload(merchantId: merchantId, branchId: branchId, deviceId: 'device-1'))))}.c2ln',
+        // Signed by a different key.
+        TestLicenceKey(seed: 'mbos-other-key').sign(
+          licencePayload(
+            merchantId: merchantId,
+            branchId: branchId,
+            deviceId: 'device-1',
+            writerEpoch: 3,
+          ),
+        ),
+        // Bound to another device.
+        licenceKey.sign(
+          licencePayload(
+            merchantId: merchantId,
+            branchId: branchId,
+            deviceId: 'device-9',
+            writerEpoch: 3,
+          ),
+        ),
+        // Bound to another branch.
+        licenceKey.sign(
+          licencePayload(
+            merchantId: merchantId,
+            branchId: 'other-branch',
+            deviceId: 'device-1',
+            writerEpoch: 3,
+          ),
+        ),
+        // Owner device cannot carry writer credentials.
+        licenceKey.sign(
+          licencePayload(
+            merchantId: merchantId,
+            branchId: branchId,
+            deviceId: 'device-1',
+            role: 'owner',
+            writerId: null,
+          ),
+        ),
+        // Lower epoch from a retired writer.
+        licenceKey.sign(
+          licencePayload(
+            merchantId: merchantId,
+            branchId: branchId,
+            deviceId: 'device-1',
+            writerId: 'writer-1',
+            writerEpoch: 1,
+          ),
+        ),
+        // Same epoch with a swapped writer identity.
+        licenceKey.sign(
+          licencePayload(
+            merchantId: merchantId,
+            branchId: branchId,
+            deviceId: 'device-1',
+            writerId: 'writer-2',
+            writerEpoch: 2,
+          ),
+        ),
+      ];
+
+      for (final token in badTokens) {
+        final refreshing = _LicenceRefreshingClient(
+          LicenceRefreshResult(licenceToken: token, deviceToken: 'stale'),
+        );
+        final licenceRepository = SyncRepositoryImpl(
+          db,
+          refreshing,
+          connectivityService,
+          licenceStore: store,
+          licenceVerifier: licenceKey.verifier,
+        );
+        final result = await licenceRepository.syncAll(
+          merchantId: merchantId,
+          branchId: branchId,
+          force: true,
+        );
+        expect(result.isSuccess, isTrue, reason: 'outbox must still flow');
+        expect(store.cached?.licenceToken, validToken);
+        expect(store.cached?.deviceToken, 'current-token');
+      }
+    });
+
+    test('a higher writer epoch from the same writer is accepted', () async {
+      final store = InMemoryDeviceLicenceStore();
+      final first = licenceKey.sign(
+        licencePayload(
+          merchantId: merchantId,
+          branchId: branchId,
+          deviceId: 'device-1',
+          writerId: 'writer-1',
+          writerEpoch: 2,
+        ),
+      );
+      final second = licenceKey.sign(
+        licencePayload(
+          merchantId: merchantId,
+          branchId: branchId,
+          deviceId: 'device-1',
+          writerId: 'writer-1',
+          writerEpoch: 3,
+        ),
+      );
+      await store.save(
+        StoredDeviceCredentials(
+          licenceToken: first,
+          deviceToken: 'current-token',
+          production: true,
+        ),
+      );
+      final licenceRepository = SyncRepositoryImpl(
+        db,
+        _LicenceRefreshingClient(
+          LicenceRefreshResult(licenceToken: second, deviceToken: null),
+        ),
+        connectivityService,
+        licenceStore: store,
+        licenceVerifier: licenceKey.verifier,
+      );
+
+      await licenceRepository.syncAll(
+        merchantId: merchantId,
+        branchId: branchId,
+        force: true,
+      );
+
+      expect(store.cached?.licenceToken, second);
+      expect(store.cached?.deviceToken, 'current-token');
+    });
 
     test(
       'a branch session only sends events belonging to that branch',

@@ -19,10 +19,10 @@ insert into private.merchant_signing_keys (merchant_id, signing_key)
   values ('11111111-1111-1111-1111-111111111111', 'test-key-1'),
          ('22222222-2222-2222-2222-222222222222', 'test-key-2');
 
-insert into public.activation_codes (id, code, merchant_id, branch_id, expires_at)
-  values ('11111111-1111-1111-1111-111111111113', 'ACT-1', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112', now() + interval '30 days'),
-         ('22222222-2222-2222-2222-222222222224', 'ACT-2', '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222223', now() + interval '30 days'),
-         ('11111111-1111-1111-1111-111111111114', 'ACT-EXPIRED', '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112', now() - interval '1 day');
+insert into public.activation_codes (id, code_hash, code_last4, merchant_id, branch_id, expires_at)
+  values ('11111111-1111-1111-1111-111111111113', public.activation_code_hash('ACT-1'), right('ACT-1', 4), '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112', now() + interval '30 days'),
+         ('22222222-2222-2222-2222-222222222224', public.activation_code_hash('ACT-2'), right('ACT-2', 4), '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222223', now() + interval '30 days'),
+         ('11111111-1111-1111-1111-111111111114', public.activation_code_hash('ACT-EXPIRED'), right('ACT-EXPIRED', 4), '11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111112', now() - interval '1 day');
 
 -- 1-2: A valid code redeems once and issues a signed entitlement.
 select is(
@@ -66,7 +66,7 @@ select throws_ok(
 
 -- 7: Redemption consumed the code exactly once.
 select is(
-  (select count(*) from public.activation_codes where code = 'ACT-1' and consumed_at is not null),
+  (select count(*) from public.activation_codes where code_hash = public.activation_code_hash('ACT-1') and consumed_at is not null),
   1::bigint,
   'the code records exactly one consumption'
 );

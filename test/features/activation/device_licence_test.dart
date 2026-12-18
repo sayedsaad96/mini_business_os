@@ -1,15 +1,17 @@
 import 'dart:convert';
 
-import 'package:crypto/crypto.dart' as crypto;
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mini_business_os/core/config/activation_mode.dart';
 import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/features/activation/data/repositories/activation_repository_impl.dart';
 import 'package:mini_business_os/features/activation/data/services/device_licence_store_impl.dart';
 import 'package:mini_business_os/features/activation/domain/models/activation_registration.dart';
 import 'package:mini_business_os/features/activation/domain/models/activation_request.dart';
 import 'package:mini_business_os/features/activation/domain/models/device_licence.dart';
+import 'package:mini_business_os/features/activation/domain/models/device_role.dart';
 import 'package:mini_business_os/features/activation/domain/services/activation_client.dart';
 import 'package:mini_business_os/features/activation/domain/services/device_licence_store.dart';
 import 'package:mini_business_os/features/auth/data/repositories/policy_repository_impl.dart';
@@ -19,90 +21,9 @@ import 'package:mini_business_os/features/auth/domain/models/staff_session.dart'
 import 'package:mini_business_os/features/auth/domain/models/user_profile.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
-import 'package:pointycastle/export.dart';
 
+import '../../support/licence_fixture.dart';
 import '../../support/staff_pin_fixture.dart';
-
-/// Deterministic test keypair: the gateway signs with the matching private
-/// key, the app verifies with the public point built from it.
-class _LicenceKey {
-  _LicenceKey() {
-    parameters = ECDomainParameters('secp256r1');
-    final digest = crypto.sha256
-        .convert(utf8.encode('mbos-test-licence-key'))
-        .bytes;
-    var value = BigInt.zero;
-    for (final byte in digest) {
-      value = (value << 8) | BigInt.from(byte);
-    }
-    privateValue = value % (parameters.n - BigInt.one) + BigInt.one;
-    final point = parameters.G * privateValue;
-    publicPoint = [
-      0x04,
-      ..._word(point!.x!.toBigInteger()!),
-      ..._word(point.y!.toBigInteger()!),
-    ];
-  }
-
-  late final ECDomainParameters parameters;
-  late final BigInt privateValue;
-  late final List<int> publicPoint;
-
-  static List<int> _word(BigInt value) {
-    final bytes = <int>[];
-    var remaining = value;
-    for (var i = 0; i < 32; i++) {
-      bytes.insert(0, (remaining & BigInt.from(0xff)).toInt());
-      remaining = remaining >> 8;
-    }
-    return bytes;
-  }
-
-  String sign(Map<String, dynamic> payload) {
-    final payloadBytes = Uint8List.fromList(utf8.encode(jsonEncode(payload)));
-    final signer = ECDSASigner(SHA256Digest());
-    signer.init(
-      true,
-      ParametersWithRandom(
-        PrivateKeyParameter<ECPrivateKey>(
-          ECPrivateKey(privateValue, parameters),
-        ),
-        SecureRandom('Fortuna')..seed(
-          KeyParameter(Uint8List.fromList(List.generate(32, (i) => i + 1))),
-        ),
-      ),
-    );
-    final signature = signer.generateSignature(payloadBytes) as ECSignature;
-    final raw = [..._word(signature.r), ..._word(signature.s)];
-    return '${base64Url.encode(payloadBytes)}.${base64Url.encode(raw)}';
-  }
-
-  DeviceLicenceVerifier get verifier => DeviceLicenceVerifier(publicPoint);
-}
-
-Map<String, dynamic> _payload({
-  String deviceId = 'device-1',
-  int writerEpoch = 3,
-  String status = 'active',
-  DateTime? validUntil,
-  DateTime? graceUntil,
-  DateTime? issuedAt,
-}) {
-  final now = DateTime.now().toUtc();
-  return {
-    'merchant_id': 'merchant-1',
-    'branch_id': 'branch-1',
-    'device_id': deviceId,
-    'writer_id': 'writer-1',
-    'writer_epoch': writerEpoch,
-    'subscription_status': status,
-    'valid_until': (validUntil ?? now.add(const Duration(days: 20)))
-        .toIso8601String(),
-    'offline_grace_until': (graceUntil ?? now.add(const Duration(days: 27)))
-        .toIso8601String(),
-    'issued_at': (issuedAt ?? now).toIso8601String(),
-  };
-}
 
 class _FixedSessionAuth implements StaffAuthService {
   _FixedSessionAuth(this.session);
@@ -136,11 +57,12 @@ class _FixedSessionAuth implements StaffAuthService {
 }
 
 void main() {
-  final key = _LicenceKey();
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final key = TestLicenceKey();
 
   group('DeviceLicenceVerifier', () {
     test('accepts a correctly signed licence and exposes its payload', () {
-      final token = key.sign(_payload());
+      final token = key.sign(licencePayload());
       final licence = key.verifier.verify(token);
       expect(licence.deviceId, 'device-1');
       expect(licence.writerEpoch, 3);
@@ -148,8 +70,8 @@ void main() {
     });
 
     test('rejects a tampered payload', () {
-      final token = key.sign(_payload());
-      final tamperedPayload = _payload(status: 'suspended');
+      final token = key.sign(licencePayload());
+      final tamperedPayload = licencePayload(status: 'suspended');
       final forged =
           '${base64Url.encode(utf8.encode(jsonEncode(tamperedPayload)))}'
           '.${token.split('.')[1]}';
@@ -157,11 +79,11 @@ void main() {
     });
 
     test('rejects a signature from another key', () {
-      final other = _LicenceKey();
-      final token = other.sign(_payload());
+      final other = TestLicenceKey();
+      final token = other.sign(licencePayload());
       // Same deterministic seed produces the same key; sign with a mutated
       // payload instead to prove the verifier checks the signature bytes.
-      final payloadBytes = utf8.encode(jsonEncode(_payload()));
+      final payloadBytes = utf8.encode(jsonEncode(licencePayload()));
       final forged =
           '${base64Url.encode(payloadBytes)}.'
           '${base64Url.encode(List.filled(64, 7))}';
@@ -172,7 +94,7 @@ void main() {
     test('refuses use after the offline grace deadline', () {
       final licence = key.verifier.verify(
         key.sign(
-          _payload(
+          licencePayload(
             graceUntil: DateTime.now().toUtc().subtract(
               const Duration(minutes: 1),
             ),
@@ -184,19 +106,108 @@ void main() {
 
     test('refuses a suspended subscription inside the paid period', () {
       final licence = key.verifier.verify(
-        key.sign(_payload(status: 'suspended')),
+        key.sign(licencePayload(status: 'suspended')),
       );
       expect(licence.isUsableAt(DateTime.now()), isFalse);
     });
 
     test('refuses a device clock rolled back before issuance', () {
-      final licence = key.verifier.verify(key.sign(_payload()));
+      final licence = key.verifier.verify(key.sign(licencePayload()));
       expect(
         licence.isUsableAt(
           licence.issuedAt.toUtc().subtract(const Duration(hours: 2)),
         ),
         isFalse,
       );
+    });
+
+    test('parses an owner pairing licence without a writer binding', () {
+      final licence = key.verifier.verify(
+        key.sign(licencePayload(role: 'owner')),
+      );
+      expect(licence.role, DeviceRole.owner);
+      expect(licence.writerId, isNull);
+      expect(licence.writerEpoch, 0);
+      expect(licence.isWriter, isFalse);
+      expect(licence.isUsableAt(DateTime.now()), isFalse);
+    });
+
+    test('rejects writer licences with invalid writer bindings', () {
+      expect(
+        () => key.verifier.verify(key.sign(licencePayload(writerEpoch: 0))),
+        throwsFormatException,
+      );
+      final noWriter = licencePayload()..['writer_id'] = null;
+      expect(
+        () => key.verifier.verify(key.sign(noWriter)),
+        throwsFormatException,
+      );
+      final ownerWithWriter = licencePayload(role: 'owner')
+        ..['writer_id'] = 'writer-1';
+      expect(
+        () => key.verifier.verify(key.sign(ownerWithWriter)),
+        throwsFormatException,
+      );
+    });
+
+    test('keyring verifies tokens from any configured key using key_id', () {
+      final rotated = TestLicenceKey(seed: 'mbos-test-licence-key-2');
+      final ring = DeviceLicenceVerifier.keyring({
+        'k1': key.publicPoint,
+        'k2': rotated.publicPoint,
+      });
+      final first = ring.verify(key.sign(licencePayload(), keyId: 'k1'));
+      expect(first.keyId, 'k1');
+      expect(first.writerEpoch, 3);
+      final second = ring.verify(
+        rotated.sign(licencePayload(writerEpoch: 5), keyId: 'k2'),
+      );
+      expect(second.keyId, 'k2');
+      expect(second.writerEpoch, 5);
+    });
+
+    test('keyring rejects unknown, missing or malformed key ids', () {
+      final rotated = TestLicenceKey(seed: 'mbos-test-licence-key-2');
+      final ring = DeviceLicenceVerifier.keyring({
+        'k1': key.publicPoint,
+        'k2': rotated.publicPoint,
+      });
+      expect(
+        () => ring.verify(key.sign(licencePayload(), keyId: 'k9')),
+        throwsFormatException,
+      );
+      expect(
+        () => ring.verify(key.sign(licencePayload())),
+        throwsFormatException,
+      );
+      final numericKeyId = licencePayload()..['key_id'] = 7;
+      expect(() => ring.verify(key.sign(numericKeyId)), throwsFormatException);
+      expect(
+        () => DeviceLicenceVerifier.keyring({
+          'k1': key.publicPoint,
+        }, defaultKeyId: 'missing'),
+        throwsFormatException,
+      );
+      expect(
+        () => DeviceLicenceVerifier.keyring(const {}),
+        throwsFormatException,
+      );
+    });
+
+    test('legacy token without key_id uses the single-key default', () {
+      final ring = DeviceLicenceVerifier.keyring({'k1': key.publicPoint});
+      final licence = ring.verify(key.sign(licencePayload()));
+      expect(licence.keyId, isNull);
+      expect(licence.writerEpoch, 3);
+    });
+
+    test('a token signed by a removed key is rejected after rotation', () {
+      final rotated = TestLicenceKey(seed: 'mbos-test-licence-key-2');
+      final oldToken = key.sign(licencePayload(), keyId: 'k1');
+      final rotatedOnly = DeviceLicenceVerifier.keyring({
+        'k2': rotated.publicPoint,
+      });
+      expect(() => rotatedOnly.verify(oldToken), throwsFormatException);
     });
 
     test('parse rejects malformed tokens', () {
@@ -230,12 +241,13 @@ void main() {
         );
 
     test('a valid licence is stored as production credentials', () async {
-      await repository(clientReturning(key.sign(_payload(writerEpoch: 1))))
-          .activateDevice(
-            activationCode: 'REAL-1',
-            deviceName: 'Till 1',
-            ownerPin: '1234',
-          );
+      await repository(
+        clientReturning(key.sign(licencePayload(writerEpoch: 1))),
+      ).activateDevice(
+        activationCode: 'REAL-1',
+        deviceName: 'Till 1',
+        ownerPin: '1234',
+      );
       expect(store.cached?.production, isTrue);
       expect(store.cached?.deviceToken, 'device-token-1');
       expect(store.cached?.licenceToken, isNotNull);
@@ -244,12 +256,13 @@ void main() {
 
     test('a licence for another device refuses activation entirely', () async {
       await expectLater(
-        repository(clientReturning(key.sign(_payload(deviceId: 'device-9'))))
-            .activateDevice(
-              activationCode: 'REAL-1',
-              deviceName: 'Till 1',
-              ownerPin: '1234',
-            ),
+        repository(
+          clientReturning(key.sign(licencePayload(deviceId: 'device-9'))),
+        ).activateDevice(
+          activationCode: 'REAL-1',
+          deviceName: 'Till 1',
+          ownerPin: '1234',
+        ),
         throwsFormatException,
       );
       expect(store.cached, isNull);
@@ -262,6 +275,29 @@ void main() {
       () async {
         await expectLater(
           repository(clientReturning(null)).activateDevice(
+            activationCode: 'REAL-1',
+            deviceName: 'Till 1',
+            ownerPin: '1234',
+          ),
+          throwsFormatException,
+        );
+        expect(store.cached, isNull);
+        expect(await db.select(db.devices).get(), isEmpty);
+      },
+    );
+
+    test(
+      'a signed licence refuses activation when no verifier is configured',
+      () async {
+        final unverified = ActivationRepositoryImpl(
+          db,
+          credentials: testStaffPinCredentials(db),
+          client: clientReturning(key.sign(licencePayload())),
+          deviceFingerprint: () async => 'fp-licence',
+          licenceStore: store,
+        );
+        await expectLater(
+          unverified.activateDevice(
             activationCode: 'REAL-1',
             deviceName: 'Till 1',
             ownerPin: '1234',
@@ -354,7 +390,7 @@ void main() {
     test('a usable licence supplies its writer epoch', () async {
       await store.save(
         StoredDeviceCredentials(
-          licenceToken: key.sign(_payload(writerEpoch: 4)),
+          licenceToken: key.sign(licencePayload(writerEpoch: 4)),
           deviceToken: 'device-token-1',
           production: true,
         ),
@@ -371,7 +407,7 @@ void main() {
       await store.save(
         StoredDeviceCredentials(
           licenceToken: key.sign(
-            _payload(
+            licencePayload(
               graceUntil: DateTime.now().toUtc().subtract(
                 const Duration(days: 1),
               ),
@@ -386,7 +422,7 @@ void main() {
     test('a suspended licence refuses new postings', () async {
       await store.save(
         StoredDeviceCredentials(
-          licenceToken: key.sign(_payload(status: 'cancelled')),
+          licenceToken: key.sign(licencePayload(status: 'cancelled')),
           production: true,
         ),
       );
@@ -402,7 +438,7 @@ void main() {
       await store.save(
         StoredDeviceCredentials(
           licenceToken:
-              '${base64Url.encode(utf8.encode(jsonEncode(_payload())))}.'
+              '${base64Url.encode(utf8.encode(jsonEncode(licencePayload())))}.'
               '${base64Url.encode(List.filled(64, 9))}',
           production: true,
         ),
@@ -417,6 +453,198 @@ void main() {
         sessionId: 'session-1',
       );
       expect(context.writerEpoch, 1);
+    });
+
+    test('an owner pairing device refuses operational postings', () async {
+      await store.save(
+        StoredDeviceCredentials(
+          licenceToken: key.sign(licencePayload(role: 'owner')),
+          production: true,
+        ),
+      );
+      await expectLater(authorize(), throwsStateError);
+    });
+
+    test('a cleared production-pinned device stays restricted', () async {
+      final pinned = InMemoryDeviceLicenceStore(productionPinned: true);
+      final pinnedAuthorizer = LocalPostingAuthorizer(
+        db,
+        _FixedSessionAuth(session),
+        LocalPostingApprovals(
+          db,
+          _FixedSessionAuth(session),
+          PolicyRepositoryImpl(db),
+        ),
+        licenceStore: pinned,
+        licenceVerifier: key.verifier,
+      );
+      await expectLater(
+        pinnedAuthorizer.authorizeCheckout(
+          merchantId: 'merchant-1',
+          branchId: 'branch-1',
+          sessionId: 'session-1',
+        ),
+        throwsStateError,
+      );
+      // A previously saved production licence pins the store, and clearing
+      // the credentials leaves it pinned.
+      await pinned.save(
+        StoredDeviceCredentials(
+          licenceToken: key.sign(licencePayload()),
+          production: true,
+        ),
+      );
+      await pinned.clear();
+      expect(pinned.productionPinned, isTrue);
+      await expectLater(
+        pinnedAuthorizer.authorizeCheckout(
+          merchantId: 'merchant-1',
+          branchId: 'branch-1',
+          sessionId: 'session-1',
+        ),
+        throwsStateError,
+      );
+    });
+
+    test(
+      'a pinned device without a verification key refuses postings',
+      () async {
+        await store.save(
+          StoredDeviceCredentials(
+            licenceToken: key.sign(licencePayload()),
+            production: true,
+          ),
+        );
+        final unverified = LocalPostingAuthorizer(
+          db,
+          _FixedSessionAuth(session),
+          LocalPostingApprovals(
+            db,
+            _FixedSessionAuth(session),
+            PolicyRepositoryImpl(db),
+          ),
+          licenceStore: store,
+        );
+        await expectLater(
+          unverified.authorizeCheckout(
+            merchantId: 'merchant-1',
+            branchId: 'branch-1',
+            sessionId: 'session-1',
+          ),
+          throwsStateError,
+        );
+      },
+    );
+
+    test(
+      'a licence bound to another branch or device refuses postings',
+      () async {
+        await store.save(
+          StoredDeviceCredentials(
+            licenceToken: key.sign(licencePayload(branchId: 'branch-9')),
+            production: true,
+          ),
+        );
+        await expectLater(authorize(), throwsStateError);
+        await store.save(
+          StoredDeviceCredentials(
+            licenceToken: key.sign(licencePayload(deviceId: 'device-9')),
+            production: true,
+          ),
+        );
+        await expectLater(authorize(), throwsStateError);
+      },
+    );
+
+    test('a rolled-back device clock refuses postings', () async {
+      // A licence issued well in the future relative to the local clock is
+      // indistinguishable from a clock rollback and must stop postings.
+      final future = DateTime.now().toUtc().add(const Duration(hours: 2));
+      await store.save(
+        StoredDeviceCredentials(
+          licenceToken: key.sign(
+            licencePayload(
+              issuedAt: future,
+              graceUntil: future.add(const Duration(days: 20)),
+            ),
+          ),
+          production: true,
+        ),
+      );
+      await expectLater(authorize(), throwsStateError);
+    });
+  });
+
+  group('secure licence store demo/production isolation', () {
+    setUp(() {
+      FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    });
+
+    test(
+      'production pinning survives clearing or corrupting credentials',
+      () async {
+        final production = SecureDeviceLicenceStore(
+          mode: ActivationMode.production,
+        );
+        await production.load();
+        expect(production.productionPinned, isTrue);
+        await production.save(
+          StoredDeviceCredentials(
+            licenceToken: key.sign(licencePayload()),
+            deviceToken: 'device-token',
+            production: true,
+          ),
+        );
+        await production.clear();
+        expect(production.productionPinned, isTrue);
+        expect(production.cached, isNull);
+
+        final reloaded = SecureDeviceLicenceStore(
+          mode: ActivationMode.production,
+        );
+        expect(await reloaded.load(), isNull);
+        expect(reloaded.productionPinned, isTrue);
+      },
+    );
+
+    test('demo storage is isolated from production credentials', () async {
+      final demo = SecureDeviceLicenceStore(mode: ActivationMode.demo);
+      await demo.load();
+      expect(demo.productionPinned, isFalse);
+      await demo.save(
+        const StoredDeviceCredentials(
+          licenceToken: 'demo-licence',
+          deviceToken: 'demo-token',
+          production: true,
+        ),
+      );
+      expect(demo.productionPinned, isTrue);
+
+      final production = SecureDeviceLicenceStore(
+        mode: ActivationMode.production,
+      );
+      expect(await production.load(), isNull);
+      expect(production.productionPinned, isTrue);
+
+      final freshDemo = SecureDeviceLicenceStore(mode: ActivationMode.demo);
+      expect((await freshDemo.load())?.deviceToken, 'demo-token');
+      expect(freshDemo.productionPinned, isTrue);
+    });
+
+    test('demo mode is unaffected by production credentials on disk', () async {
+      final production = SecureDeviceLicenceStore(
+        mode: ActivationMode.production,
+      );
+      await production.save(
+        StoredDeviceCredentials(
+          licenceToken: key.sign(licencePayload()),
+          deviceToken: 'prod-token',
+          production: true,
+        ),
+      );
+      final demo = SecureDeviceLicenceStore(mode: ActivationMode.demo);
+      expect(await demo.load(), isNull);
+      expect(demo.productionPinned, isFalse);
     });
   });
 }

@@ -49,7 +49,7 @@ select public.admin_issue_activation_code(
 select ok(
   exists (
     select 1 from public.activation_codes c
-    where c.code = (select code from issued_code)
+    where c.code_hash = public.activation_code_hash((select code from issued_code))
       and c.merchant_id = (select merchant_id from admin_fixtures)
   ),
   'admin_issue_activation_code stores a code for the merchant branch'
@@ -59,9 +59,7 @@ select ok(
 -- whose offline grace extends the paid period by the grace days.
 select is(
   (public.redeem_activation_code(
-    (select code from public.activation_codes
-     where merchant_id = (select merchant_id from admin_fixtures)
-     order by expires_at desc limit 1),
+    (select code from issued_code),
     'كاشير 1', 'fp-admin-1', 'android'
   ) -> 'registration' ->> 'merchant_id')::uuid,
   (select merchant_id from admin_fixtures),

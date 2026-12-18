@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'device_role.dart';
+
 /// Server-issued identities returned by a successful activation redemption.
 ///
 /// These identifiers are authoritative: the client persists merchant, branch,
@@ -11,6 +13,7 @@ class ActivationRegistration extends Equatable {
     required this.branchId,
     required this.deviceId,
     required this.writerId,
+    this.role = DeviceRole.writer,
     required this.merchantCode,
     required this.businessName,
     required this.branchCode,
@@ -29,8 +32,12 @@ class ActivationRegistration extends Equatable {
   final String branchId;
   final String deviceId;
 
-  /// Server identity of the writer epoch authorized on this device.
-  final String writerId;
+  /// `owner` for the owner pairing device; `writer` for an operational till.
+  final DeviceRole role;
+
+  /// Server identity of the writer epoch authorized on this device. Null for
+  /// owner devices, which are deliberately not part of the writer register.
+  final String? writerId;
 
   final String merchantCode;
   final String businessName;
@@ -49,7 +56,7 @@ class ActivationRegistration extends Equatable {
   final String entitlementSignature;
 
   /// Active writer epoch issued with this registration, when the server
-  /// reports it.
+  /// reports it. Always 0/absent for owner devices.
   final int? writerEpoch;
 
   /// Subscription status at redemption (`active`, `suspended`, ...).
@@ -81,11 +88,30 @@ class ActivationRegistration extends Equatable {
     final registration = json['registration'] as Map<String, dynamic>? ?? json;
     final entitlement =
         json['entitlement'] as Map<String, dynamic>? ?? const {};
+    final role = DeviceRole.parse(
+      registration['role'] ?? registration['device_role'],
+    );
+    final rawWriterId = registration['writer_id'];
+    final String? writerId;
+    if (role == DeviceRole.owner) {
+      if (rawWriterId != null) {
+        throw const FormatException(
+          'owner registration must not carry writer_id',
+        );
+      }
+      writerId = null;
+    } else {
+      if (rawWriterId is! String || rawWriterId.trim().isEmpty) {
+        throw const FormatException('registration missing writer_id');
+      }
+      writerId = rawWriterId;
+    }
     return ActivationRegistration(
       merchantId: registration['merchant_id'] as String,
       branchId: registration['branch_id'] as String,
       deviceId: registration['device_id'] as String,
-      writerId: registration['writer_id'] as String,
+      role: role,
+      writerId: writerId,
       merchantCode: registration['merchant_code'] as String,
       businessName: registration['business_name'] as String,
       branchCode: registration['branch_code'] as String,
@@ -118,6 +144,7 @@ class ActivationRegistration extends Equatable {
       'merchant_id': merchantId,
       'branch_id': branchId,
       'device_id': deviceId,
+      'role': role.wireValue,
       'writer_id': writerId,
       'merchant_code': merchantCode,
       'business_name': businessName,
@@ -139,14 +166,24 @@ class ActivationRegistration extends Equatable {
   /// half-registered.
   ActivationRegistration requireValid() {
     final invalid = <String>[];
-    void require(String name, String value) {
-      if (value.trim().isEmpty) invalid.add(name);
+    void require(String name, String? value) {
+      if (value == null || value.trim().isEmpty) invalid.add(name);
     }
 
     require('merchant_id', merchantId);
     require('branch_id', branchId);
     require('device_id', deviceId);
-    require('writer_id', writerId);
+    if (role == DeviceRole.writer) {
+      require('writer_id', writerId);
+      if (writerEpoch == null || writerEpoch! <= 0) {
+        invalid.add('writer_epoch');
+      }
+    } else {
+      if (writerId != null) invalid.add('writer_id');
+      if (writerEpoch != null && writerEpoch != 0) {
+        invalid.add('writer_epoch');
+      }
+    }
     require('merchant_code', merchantCode);
     require('business_name', businessName);
     require('branch_code', branchCode);
@@ -167,6 +204,7 @@ class ActivationRegistration extends Equatable {
     merchantId,
     branchId,
     deviceId,
+    role,
     writerId,
     merchantCode,
     businessName,

@@ -401,19 +401,63 @@ class SyncRepositoryImpl implements SyncRepository {
     String? branchId,
   ) async {
     final store = _licenceStore;
-    if (store == null) return;
+    final verifier = _licenceVerifier;
+    if (store == null || verifier == null) return;
     if (client is! LicenceRefreshingClient) return;
     final refreshingClient = client as LicenceRefreshingClient;
     try {
       final result = await refreshingClient.refreshLicence();
       if (result == null) return;
-      final verifier = _licenceVerifier;
-      final licence = verifier != null
-          ? verifier.verify(result.licenceToken)
-          : DeviceLicence.parse(result.licenceToken);
+      final licence = verifier.verify(result.licenceToken);
+      final devices =
+          await (_db.select(_db.devices)
+                ..where((row) => row.isActive.equals(true))
+                ..limit(2))
+              .get();
+      if (devices.length != 1) return;
+      final device = devices.single;
       if (licence.merchantId != merchantId ||
+          licence.merchantId != device.merchantId ||
+          licence.deviceId != device.id ||
+          device.branchId == null ||
+          licence.branchId != device.branchId ||
           (branchId != null && licence.branchId != branchId)) {
         return;
+      }
+      final writerId = licence.writerId;
+      if (licence.isWriter) {
+        if (writerId == null ||
+            writerId.trim().isEmpty ||
+            licence.writerEpoch <= 0) {
+          return;
+        }
+      } else if (writerId != null || licence.writerEpoch != 0) {
+        return;
+      }
+      // Never silently accept a retired or lower writer epoch from an old
+      // cached licence, nor swap writer identity at the same epoch.
+      final cachedToken = store.cached?.licenceToken;
+      if (cachedToken != null && cachedToken.isNotEmpty) {
+        try {
+          final previous = verifier.verify(cachedToken);
+          final sameDevice =
+              previous.merchantId == licence.merchantId &&
+              previous.branchId == licence.branchId &&
+              previous.deviceId == licence.deviceId;
+          if (sameDevice) {
+            if (previous.role != licence.role) return;
+            if (licence.isWriter) {
+              if (previous.writerEpoch > licence.writerEpoch) return;
+              if (previous.writerEpoch == licence.writerEpoch &&
+                  previous.writerId != licence.writerId) {
+                return;
+              }
+            }
+          }
+        } on FormatException {
+          // The cached licence cannot be verified by this build (for example
+          // a legacy unsigned token); the fresh verified licence replaces it.
+        }
       }
       await store.save(
         StoredDeviceCredentials(

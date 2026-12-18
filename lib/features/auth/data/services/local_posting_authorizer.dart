@@ -29,6 +29,12 @@ class LocalPostingAuthorizer
   final DeviceLicenceStore? _licenceStore;
   final DeviceLicenceVerifier? _licenceVerifier;
   static const _invoiceRevisionHistory = 'invoice.revisions.read';
+  static const _licenceRequiredMessage =
+      'ترخيص الجهاز مطلوب للترحيل. وصّل الجهاز بالإنترنت لتجديد الترخيص.';
+  static const _licenceUnverifiableMessage =
+      'تعذّر التحقق من ترخيص الجهاز. وصّل الجهاز بالإنترنت للتجديد أو حدّث التطبيق.';
+  static const _ownerDeviceMessage =
+      'جهاز اقتران المالك غير مصرح له بترحيل العمليات التشغيلية.';
 
   @override
   String captureSession() =>
@@ -220,33 +226,43 @@ class LocalPostingAuthorizer
 
   /// Returns the writer epoch authorized by the device licence.
   ///
-  /// Without a licence store this is the legacy single-epoch behaviour.
-  /// With one, a production device must hold a licence that verifies, is
-  /// bound to this session's merchant/branch/device, and is still inside
-  /// its offline grace window; anything else refuses new postings while
-  /// reads, exports and outbox delivery remain available.
+  /// Without a licence store (legacy/demo tests) this is the legacy single
+  /// epoch behaviour. Once a store is wired, production pinning lives apart
+  /// from the credentials blob, so losing the credentials or the verification
+  /// key keeps the device in restricted mode instead of falling back to demo
+  /// postings. Every writer licence must verify, belong to this session's
+  /// merchant/branch/device, carry a writer role with a positive epoch and be
+  /// inside its active grace window; anything else refuses new postings while
+  /// reads, exports, backups and outbox delivery remain available.
   Future<int> _licensedWriterEpoch(StaffSession session) async {
     final store = _licenceStore;
-    if (store == null) return 1;
-    final credentials = store.cached ?? await store.load();
-    if (credentials == null) return 1;
-    final token = credentials.licenceToken;
-    if (token == null || token.isEmpty) {
-      if (credentials.production) {
-        throw StateError(
-          'ترخيص الجهاز غير مكتمل. وصّل الجهاز بالإنترنت لتجديد الترخيص.',
-        );
+    final verifier = _licenceVerifier;
+    if (store == null) {
+      if (verifier != null) {
+        // A verifier without a credential store means no licence can be
+        // checked; fail closed for postings.
+        throw StateError(_licenceRequiredMessage);
       }
       return 1;
     }
+    final credentials = store.cached ?? await store.load();
+    final pinned = store.productionPinned || (credentials?.production ?? false);
+    final token = credentials?.licenceToken;
+    if (token == null || token.isEmpty) {
+      if (pinned) throw StateError(_licenceRequiredMessage);
+      return 1;
+    }
+    if (verifier == null) {
+      throw StateError(_licenceUnverifiableMessage);
+    }
     final DeviceLicence licence;
     try {
-      final verifier = _licenceVerifier;
-      licence = verifier != null
-          ? verifier.verify(token)
-          : DeviceLicence.parse(token);
+      licence = verifier.verify(token);
     } on FormatException {
-      throw StateError('ترخيص الجهاز غير صالح. وصّل الجهاز بالإنترنت للتجديد.');
+      throw StateError(_licenceUnverifiableMessage);
+    }
+    if (!licence.isWriter) {
+      throw StateError(_ownerDeviceMessage);
     }
     if (licence.merchantId != session.merchantId ||
         licence.branchId != session.branchId ||

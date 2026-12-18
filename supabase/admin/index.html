@@ -125,10 +125,22 @@
       <div>
         <h3>إصدار كود تفعيل لجهاز</h3>
         <label>الفرع</label><select id="d_codeBranch"></select>
-        <label>صلاحية الكود (ساعات)</label><input id="d_codeHours" type="number" value="48" min="1" />
+        <label>نوع الكود</label>
+        <select id="d_codeKind">
+          <option value="operational">تشغيلي (MBOS-) — جهاز كاشير / كاتب</option>
+          <option value="owner_pairing">اقتران المالك (OWN-) — جهاز المالك فقط</option>
+          <option value="replacement">استبدال كاتب (REP-) — جهاز بديل لكاتب قائم</option>
+        </select>
+        <label>صلاحية الكود (ساعات)</label><input id="d_codeHours" type="number" value="48" min="1" max="720" />
+        <label>حد المحاولات</label><input id="d_codeAttempts" type="number" value="5" min="1" max="100" />
+        <label>الجهاز المستبدل (للاستبدال فقط)</label>
+        <select id="d_codeTarget"><option value="">أحدث جهاز كاتب نشط</option></select>
         <p><button id="issueCodeBtn" class="gold">إصدار الكود</button></p>
-        <p id="issuedCode" class="hidden">كود التفعيل (يظهر مرة واحدة): <code class="code" id="issuedCodeText"></code>
-          <button type="button" class="ghost" id="copyCodeBtn">نسخ</button></p>
+        <div id="issuedCode" class="hidden">
+          <p>كود التفعيل (يظهر مرة واحدة فقط): <code class="code" id="issuedCodeText"></code>
+            <button type="button" class="ghost" id="copyCodeBtn">نسخ</button></p>
+          <p>حمولة QR (تظهر مرة واحدة فقط): <code class="code" id="issuedQrText" dir="ltr"></code></p>
+        </div>
       </div>
       <div>
         <h3>تسجيل تحصيل / تجديد (يدوي)</h3>
@@ -260,6 +272,8 @@ async function loadDetail(id) {
     ${branchesHtml}`;
   $("d_codeBranch").innerHTML = (d.branches || []).map((b) =>
     `<option value="${esc(b.branch.id)}">${esc(b.branch.code)} — ${esc(b.branch.name)}</option>`).join("");
+  renderCodeTargetOptions();
+  $("issuedCode").classList.add("hidden");
   $("d_name").value = d.merchant.business_name || "";
   $("d_contact").value = d.merchant.contact_name || "";
   $("d_phone").value = d.merchant.phone || "";
@@ -271,9 +285,19 @@ async function loadDetail(id) {
         <td>${fmtDate(p.period_end)}</td><td>${esc(p.recorded_by)}</td></tr>`).join("") + "</tbody></table>"
     : "لا دفعات مسجلة.";
   $("codesBody").innerHTML = (d.activation_codes || []).length
-    ? (d.activation_codes || []).map((c) =>
-      `<p dir="ltr" style="text-align:right">…${esc(String(c.code).slice(-4))}
-      — ينتهي ${fmtDate(c.expires_at)} — ${c.consumed_at ? "مُستهلك " + fmtDate(c.consumed_at) : "غير مُستهلك"}</p>`).join("")
+    ? (d.activation_codes || []).map((c) => {
+      const active = c.status === "issued";
+      const extra = [
+        c.consumed_at ? "استُهلك " + fmtDate(c.consumed_at) : "",
+        c.cancelled_at ? "أُلغي " + fmtDate(c.cancelled_at) : "",
+      ].filter(Boolean).join(" — ");
+      return `<p dir="ltr" style="text-align:right">…${esc(c.code_last4)}
+        — ${esc(c.kind)} — ${statusBadge(c.status)} ${extra}
+        — المحاولات ${esc(c.attempt_count)}/${esc(c.max_attempts)}
+        — ينتهي ${fmtDate(c.expires_at)}
+        ${c.target_device_id ? " — الجهاز المستبدل " + esc(c.target_device_id) : ""}
+        ${active ? `<button type="button" class="danger" data-cancel-code="${esc(c.id)}">إلغاء الكود</button>` : ""}</p>`;
+    }).join("")
     : "لا أكواد.";
   renderAudit($("auditBody"), d.audit_logs || []);
   $("detail").scrollIntoView({ behavior: "smooth" });
@@ -284,6 +308,17 @@ function renderAudit(el, logs) {
     ? logs.map((a) => `<p>${fmtDate(a.created_at)} — <strong>${esc(a.action)}</strong>
       بواسطة ${esc(a.actor)}</p>`).join("")
     : "لا إجراءات مسجلة.";
+}
+
+function renderCodeTargetOptions() {
+  const d = currentDetail;
+  const branchId = $("d_codeBranch").value;
+  const branch = ((d && d.branches) || []).find((b) => b.branch.id === branchId);
+  const writers = ((branch && branch.devices) || []).filter((dev) =>
+    dev.status === "active" && dev.role === "writer");
+  $("d_codeTarget").innerHTML = `<option value="">أحدث جهاز كاتب نشط</option>` +
+    writers.map((dev) =>
+      `<option value="${esc(dev.id)}">${esc(dev.device_name)} — ${esc(dev.platform)} — epoch ${esc(dev.writer_epoch ?? "—")}</option>`).join("");
 }
 
 async function guard(fn) {
@@ -321,18 +356,44 @@ $("createForm").addEventListener("submit", (e) => {
     await loadDetail(created.merchant_id);
   });
 });
+$("d_codeBranch").addEventListener("change", renderCodeTargetOptions);
 $("issueCodeBtn").addEventListener("click", () => guard(async () => {
+  const kind = $("d_codeKind").value;
+  const targetDeviceId = $("d_codeTarget").value || null;
   const issued = await api(`/admin/merchants/${currentMerchantId}/activation-codes`, {
     method: "POST",
     body: {
       branch_id: $("d_codeBranch").value,
+      kind,
       expires_hours: Number($("d_codeHours").value || 48),
+      max_attempts: Number($("d_codeAttempts").value || 5),
+      target_device_id: kind === "replacement" ? targetDeviceId : null,
     },
   });
   $("issuedCodeText").textContent = issued.code;
+  $("issuedQrText").textContent = issued.qr_payload || issued.code;
   $("issuedCode").classList.remove("hidden");
-  showOk("صدر كود تفعيل جديد لجهاز واحد. ينتهي في " + fmtDate(issued.expires_at));
+  showOk("صدر كود تفعيل جديد (" + issued.kind + "). ينتهي في " + fmtDate(issued.expires_at) +
+    " — حد المحاولات " + issued.max_attempts + ". انسخه الآن، فلن يظهر مرة أخرى.");
+  await loadDetail(currentMerchantId);
+  $("issuedCodeText").textContent = issued.code;
+  $("issuedQrText").textContent = issued.qr_payload || issued.code;
+  $("issuedCode").classList.remove("hidden");
 }));
+$("codesBody").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-cancel-code]");
+  if (!button) return;
+  guard(async () => {
+    if (!confirm("إلغاء كود التفعيل هذا؟ لن يمكن استخدامه بعد ذلك.")) return;
+    const codeId = button.getAttribute("data-cancel-code");
+    await api(`/admin/merchants/${currentMerchantId}/activation-codes/${codeId}/cancel`, {
+      method: "POST",
+      body: { reason: "operator cancelled" },
+    });
+    showOk("تم إلغاء كود التفعيل.");
+    await loadDetail(currentMerchantId);
+  });
+});
 $("copyCodeBtn").addEventListener("click", () =>
   navigator.clipboard.writeText($("issuedCodeText").textContent));
 $("payBtn").addEventListener("click", () => guard(async () => {

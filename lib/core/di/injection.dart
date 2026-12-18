@@ -275,10 +275,14 @@ Future<void> setupInjection({
       ? InMemoryDeviceLicenceStore()
       : SecureDeviceLicenceStore();
   await licenceStore.load();
-  final licencePublicKey = configuredLicencePublicKey();
-  final DeviceLicenceVerifier? licenceVerifier = licencePublicKey == null
+  final Map<String, List<int>> licencePublicKeys =
+      configuredLicencePublicKeys();
+  final DeviceLicenceVerifier? licenceVerifier = licencePublicKeys.isEmpty
       ? null
-      : DeviceLicenceVerifier(licencePublicKey);
+      : DeviceLicenceVerifier.keyring(
+          licencePublicKeys,
+          defaultKeyId: configuredLicenceDefaultKeyId(),
+        );
 
   // App appearance (theme mode persisted on device)
   getIt.registerLazySingleton<ThemeCubit>(

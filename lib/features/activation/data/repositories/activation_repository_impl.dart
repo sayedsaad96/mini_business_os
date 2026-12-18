@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -15,6 +16,7 @@ import '../../domain/models/activation_registration.dart';
 import '../../domain/models/activation_request.dart';
 import '../../domain/models/business_preset.dart';
 import '../../domain/models/device_licence.dart';
+import '../../domain/models/device_role.dart';
 import '../../domain/repositories/activation_repository.dart';
 import '../../domain/services/activation_client.dart';
 import '../../domain/services/device_licence_store.dart';
@@ -224,6 +226,10 @@ class ActivationRepositoryImpl implements ActivationRepository {
     required String ownerPin,
   }) async {
     final fingerprint = await _resolveDeviceFingerprint();
+    // The request derives the code kind from its prefix and a device-bound
+    // idempotency key from fingerprint + code, so retrying after a lost
+    // response asks the server for the original registration without
+    // persisting the raw code locally.
     final registration = await client.redeem(
       ActivationRequest(
         code: activationCode,
@@ -310,8 +316,14 @@ class ActivationRepositoryImpl implements ActivationRepository {
                 entityType: 'device',
                 entityId: registration.deviceId,
                 detailsJson: Value(
-                  '{"mode":"production","writer_id":"${registration.writerId}",'
-                  '"entitlement_expires_at":"${registration.entitlementExpiresAt.toIso8601String()}"}',
+                  jsonEncode({
+                    'mode': 'production',
+                    'role': registration.role.wireValue,
+                    'writer_id': registration.writerId,
+                    'writer_epoch': registration.writerEpoch,
+                    'entitlement_expires_at': registration.entitlementExpiresAt
+                        .toIso8601String(),
+                  }),
                 ),
                 createdAt: Value(now),
               ),
@@ -338,19 +350,40 @@ class ActivationRepositoryImpl implements ActivationRepository {
       }
       return null;
     }
-    final licence = verifier != null
-        ? verifier.verify(token)
-        : DeviceLicence.parse(token);
+    if (verifier == null) {
+      throw const FormatException('licence verification key is not configured');
+    }
+    final licence = verifier.verify(token);
     if (licence.merchantId != registration.merchantId ||
         licence.branchId != registration.branchId ||
         licence.deviceId != registration.deviceId ||
-        licence.writerId != registration.writerId ||
-        (registration.writerEpoch != null &&
-            licence.writerEpoch != registration.writerEpoch)) {
+        licence.role != registration.role) {
       throw const FormatException('licence does not match the registration');
     }
-    if (licence.writerEpoch <= 0) {
-      throw const FormatException('licence writer epoch is invalid');
+    if (registration.role == DeviceRole.owner) {
+      if (registration.writerId != null ||
+          licence.writerId != null ||
+          licence.writerEpoch != 0) {
+        throw const FormatException('owner licence carries a writer binding');
+      }
+      if (registration.writerEpoch != null && registration.writerEpoch != 0) {
+        throw const FormatException(
+          'owner registration writer epoch is invalid',
+        );
+      }
+    } else {
+      if (registration.writerId == null ||
+          registration.writerId!.trim().isEmpty ||
+          licence.writerId != registration.writerId) {
+        throw const FormatException(
+          'licence does not match the writer identity',
+        );
+      }
+      if (licence.writerEpoch <= 0 ||
+          (registration.writerEpoch != null &&
+              licence.writerEpoch != registration.writerEpoch)) {
+        throw const FormatException('licence writer epoch is invalid');
+      }
     }
     return StoredDeviceCredentials(
       licenceToken: token,

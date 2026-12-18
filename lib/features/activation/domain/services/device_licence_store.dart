@@ -7,6 +7,12 @@
 abstract interface class DeviceLicenceStore {
   StoredDeviceCredentials? get cached;
 
+  /// True when this installation is pinned to production activation
+  /// independently of whether licence data is currently present in secure
+  /// storage. Losing or corrupting the credentials blob must move the client
+  /// into restricted mode, never back into demo behaviour.
+  bool get productionPinned;
+
   Future<StoredDeviceCredentials?> load();
 
   Future<void> save(StoredDeviceCredentials credentials);
