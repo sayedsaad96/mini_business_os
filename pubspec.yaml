@@ -38,17 +38,17 @@ dependencies:
   drift: ^2.24.0
   path_provider: ^2.1.2
   path: ^1.9.0
-  flutter_bloc: ^8.1.6
-  go_router: ^14.2.0
-  get_it: ^7.7.0
+  flutter_bloc: ^9.1.4
+  go_router: ^18.2.1
+  get_it: ^9.3.0
   intl: ^0.20.3
   timezone: ^0.11.2
   uuid: ^4.4.0
-  equatable: ^2.0.5
+  equatable: ^3.0.0
   crypto: ^3.0.6
   flutter_secure_storage: ^11.2.0
   pointycastle: ^4.0.0
-  csv: ^6.0.0
+  csv: ^9.0.0
   file_selector: ^1.1.0
   pdf: ^3.13.1
   share_plus: ^13.3.1
