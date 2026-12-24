@@ -285,23 +285,132 @@ class _StaffAccessScreenState extends State<_StaffAccessScreen> {
                 session.branchId == device.branchId && widget.roles.contains(auth.activeUser?.role) && !state.isLocked) {
               return KeyedSubtree(key: ValueKey(session.id), child: widget.builder(session));
             }
-            return Scaffold(
-              appBar: AppBar(title: const Text('تسجيل الدخول')),
-              body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            return _LockedOrLogin(
+              key: ValueKey('${auth.activeUser?.id}:${state.isLocked}'),
+              cubit: cubit,
+              device: device,
+              prompt: widget.prompt,
+              isLocked: state.isLocked,
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+const _revokedSessionMessage =
+    'تم إيقاف صلاحية هذا المستخدم. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.';
+
+class _LockedOrLogin extends StatefulWidget {
+  const _LockedOrLogin({
+    super.key,
+    required this.cubit,
+    required this.device,
+    required this.prompt,
+    required this.isLocked,
+  });
+
+  final StaffAuthCubit cubit;
+  final Device? device;
+  final String prompt;
+  final bool isLocked;
+
+  @override
+  State<_LockedOrLogin> createState() => _LockedOrLoginState();
+}
+
+class _LockedOrLoginState extends State<_LockedOrLogin> {
+  late final Future<bool> _revoked = _checkRevoked();
+
+  Future<bool> _checkRevoked() async {
+    final user = getIt<StaffAuthService>().activeUser;
+    if (user == null) return false;
+    final db = getIt<AppDatabase>();
+    final row = await (db.select(db.users)
+          ..where((table) => table.id.equals(user.id)))
+        .getSingleOrNull();
+    return row != null && (!row.isActive || row.disabledAt != null);
+  }
+
+  Future<void> _switchUser() async {
+    final device = widget.device;
+    if (device == null || device.branchId == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => BlocProvider.value(
+        value: widget.cubit,
+        child: StaffSwitchDialog(
+          merchantId: device.merchantId,
+          branchId: device.branchId,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: _revoked,
+      builder: (context, snapshot) {
+        final revoked = widget.isLocked && snapshot.data == true;
+        if (revoked) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('تسجيل الدخول')),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.block, size: 48),
+                    const SizedBox(height: 16),
+                    const Text(
+                      _revokedSessionMessage,
+                      key: Key('revoked-session-message'),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        FilledButton(
+                          onPressed: widget.cubit.lockSession,
+                          child: const Text('قفل الجلسة'),
+                        ),
+                        OutlinedButton(
+                          onPressed: widget.device == null
+                              ? null
+                              : _switchUser,
+                          child: const Text('تبديل المستخدم'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        return Scaffold(
+          appBar: AppBar(title: const Text('تسجيل الدخول')),
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(widget.prompt, textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 FilledButton(
-                  onPressed: device == null || device.branchId == null ? null : () => showDialog<void>(
-                    context: context,
-                    builder: (_) => BlocProvider.value(value: cubit, child: StaffSwitchDialog(
-                      merchantId: device.merchantId, branchId: device.branchId,
-                    )),
-                  ),
+                  onPressed: widget.device == null || widget.device!.branchId == null
+                      ? null
+                      : _switchUser,
                   child: const Text('تسجيل الدخول'),
                 ),
-              ])),
-            );
-          },
+              ],
+            ),
+          ),
         );
       },
     );

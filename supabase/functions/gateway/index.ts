@@ -494,11 +494,99 @@ async function handleHealth(req: Request): Promise<Response> {
   let capabilities: string[] = [];
   try {
     await requireDevice(req, 30 * 24 * 60 * 60);
-    capabilities = ["posting_bundles_v2", "sync_scope_v1"];
+    capabilities = [
+      "posting_bundles_v2",
+      "sync_scope_v1",
+      "device_status_v1",
+      "control_revocations_v1",
+      "recovery_intake_v1",
+    ];
   } catch {
     capabilities = [];
   }
   return jsonResponse({ ok: true, capabilities, server_time: new Date().toISOString() });
+}
+
+async function handleDeviceStatus(req: Request): Promise<Response> {
+  const claims = await requireDevice(req, 30 * 24 * 60 * 60);
+  const status = await rpc("get_device_sync_status", {
+    p_device_id: claims.device_id,
+  }) as Json;
+  if (
+    String(status.merchant_id ?? "") !== claims.merchant_id ||
+    String(status.branch_id ?? "") !== claims.branch_id ||
+    String(status.device_id ?? "") !== claims.device_id ||
+    normalizeRole(status.device_role ?? status.role) !== claims.role
+  ) {
+    return errorResponse(403, "device token no longer matches the registered device");
+  }
+  return jsonResponse(status);
+}
+
+async function handleRecovery(req: Request): Promise<Response> {
+  const claims = await requireDevice(req, 30 * 24 * 60 * 60);
+  if (claims.role === "owner") {
+    return errorResponse(403, "owner device tokens cannot push recovery bundles");
+  }
+  const body = await req.json() as Json;
+  const events = (body.events as Json[] | undefined) ?? [];
+  const results: Json[] = [];
+  for (const event of events) {
+    const id = String(event.id ?? "");
+    const payload = (event.payload as Json | undefined) ?? {};
+    if (event.entity_type !== "posting_bundle") {
+      results.push({
+        id,
+        ok: false,
+        error_code: "unsupported_schema_version",
+        error: "only posting bundles can use recovery intake",
+        retryable: false,
+      });
+      continue;
+    }
+    if (payload.event_id !== id) {
+      results.push({
+        id,
+        ok: false,
+        error_code: "event_id_mismatch",
+        error: "event id does not match payload.event_id",
+      });
+      continue;
+    }
+    if (
+      payload.merchant_id !== claims.merchant_id
+      || payload.branch_id !== claims.branch_id
+      || payload.device_id !== claims.device_id
+      || !(Number(payload.writer_epoch) > 0)
+    ) {
+      results.push({
+        id,
+        ok: false,
+        error_code: "scope_mismatch",
+        error: "device token scope does not match the recovery bundle",
+        retryable: false,
+      });
+      continue;
+    }
+    try {
+      const accepted = await rpc("push_recovery_bundle", { p_bundle: payload }, "sync") as Json;
+      results.push({
+        id,
+        ok: accepted.ok === true,
+        payload_hash: accepted.payload_hash ?? payload.payload_hash,
+        duplicate: accepted.duplicate === true,
+        quarantine: accepted.quarantine === true,
+        ...(accepted.ok === true ? {} : {
+          error_code: accepted.error_code,
+          error: accepted.error ?? "لم يؤكد الخادم استلام حزمة الاسترداد.",
+          retryable: accepted.retryable === true,
+        }),
+      });
+    } catch (error) {
+      results.push({ id, ok: false, error: error instanceof Error ? error.message : "recovery failed" });
+    }
+  }
+  return jsonResponse({ results });
 }
 
 async function handlePush(req: Request): Promise<Response> {
@@ -805,6 +893,8 @@ export async function handleRequest(req: Request): Promise<Response> {
     if (req.method === "GET" && path === "/sync/health") return await handleHealth(req);
     if (req.method === "POST" && path === "/sync/push") return await handlePush(req);
     if (req.method === "GET" && path === "/sync/delta") return await handleDelta(req, url);
+    if (req.method === "GET" && path === "/sync/device-status") return await handleDeviceStatus(req);
+    if (req.method === "POST" && path === "/sync/recovery") return await handleRecovery(req);
     if (req.method === "GET" && path === "/sync/licence") return await handleLicence(req);
     return errorResponse(404, "route not found");
   } catch (error) {

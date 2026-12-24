@@ -1591,6 +1591,29 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _disabledAtMeta = const VerificationMeta(
+    'disabledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> disabledAt = GeneratedColumn<DateTime>(
+    'disabled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _policyVersionMeta = const VerificationMeta(
+    'policyVersion',
+  );
+  @override
+  late final GeneratedColumn<int> policyVersion = GeneratedColumn<int>(
+    'policy_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1612,6 +1635,8 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
     role,
     pinHash,
     isActive,
+    disabledAt,
+    policyVersion,
     createdAt,
   ];
   @override
@@ -1675,6 +1700,21 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
       );
     }
+    if (data.containsKey('disabled_at')) {
+      context.handle(
+        _disabledAtMeta,
+        disabledAt.isAcceptableOrUnknown(data['disabled_at']!, _disabledAtMeta),
+      );
+    }
+    if (data.containsKey('policy_version')) {
+      context.handle(
+        _policyVersionMeta,
+        policyVersion.isAcceptableOrUnknown(
+          data['policy_version']!,
+          _policyVersionMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1718,6 +1758,14 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
       )!,
+      disabledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}disabled_at'],
+      ),
+      policyVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}policy_version'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1739,6 +1787,12 @@ class User extends DataClass implements Insertable<User> {
   final String role;
   final String pinHash;
   final bool isActive;
+
+  /// Server-authoritative revocation/CAS timestamp. Null while never disabled.
+  final DateTime? disabledAt;
+
+  /// Policy version the local session/overrides were resolved against.
+  final int policyVersion;
   final DateTime createdAt;
   const User({
     required this.id,
@@ -1748,6 +1802,8 @@ class User extends DataClass implements Insertable<User> {
     required this.role,
     required this.pinHash,
     required this.isActive,
+    this.disabledAt,
+    required this.policyVersion,
     required this.createdAt,
   });
   @override
@@ -1762,6 +1818,10 @@ class User extends DataClass implements Insertable<User> {
     map['role'] = Variable<String>(role);
     map['pin_hash'] = Variable<String>(pinHash);
     map['is_active'] = Variable<bool>(isActive);
+    if (!nullToAbsent || disabledAt != null) {
+      map['disabled_at'] = Variable<DateTime>(disabledAt);
+    }
+    map['policy_version'] = Variable<int>(policyVersion);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -1777,6 +1837,10 @@ class User extends DataClass implements Insertable<User> {
       role: Value(role),
       pinHash: Value(pinHash),
       isActive: Value(isActive),
+      disabledAt: disabledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(disabledAt),
+      policyVersion: Value(policyVersion),
       createdAt: Value(createdAt),
     );
   }
@@ -1794,6 +1858,8 @@ class User extends DataClass implements Insertable<User> {
       role: serializer.fromJson<String>(json['role']),
       pinHash: serializer.fromJson<String>(json['pinHash']),
       isActive: serializer.fromJson<bool>(json['isActive']),
+      disabledAt: serializer.fromJson<DateTime?>(json['disabledAt']),
+      policyVersion: serializer.fromJson<int>(json['policyVersion']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -1808,6 +1874,8 @@ class User extends DataClass implements Insertable<User> {
       'role': serializer.toJson<String>(role),
       'pinHash': serializer.toJson<String>(pinHash),
       'isActive': serializer.toJson<bool>(isActive),
+      'disabledAt': serializer.toJson<DateTime?>(disabledAt),
+      'policyVersion': serializer.toJson<int>(policyVersion),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -1820,6 +1888,8 @@ class User extends DataClass implements Insertable<User> {
     String? role,
     String? pinHash,
     bool? isActive,
+    Value<DateTime?> disabledAt = const Value.absent(),
+    int? policyVersion,
     DateTime? createdAt,
   }) => User(
     id: id ?? this.id,
@@ -1829,6 +1899,8 @@ class User extends DataClass implements Insertable<User> {
     role: role ?? this.role,
     pinHash: pinHash ?? this.pinHash,
     isActive: isActive ?? this.isActive,
+    disabledAt: disabledAt.present ? disabledAt.value : this.disabledAt,
+    policyVersion: policyVersion ?? this.policyVersion,
     createdAt: createdAt ?? this.createdAt,
   );
   User copyWithCompanion(UsersCompanion data) {
@@ -1842,6 +1914,12 @@ class User extends DataClass implements Insertable<User> {
       role: data.role.present ? data.role.value : this.role,
       pinHash: data.pinHash.present ? data.pinHash.value : this.pinHash,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      disabledAt: data.disabledAt.present
+          ? data.disabledAt.value
+          : this.disabledAt,
+      policyVersion: data.policyVersion.present
+          ? data.policyVersion.value
+          : this.policyVersion,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -1856,6 +1934,8 @@ class User extends DataClass implements Insertable<User> {
           ..write('role: $role, ')
           ..write('pinHash: $pinHash, ')
           ..write('isActive: $isActive, ')
+          ..write('disabledAt: $disabledAt, ')
+          ..write('policyVersion: $policyVersion, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1870,6 +1950,8 @@ class User extends DataClass implements Insertable<User> {
     role,
     pinHash,
     isActive,
+    disabledAt,
+    policyVersion,
     createdAt,
   );
   @override
@@ -1883,6 +1965,8 @@ class User extends DataClass implements Insertable<User> {
           other.role == this.role &&
           other.pinHash == this.pinHash &&
           other.isActive == this.isActive &&
+          other.disabledAt == this.disabledAt &&
+          other.policyVersion == this.policyVersion &&
           other.createdAt == this.createdAt);
 }
 
@@ -1894,6 +1978,8 @@ class UsersCompanion extends UpdateCompanion<User> {
   final Value<String> role;
   final Value<String> pinHash;
   final Value<bool> isActive;
+  final Value<DateTime?> disabledAt;
+  final Value<int> policyVersion;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const UsersCompanion({
@@ -1904,6 +1990,8 @@ class UsersCompanion extends UpdateCompanion<User> {
     this.role = const Value.absent(),
     this.pinHash = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.disabledAt = const Value.absent(),
+    this.policyVersion = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -1915,6 +2003,8 @@ class UsersCompanion extends UpdateCompanion<User> {
     required String role,
     required String pinHash,
     this.isActive = const Value.absent(),
+    this.disabledAt = const Value.absent(),
+    this.policyVersion = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -1930,6 +2020,8 @@ class UsersCompanion extends UpdateCompanion<User> {
     Expression<String>? role,
     Expression<String>? pinHash,
     Expression<bool>? isActive,
+    Expression<DateTime>? disabledAt,
+    Expression<int>? policyVersion,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -1941,6 +2033,8 @@ class UsersCompanion extends UpdateCompanion<User> {
       if (role != null) 'role': role,
       if (pinHash != null) 'pin_hash': pinHash,
       if (isActive != null) 'is_active': isActive,
+      if (disabledAt != null) 'disabled_at': disabledAt,
+      if (policyVersion != null) 'policy_version': policyVersion,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -1954,6 +2048,8 @@ class UsersCompanion extends UpdateCompanion<User> {
     Value<String>? role,
     Value<String>? pinHash,
     Value<bool>? isActive,
+    Value<DateTime?>? disabledAt,
+    Value<int>? policyVersion,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -1965,6 +2061,8 @@ class UsersCompanion extends UpdateCompanion<User> {
       role: role ?? this.role,
       pinHash: pinHash ?? this.pinHash,
       isActive: isActive ?? this.isActive,
+      disabledAt: disabledAt ?? this.disabledAt,
+      policyVersion: policyVersion ?? this.policyVersion,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -1994,6 +2092,12 @@ class UsersCompanion extends UpdateCompanion<User> {
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
+    if (disabledAt.present) {
+      map['disabled_at'] = Variable<DateTime>(disabledAt.value);
+    }
+    if (policyVersion.present) {
+      map['policy_version'] = Variable<int>(policyVersion.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2013,6 +2117,8 @@ class UsersCompanion extends UpdateCompanion<User> {
           ..write('role: $role, ')
           ..write('pinHash: $pinHash, ')
           ..write('isActive: $isActive, ')
+          ..write('disabledAt: $disabledAt, ')
+          ..write('policyVersion: $policyVersion, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -21966,6 +22072,55 @@ class $SyncOutboxTable extends SyncOutbox
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _actorIdMeta = const VerificationMeta(
+    'actorId',
+  );
+  @override
+  late final GeneratedColumn<String> actorId = GeneratedColumn<String>(
+    'actor_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _revocationWindowMeta = const VerificationMeta(
+    'revocationWindow',
+  );
+  @override
+  late final GeneratedColumn<DateTime> revocationWindow =
+      GeneratedColumn<DateTime>(
+        'revocation_window',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _windowUncertainMeta = const VerificationMeta(
+    'windowUncertain',
+  );
+  @override
+  late final GeneratedColumn<bool> windowUncertain = GeneratedColumn<bool>(
+    'window_uncertain',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("window_uncertain" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _windowNoteMeta = const VerificationMeta(
+    'windowNote',
+  );
+  @override
+  late final GeneratedColumn<String> windowNote = GeneratedColumn<String>(
+    'window_note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -21981,6 +22136,10 @@ class $SyncOutboxTable extends SyncOutbox
     lastError,
     createdAt,
     syncedAt,
+    actorId,
+    revocationWindow,
+    windowUncertain,
+    windowNote,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -22083,6 +22242,36 @@ class $SyncOutboxTable extends SyncOutbox
         syncedAt.isAcceptableOrUnknown(data['synced_at']!, _syncedAtMeta),
       );
     }
+    if (data.containsKey('actor_id')) {
+      context.handle(
+        _actorIdMeta,
+        actorId.isAcceptableOrUnknown(data['actor_id']!, _actorIdMeta),
+      );
+    }
+    if (data.containsKey('revocation_window')) {
+      context.handle(
+        _revocationWindowMeta,
+        revocationWindow.isAcceptableOrUnknown(
+          data['revocation_window']!,
+          _revocationWindowMeta,
+        ),
+      );
+    }
+    if (data.containsKey('window_uncertain')) {
+      context.handle(
+        _windowUncertainMeta,
+        windowUncertain.isAcceptableOrUnknown(
+          data['window_uncertain']!,
+          _windowUncertainMeta,
+        ),
+      );
+    }
+    if (data.containsKey('window_note')) {
+      context.handle(
+        _windowNoteMeta,
+        windowNote.isAcceptableOrUnknown(data['window_note']!, _windowNoteMeta),
+      );
+    }
     return context;
   }
 
@@ -22144,6 +22333,22 @@ class $SyncOutboxTable extends SyncOutbox
         DriftSqlType.dateTime,
         data['${effectivePrefix}synced_at'],
       ),
+      actorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor_id'],
+      ),
+      revocationWindow: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}revocation_window'],
+      ),
+      windowUncertain: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}window_uncertain'],
+      )!,
+      windowNote: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}window_note'],
+      ),
     );
   }
 
@@ -22167,6 +22372,19 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
   final String? lastError;
   final DateTime createdAt;
   final DateTime? syncedAt;
+
+  /// Actor bound at enqueue time so a later revocation can identify the
+  /// committed offline transactions that fall inside the revocation window.
+  final String? actorId;
+
+  /// Server `disabled_at` marker for events committed before the employee was
+  /// disabled and not yet acknowledged. Marked, never erased.
+  final DateTime? revocationWindow;
+
+  /// True when local clock/sequence evidence cannot prove the event was
+  /// committed before the revocation; the owner must review it.
+  final bool windowUncertain;
+  final String? windowNote;
   const SyncOutboxEntry({
     required this.id,
     required this.merchantId,
@@ -22181,6 +22399,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     this.lastError,
     required this.createdAt,
     this.syncedAt,
+    this.actorId,
+    this.revocationWindow,
+    required this.windowUncertain,
+    this.windowNote,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -22203,6 +22425,16 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || syncedAt != null) {
       map['synced_at'] = Variable<DateTime>(syncedAt);
+    }
+    if (!nullToAbsent || actorId != null) {
+      map['actor_id'] = Variable<String>(actorId);
+    }
+    if (!nullToAbsent || revocationWindow != null) {
+      map['revocation_window'] = Variable<DateTime>(revocationWindow);
+    }
+    map['window_uncertain'] = Variable<bool>(windowUncertain);
+    if (!nullToAbsent || windowNote != null) {
+      map['window_note'] = Variable<String>(windowNote);
     }
     return map;
   }
@@ -22228,6 +22460,16 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
       syncedAt: syncedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(syncedAt),
+      actorId: actorId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(actorId),
+      revocationWindow: revocationWindow == null && nullToAbsent
+          ? const Value.absent()
+          : Value(revocationWindow),
+      windowUncertain: Value(windowUncertain),
+      windowNote: windowNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(windowNote),
     );
   }
 
@@ -22250,6 +22492,12 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
       lastError: serializer.fromJson<String?>(json['lastError']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       syncedAt: serializer.fromJson<DateTime?>(json['syncedAt']),
+      actorId: serializer.fromJson<String?>(json['actorId']),
+      revocationWindow: serializer.fromJson<DateTime?>(
+        json['revocationWindow'],
+      ),
+      windowUncertain: serializer.fromJson<bool>(json['windowUncertain']),
+      windowNote: serializer.fromJson<String?>(json['windowNote']),
     );
   }
   @override
@@ -22269,6 +22517,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
       'lastError': serializer.toJson<String?>(lastError),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'syncedAt': serializer.toJson<DateTime?>(syncedAt),
+      'actorId': serializer.toJson<String?>(actorId),
+      'revocationWindow': serializer.toJson<DateTime?>(revocationWindow),
+      'windowUncertain': serializer.toJson<bool>(windowUncertain),
+      'windowNote': serializer.toJson<String?>(windowNote),
     };
   }
 
@@ -22286,6 +22538,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     Value<String?> lastError = const Value.absent(),
     DateTime? createdAt,
     Value<DateTime?> syncedAt = const Value.absent(),
+    Value<String?> actorId = const Value.absent(),
+    Value<DateTime?> revocationWindow = const Value.absent(),
+    bool? windowUncertain,
+    Value<String?> windowNote = const Value.absent(),
   }) => SyncOutboxEntry(
     id: id ?? this.id,
     merchantId: merchantId ?? this.merchantId,
@@ -22300,6 +22556,12 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     lastError: lastError.present ? lastError.value : this.lastError,
     createdAt: createdAt ?? this.createdAt,
     syncedAt: syncedAt.present ? syncedAt.value : this.syncedAt,
+    actorId: actorId.present ? actorId.value : this.actorId,
+    revocationWindow: revocationWindow.present
+        ? revocationWindow.value
+        : this.revocationWindow,
+    windowUncertain: windowUncertain ?? this.windowUncertain,
+    windowNote: windowNote.present ? windowNote.value : this.windowNote,
   );
   SyncOutboxEntry copyWithCompanion(SyncOutboxCompanion data) {
     return SyncOutboxEntry(
@@ -22322,6 +22584,16 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
       lastError: data.lastError.present ? data.lastError.value : this.lastError,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       syncedAt: data.syncedAt.present ? data.syncedAt.value : this.syncedAt,
+      actorId: data.actorId.present ? data.actorId.value : this.actorId,
+      revocationWindow: data.revocationWindow.present
+          ? data.revocationWindow.value
+          : this.revocationWindow,
+      windowUncertain: data.windowUncertain.present
+          ? data.windowUncertain.value
+          : this.windowUncertain,
+      windowNote: data.windowNote.present
+          ? data.windowNote.value
+          : this.windowNote,
     );
   }
 
@@ -22340,7 +22612,11 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
           ..write('retryCount: $retryCount, ')
           ..write('lastError: $lastError, ')
           ..write('createdAt: $createdAt, ')
-          ..write('syncedAt: $syncedAt')
+          ..write('syncedAt: $syncedAt, ')
+          ..write('actorId: $actorId, ')
+          ..write('revocationWindow: $revocationWindow, ')
+          ..write('windowUncertain: $windowUncertain, ')
+          ..write('windowNote: $windowNote')
           ..write(')'))
         .toString();
   }
@@ -22360,6 +22636,10 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
     lastError,
     createdAt,
     syncedAt,
+    actorId,
+    revocationWindow,
+    windowUncertain,
+    windowNote,
   );
   @override
   bool operator ==(Object other) =>
@@ -22377,7 +22657,11 @@ class SyncOutboxEntry extends DataClass implements Insertable<SyncOutboxEntry> {
           other.retryCount == this.retryCount &&
           other.lastError == this.lastError &&
           other.createdAt == this.createdAt &&
-          other.syncedAt == this.syncedAt);
+          other.syncedAt == this.syncedAt &&
+          other.actorId == this.actorId &&
+          other.revocationWindow == this.revocationWindow &&
+          other.windowUncertain == this.windowUncertain &&
+          other.windowNote == this.windowNote);
 }
 
 class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
@@ -22394,6 +22678,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
   final Value<String?> lastError;
   final Value<DateTime> createdAt;
   final Value<DateTime?> syncedAt;
+  final Value<String?> actorId;
+  final Value<DateTime?> revocationWindow;
+  final Value<bool> windowUncertain;
+  final Value<String?> windowNote;
   final Value<int> rowid;
   const SyncOutboxCompanion({
     this.id = const Value.absent(),
@@ -22409,6 +22697,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     this.lastError = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.syncedAt = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.revocationWindow = const Value.absent(),
+    this.windowUncertain = const Value.absent(),
+    this.windowNote = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SyncOutboxCompanion.insert({
@@ -22425,6 +22717,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     this.lastError = const Value.absent(),
     required DateTime createdAt,
     this.syncedAt = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.revocationWindow = const Value.absent(),
+    this.windowUncertain = const Value.absent(),
+    this.windowNote = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        merchantId = Value(merchantId),
@@ -22447,6 +22743,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     Expression<String>? lastError,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? syncedAt,
+    Expression<String>? actorId,
+    Expression<DateTime>? revocationWindow,
+    Expression<bool>? windowUncertain,
+    Expression<String>? windowNote,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -22463,6 +22763,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
       if (lastError != null) 'last_error': lastError,
       if (createdAt != null) 'created_at': createdAt,
       if (syncedAt != null) 'synced_at': syncedAt,
+      if (actorId != null) 'actor_id': actorId,
+      if (revocationWindow != null) 'revocation_window': revocationWindow,
+      if (windowUncertain != null) 'window_uncertain': windowUncertain,
+      if (windowNote != null) 'window_note': windowNote,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -22481,6 +22785,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     Value<String?>? lastError,
     Value<DateTime>? createdAt,
     Value<DateTime?>? syncedAt,
+    Value<String?>? actorId,
+    Value<DateTime?>? revocationWindow,
+    Value<bool>? windowUncertain,
+    Value<String?>? windowNote,
     Value<int>? rowid,
   }) {
     return SyncOutboxCompanion(
@@ -22497,6 +22805,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
       lastError: lastError ?? this.lastError,
       createdAt: createdAt ?? this.createdAt,
       syncedAt: syncedAt ?? this.syncedAt,
+      actorId: actorId ?? this.actorId,
+      revocationWindow: revocationWindow ?? this.revocationWindow,
+      windowUncertain: windowUncertain ?? this.windowUncertain,
+      windowNote: windowNote ?? this.windowNote,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -22543,6 +22855,18 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
     if (syncedAt.present) {
       map['synced_at'] = Variable<DateTime>(syncedAt.value);
     }
+    if (actorId.present) {
+      map['actor_id'] = Variable<String>(actorId.value);
+    }
+    if (revocationWindow.present) {
+      map['revocation_window'] = Variable<DateTime>(revocationWindow.value);
+    }
+    if (windowUncertain.present) {
+      map['window_uncertain'] = Variable<bool>(windowUncertain.value);
+    }
+    if (windowNote.present) {
+      map['window_note'] = Variable<String>(windowNote.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -22565,6 +22889,10 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxEntry> {
           ..write('lastError: $lastError, ')
           ..write('createdAt: $createdAt, ')
           ..write('syncedAt: $syncedAt, ')
+          ..write('actorId: $actorId, ')
+          ..write('revocationWindow: $revocationWindow, ')
+          ..write('windowUncertain: $windowUncertain, ')
+          ..write('windowNote: $windowNote, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -31955,6 +32283,268 @@ class SyncPullCursorsCompanion extends UpdateCompanion<SyncPullCursorEntry> {
   }
 }
 
+class $SyncMetaTable extends SyncMeta
+    with TableInfo<$SyncMetaTable, SyncMetaEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncMetaTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, value, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_meta';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncMetaEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  SyncMetaEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncMetaEntry(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncMetaTable createAlias(String alias) {
+    return $SyncMetaTable(attachedDatabase, alias);
+  }
+}
+
+class SyncMetaEntry extends DataClass implements Insertable<SyncMetaEntry> {
+  final String key;
+  final String value;
+  final DateTime updatedAt;
+  const SyncMetaEntry({
+    required this.key,
+    required this.value,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  SyncMetaCompanion toCompanion(bool nullToAbsent) {
+    return SyncMetaCompanion(
+      key: Value(key),
+      value: Value(value),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory SyncMetaEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncMetaEntry(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  SyncMetaEntry copyWith({String? key, String? value, DateTime? updatedAt}) =>
+      SyncMetaEntry(
+        key: key ?? this.key,
+        value: value ?? this.value,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  SyncMetaEntry copyWithCompanion(SyncMetaCompanion data) {
+    return SyncMetaEntry(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncMetaEntry(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncMetaEntry &&
+          other.key == this.key &&
+          other.value == this.value &&
+          other.updatedAt == this.updatedAt);
+}
+
+class SyncMetaCompanion extends UpdateCompanion<SyncMetaEntry> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const SyncMetaCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncMetaCompanion.insert({
+    required String key,
+    required String value,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       value = Value(value),
+       updatedAt = Value(updatedAt);
+  static Insertable<SyncMetaEntry> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncMetaCompanion copyWith({
+    Value<String>? key,
+    Value<String>? value,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return SyncMetaCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncMetaCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -32031,6 +32621,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncPullCursorsTable syncPullCursors = $SyncPullCursorsTable(
     this,
   );
+  late final $SyncMetaTable syncMeta = $SyncMetaTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -32081,6 +32672,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     paymentAllocations,
     paymentCheques,
     syncPullCursors,
+    syncMeta,
   ];
 }
 
@@ -36009,6 +36601,8 @@ typedef $$UsersTableCreateCompanionBuilder = UsersCompanion Function({
   required String role,
   required String pinHash,
   Value<bool> isActive,
+  Value<DateTime?> disabledAt,
+  Value<int> policyVersion,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -36020,6 +36614,8 @@ typedef $$UsersTableUpdateCompanionBuilder = UsersCompanion Function({
   Value<String> role,
   Value<String> pinHash,
   Value<bool> isActive,
+  Value<DateTime?> disabledAt,
+  Value<int> policyVersion,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -36087,6 +36683,16 @@ class $$UsersTableFilterComposer extends Composer<_$AppDatabase, $UsersTable> {
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get disabledAt => $composableBuilder(
+    column: $table.disabledAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -36165,6 +36771,16 @@ class $$UsersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get disabledAt => $composableBuilder(
+    column: $table.disabledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -36202,6 +36818,16 @@ class $$UsersTableAnnotationComposer
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get disabledAt => $composableBuilder(
+    column: $table.disabledAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -36267,6 +36893,8 @@ class $$UsersTableTableManager
                 Value<String> role = const Value.absent(),
                 Value<String> pinHash = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<DateTime?> disabledAt = const Value.absent(),
+                Value<int> policyVersion = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => UsersCompanion(
@@ -36277,6 +36905,8 @@ class $$UsersTableTableManager
                 role: role,
                 pinHash: pinHash,
                 isActive: isActive,
+                disabledAt: disabledAt,
+                policyVersion: policyVersion,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -36289,6 +36919,8 @@ class $$UsersTableTableManager
                 required String role,
                 required String pinHash,
                 Value<bool> isActive = const Value.absent(),
+                Value<DateTime?> disabledAt = const Value.absent(),
+                Value<int> policyVersion = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => UsersCompanion.insert(
@@ -36299,6 +36931,8 @@ class $$UsersTableTableManager
                 role: role,
                 pinHash: pinHash,
                 isActive: isActive,
+                disabledAt: disabledAt,
+                policyVersion: policyVersion,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -53451,6 +54085,10 @@ typedef $$SyncOutboxTableCreateCompanionBuilder = SyncOutboxCompanion Function({
   Value<String?> lastError,
   required DateTime createdAt,
   Value<DateTime?> syncedAt,
+  Value<String?> actorId,
+  Value<DateTime?> revocationWindow,
+  Value<bool> windowUncertain,
+  Value<String?> windowNote,
   Value<int> rowid,
 });
 typedef $$SyncOutboxTableUpdateCompanionBuilder = SyncOutboxCompanion Function({
@@ -53467,6 +54105,10 @@ typedef $$SyncOutboxTableUpdateCompanionBuilder = SyncOutboxCompanion Function({
   Value<String?> lastError,
   Value<DateTime> createdAt,
   Value<DateTime?> syncedAt,
+  Value<String?> actorId,
+  Value<DateTime?> revocationWindow,
+  Value<bool> windowUncertain,
+  Value<String?> windowNote,
   Value<int> rowid,
 });
 
@@ -53541,6 +54183,26 @@ class $$SyncOutboxTableFilterComposer
 
   ColumnFilters<DateTime> get syncedAt => $composableBuilder(
     column: $table.syncedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get revocationWindow => $composableBuilder(
+    column: $table.revocationWindow,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get windowUncertain => $composableBuilder(
+    column: $table.windowUncertain,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get windowNote => $composableBuilder(
+    column: $table.windowNote,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -53618,6 +54280,26 @@ class $$SyncOutboxTableOrderingComposer
     column: $table.syncedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get revocationWindow => $composableBuilder(
+    column: $table.revocationWindow,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get windowUncertain => $composableBuilder(
+    column: $table.windowUncertain,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get windowNote => $composableBuilder(
+    column: $table.windowNote,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncOutboxTableAnnotationComposer
@@ -53673,6 +54355,24 @@ class $$SyncOutboxTableAnnotationComposer
 
   GeneratedColumn<DateTime> get syncedAt =>
       $composableBuilder(column: $table.syncedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get actorId =>
+      $composableBuilder(column: $table.actorId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get revocationWindow => $composableBuilder(
+    column: $table.revocationWindow,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get windowUncertain => $composableBuilder(
+    column: $table.windowUncertain,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get windowNote => $composableBuilder(
+    column: $table.windowNote,
+    builder: (column) => column,
+  );
 }
 
 class $$SyncOutboxTableTableManager
@@ -53719,6 +54419,10 @@ class $$SyncOutboxTableTableManager
                 Value<String?> lastError = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> syncedAt = const Value.absent(),
+                Value<String?> actorId = const Value.absent(),
+                Value<DateTime?> revocationWindow = const Value.absent(),
+                Value<bool> windowUncertain = const Value.absent(),
+                Value<String?> windowNote = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncOutboxCompanion(
                 id: id,
@@ -53734,6 +54438,10 @@ class $$SyncOutboxTableTableManager
                 lastError: lastError,
                 createdAt: createdAt,
                 syncedAt: syncedAt,
+                actorId: actorId,
+                revocationWindow: revocationWindow,
+                windowUncertain: windowUncertain,
+                windowNote: windowNote,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -53751,6 +54459,10 @@ class $$SyncOutboxTableTableManager
                 Value<String?> lastError = const Value.absent(),
                 required DateTime createdAt,
                 Value<DateTime?> syncedAt = const Value.absent(),
+                Value<String?> actorId = const Value.absent(),
+                Value<DateTime?> revocationWindow = const Value.absent(),
+                Value<bool> windowUncertain = const Value.absent(),
+                Value<String?> windowNote = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SyncOutboxCompanion.insert(
                 id: id,
@@ -53766,6 +54478,10 @@ class $$SyncOutboxTableTableManager
                 lastError: lastError,
                 createdAt: createdAt,
                 syncedAt: syncedAt,
+                actorId: actorId,
+                revocationWindow: revocationWindow,
+                windowUncertain: windowUncertain,
+                windowNote: windowNote,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -61139,6 +61855,175 @@ typedef $$SyncPullCursorsTableProcessedTableManager =
       SyncPullCursorEntry,
       PrefetchHooks Function()
     >;
+typedef $$SyncMetaTableCreateCompanionBuilder = SyncMetaCompanion Function({
+  required String key,
+  required String value,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$SyncMetaTableUpdateCompanionBuilder = SyncMetaCompanion Function({
+  Value<String> key,
+  Value<String> value,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$SyncMetaTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncMetaTable> {
+  $$SyncMetaTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncMetaTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncMetaTable> {
+  $$SyncMetaTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncMetaTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncMetaTable> {
+  $$SyncMetaTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$SyncMetaTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncMetaTable,
+          SyncMetaEntry,
+          $$SyncMetaTableFilterComposer,
+          $$SyncMetaTableOrderingComposer,
+          $$SyncMetaTableAnnotationComposer,
+          $$SyncMetaTableCreateCompanionBuilder,
+          $$SyncMetaTableUpdateCompanionBuilder,
+          (
+            SyncMetaEntry,
+            BaseReferences<_$AppDatabase, $SyncMetaTable, SyncMetaEntry>,
+          ),
+          SyncMetaEntry,
+          PrefetchHooks Function()
+        > {
+  $$SyncMetaTableTableManager(_$AppDatabase db, $SyncMetaTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncMetaTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncMetaTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncMetaTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncMetaCompanion(
+                key: key,
+                value: value,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String value,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SyncMetaCompanion.insert(
+                key: key,
+                value: value,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SyncMetaTable, SyncMetaEntry>(table),
+                  BaseReferences<_$AppDatabase, $SyncMetaTable, SyncMetaEntry>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncMetaTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncMetaTable,
+      SyncMetaEntry,
+      $$SyncMetaTableFilterComposer,
+      $$SyncMetaTableOrderingComposer,
+      $$SyncMetaTableAnnotationComposer,
+      $$SyncMetaTableCreateCompanionBuilder,
+      $$SyncMetaTableUpdateCompanionBuilder,
+      (
+        SyncMetaEntry,
+        BaseReferences<_$AppDatabase, $SyncMetaTable, SyncMetaEntry>,
+      ),
+      SyncMetaEntry,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -61236,4 +62121,6 @@ class $AppDatabaseManager {
       $$PaymentChequesTableTableManager(_db, _db.paymentCheques);
   $$SyncPullCursorsTableTableManager get syncPullCursors =>
       $$SyncPullCursorsTableTableManager(_db, _db.syncPullCursors);
+  $$SyncMetaTableTableManager get syncMeta =>
+      $$SyncMetaTableTableManager(_db, _db.syncMeta);
 }

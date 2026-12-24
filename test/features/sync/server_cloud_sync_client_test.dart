@@ -285,5 +285,223 @@ void main() {
       expect(calls, 1);
       expect(delta.updates, hasLength(1));
     });
+
+    test('device status is fetched only after an authenticated capability probe',
+        () async {
+      final paths = <String>[];
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com/v1',
+        authHeaders: () => {'Authorization': 'Bearer device-token'},
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          paths.add(uri.path);
+          if (uri.path == '/v1/sync/health') {
+            return {
+              'ok': true,
+              'capabilities': ['device_status_v1'],
+            };
+          }
+          return {
+            'merchant_id': 'mer-1',
+            'branch_id': 'branch-1',
+            'device_id': 'device-1',
+            'device_role': 'writer',
+            'device_status': 'active',
+            'writer_id': 'writer-1',
+            'writer_epoch': 4,
+            'writer_epoch_status': 'active',
+            'subscription_status': 'active',
+            'valid_until': '2027-01-08T00:00:00Z',
+            'offline_grace_until': '2027-01-15T00:00:00Z',
+            'policy_version': 3,
+            'server_time': '2026-12-24T10:00:00Z',
+            'last_sync_at': '2026-12-24T09:30:00Z',
+            'last_sequence': 42,
+            'recovery_allowed': false,
+          };
+        },
+      );
+
+      // Before the probe no status endpoint is touched.
+      expect(await client.fetchDeviceStatus(), isNull);
+      expect(paths, isEmpty);
+
+      expect(await client.checkConnection(), isTrue);
+      final status = await client.fetchDeviceStatus();
+      expect(paths, ['/v1/sync/health', '/v1/sync/device-status']);
+      expect(status?.deviceId, 'device-1');
+      expect(status?.writerEpoch, 4);
+      expect(status?.policyVersion, 3);
+      expect(status?.lastSequence, 42);
+      expect(status?.serverTime, DateTime.utc(2026, 12, 24, 10));
+      expect(status?.lastSyncAt, DateTime.utc(2026, 12, 24, 9, 30));
+      expect(status?.recoveryAllowed, isFalse);
+    });
+
+    test('device status without bearer or capability returns null', () async {
+      var calls = 0;
+      final anonymous = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          calls++;
+          return {
+            'ok': true,
+            'capabilities': ['device_status_v1'],
+          };
+        },
+      );
+      await anonymous.checkConnection();
+      expect(await anonymous.fetchDeviceStatus(), isNull);
+      expect(calls, 1);
+
+      final legacy = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        authHeaders: () => {'Authorization': 'Bearer device-token'},
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          calls++;
+          if (uri.path.endsWith('/sync/health')) {
+            return {
+              'ok': true,
+              'capabilities': ['posting_bundles_v2'],
+            };
+          }
+          return const {};
+        },
+      );
+      await legacy.checkConnection();
+      expect(await legacy.fetchDeviceStatus(), isNull);
+      expect(calls, 2);
+    });
+
+    test('licence refresh returns token, device token and server time',
+        () async {
+      Uri? called;
+      var response = {
+        'licence_token': 'lic-1',
+        'device_token': 'dev-1',
+        'server_time': '2026-12-24T10:00:00Z',
+      };
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        authHeaders: () => {'Authorization': 'Bearer device-token'},
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          called = uri;
+          return response;
+        },
+      );
+      final result = await client.refreshLicence();
+      expect(called?.path, '/sync/licence');
+      expect(result?.licenceToken, 'lic-1');
+      expect(result?.deviceToken, 'dev-1');
+      expect(result?.serverTime, DateTime.utc(2026, 12, 24, 10));
+
+      response = {'server_time': '2026-12-24T10:00:00Z'};
+      expect(await client.refreshLicence(), isNull);
+    });
+
+    test('recovery intake requires capability, bearer, matching ack and hash',
+        () async {
+      final event = SyncEvent(
+        id: 'recovery-1',
+        merchantId: 'mer-1',
+        branchId: 'branch-1',
+        entityType: 'posting_bundle',
+        entityId: 'txn-1',
+        operation: 'insert',
+        payload: const {'payload_hash': 'hash-1'},
+        createdAt: DateTime(2026, 1, 1),
+      );
+      final paths = <String>[];
+      var responseHash = 'hash-1';
+      var capabilities = ['recovery_intake_v1'];
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        authHeaders: () => {'Authorization': 'Bearer device-token'},
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          paths.add(uri.path);
+          if (uri.path.endsWith('/sync/health')) {
+            return {'ok': true, 'capabilities': capabilities};
+          }
+          return {
+            'results': [
+              {
+                'id': event.id,
+                'ok': true,
+                'payload_hash': responseHash,
+              },
+            ],
+          };
+        },
+      );
+
+      // Without the capability the recovery transport is closed.
+      await expectLater(
+        client.pushRecoveryEvents([event]),
+        throwsStateError,
+      );
+      await client.checkConnection();
+      expect(paths, ['/sync/health']);
+
+      final result = await client.pushRecoveryEvents([event]);
+      expect(result.successfulEventIds, [event.id]);
+      expect(paths.last, '/sync/recovery');
+
+      responseHash = 'different';
+      await expectLater(
+        client.pushRecoveryEvents([event]),
+        throwsFormatException,
+      );
+
+      responseHash = 'hash-1';
+      capabilities = ['posting_bundles_v2'];
+      await client.checkConnection();
+      await expectLater(
+        client.pushRecoveryEvents([event]),
+        throwsStateError,
+      );
+    });
+
+    test('pullDeltaPage requests one scoped page and parses its cursor',
+        () async {
+      final called = <Uri>[];
+      var response = <String, dynamic>{
+        'scope': 'control',
+        'updates': [_update('u1').toJson()],
+        'next_cursor': 'page-2',
+      };
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          called.add(uri);
+          return response;
+        },
+      );
+
+      final page = await client.pullDeltaPage(
+        merchantId: 'mer-1',
+        branchId: 'branch-1',
+        after: 'page-1',
+        scope: SyncScope.control,
+      );
+      expect(called, hasLength(1));
+      expect(called.single.path, '/sync/delta');
+      expect(called.single.queryParameters['after'], 'page-1');
+      expect(called.single.queryParameters['scope'], 'control');
+      expect(called.single.queryParameters['branch_id'], 'branch-1');
+      expect(page.updates.single.id, 'u1');
+      expect(page.nextCursor, 'page-2');
+
+      response = {
+        'scope': 'posting',
+        'updates': <Object>[],
+        'next_cursor': null,
+      };
+      await expectLater(
+        client.pullDeltaPage(
+          merchantId: 'mer-1',
+          scope: SyncScope.control,
+        ),
+        throwsFormatException,
+      );
+    });
   });
 }

@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:mini_business_os/core/database/app_database.dart';
 import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
 import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
+import 'package:mini_business_os/features/auth/presentation/cubit/staff_auth_cubit.dart';
 import 'package:mini_business_os/features/auth/presentation/widgets/active_staff_badge.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
 import 'package:mini_business_os/features/sync/domain/repositories/sync_repository.dart';
@@ -42,6 +44,59 @@ void main() {
     await tester.pumpAndSettle();
     await db.close();
   });
+
+  testWidgets(
+    'a disabled employee session shows the approved revocation message with '
+    'Lock Session and Switch User actions',
+    (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      await setupTestInjection(testDb: db);
+      await getIt<ActivationRepository>().activateDevice(
+        activationCode: 'ACT-GARMENT-2026',
+        deviceName: 'جهاز الاختبار',
+        ownerPin: '7416',
+      );
+      final owner = await db.select(db.users).getSingle();
+      expect(
+        await getIt<StaffAuthService>().switchActiveUser(
+          userId: owner.id,
+          pin: '7416',
+        ),
+        isTrue,
+      );
+      await (db.update(db.users)..where((row) => row.id.equals(owner.id)))
+          .write(
+            UsersCompanion(
+              disabledAt: Value(DateTime.utc(2026, 12, 24, 9)),
+            ),
+          );
+      getIt<StaffAuthCubit>().lockSession();
+      resetAppRouter(initialLocation: '/owner');
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'تم إيقاف صلاحية هذا المستخدم. تم حفظ العمليات السابقة، '
+          'ولا يمكن تنفيذ عمليات جديدة.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('revoked-session-message')), findsOneWidget);
+      expect(find.text('قفل الجلسة'), findsOneWidget);
+      expect(find.text('تبديل المستخدم'), findsOneWidget);
+      expect(find.text('تسجيل الدخول'), findsOneWidget);
+
+      // Locking an already-revoked session keeps the warning visible.
+      await tester.tap(find.text('قفل الجلسة'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('revoked-session-message')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await db.close();
+    },
+  );
 
   testWidgets('activated home reuses its sync controller across layouts', (tester) async {
     tester.view.devicePixelRatio = 1;

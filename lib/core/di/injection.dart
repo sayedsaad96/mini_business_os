@@ -563,6 +563,12 @@ Future<void> setupInjection({
       getIt<ConnectivityService>(),
       licenceStore: licenceStore,
       licenceVerifier: licenceVerifier,
+      onEmployeeDisabled: (userId) {
+        final auth = getIt<StaffAuthService>();
+        if (!auth.isLocked && auth.activeSession?.userId == userId) {
+          auth.lockSession();
+        }
+      },
     ),
   );
   getIt.registerFactoryParam<SyncCubit, String?, String?>(

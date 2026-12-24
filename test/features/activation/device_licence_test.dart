@@ -573,6 +573,190 @@ void main() {
       );
       await expectLater(authorize(), throwsStateError);
     });
+
+    test('a disabled staff member refuses postings with the approved message '
+        'while reads stay available', () async {
+      await store.save(
+        StoredDeviceCredentials(
+          licenceToken: key.sign(licencePayload()),
+          production: true,
+        ),
+      );
+      await (db.update(db.users)..where((row) => row.id.equals('owner-1')))
+          .write(
+            UsersCompanion(
+              disabledAt: Value(DateTime.utc(2026, 12, 24, 9)),
+            ),
+          );
+      await expectLater(
+        authorize(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'تم إيقاف صلاحية هذا المستخدم. تم حفظ العمليات السابقة، '
+                'ولا يمكن تنفيذ عمليات جديدة.',
+          ),
+        ),
+      );
+      // Reads remain available on the disabled session.
+      expect(await db.select(db.users).get(), hasLength(1));
+
+      await (db.update(db.users)..where((row) => row.id.equals('owner-1')))
+          .write(const UsersCompanion(isActive: Value(false)));
+      await expectLater(authorize(), throwsStateError);
+    });
+
+    test('trusted device status, epoch, entitlement and clock references '
+        'gate new postings', () async {
+      await store.save(
+        StoredDeviceCredentials(
+          licenceToken: key.sign(licencePayload()),
+          production: true,
+        ),
+      );
+      final now = DateTime.now().toUtc();
+      Future<int> authorizeEpoch() async => (await authorizer.authorizeCheckout(
+            merchantId: 'merchant-1',
+            branchId: 'branch-1',
+            sessionId: 'session-1',
+          ))
+              .writerEpoch;
+      Future<void> putStatus({
+        String deviceStatus = 'active',
+        String writerEpochStatus = 'active',
+        int writerEpoch = 3,
+        String subscriptionStatus = 'active',
+        DateTime? offlineGraceUntil,
+        bool recoveryAllowed = false,
+      }) {
+        final status = {
+          'merchant_id': 'merchant-1',
+          'branch_id': 'branch-1',
+          'device_id': 'device-1',
+          'device_role': 'writer',
+          'device_status': deviceStatus,
+          'writer_id': 'writer-1',
+          'writer_epoch': writerEpoch,
+          'writer_epoch_status': writerEpochStatus,
+          'subscription_status': subscriptionStatus,
+          'valid_until': now.add(const Duration(days: 20)).toIso8601String(),
+          'offline_grace_until': (offlineGraceUntil ??
+                  now.add(const Duration(days: 27)))
+              .toIso8601String(),
+          'policy_version': 2,
+          'server_time': now.toIso8601String(),
+          'last_sync_at':
+              now.subtract(const Duration(minutes: 5)).toIso8601String(),
+          'last_sequence': 10,
+          'recovery_allowed': recoveryAllowed,
+        };
+        return db.into(db.syncMeta).insertOnConflictUpdate(
+              SyncMetaCompanion.insert(
+                key: 'device_status',
+                value: jsonEncode(status),
+                updatedAt: now,
+              ),
+            );
+      }
+
+      Future<void> putMeta(String key, String value) =>
+          db.into(db.syncMeta).insertOnConflictUpdate(
+                SyncMetaCompanion.insert(
+                  key: key,
+                  value: value,
+                  updatedAt: now,
+                ),
+              );
+
+      // Trusted, matching status allows posting with the licence epoch.
+      await putStatus();
+      expect(await authorizeEpoch(), 3);
+
+      await putStatus(deviceStatus: 'revoked');
+      await expectLater(
+        authorize(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('تم إيقاف صلاحية هذا الجهاز'),
+          ),
+        ),
+      );
+
+      await putStatus(recoveryAllowed: true);
+      await expectLater(
+        authorize(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('استعادة العمليات'),
+          ),
+        ),
+      );
+
+      await putStatus(writerEpochStatus: 'retired');
+      await expectLater(
+        authorize(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('استعادة العمليات'),
+          ),
+        ),
+      );
+
+      await putStatus(writerEpoch: 2);
+      await expectLater(
+        authorize(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('صلاحية الكتابة'),
+          ),
+        ),
+      );
+
+      await putStatus(subscriptionStatus: 'suspended');
+      await expectLater(authorize(), throwsStateError);
+
+      await putStatus(
+        offlineGraceUntil: now.subtract(const Duration(hours: 1)),
+      );
+      await expectLater(authorize(), throwsStateError);
+
+      await putStatus();
+      await putMeta('clock_rollback', 'true');
+      await expectLater(
+        authorize(),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('ساعة الجهاز'),
+          ),
+        ),
+      );
+
+      await putStatus();
+      await putMeta('clock_rollback', 'false');
+      await putMeta(
+        'server_time',
+        now.add(const Duration(minutes: 10)).toIso8601String(),
+      );
+      await expectLater(authorize(), throwsStateError);
+
+      await putStatus();
+      await putMeta(
+        'server_time',
+        now.subtract(const Duration(minutes: 10)).toIso8601String(),
+      );
+      expect(await authorizeEpoch(), 3);
+    });
   });
 
   group('secure licence store demo/production isolation', () {

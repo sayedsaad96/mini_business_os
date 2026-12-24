@@ -203,5 +203,74 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
     });
+
+    testWidgets(
+      'pending events from a revoked employee show the owner review mark and '
+      'their revocation window',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+        cubit.emitState(const SyncState(isOnline: true, pendingCount: 2));
+        final revokedAt = DateTime.utc(2026, 12, 24, 9, 15);
+        final events = [
+          SyncEvent(
+            id: 'e1',
+            merchantId: merchantId,
+            branchId: branchId,
+            entityType: 'sale',
+            entityId: 'sale-1',
+            operation: 'insert',
+            payload: const {},
+            createdAt: DateTime.utc(2026, 12, 24, 8),
+            actorId: 'staff-1',
+            revocationWindow: revokedAt,
+            windowNote: 'لقطة موثقة قبل الإلغاء',
+          ),
+          SyncEvent(
+            id: 'e2',
+            merchantId: merchantId,
+            branchId: branchId,
+            entityType: 'sale',
+            entityId: 'sale-2',
+            operation: 'insert',
+            payload: const {},
+            createdAt: DateTime.utc(2026, 12, 24, 8, 10),
+            actorId: 'staff-1',
+            revocationWindow: revokedAt,
+            windowUncertain: true,
+            windowNote: 'فترة غير مؤكدة',
+          ),
+        ];
+
+        await tester.pumpWidget(
+          buildTestWidget(outboxStream: Stream.value(events)),
+        );
+        await tester.pump();
+        await tester.tap(find.byType(SyncStatusBadge));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(find.byType(SyncStatusSheet), findsOneWidget);
+        expect(find.text('Needs Owner Review'), findsNWidgets(2));
+        expect(
+          find.textContaining('أثر فترة الإلغاء: مؤكد'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('أثر فترة الإلغاء: غير مؤكد'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('لقطة موثقة قبل الإلغاء'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('فترة غير مؤكدة'), findsOneWidget);
+
+        Navigator.of(tester.element(find.byType(SyncStatusSheet))).pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
   });
 }

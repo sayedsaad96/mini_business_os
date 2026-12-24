@@ -685,3 +685,176 @@ Deno.test("licence refresh is role aware and refuses retired writers", async () 
   const roleSwap = await refresh(ownerToken);
   assert.equal(roleSwap.status, 403);
 });
+
+Deno.test("health advertises control, status and recovery capabilities", async () => {
+  const token = await issueDeviceToken(deviceClaims);
+  const response = await handleRequest(request("/sync/health", {
+    headers: { Authorization: `Bearer ${token}` },
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  for (
+    const capability of [
+      "posting_bundles_v2",
+      "sync_scope_v1",
+      "device_status_v1",
+      "control_revocations_v1",
+      "recovery_intake_v1",
+    ]
+  ) {
+    assert.ok(body.capabilities.includes(capability), capability);
+  }
+});
+
+Deno.test("device status route is scoped to the token device and role", async () => {
+  const token = await issueDeviceToken(deviceClaims);
+  const status = {
+    merchant_id: deviceClaims.merchant_id,
+    branch_id: deviceClaims.branch_id,
+    device_id: deviceClaims.device_id,
+    device_role: "writer",
+    device_status: "active",
+    writer_id: deviceClaims.writer_id,
+    writer_epoch: deviceClaims.writer_epoch,
+    writer_epoch_status: "active",
+    subscription_status: "active",
+    valid_until: "2027-01-01T00:00:00Z",
+    offline_grace_until: "2027-01-08T00:00:00Z",
+    policy_version: 2,
+    server_time: "2026-12-24T10:00:00Z",
+    last_sync_at: "2026-12-24T09:30:00Z",
+    last_sequence: 12,
+    recovery_allowed: false,
+  };
+  let rpcBody: Record<string, unknown> | null = null;
+  const response = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/get_device_sync_status$/);
+    rpcBody = body;
+    return jsonBody(status);
+  }, () => handleRequest(request("/sync/device-status", {
+    headers: { Authorization: `Bearer ${token}` },
+  })));
+  assert.equal(response.status, 200);
+  assert.deepEqual(rpcBody, { p_device_id: deviceClaims.device_id });
+  assert.deepEqual(await response.json(), status);
+
+  const foreign = await withStubbedFetch(
+    () => jsonBody({ ...status, device_id: "55555555-5555-5555-5555-555555555555" }),
+    () => handleRequest(request("/sync/device-status", {
+      headers: { Authorization: `Bearer ${token}` },
+    })),
+  );
+  assert.equal(foreign.status, 403);
+
+  const wrongRole = await withStubbedFetch(
+    () => jsonBody({ ...status, device_role: "owner" }),
+    () => handleRequest(request("/sync/device-status", {
+      headers: { Authorization: `Bearer ${token}` },
+    })),
+  );
+  assert.equal(wrongRole.status, 403);
+
+  const anonymous = await handleRequest(request("/sync/device-status"));
+  assert.equal(anonymous.status, 401);
+});
+
+Deno.test("recovery intake is writer-only and validates bundles before RPC", async () => {
+  const ownerToken = await issueDeviceToken(ownerClaims);
+  const ownerResponse = await handleRequest(request("/sync/recovery", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ events: [] }),
+  }));
+  assert.equal(ownerResponse.status, 403);
+
+  const token = await issueDeviceToken(deviceClaims);
+  const recoveryBundle = (id: string, extra: Record<string, unknown> = {}) => ({
+    event_id: id,
+    merchant_id: deviceClaims.merchant_id,
+    branch_id: deviceClaims.branch_id,
+    device_id: deviceClaims.device_id,
+    writer_epoch: deviceClaims.writer_epoch,
+    payload_hash: "hash-1",
+    ...extra,
+  });
+  const events = [
+    { id: "legacy-1", entity_type: "approval_action", payload: {} },
+    {
+      id: "mismatch-1",
+      entity_type: "posting_bundle",
+      payload: recoveryBundle("other-id"),
+    },
+    {
+      id: "scope-1",
+      entity_type: "posting_bundle",
+      payload: recoveryBundle("scope-1", {
+        device_id: "55555555-5555-5555-5555-555555555555",
+      }),
+    },
+    {
+      id: "recover-1",
+      entity_type: "posting_bundle",
+      payload: recoveryBundle("recover-1"),
+    },
+    {
+      id: "rejected-1",
+      entity_type: "posting_bundle",
+      payload: recoveryBundle("rejected-1", { payload_hash: "hash-2" }),
+    },
+  ];
+  let called = 0;
+  const response = await withStubbedFetch((url, body) => {
+    called++;
+    assert.match(url, /\/rpc\/push_recovery_bundle$/);
+    const bundle = body?.p_bundle as Record<string, unknown>;
+    if (bundle?.event_id === "rejected-1") {
+      return jsonBody({
+        ok: false,
+        error_code: "recovery_not_allowed",
+        error: "active writer must use the normal posting path",
+        retryable: false,
+      });
+    }
+    return jsonBody({ ok: true, payload_hash: bundle?.payload_hash });
+  }, () => handleRequest(request("/sync/recovery", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ events }),
+  })));
+  assert.equal(response.status, 200);
+  assert.equal(called, 2);
+  const body = await response.json();
+  assert.equal(body.results[0].ok, false);
+  assert.equal(body.results[0].error_code, "unsupported_schema_version");
+  assert.equal(body.results[1].ok, false);
+  assert.equal(body.results[1].error_code, "event_id_mismatch");
+  assert.equal(body.results[2].ok, false);
+  assert.equal(body.results[2].error_code, "scope_mismatch");
+  assert.equal(body.results[3].ok, true);
+  assert.equal(body.results[3].payload_hash, "hash-1");
+  assert.equal(body.results[4].ok, false);
+  assert.equal(body.results[4].error_code, "recovery_not_allowed");
+});
+
+Deno.test("control delta scope reaches pull_delta with the verified branch", async () => {
+  const token = await issueDeviceToken(deviceClaims);
+  let rpcBody: Record<string, unknown> | null = null;
+  const delta = { scope: "control", updates: [], next_cursor: "c1" };
+  const response = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/pull_delta$/);
+    rpcBody = body;
+    return jsonBody(delta);
+  }, () => handleRequest(request(
+    `/sync/delta?merchant_id=${deviceClaims.merchant_id}` +
+      `&branch_id=${deviceClaims.branch_id}&scope=control&after=c0`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  )));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), delta);
+  assert.deepEqual(rpcBody, {
+    p_merchant: deviceClaims.merchant_id,
+    p_branch: deviceClaims.branch_id,
+    p_after: "c0",
+    p_scope: "control",
+  });
+});

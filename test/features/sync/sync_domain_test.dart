@@ -47,6 +47,7 @@ void main() {
         lastError: null,
         createdAt: now,
         syncedAt: null,
+        windowUncertain: false,
       );
 
       final event = SyncEvent.fromEntry(entry);

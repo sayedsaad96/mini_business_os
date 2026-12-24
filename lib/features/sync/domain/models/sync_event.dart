@@ -40,6 +40,16 @@ class SyncEvent extends Equatable {
   final DateTime createdAt;
   final DateTime? syncedAt;
 
+  /// Actor bound at enqueue time (for posting bundles this mirrors the
+  /// authority actor id). Optional for legacy/local events.
+  final String? actorId;
+
+  /// Server revocation marker plus review flags for events committed before
+  /// an employee was disabled and not yet acknowledged.
+  final DateTime? revocationWindow;
+  final bool windowUncertain;
+  final String? windowNote;
+
   const SyncEvent({
     required this.id,
     required this.merchantId,
@@ -54,6 +64,10 @@ class SyncEvent extends Equatable {
     this.lastError,
     required this.createdAt,
     this.syncedAt,
+    this.actorId,
+    this.revocationWindow,
+    this.windowUncertain = false,
+    this.windowNote,
   });
 
   factory SyncEvent.fromEntry(SyncOutboxEntry entry) {
@@ -78,6 +92,10 @@ class SyncEvent extends Equatable {
       lastError: entry.lastError,
       createdAt: entry.createdAt,
       syncedAt: entry.syncedAt,
+      actorId: entry.actorId,
+      revocationWindow: entry.revocationWindow,
+      windowUncertain: entry.windowUncertain,
+      windowNote: entry.windowNote,
     );
   }
 
@@ -96,6 +114,10 @@ class SyncEvent extends Equatable {
       'last_error': lastError,
       'created_at': createdAt.toIso8601String(),
       'synced_at': syncedAt?.toIso8601String(),
+      'actor_id': actorId,
+      'revocation_window': revocationWindow?.toIso8601String(),
+      'window_uncertain': windowUncertain,
+      'window_note': windowNote,
     };
   }
 
@@ -114,6 +136,12 @@ class SyncEvent extends Equatable {
       lastError: json['last_error'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
       syncedAt: json['synced_at'] != null ? DateTime.parse(json['synced_at'] as String) : null,
+      actorId: json['actor_id'] as String?,
+      revocationWindow: json['revocation_window'] != null
+          ? DateTime.parse(json['revocation_window'] as String)
+          : null,
+      windowUncertain: json['window_uncertain'] as bool? ?? false,
+      windowNote: json['window_note'] as String?,
     );
   }
 
@@ -122,6 +150,9 @@ class SyncEvent extends Equatable {
     int? retryCount,
     String? lastError,
     DateTime? syncedAt,
+    DateTime? revocationWindow,
+    bool? windowUncertain,
+    String? windowNote,
   }) {
     return SyncEvent(
       id: id,
@@ -137,6 +168,10 @@ class SyncEvent extends Equatable {
       lastError: lastError ?? this.lastError,
       createdAt: createdAt,
       syncedAt: syncedAt ?? this.syncedAt,
+      actorId: actorId,
+      revocationWindow: revocationWindow ?? this.revocationWindow,
+      windowUncertain: windowUncertain ?? this.windowUncertain,
+      windowNote: windowNote ?? this.windowNote,
     );
   }
 
@@ -155,5 +190,9 @@ class SyncEvent extends Equatable {
         lastError,
         createdAt,
         syncedAt,
+        actorId,
+        revocationWindow,
+        windowUncertain,
+        windowNote,
       ];
 }

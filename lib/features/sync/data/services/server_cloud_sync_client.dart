@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../../core/posting/posting_context.dart';
+import '../../domain/models/device_sync_status.dart';
 import '../../domain/models/licence_refresh_result.dart';
 import '../../domain/models/sync_delta.dart';
 import '../../domain/models/sync_event.dart';
@@ -62,7 +63,10 @@ class ServerCloudSyncClient
     implements
         CloudSyncClient,
         PostingBundleTransport,
-        LicenceRefreshingClient {
+        LicenceRefreshingClient,
+        DeviceStatusClient,
+        RecoveryTransport,
+        PagedDeltaClient {
   ServerCloudSyncClient({
     required String baseUrl,
     SyncTransport? transport,
@@ -75,6 +79,8 @@ class ServerCloudSyncClient
   final SyncTransport _transport;
   final Map<String, String> Function()? _authHeaders;
   bool _serverSupportsBundles = false;
+  bool _serverSupportsDeviceStatus = false;
+  bool _serverSupportsRecovery = false;
 
   /// Safety bound so a misbehaving server cannot loop a pull forever.
   final int _maxDeltaPages;
@@ -113,12 +119,35 @@ class ServerCloudSyncClient
     );
     final connected = response['ok'] == true || response['status'] != null;
     final capabilities = response['capabilities'];
+    final bearer = _hasBearer(headers);
     _serverSupportsBundles =
         connected &&
-        _hasBearer(headers) &&
+        bearer &&
         capabilities is List &&
         capabilities.contains('posting_bundles_v2');
+    _serverSupportsDeviceStatus =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('device_status_v1');
+    _serverSupportsRecovery =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('recovery_intake_v1');
     return connected;
+  }
+
+  @override
+  Future<DeviceSyncStatus?> fetchDeviceStatus() async {
+    if (!_serverSupportsDeviceStatus || !_hasBearer(_headers)) return null;
+    final response = await _transport(
+      _endpoint('/sync/device-status'),
+      headers: _headers,
+    );
+    final deviceId = response['device_id'];
+    if (deviceId is! String || deviceId.isEmpty) return null;
+    return DeviceSyncStatus.fromJson(response);
   }
 
   @override
@@ -129,9 +158,11 @@ class ServerCloudSyncClient
     );
     final token = response['licence_token'];
     if (token is! String || token.isEmpty) return null;
+    final rawServerTime = response['server_time'];
     return LicenceRefreshResult(
       licenceToken: token,
       deviceToken: response['device_token'] as String?,
+      serverTime: rawServerTime is String ? DateTime.tryParse(rawServerTime)?.toUtc() : null,
     );
   }
 
@@ -154,6 +185,34 @@ class ServerCloudSyncClient
       }
       final response = await _transport(
         _endpoint('/sync/push'),
+        method: 'POST',
+        headers: headers,
+        body: {'events': batch.map((event) => event.toJson()).toList()},
+      );
+      _collectOutcomes(batch, response, successful, failed);
+    }
+    return SyncPushResult(
+      successfulEventIds: successful,
+      failedEventErrors: failed,
+    );
+  }
+
+  @override
+  Future<SyncPushResult> pushRecoveryEvents(List<SyncEvent> events) async {
+    if (events.isEmpty) return const SyncPushResult();
+    final successful = <String>[];
+    final failed = <String, String>{};
+    for (var start = 0; start < events.length; start += _maxEventsPerBatch) {
+      final batch = events.sublist(
+        start,
+        (start + _maxEventsPerBatch).clamp(0, events.length),
+      );
+      final headers = _headers;
+      if (!_serverSupportsRecovery || !_hasBearer(headers)) {
+        throw StateError('Recovery intake is unavailable');
+      }
+      final response = await _transport(
+        _endpoint('/sync/recovery'),
         method: 'POST',
         headers: headers,
         body: {'events': batch.map((event) => event.toJson()).toList()},
@@ -225,6 +284,44 @@ class ServerCloudSyncClient
   }
 
   @override
+  Future<SyncDelta> pullDeltaPage({
+    required String merchantId,
+    String? branchId,
+    String? after,
+    SyncScope scope = SyncScope.control,
+  }) async {
+    final response = await _transport(
+      _endpoint('/sync/delta', {
+        'merchant_id': merchantId,
+        'branch_id': ?branchId,
+        'after': ?after,
+        'scope': scope.wireValue,
+      }),
+      headers: _headers,
+    );
+    final echoedScope = response['scope'];
+    if (echoedScope is String && echoedScope != scope.wireValue) {
+      throw const FormatException(
+        'sync delta scope does not match the request',
+      );
+    }
+    final rawUpdates = response['updates'];
+    if (rawUpdates is! List) {
+      throw const FormatException('sync delta is missing updates');
+    }
+    final updates = rawUpdates
+        .map(
+          (raw) =>
+              SyncRemoteUpdate.fromJson(Map<String, dynamic>.from(raw as Map)),
+        )
+        .toList();
+    return SyncDelta(
+      updates: updates,
+      nextCursor: response['next_cursor'] as String?,
+    );
+  }
+
+  @override
   Future<SyncDelta> pullDelta({
     required String merchantId,
     String? branchId,
@@ -236,32 +333,14 @@ class ServerCloudSyncClient
     String? nextCursor;
     var pages = 0;
     do {
-      final response = await _transport(
-        _endpoint('/sync/delta', {
-          'merchant_id': merchantId,
-          'branch_id': ?branchId,
-          'after': ?cursor,
-          'scope': scope.wireValue,
-        }),
-        headers: _headers,
+      final page = await pullDeltaPage(
+        merchantId: merchantId,
+        branchId: branchId,
+        after: cursor,
+        scope: scope,
       );
-      final echoedScope = response['scope'];
-      if (echoedScope is String && echoedScope != scope.wireValue) {
-        throw const FormatException(
-          'sync delta scope does not match the request',
-        );
-      }
-      final rawUpdates = response['updates'];
-      if (rawUpdates is! List) {
-        throw const FormatException('sync delta is missing updates');
-      }
-      updates.addAll(
-        rawUpdates.map(
-          (raw) =>
-              SyncRemoteUpdate.fromJson(Map<String, dynamic>.from(raw as Map)),
-        ),
-      );
-      nextCursor = response['next_cursor'] as String?;
+      updates.addAll(page.updates);
+      nextCursor = page.nextCursor;
       // A server that keeps returning the same cursor would loop forever.
       if (nextCursor != null && nextCursor == cursor) break;
       cursor = nextCursor;

@@ -41,6 +41,7 @@ import 'tables/policy_limits_table.dart';
 import 'tables/approval_requests_table.dart';
 import 'tables/sync_outbox_table.dart';
 import 'tables/sync_pull_cursors_table.dart';
+import 'tables/sync_meta_table.dart';
 import 'tables/document_counters_table.dart';
 import 'tables/posting_receipts_table.dart';
 import 'tables/posting_approvals_table.dart';
@@ -95,6 +96,7 @@ part 'app_database.g.dart';
     PaymentAllocations,
     PaymentCheques,
     SyncPullCursors,
+    SyncMeta,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -103,7 +105,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 33;
+  int get schemaVersion => 34;
 
   String? _backupPath;
   String? _databasePath;
@@ -142,7 +144,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 32 || to != 33) {
+          if (currentVersion != from || from < 1 || from > 33 || to != 34) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -293,6 +295,20 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 32) await m.addColumn(branches, branches.businessTimeZone);
           if (from < 33) await m.createTable(syncPullCursors);
+          if (from < 34) {
+            if (legacyTables == null || legacyTables.contains('users')) {
+              await m.addColumn(users, users.disabledAt);
+              await m.addColumn(users, users.policyVersion);
+            }
+            if (legacyTables == null ||
+                legacyTables.contains('sync_outbox')) {
+              await m.addColumn(syncOutbox, syncOutbox.actorId);
+              await m.addColumn(syncOutbox, syncOutbox.revocationWindow);
+              await m.addColumn(syncOutbox, syncOutbox.windowUncertain);
+              await m.addColumn(syncOutbox, syncOutbox.windowNote);
+            }
+            await m.createTable(syncMeta);
+          }
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -301,7 +317,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 33');
+          await customStatement('PRAGMA user_version = 34');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -566,6 +582,7 @@ class AppDatabase extends _$AppDatabase {
         'stock_count_locks',
       },
       if (version < 33) 'sync_pull_cursors',
+      if (version < 34) 'sync_meta',
     };
     final names =
         rows.map((row) => row.read<String>('name')).toSet()
@@ -593,6 +610,7 @@ class AppDatabase extends _$AppDatabase {
         includeV21: version >= 21,
         includeV22: version >= 22,
         includeV32: version >= 32,
+        includeV34: version >= 34,
       );
     }
   }
@@ -664,6 +682,7 @@ class AppDatabase extends _$AppDatabase {
       await m.createTable(table);
     }
     if (!hasOutbox) await m.createTable(syncOutbox);
+    if (hasOutbox) names.add('sync_outbox');
     return names;
   }
 
@@ -683,10 +702,18 @@ class AppDatabase extends _$AppDatabase {
     bool includeV21 = false,
     bool includeV22 = false,
     bool includeV32 = false,
+    bool includeV34 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
       if (!includeV32 && name == 'branches') 'business_time_zone',
+      if (!includeV34 && name == 'users') ...{'disabled_at', 'policy_version'},
+      if (!includeV34 && name == 'sync_outbox') ...{
+        'actor_id',
+        'revocation_window',
+        'window_uncertain',
+        'window_note',
+      },
       if (!includeV13 && name == 'policy_limits') 'revision',
       if (!includeV15 && (name == 'sale_items' || name == 'purchase_items')) ...{
         'invoice_discount_share',

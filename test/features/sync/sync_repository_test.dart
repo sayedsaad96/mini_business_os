@@ -11,6 +11,7 @@ import 'package:mini_business_os/features/activation/data/services/device_licenc
 import 'package:mini_business_os/features/activation/domain/services/device_licence_store.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
+import 'package:mini_business_os/features/sync/domain/models/device_sync_status.dart';
 import 'package:mini_business_os/features/sync/domain/models/licence_refresh_result.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_delta.dart';
 import 'package:mini_business_os/features/sync/domain/models/sync_event.dart';
@@ -1183,6 +1184,568 @@ void main() {
       expect(afters.last, isNull);
     });
   });
+
+  group('A3 reconnect ordering and control plane', () {
+    SyncRemoteUpdate update(
+      String id,
+      String type,
+      String entityId,
+      String action,
+      Map<String, dynamic> data,
+      DateTime timestamp,
+    ) => SyncRemoteUpdate(
+      id: id,
+      entityType: type,
+      entityId: entityId,
+      action: action,
+      data: data,
+      timestamp: timestamp,
+    );
+
+    test(
+      'reconnect applies trusted status, staff/policy control, licence, '
+      'push, then posting pages in that order',
+      () async {
+        await setUpRepository();
+        addTearDown(() async {
+          connectivityService.dispose();
+          await db.close();
+        });
+        final staffId = uuid.v4();
+        await insertUser(staffId, merchantId, branchId);
+        await (db.update(db.users)..where((row) => row.id.equals(staffId)))
+            .write(const UsersCompanion(policyVersion: Value(2)));
+        final now = DateTime.now().toUtc();
+        final disabledAt = DateTime.utc(
+          now.year,
+          now.month,
+          now.day,
+          now.hour,
+        ).subtract(const Duration(hours: 1));
+        final lastSyncAt = disabledAt.subtract(const Duration(minutes: 30));
+        final serverTime = now;
+        final newToken = licenceKey.sign(
+          licencePayload(
+            merchantId: merchantId,
+            branchId: branchId,
+            deviceId: 'device-1',
+            writerId: 'writer-1',
+            writerEpoch: 1,
+          ),
+        );
+        final store = InMemoryDeviceLicenceStore();
+        final disabledUsers = <String>[];
+        final client = _A3Client(
+          status: _syncStatus(
+            merchantId: merchantId,
+            branchId: branchId,
+            writerEpoch: 1,
+            lastSequence: 12,
+            lastSyncAt: lastSyncAt,
+            serverTime: serverTime,
+            policyVersion: 2,
+          ),
+          licenceResult: LicenceRefreshResult(
+            licenceToken: newToken,
+            deviceToken: 'fresh-token',
+            serverTime: serverTime,
+          ),
+          controlPages: [
+            SyncDelta(
+              updates: [
+                // Older policy_version must not overwrite trusted staff data.
+                update(
+                  'stale-user',
+                  'user',
+                  staffId,
+                  'upsert',
+                  {
+                    'user_id': staffId,
+                    'name': 'Stale Name',
+                    'role': 'cashier',
+                    'is_active': true,
+                    'status': 'active',
+                    'disabled_at': null,
+                    'policy_version': 1,
+                    'branch_id': branchId,
+                    'branch_ids': [branchId],
+                    'updated_at': disabledAt.toIso8601String(),
+                  },
+                  disabledAt,
+                ),
+                update(
+                  'revoke-user',
+                  'user',
+                  staffId,
+                  'revocation',
+                  {
+                    'user_id': staffId,
+                    'name': 'Cashier One',
+                    'role': 'manager',
+                    'is_active': false,
+                    'status': 'disabled',
+                    'disabled_at': disabledAt.toIso8601String(),
+                    'policy_version': 2,
+                    'branch_id': branchId,
+                    'branch_ids': [branchId],
+                    'updated_at': disabledAt.toIso8601String(),
+                  },
+                  disabledAt,
+                ),
+                update(
+                  'membership',
+                  'user_membership',
+                  staffId,
+                  'upsert',
+                  {
+                    'user_id': staffId,
+                    'branch_ids': [branchId],
+                    'active': true,
+                    'policy_version': 2,
+                    'updated_at': disabledAt.toIso8601String(),
+                  },
+                  disabledAt,
+                ),
+                update(
+                  'policy',
+                  'policy',
+                  'cashier',
+                  'upsert',
+                  {
+                    'policy_version': 2,
+                    'role': 'cashier',
+                    'staff_id': null,
+                    'limits': {'maxDiscountPercent': 4},
+                    'updated_at': disabledAt.toIso8601String(),
+                  },
+                  disabledAt,
+                ),
+              ],
+              nextCursor: 'control-c1',
+            ),
+            const SyncDelta(updates: [], nextCursor: 'control-c1'),
+          ],
+          postingPages: [
+            SyncDelta(
+              updates: [
+                update(
+                  'posting-1',
+                  'posting_bundle',
+                  'txn-1',
+                  'upsert',
+                  const {'effects': <String, dynamic>{}},
+                  disabledAt,
+                ),
+              ],
+              nextCursor: 'posting-p1',
+            ),
+            const SyncDelta(updates: [], nextCursor: 'posting-p1'),
+          ],
+        );
+        final repo = SyncRepositoryImpl(
+          db,
+          client,
+          connectivityService,
+          licenceStore: store,
+          licenceVerifier: licenceKey.verifier,
+          onEmployeeDisabled: disabledUsers.add,
+        );
+        await queueSale('local-sale', inBranch: branchId);
+
+        final session = await repo.syncAll(
+          merchantId: merchantId,
+          branchId: branchId,
+          force: true,
+        );
+
+        expect(session.errorMessage, isNull);
+        expect(session.pushedCount, 1);
+        expect(session.pulledCount, 3);
+        int index(String call) => client.calls.indexOf(call);
+        expect(index('device-status'), lessThan(index('control:start')));
+        expect(index('control:start'), lessThan(index('control:control-c1')));
+        expect(index('control:control-c1'), lessThan(index('licence')));
+        expect(index('licence'), lessThan(index('push')));
+        expect(index('push'), lessThan(index('posting:start')));
+        expect(index('posting:start'), lessThan(index('posting:posting-p1')));
+
+        final meta = {
+          for (final row in await db.select(db.syncMeta).get())
+            row.key: row.value,
+        };
+        expect(meta['device_status'], isNotNull);
+        expect(meta['last_sequence'], '12');
+        expect(meta['policy_version'], '2');
+        expect(DateTime.parse(meta['last_sync_at']!), lastSyncAt);
+        expect(DateTime.parse(meta['server_time']!), serverTime);
+
+        final staff = await (db.select(
+          db.users,
+        )..where((row) => row.id.equals(staffId))).getSingle();
+        expect(staff.name, 'Cashier One');
+        expect(staff.role, 'manager');
+        expect(staff.isActive, isFalse);
+        expect(staff.disabledAt?.toUtc(), disabledAt);
+        expect(staff.policyVersion, 2);
+        expect(disabledUsers, [staffId]);
+
+        final membership = jsonDecode(
+          meta['membership:$merchantId:$staffId']!,
+        ) as Map<String, dynamic>;
+        expect(membership['branch_ids'], [branchId]);
+        expect(membership['active'], isTrue);
+        expect(membership['policy_version'], 2);
+
+        final policy = jsonDecode(
+          meta['policy:$merchantId:cashier']!,
+        ) as Map<String, dynamic>;
+        expect(policy['policy_version'], 2);
+        expect((policy['limits'] as Map)['maxDiscountPercent'], 4);
+        final limits = await (db.select(
+          db.policyLimits,
+        )..where((row) => row.merchantId.equals(merchantId) & row.role.equals('cashier')))
+            .getSingle();
+        expect(limits.maxDiscountPercent, 4);
+        expect(limits.revision, 'sync-2:cashier');
+
+        expect(store.cached?.licenceToken, newToken);
+        expect(store.cached?.deviceToken, 'fresh-token');
+        final cursors = {
+          for (final row in await db.select(db.syncPullCursors).get())
+            row.scopeKey: row.cursorToken,
+        };
+        expect(cursors['control:$branchId'], 'control-c1');
+        expect(cursors['posting:$branchId'], 'posting-p1');
+      },
+    );
+
+    test(
+      'a mid-page error keeps earlier committed pages and does not advance '
+      'the failed page cursor',
+      () async {
+        await setUpRepository();
+        addTearDown(() async {
+          connectivityService.dispose();
+          await db.close();
+        });
+        final now = DateTime.now().toUtc();
+        final status = _syncStatus(
+          merchantId: merchantId,
+          branchId: branchId,
+          lastSequence: 1,
+        );
+        final firstClient = _A3Client(
+          status: status,
+          controlPages: [
+            SyncDelta(
+              updates: [
+                update(
+                  'p1',
+                  'policy',
+                  'cashier',
+                  'upsert',
+                  {
+                    'policy_version': 2,
+                    'role': 'cashier',
+                    'limits': {'maxDiscountPercent': 7},
+                    'updated_at': now.toIso8601String(),
+                  },
+                  now,
+                ),
+              ],
+              nextCursor: 'c1',
+            ),
+            SyncDelta(
+              updates: [
+                update(
+                  'p2',
+                  'policy',
+                  'cashier',
+                  'upsert',
+                  {
+                    'policy_version': 3,
+                    'role': 'cashier',
+                    'limits': {'maxDiscountPercent': 9},
+                    'updated_at': now.toIso8601String(),
+                  },
+                  now,
+                ),
+                update(
+                  'bad',
+                  'unsupported',
+                  'x',
+                  'upsert',
+                  const {},
+                  now,
+                ),
+              ],
+              nextCursor: 'c2',
+            ),
+          ],
+        );
+        final repo = SyncRepositoryImpl(db, firstClient, connectivityService);
+
+        final failed = await repo.syncAll(
+          merchantId: merchantId,
+          branchId: branchId,
+        );
+        expect(failed.errorMessage, isNotNull);
+        expect(failed.pulledCount, 1);
+        var meta = {
+          for (final row in await db.select(db.syncMeta).get())
+            row.key: row.value,
+        };
+        expect(meta['policy_version'], '2');
+        expect(
+          jsonDecode(meta['policy:$merchantId:cashier']!)['policy_version'],
+          2,
+        );
+        var cursor = await (db.select(
+          db.syncPullCursors,
+        )..where((row) => row.scopeKey.equals('control:$branchId')))
+            .getSingle();
+        expect(cursor.cursorToken, 'c1');
+
+        final retryClient = _A3Client(
+          status: status,
+          controlPages: [
+            SyncDelta(
+              updates: [
+                update(
+                  'p2',
+                  'policy',
+                  'cashier',
+                  'upsert',
+                  {
+                    'policy_version': 3,
+                    'role': 'cashier',
+                    'limits': {'maxDiscountPercent': 9},
+                    'updated_at': now.toIso8601String(),
+                  },
+                  now,
+                ),
+              ],
+              nextCursor: 'c2',
+            ),
+            const SyncDelta(updates: [], nextCursor: 'c2'),
+          ],
+        );
+        final retryRepo = SyncRepositoryImpl(
+          db,
+          retryClient,
+          connectivityService,
+        );
+        final retried = await retryRepo.syncAll(
+          merchantId: merchantId,
+          branchId: branchId,
+        );
+        expect(retried.errorMessage, isNull);
+        expect(retryClient.calls, contains('control:c1'));
+        meta = {
+          for (final row in await db.select(db.syncMeta).get())
+            row.key: row.value,
+        };
+        expect(meta['policy_version'], '3');
+        expect(
+          jsonDecode(meta['policy:$merchantId:cashier']!)['limits']
+              ['maxDiscountPercent'],
+          9,
+        );
+        cursor = await (db.select(
+          db.syncPullCursors,
+        )..where((row) => row.scopeKey.equals('control:$branchId')))
+            .getSingle();
+        expect(cursor.cursorToken, 'c2');
+      },
+    );
+
+    test(
+      'revoked devices and retired writer epochs deliver through the '
+      'restricted recovery intake instead of the normal push path',
+      () async {
+        await setUpRepository();
+        addTearDown(() async {
+          connectivityService.dispose();
+          await db.close();
+        });
+        await queueSale('recovery-device', inBranch: branchId);
+        final client = _A3Client(
+          status: _syncStatus(
+            merchantId: merchantId,
+            branchId: branchId,
+            deviceStatus: 'revoked',
+            recoveryAllowed: true,
+          ),
+        );
+        final repo = SyncRepositoryImpl(db, client, connectivityService);
+
+        final first = await repo.syncAll(
+          merchantId: merchantId,
+          branchId: branchId,
+          force: true,
+        );
+        expect(first.errorMessage, isNull);
+        expect(first.pushedCount, 1);
+        expect(client.calls, contains('recovery'));
+        expect(client.calls, isNot(contains('push')));
+        expect(client.recoveredEvents.single.entityId, 'recovery-device');
+        final synced = await (db.select(
+          db.syncOutbox,
+        )..where((row) => row.entityId.equals('recovery-device'))).getSingle();
+        expect(synced.status, 'synced');
+
+        client.calls.clear();
+        client.recoveredEvents.clear();
+        client.status = _syncStatus(
+          merchantId: merchantId,
+          branchId: branchId,
+          deviceStatus: 'active',
+          writerEpochStatus: 'retired',
+          recoveryAllowed: true,
+        );
+        await queueSale('recovery-epoch', inBranch: branchId);
+        final second = await repo.syncAll(
+          merchantId: merchantId,
+          branchId: branchId,
+          force: true,
+        );
+        expect(second.errorMessage, isNull);
+        expect(second.pushedCount, 1);
+        expect(client.calls, contains('recovery'));
+        expect(client.calls, isNot(contains('push')));
+        expect(client.recoveredEvents.single.entityId, 'recovery-epoch');
+      },
+    );
+
+    test(
+      'offline events of a disabled employee are retained and labelled '
+      'certain or uncertain from the trusted sync reference',
+      () async {
+        await setUpRepository();
+        addTearDown(() async {
+          connectivityService.dispose();
+          await db.close();
+        });
+        final staffId = uuid.v4();
+        await insertUser(staffId, merchantId, branchId);
+        final disabledAt = DateTime.utc(2026, 12, 24, 9);
+        final lastSyncAt = DateTime.utc(2026, 12, 24, 8, 30);
+        final client = _A3Client(
+          status: _syncStatus(
+            merchantId: merchantId,
+            branchId: branchId,
+            lastSequence: 10,
+            lastSyncAt: lastSyncAt,
+          ),
+          controlPages: [
+            SyncDelta(
+              updates: [
+                update(
+                  'revoke',
+                  'user',
+                  staffId,
+                  'revocation',
+                  {
+                    'user_id': staffId,
+                    'name': 'Cashier',
+                    'role': 'cashier',
+                    'is_active': false,
+                    'status': 'disabled',
+                    'disabled_at': disabledAt.toIso8601String(),
+                    'policy_version': 2,
+                    'branch_id': branchId,
+                    'branch_ids': [branchId],
+                    'updated_at': disabledAt.toIso8601String(),
+                  },
+                  disabledAt,
+                ),
+              ],
+              nextCursor: 'c1',
+            ),
+            const SyncDelta(updates: [], nextCursor: 'c1'),
+          ],
+        );
+        final repo = SyncRepositoryImpl(db, client, connectivityService);
+        await repo.enqueueEvent(
+          merchantId: merchantId,
+          branchId: branchId,
+          entityType: 'sale',
+          entityId: 'proven',
+          operation: 'insert',
+          payload: const {
+            'id': 'proven',
+            'actorId': 'placeholder',
+            'device_sequence': 4,
+          },
+        );
+        // Bind the actual staff id without touching the helper's JSON shape.
+        final placeholder = await (db.select(
+          db.syncOutbox,
+        )..where((row) => row.entityId.equals('proven'))).getSingle();
+        await (db.update(db.syncOutbox)
+              ..where((row) => row.id.equals(placeholder.id)))
+            .write(
+              SyncOutboxCompanion(
+                actorId: Value(staffId),
+                payload: Value(
+                  jsonEncode({
+                    'id': 'proven',
+                    'actorId': staffId,
+                    'device_sequence': 4,
+                  }),
+                ),
+              ),
+            );
+        await repo.enqueueEvent(
+          merchantId: merchantId,
+          branchId: branchId,
+          entityType: 'sale',
+          entityId: 'uncertain',
+          operation: 'insert',
+          payload: {
+            'id': 'uncertain',
+            'actorId': staffId,
+            'device_sequence': 11,
+          },
+        );
+        await repo.enqueueEvent(
+          merchantId: merchantId,
+          branchId: branchId,
+          entityType: 'sale',
+          entityId: 'other',
+          operation: 'insert',
+          payload: const {
+            'id': 'other',
+            'actorId': 'someone-else',
+            'device_sequence': 5,
+          },
+        );
+
+        final session = await repo.syncAll(
+          merchantId: merchantId,
+          branchId: branchId,
+          force: true,
+        );
+        expect(session.errorMessage, isNull);
+        final rows = await db.select(db.syncOutbox).get();
+        SyncOutboxEntry byEntity(String id) =>
+            rows.firstWhere((row) => row.entityId == id);
+        final proven = byEntity('proven');
+        expect(proven.actorId, staffId);
+        expect(proven.revocationWindow?.toUtc(), disabledAt);
+        expect(proven.windowUncertain, isFalse);
+        expect(proven.windowNote, contains('موثقة'));
+        final uncertain = byEntity('uncertain');
+        expect(uncertain.actorId, staffId);
+        expect(uncertain.revocationWindow?.toUtc(), disabledAt);
+        expect(uncertain.windowUncertain, isTrue);
+        expect(uncertain.windowNote, contains('غير مؤكدة'));
+        final other = byEntity('other');
+        expect(other.revocationWindow, isNull);
+        expect(other.windowUncertain, isFalse);
+      },
+    );
+  });
 }
 
 class _RecordingPullClient implements CloudSyncClient {
@@ -1235,5 +1798,120 @@ class _RecordingPullClient implements CloudSyncClient {
       updates: inner.updates,
       nextCursor: nextCursors.isNotEmpty ? nextCursors.removeAt(0) : null,
     );
+  }
+}
+
+DeviceSyncStatus _syncStatus({
+  required String merchantId,
+  required String branchId,
+  String deviceId = 'device-1',
+  String deviceStatus = 'active',
+  String deviceRole = 'writer',
+  int writerEpoch = 1,
+  String writerEpochStatus = 'active',
+  String subscriptionStatus = 'active',
+  DateTime? offlineGraceUntil,
+  int lastSequence = 0,
+  DateTime? lastSyncAt,
+  DateTime? serverTime,
+  bool recoveryAllowed = false,
+  int policyVersion = 1,
+  DateTime? validUntil,
+}) {
+  final now = DateTime.now().toUtc();
+  return DeviceSyncStatus(
+    merchantId: merchantId,
+    branchId: branchId,
+    deviceId: deviceId,
+    deviceRole: deviceRole,
+    deviceStatus: deviceStatus,
+    writerId: deviceRole == 'writer' ? 'writer-1' : null,
+    writerEpoch: deviceRole == 'writer' ? writerEpoch : 0,
+    writerEpochStatus: writerEpochStatus,
+    subscriptionStatus: subscriptionStatus,
+    validUntil: validUntil ?? now.add(const Duration(days: 2)),
+    offlineGraceUntil:
+        offlineGraceUntil ?? now.add(const Duration(days: 7)),
+    policyVersion: policyVersion,
+    serverTime: serverTime ?? now,
+    lastSyncAt: lastSyncAt,
+    lastSequence: lastSequence,
+    recoveryAllowed: recoveryAllowed,
+  );
+}
+
+class _A3Client extends MockCloudSyncClient
+    implements
+        DeviceStatusClient,
+        RecoveryTransport,
+        PagedDeltaClient,
+        LicenceRefreshingClient {
+  _A3Client({
+    this.status,
+    this.controlPages = const [],
+    this.postingPages = const [],
+    this.licenceResult,
+  });
+
+  DeviceSyncStatus? status;
+  List<SyncDelta> controlPages;
+  List<SyncDelta> postingPages;
+  LicenceRefreshResult? licenceResult;
+  final List<String> calls = [];
+  final List<SyncEvent> recoveredEvents = [];
+  int _controlPage = 0;
+  int _postingPage = 0;
+
+  @override
+  Future<bool> checkConnection() async {
+    calls.add('check');
+    return super.checkConnection();
+  }
+
+  @override
+  Future<DeviceSyncStatus?> fetchDeviceStatus() async {
+    calls.add('device-status');
+    return status;
+  }
+
+  @override
+  Future<LicenceRefreshResult?> refreshLicence() async {
+    calls.add('licence');
+    return licenceResult;
+  }
+
+  @override
+  Future<SyncPushResult> pushEvents(List<SyncEvent> events) async {
+    calls.add('push');
+    return super.pushEvents(events);
+  }
+
+  @override
+  Future<SyncPushResult> pushRecoveryEvents(List<SyncEvent> events) async {
+    calls.add('recovery');
+    recoveredEvents.addAll(events);
+    return SyncPushResult(
+      successfulEventIds: events.map((event) => event.id).toList(),
+    );
+  }
+
+  @override
+  Future<SyncDelta> pullDeltaPage({
+    required String merchantId,
+    String? branchId,
+    String? after,
+    SyncScope scope = SyncScope.control,
+  }) async {
+    calls.add('${scope.wireValue}:${after ?? 'start'}');
+    if (scope == SyncScope.control) {
+      if (_controlPage >= controlPages.length) {
+        return SyncDelta(updates: const [], nextCursor: after);
+      }
+      return controlPages[_controlPage++];
+    }
+    if (_postingPage >= postingPages.length) {
+      return SyncDelta(updates: const [], nextCursor: after);
+    }
+    return postingPages[_postingPage++];
   }
 }

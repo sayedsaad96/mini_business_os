@@ -239,8 +239,14 @@ class SyncStatusSheet extends StatelessWidget {
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, index) {
                         final event = events[index];
+                        final window = event.revocationWindow;
+                        final flagged =
+                            window != null ||
+                            event.windowUncertain ||
+                            event.windowNote != null;
                         return ListTile(
                           dense: true,
+                          isThreeLine: flagged,
                           contentPadding: EdgeInsets.zero,
                           leading: _buildEventStatusIcon(context, event.status),
                           title: Text(
@@ -248,10 +254,16 @@ class SyncStatusSheet extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                           ),
                           subtitle: Text(
-                            'المعرف: ${event.entityId.length > 8 ? event.entityId.substring(0, 8) : event.entityId} • ${_formatTime(event.createdAt)}',
+                            'المعرف: ${event.entityId.length > 8 ? event.entityId.substring(0, 8) : event.entityId} • ${_formatTime(event.createdAt)}'
+                            '${flagged ? '\nأثر فترة الإلغاء: ${event.windowUncertain ? 'غير مؤكد' : 'مؤكد'}${window == null ? '' : ' • وقت الإلغاء: ${_formatDateTime(window)}'}${event.windowNote == null ? '' : '\n${event.windowNote}'}' : ''}',
                             style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                           ),
-                          trailing: _buildStatusBadge(event.status),
+                          trailing: flagged
+                              ? const StatusPill(
+                                  label: 'Needs Owner Review',
+                                  tone: AppTone.warning,
+                                )
+                              : _buildStatusBadge(event.status),
                         );
                       },
                     );
@@ -327,6 +339,14 @@ class SyncStatusSheet extends StatelessWidget {
   }
 
   String _formatTime(DateTime dt) {
-    return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    final local = dt.toLocal();
+    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  String _formatDateTime(DateTime dt) {
+    final local = dt.toLocal();
+    final date =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    return '$date ${_formatTime(local)}';
   }
 }

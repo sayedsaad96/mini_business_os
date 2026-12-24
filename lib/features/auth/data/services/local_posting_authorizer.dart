@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../activation/domain/models/device_licence.dart';
 import '../../../activation/domain/services/device_licence_store.dart';
+import '../../../sync/domain/models/device_sync_status.dart';
 import '../../domain/models/staff_session.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/services/staff_auth_service.dart';
@@ -35,6 +38,19 @@ class LocalPostingAuthorizer
       'تعذّر التحقق من ترخيص الجهاز. وصّل الجهاز بالإنترنت للتجديد أو حدّث التطبيق.';
   static const _ownerDeviceMessage =
       'جهاز اقتران المالك غير مصرح له بترحيل العمليات التشغيلية.';
+  static const _disabledStaffMessage =
+      'تم إيقاف صلاحية هذا المستخدم. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.';
+  static const _disabledDeviceMessage =
+      'تم إيقاف صلاحية هذا الجهاز. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.';
+  static const _recoveryRequiredMessage =
+      'انتهت صلاحية جلسة الكتابة على هذا الجهاز. شغّل المزامنة لاستعادة العمليات قبل تنفيذ عمليات جديدة.';
+  static const _staleEpochMessage =
+      'تغيّرت صلاحية الكتابة على هذا الجهاز. شغّل المزامنة لتحديث الترخيص.';
+  static const _clockRollbackMessage =
+      'ساعة الجهاز غير متوافقة مع وقت الخادم. صحّح وقت الجهاز ثم أعد المحاولة.';
+  static const _untrustedStatusMessage =
+      'تعذّر التحقق من حالة الجهاز الموثوقة. شغّل المزامنة ثم أعد المحاولة.';
+  static const _clockTolerance = Duration(minutes: 5);
 
   @override
   String captureSession() =>
@@ -164,10 +180,12 @@ class LocalPostingAuthorizer
     final membership = await _db
         .customSelect(
           '''
-      SELECT u.role FROM users u
+      SELECT u.role,
+             CASE WHEN u.is_active = 1 AND u.disabled_at IS NULL THEN 1 ELSE 0 END AS authorised
+      FROM users u
       JOIN branches b ON b.id = u.branch_id AND b.merchant_id = u.merchant_id AND b.status = 'active'
       JOIN devices d ON d.branch_id = b.id AND d.merchant_id = b.merchant_id AND d.is_active = 1
-      WHERE u.id = ? AND u.merchant_id = ? AND b.id = ? AND d.id = ? AND u.is_active = 1
+      WHERE u.id = ? AND u.merchant_id = ? AND b.id = ? AND d.id = ?
         AND (SELECT COUNT(*) FROM devices WHERE is_active = 1) = 1
       ''',
           variables: [
@@ -179,6 +197,10 @@ class LocalPostingAuthorizer
           readsFrom: {_db.users, _db.branches, _db.devices},
         )
         .getSingleOrNull();
+    if (membership != null &&
+        (membership.data['authorised'] as int? ?? 0) != 1) {
+      throw StateError(_disabledStaffMessage);
+    }
     final allowedRoles = switch (action) {
       _invoiceRevisionHistory => UserRole.values,
       expenseReverseAction ||
@@ -211,6 +233,7 @@ class LocalPostingAuthorizer
       );
     }
     final writerEpoch = await _licensedWriterEpoch(session);
+    await _assertTrustedAuthority(session, writerEpoch);
     final context = PostingContext(
       merchantId: session.merchantId,
       branchId: session.branchId,
@@ -276,6 +299,71 @@ class LocalPostingAuthorizer
       );
     }
     return licence.writerEpoch;
+  }
+
+  Future<String?> _readSyncMeta(String key) async {
+    final row = await (_db.select(_db.syncMeta)
+          ..where((table) => table.key.equals(key)))
+        .getSingleOrNull();
+    return row?.value;
+  }
+
+  /// Applies trusted reconnect metadata recorded by sync before allowing a new
+  /// posting: device/epoch recovery state, entitlement grace and clock rollback.
+  /// Without any recorded reference (demo/local tests) legacy behaviour stays.
+  Future<void> _assertTrustedAuthority(
+    StaffSession session,
+    int writerEpoch,
+  ) async {
+    final statusRaw = await _readSyncMeta('device_status');
+    if (statusRaw != null) {
+      final DeviceSyncStatus status;
+      try {
+        status = DeviceSyncStatus.fromJson(
+          Map<String, dynamic>.from(jsonDecode(statusRaw) as Map),
+        );
+      } catch (_) {
+        throw StateError(_untrustedStatusMessage);
+      }
+      final matchesSession =
+          status.merchantId == session.merchantId &&
+          status.branchId == session.branchId &&
+          status.deviceId == session.deviceId;
+      if (matchesSession) {
+        if (!status.deviceActive) {
+          throw StateError(_disabledDeviceMessage);
+        }
+        if (status.recoveryAllowed || !status.epochActive) {
+          throw StateError(_recoveryRequiredMessage);
+        }
+        if (status.deviceRole != 'owner' &&
+            status.writerEpoch > 0 &&
+            status.writerEpoch != writerEpoch) {
+          throw StateError(_staleEpochMessage);
+        }
+        if (!status.entitlementGraceOpen) {
+          throw StateError(
+            'انتهت صلاحية ترخيص الجهاز أو مهلة العمل دون اتصال. '
+            'وصّل الجهاز بالإنترنت للتجديد أو جدّد الاشتراك.',
+          );
+        }
+      }
+    }
+
+    final serverTimeRaw = await _readSyncMeta('server_time');
+    final rollback = await _readSyncMeta('clock_rollback') == 'true';
+    final serverTime = serverTimeRaw == null
+        ? null
+        : DateTime.tryParse(serverTimeRaw)?.toUtc();
+    if (rollback) {
+      throw StateError(_clockRollbackMessage);
+    }
+    if (serverTime != null &&
+        DateTime.now().toUtc().isBefore(
+          serverTime.subtract(_clockTolerance),
+        )) {
+      throw StateError(_clockRollbackMessage);
+    }
   }
 
   @override

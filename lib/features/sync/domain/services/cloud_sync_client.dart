@@ -1,3 +1,4 @@
+import '../models/device_sync_status.dart';
 import '../models/licence_refresh_result.dart';
 import '../models/sync_delta.dart';
 import '../models/sync_event.dart';
@@ -32,4 +33,27 @@ abstract interface class PostingBundleTransport {
 /// from the gateway before pushing the outbox during a sync session.
 abstract interface class LicenceRefreshingClient {
   Future<LicenceRefreshResult?> refreshLicence();
+}
+
+/// Optional capability: server-authoritative device/epoch status and trusted
+/// sync reference, fetched first on reconnect.
+abstract interface class DeviceStatusClient {
+  Future<DeviceSyncStatus?> fetchDeviceStatus();
+}
+
+/// Optional capability: restricted quarantine intake for a revoked device or
+/// retired writer epoch. Active writers must keep using [CloudSyncClient].
+abstract interface class RecoveryTransport {
+  Future<SyncPushResult> pushRecoveryEvents(List<SyncEvent> events);
+}
+
+/// Optional capability: one delta page at a time so the cursor advances only
+/// after that page is applied locally in the same transaction.
+abstract interface class PagedDeltaClient {
+  Future<SyncDelta> pullDeltaPage({
+    required String merchantId,
+    String? branchId,
+    String? after,
+    SyncScope scope = SyncScope.control,
+  });
 }
