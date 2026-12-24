@@ -108,6 +108,73 @@ schema 33. A2 adds:
   regressed-epoch and writer-swap licences without discarding the stored valid
   licence or stopping queued deliveries.
 
+## Reconnect order and revocation gate A3 — 24 December 2026
+
+A3 is recorded on `release/v1-candidate` at
+`428b90a7afdcccbc5d91ae4d2ca184faca65856b`, with green Flutter CI run
+`51560305698`. The run covers analyze and 725 tests, the Windows build and
+qualification journeys, the Android debug build, Deno type checks and 31
+gateway contract tests, and pgTAP on both a clean database (migrations
+0001–0009) and the 0008→0009 upgrade path. The local run on the same commit
+also passed `flutter analyze --no-pub`, `flutter test --no-pub`, Deno check and
+the 31 gateway contract tests. Local Supabase CLI execution remains blocked by
+Docker `docker-vmm`; a local PGlite harness confirmed `0009` applies over
+`0008` and the new `0005_control_and_recovery.test.sql` passes its 48
+assertions.
+
+The schema head is now `0009_control_plane_and_recovery.sql` and Drift is at
+schema 34. A3 adds:
+
+- Forward-only migration `0009` defines versioned staff members, explicit
+  branch memberships, merchant policy state, role defaults and staff policy
+  overrides. Triggers emit `user`, `user_membership` and `policy` control
+  events on the existing control stream with `policy_version`, `disabled_at`,
+  `is_active`, `branch_ids` and limits; new merchants are seeded at policy
+  version 1.
+- Trusted sync references (`sync.device_sync_refs`) track the last accepted
+  bundle time, device sequence and policy version per device. Recovery intake
+  updates only the last sync time and policy version, never the live sequence.
+  `get_device_sync_status` reports device/epoch status, subscription validity
+  and grace, policy version, trusted reference and whether recovery is allowed.
+- Restricted `sync.recovery_bundles` and `sync.push_recovery_bundle` quarantine
+  evidence from revoked devices or retired epochs without inserting live
+  bundles, advancing writer sequences or mutating balances. Active writers are
+  refused with `recovery_not_allowed`, malformed/forged/out-of-scope or
+  conflicting event identities are rejected with durable evidence, and retries
+  deduplicate by event identity.
+- The gateway advertises `posting_bundles_v2`, `sync_scope_v1`,
+  `device_status_v1`, `control_revocations_v1` and `recovery_intake_v1` on
+  `/sync/health`; adds device-scoped `GET /sync/device-status`; adds
+  writer-only bundle-validated `POST /sync/recovery` (owner is refused 403) and
+  keeps owner tokens off `/sync/push`; serves `control` and `posting` delta
+  scopes; and returns 410 on `/sync/licence` when the token no longer matches
+  the live writer identity.
+- Flutter reconnect follows the committed order: device/epoch status, control
+  delta, licence refresh, outbox push, then posting pull. Only committed control
+  pages advance the control cursor, with cursor and local apply in the same
+  transaction; device, control, licence and posting pages are paged, validated
+  and persisted in `sync_meta`.
+- Employee revocations match `is_active=false` or `disabled_at` with
+  `policy_version`, compare `disabled_at` against the trusted `last_sync_at` and
+  `last_sequence`, and mark uncertain revocation windows with a note. Locking
+  the employee session runs before new writes; committed offline transactions
+  remain queued, flagged and visible to the owner with their evidence and time.
+  `LocalPostingAuthorizer` refuses writes for disabled staff with the approved
+  message while keeping authorized reads, and refuses untrusted authority
+  (revoked/suspended device, recovery-only or retired epoch, expired entitlement
+  or grace, rolled-back clock, stale server time). The locked session screen
+  shows the approved revocation message with Lock Session and Switch User
+  actions, and the sync status sheet shows `Needs Owner Review`, the revocation
+  window evidence and its timestamp/note.
+- Regression tests cover reconnect ordering and paged control/posting pulls,
+  mid-page failure cursor preservation, orphaned device and retired-epoch
+  recovery, uncertain and confirmed revocation windows, the approval message
+  and locked-session actions, gateway contract routes and capabilities, and the
+  0009 control/recovery SQL behaviour.
+
+Staging runs, signed packages, Android/iOS identity evidence, physical-device
+checks and owner/device journey qualification remain in E1–E2.
+
 ## Local verification on 24 November 2026
 
 | Check | Evidence |
