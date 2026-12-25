@@ -15,6 +15,9 @@ import {
 Deno.env.set("DEVICE_TOKEN_SECRET", "contract-test-device-secret");
 Deno.env.set("SUPABASE_URL", "https://contract-test.invalid");
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "contract-test-service-role");
+Deno.env.set("ENVIRONMENT", "development");
+Deno.env.set("ADMIN_ALLOW_DEV_SHARED_TOKEN", "true");
+Deno.env.set("ADMIN_ALLOW_AAL1_DEV", "true");
 Deno.env.set("ADMIN_BEARER_TOKEN", "contract-test-admin");
 Deno.env.delete("ADMIN_REQUIRE_MFA");
 Deno.env.delete("ADMIN_EMAILS");
@@ -857,4 +860,384 @@ Deno.test("control delta scope reaches pull_delta with the verified branch", asy
     p_after: "c0",
     p_scope: "control",
   });
+});
+
+Deno.test("health advertises restore_reconcile_v1 and watermark enforces device scope", async () => {
+  const token = await issueDeviceToken(deviceClaims);
+  const health = await handleRequest(request("/sync/health", {
+    headers: { Authorization: `Bearer ${token}` },
+  }));
+  assert.equal(health.status, 200);
+  const healthBody = await health.json();
+  assert.ok(Array.isArray(healthBody.capabilities));
+  assert.ok(healthBody.capabilities.includes("restore_reconcile_v1"));
+
+  const anon = await handleRequest(request("/sync/watermark"));
+  assert.equal(anon.status, 401);
+
+  const watermark = {
+    merchant_id: deviceClaims.merchant_id,
+    branch_id: deviceClaims.branch_id,
+    device_id: deviceClaims.device_id,
+    device_role: "writer",
+    device_status: "active",
+    writer_id: deviceClaims.writer_id,
+    writer_epoch: deviceClaims.writer_epoch,
+    writer_epoch_status: "active",
+    server_last_sequence: 7,
+    branch_last_sequence: 9,
+    policy_version: 2,
+    server_time: "2026-12-25T00:00:00Z",
+  };
+  const okResp = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/get_branch_watermark$/);
+    assert.deepEqual(body, {
+      p_merchant: deviceClaims.merchant_id,
+      p_branch: deviceClaims.branch_id,
+      p_device: deviceClaims.device_id,
+    });
+    return jsonBody(watermark);
+  }, () => handleRequest(request("/sync/watermark", {
+    headers: { Authorization: `Bearer ${token}` },
+  })));
+  assert.equal(okResp.status, 200);
+  assert.deepEqual(await okResp.json(), watermark);
+
+  const mismatch = await withStubbedFetch(
+    () => jsonBody({ ...watermark, branch_id: "99999999-9999-9999-9999-999999999999" }),
+    () => handleRequest(request("/sync/watermark", {
+      headers: { Authorization: `Bearer ${token}` },
+    })),
+  );
+  assert.equal(mismatch.status, 403);
+});
+
+Deno.test("admin writer replace and recovery bundle routes enforce operator auth and inputs", async () => {
+  const pathReplace = `/admin/merchants/${deviceClaims.merchant_id}/devices/${deviceClaims.device_id}/replace`;
+  const noAuth = await handleRequest(request(pathReplace, {
+    method: "POST",
+    body: JSON.stringify({}),
+  }));
+  assert.equal(noAuth.status, 401);
+
+  const incomplete = await handleRequest(request(pathReplace, {
+    method: "POST",
+    headers: { Authorization: "Bearer contract-test-admin" },
+    body: JSON.stringify({ branch_id: deviceClaims.branch_id }),
+  }));
+  assert.equal(incomplete.status, 400);
+
+  const missingEmergencyReason = await handleRequest(request(pathReplace, {
+    method: "POST",
+    headers: { Authorization: "Bearer contract-test-admin" },
+    body: JSON.stringify({
+      branch_id: deviceClaims.branch_id,
+      new_fingerprint: "fp-new",
+      new_device_name: "Replacement",
+      new_platform: "windows",
+      emergency: true,
+      reason: "   ",
+    }),
+  }));
+  assert.equal(missingEmergencyReason.status, 400);
+
+  const replaceOk = await withStubbedFetch((url, body) => {
+    if (url.endsWith("/rpc/admin_get_merchant")) {
+      return jsonBody({
+        branches: [{
+          branch: { id: deviceClaims.branch_id },
+          devices: [{ id: deviceClaims.device_id }],
+        }],
+      });
+    }
+    assert.match(url, /\/rpc\/replace_branch_writer$/);
+    assert.equal(body?.p_merchant, deviceClaims.merchant_id);
+    assert.equal(body?.p_branch, deviceClaims.branch_id);
+    assert.equal(body?.p_old_device, deviceClaims.device_id);
+    assert.equal(body?.p_expected_final_sequence, 12);
+    return jsonBody({ writer_epoch: 4, retired_epoch: 3 });
+  }, () => handleRequest(request(pathReplace, {
+    method: "POST",
+    headers: { Authorization: "Bearer contract-test-admin" },
+    body: JSON.stringify({
+      branch_id: deviceClaims.branch_id,
+      new_fingerprint: "fp-new",
+      new_device_name: "Replacement",
+      new_platform: "windows",
+      emergency: false,
+      reason: "planned swap",
+      expected_final_sequence: 12,
+    }),
+  })));
+  assert.equal(replaceOk.status, 200);
+  const replaceJson = await replaceOk.json();
+  assert.equal(replaceJson.data.writer_epoch, 4);
+
+  const recoveryList = `/admin/merchants/${deviceClaims.merchant_id}/recovery-bundles?branch_id=${deviceClaims.branch_id}`;
+  assert.equal((await handleRequest(request(recoveryList))).status, 401);
+  const listOk = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/list_recovery_bundles$/);
+    assert.deepEqual(body, {
+      p_merchant: deviceClaims.merchant_id,
+      p_branch: deviceClaims.branch_id,
+    });
+    return jsonBody([{ event_id: "ev-1", imported: false }]);
+  }, () => handleRequest(request(recoveryList, {
+    headers: { Authorization: "Bearer contract-test-admin" },
+  })));
+  assert.equal(listOk.status, 200);
+
+  const importPath = `/admin/merchants/${deviceClaims.merchant_id}/recovery-bundles/ev-1/import`;
+  assert.equal((await handleRequest(request(importPath, {
+    method: "POST",
+    headers: { Authorization: "Bearer contract-test-admin" },
+    body: JSON.stringify({ branch_id: deviceClaims.branch_id, reason: "" }),
+  }))).status, 400);
+
+  const importOk = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/import_recovery_bundle$/);
+    assert.equal(body?.p_recovery_event_id, "ev-1");
+    assert.equal(body?.p_reason, "approved compensating entry");
+    return jsonBody({ ok: true, recovery_event_id: "ev-1", compensating_event_id: "cmp-1" });
+  }, () => handleRequest(request(importPath, {
+    method: "POST",
+    headers: { Authorization: "Bearer contract-test-admin" },
+    body: JSON.stringify({
+      branch_id: deviceClaims.branch_id,
+      reason: "approved compensating entry",
+    }),
+  })));
+  assert.equal(importOk.status, 200);
+});
+
+Deno.test("owner decision inbox and pulse enforce writer vs owner vs admin boundaries", async () => {
+  const writerToken = await issueDeviceToken(deviceClaims);
+  const ownerToken = await issueDeviceToken({
+    merchant_id: deviceClaims.merchant_id,
+    branch_id: deviceClaims.branch_id,
+    device_id: "88888888-8888-8888-8888-888888888888",
+    role: "owner",
+    writer_id: null,
+    writer_epoch: 0,
+  });
+
+  // Owner cannot create or consume decision requests; writer cannot call /owner/*.
+  assert.equal((await handleRequest(request("/sync/decisions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ requested_by: "u1", action_type: "discount" }),
+  }))).status, 403);
+  assert.equal((await handleRequest(request("/sync/decisions/req-1/consume", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ transaction_id: "tx-1", payload_hash: "h1", policy_version: "1" }),
+  }))).status, 403);
+  assert.equal((await handleRequest(request("/owner/decisions", {
+    headers: { Authorization: `Bearer ${writerToken}` },
+  }))).status, 403);
+  assert.equal((await handleRequest(request("/owner/decisions/req-1/resolve", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${writerToken}` },
+    body: JSON.stringify({ decision: "approved", reviewer_id: "owner-1" }),
+  }))).status, 403);
+  assert.equal((await handleRequest(request("/owner/pulse", {
+    headers: { Authorization: `Bearer ${writerToken}` },
+  }))).status, 403);
+
+  // Admin shared token cannot impersonate a device on /sync/* or /owner/*.
+  assert.equal((await handleRequest(request("/owner/pulse", {
+    headers: { Authorization: "Bearer contract-test-admin" },
+  }))).status, 401);
+  assert.equal((await handleRequest(request("/sync/decisions", {
+    method: "POST",
+    headers: { Authorization: "Bearer contract-test-admin" },
+    body: JSON.stringify({}),
+  }))).status, 401);
+
+  // Happy path: writer creates decision.
+  const createResp = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/create_decision_request$/);
+    assert.equal(body?.p_merchant, deviceClaims.merchant_id);
+    assert.equal(body?.p_branch, deviceClaims.branch_id);
+    assert.equal(body?.p_device, deviceClaims.device_id);
+    return jsonBody({ id: "req-1", status: "pending" });
+  }, () => handleRequest(request("/sync/decisions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${writerToken}` },
+    body: JSON.stringify({
+      requested_by: "cashier-1",
+      action_type: "discount",
+      transaction_id: "tx-1",
+      payload_hash: "hash-1",
+      policy_version: "1",
+    }),
+  })));
+  assert.equal(createResp.status, 201);
+
+  // Owner lists, resolves, and checks pulse.
+  const listResp = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/list_decisions$/);
+    assert.equal(body?.p_owner_device, "88888888-8888-8888-8888-888888888888");
+    return jsonBody([{ id: "req-1", status: "pending" }]);
+  }, () => handleRequest(request("/owner/decisions", {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  })));
+  assert.equal(listResp.status, 200);
+
+  // Rejection requires reason; emergency override requires reason.
+  assert.equal((await handleRequest(request("/owner/decisions/req-1/resolve", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ decision: "rejected", reviewer_id: "owner-1", note: "  " }),
+  }))).status, 400);
+  assert.equal((await handleRequest(request("/owner/decisions/req-1/resolve", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({
+      decision: "approved",
+      reviewer_id: "owner-1",
+      emergency_override: true,
+      note: "",
+    }),
+  }))).status, 400);
+
+  const resolveResp = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/resolve_decision_v2$/);
+    assert.equal(body?.p_decision, "approved");
+    assert.equal(body?.p_emergency_override, true);
+    return jsonBody({ id: "req-1", status: "approved", emergency_override: true });
+  }, () => handleRequest(request("/owner/decisions/req-1/resolve", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({
+      decision: "approved",
+      reviewer_id: "owner-1",
+      emergency_override: true,
+      note: "urgent customer",
+    }),
+  })));
+  assert.equal(resolveResp.status, 200);
+
+  // Writer consumes approved decision once.
+  const consumeResp = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/consume_decision$/);
+    assert.equal(body?.p_request_id, "req-1");
+    assert.equal(body?.p_payload_hash, "hash-1");
+    return jsonBody({ id: "req-1", status: "consumed" });
+  }, () => handleRequest(request("/sync/decisions/req-1/consume", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${writerToken}` },
+    body: JSON.stringify({
+      transaction_id: "tx-1",
+      payload_hash: "hash-1",
+      policy_version: "1",
+    }),
+  })));
+  assert.equal(consumeResp.status, 200);
+
+  const pulseResp = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/get_pulse_summary$/);
+    assert.equal(body?.p_merchant, deviceClaims.merchant_id);
+    return jsonBody({
+      merchant_id: deviceClaims.merchant_id,
+      server_time: "2026-12-25T00:00:00Z",
+      branches: [],
+    });
+  }, () => handleRequest(request("/owner/pulse", {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  })));
+  assert.equal(pulseResp.status, 200);
+});
+
+Deno.test("admin control plane v2 enforces production auth, AAL2 MFA, and 5-role RBAC", async () => {
+  const prevEnv = Deno.env.get("ENVIRONMENT");
+  const prevDev = Deno.env.get("ADMIN_ALLOW_DEV_SHARED_TOKEN");
+  const prevAal = Deno.env.get("ADMIN_ALLOW_AAL1_DEV");
+  Deno.env.set("ENVIRONMENT", "production");
+  Deno.env.delete("ADMIN_ALLOW_DEV_SHARED_TOKEN");
+  Deno.env.delete("ADMIN_ALLOW_AAL1_DEV");
+
+  try {
+    // Shared dev bearer token MUST be rejected in production.
+    const sharedResp = await withStubbedFetch(
+      () => new Response("invalid", { status: 401 }),
+      () => handleRequest(request("/admin/me", {
+        headers: { Authorization: "Bearer contract-test-admin" },
+      })),
+    );
+    assert.equal(sharedResp.status, 401);
+
+    // Fake AAL1 JWT resolves as active operator -> rejected 403 for missing AAL2.
+    const aal1Jwt = `hdr.${btoa(JSON.stringify({ aal: "aal1" })).replace(/=/g, "")}.sig`;
+    const aal1Resp = await withStubbedFetch((url) => {
+      if (url.includes("/auth/v1/user")) {
+        return jsonBody({ id: "op-1", email: "op1@mbos.test" });
+      }
+      if (url.endsWith("/rpc/resolve_operator")) {
+        return jsonBody({ user_id: "op-1", email: "op1@mbos.test", role: "super_admin", is_active: true });
+      }
+      throw new Error("unexpected url " + url);
+    }, () => handleRequest(request("/admin/me", {
+      headers: { Authorization: `Bearer ${aal1Jwt}` },
+    })));
+    assert.equal(aal1Resp.status, 403);
+
+    // read_only_admin with AAL2 may read KPIs but is denied billing mutations.
+    const aal2Jwt = `hdr.${btoa(JSON.stringify({ aal: "aal2" })).replace(/=/g, "")}.sig`;
+    const denyWrite = await withStubbedFetch((url) => {
+      if (url.includes("/auth/v1/user")) return jsonBody({ id: "ro-1", email: "ro@mbos.test" });
+      if (url.endsWith("/rpc/resolve_operator")) {
+        return jsonBody({ user_id: "ro-1", email: "ro@mbos.test", role: "read_only_admin", is_active: true });
+      }
+      throw new Error("unexpected url " + url);
+    }, () => handleRequest(request(`/admin/merchants/${deviceClaims.merchant_id}/payments`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${aal2Jwt}` },
+      body: JSON.stringify({ amount_minor: 5000, method: "cash", period_days: 30 }),
+    })));
+    assert.equal(denyWrite.status, 403);
+  } finally {
+    if (prevEnv !== undefined) Deno.env.set("ENVIRONMENT", prevEnv);
+    else Deno.env.delete("ENVIRONMENT");
+    if (prevDev !== undefined) Deno.env.set("ADMIN_ALLOW_DEV_SHARED_TOKEN", prevDev);
+    if (prevAal !== undefined) Deno.env.set("ADMIN_ALLOW_AAL1_DEV", prevAal);
+  }
+});
+
+Deno.test("device sync messages, sanitized errors, feature flags, and telemetry reject PII", async () => {
+  const writerToken = await issueDeviceToken(deviceClaims);
+  const flagResp = await withStubbedFetch((url) => {
+    assert.match(url, /\/rpc\/resolve_feature_flags$/);
+    return jsonBody({ new_pos: true });
+  }, () => handleRequest(request("/sync/feature-flags", {
+    headers: { Authorization: `Bearer ${writerToken}` },
+  })));
+  assert.equal(flagResp.status, 200);
+
+  const piiTel = await handleRequest(request("/sync/telemetry", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${writerToken}` },
+    body: JSON.stringify({
+      event_id: "11111111-1111-1111-1111-111111111111",
+      event_name: "sale_completed",
+      metadata: { phone: "01012345678" },
+    }),
+  }));
+  assert.equal(piiTel.status, 400);
+
+  const errResp = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/report_error$/);
+    assert.ok(!String(body?.p_message_sanitized).includes("01012345678"));
+    return jsonBody({ id: "err-1", occurrence_count: 1 });
+  }, () => handleRequest(request("/sync/errors", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${writerToken}` },
+    body: JSON.stringify({
+      fingerprint_hash: "fp-1",
+      app_version: "1.0.0",
+      platform: "windows",
+      message: "Crash on phone 01012345678",
+    }),
+  })));
+  assert.equal(errResp.status, 200);
 });
