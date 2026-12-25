@@ -12,8 +12,10 @@ class ReportFileExport {
   static Future<Uint8List> pdfBytes(String csv) async {
     final fontData = await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
     final font = pw.Font.ttf(fontData);
-    final rows = const CsvToListConverter(shouldParseNumbers: false)
-        .convert(csv.startsWith('\uFEFF') ? csv.substring(1) : csv);
+    final rows = const CsvDecoder(
+      fieldDelimiter: ',',
+      dynamicTyping: false,
+    ).convert(csv.startsWith('\uFEFF') ? csv.substring(1) : csv);
     final document = pw.Document();
     document.addPage(
       pw.MultiPage(
