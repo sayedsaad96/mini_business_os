@@ -478,6 +478,819 @@ class MerchantsCompanion extends UpdateCompanion<Merchant> {
   }
 }
 
+class $MerchantSettingsTable extends MerchantSettings
+    with TableInfo<$MerchantSettingsTable, MerchantSettingRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MerchantSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _logoPathMeta = const VerificationMeta(
+    'logoPath',
+  );
+  @override
+  late final GeneratedColumn<String> logoPath = GeneratedColumn<String>(
+    'logo_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _ownerNameMeta = const VerificationMeta(
+    'ownerName',
+  );
+  @override
+  late final GeneratedColumn<String> ownerName = GeneratedColumn<String>(
+    'owner_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  @override
+  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
+    'phone',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _addressMeta = const VerificationMeta(
+    'address',
+  );
+  @override
+  late final GeneratedColumn<String> address = GeneratedColumn<String>(
+    'address',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _taxNumberMeta = const VerificationMeta(
+    'taxNumber',
+  );
+  @override
+  late final GeneratedColumn<String> taxNumber = GeneratedColumn<String>(
+    'tax_number',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _taxesEnabledMeta = const VerificationMeta(
+    'taxesEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> taxesEnabled = GeneratedColumn<bool>(
+    'taxes_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("taxes_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _defaultTaxRateBasisPointsMeta =
+      const VerificationMeta('defaultTaxRateBasisPoints');
+  @override
+  late final GeneratedColumn<int> defaultTaxRateBasisPoints =
+      GeneratedColumn<int>(
+        'default_tax_rate_basis_points',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(1400),
+      );
+  static const VerificationMeta _pricesIncludeTaxMeta = const VerificationMeta(
+    'pricesIncludeTax',
+  );
+  @override
+  late final GeneratedColumn<bool> pricesIncludeTax = GeneratedColumn<bool>(
+    'prices_include_tax',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("prices_include_tax" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _defaultProductTaxableMeta =
+      const VerificationMeta('defaultProductTaxable');
+  @override
+  late final GeneratedColumn<bool> defaultProductTaxable =
+      GeneratedColumn<bool>(
+        'default_product_taxable',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("default_product_taxable" IN (0, 1))',
+        ),
+        defaultValue: const Constant(true),
+      );
+  static const VerificationMeta _allowNegativeStockMeta =
+      const VerificationMeta('allowNegativeStock');
+  @override
+  late final GeneratedColumn<bool> allowNegativeStock = GeneratedColumn<bool>(
+    'allow_negative_stock',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("allow_negative_stock" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _defaultCreditLimitMeta =
+      const VerificationMeta('defaultCreditLimit');
+  @override
+  late final GeneratedColumn<int> defaultCreditLimit = GeneratedColumn<int>(
+    'default_credit_limit',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantId,
+    logoPath,
+    ownerName,
+    phone,
+    address,
+    taxNumber,
+    taxesEnabled,
+    defaultTaxRateBasisPoints,
+    pricesIncludeTax,
+    defaultProductTaxable,
+    allowNegativeStock,
+    defaultCreditLimit,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'merchant_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MerchantSettingRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('logo_path')) {
+      context.handle(
+        _logoPathMeta,
+        logoPath.isAcceptableOrUnknown(data['logo_path']!, _logoPathMeta),
+      );
+    }
+    if (data.containsKey('owner_name')) {
+      context.handle(
+        _ownerNameMeta,
+        ownerName.isAcceptableOrUnknown(data['owner_name']!, _ownerNameMeta),
+      );
+    }
+    if (data.containsKey('phone')) {
+      context.handle(
+        _phoneMeta,
+        phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
+      );
+    }
+    if (data.containsKey('address')) {
+      context.handle(
+        _addressMeta,
+        address.isAcceptableOrUnknown(data['address']!, _addressMeta),
+      );
+    }
+    if (data.containsKey('tax_number')) {
+      context.handle(
+        _taxNumberMeta,
+        taxNumber.isAcceptableOrUnknown(data['tax_number']!, _taxNumberMeta),
+      );
+    }
+    if (data.containsKey('taxes_enabled')) {
+      context.handle(
+        _taxesEnabledMeta,
+        taxesEnabled.isAcceptableOrUnknown(
+          data['taxes_enabled']!,
+          _taxesEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('default_tax_rate_basis_points')) {
+      context.handle(
+        _defaultTaxRateBasisPointsMeta,
+        defaultTaxRateBasisPoints.isAcceptableOrUnknown(
+          data['default_tax_rate_basis_points']!,
+          _defaultTaxRateBasisPointsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('prices_include_tax')) {
+      context.handle(
+        _pricesIncludeTaxMeta,
+        pricesIncludeTax.isAcceptableOrUnknown(
+          data['prices_include_tax']!,
+          _pricesIncludeTaxMeta,
+        ),
+      );
+    }
+    if (data.containsKey('default_product_taxable')) {
+      context.handle(
+        _defaultProductTaxableMeta,
+        defaultProductTaxable.isAcceptableOrUnknown(
+          data['default_product_taxable']!,
+          _defaultProductTaxableMeta,
+        ),
+      );
+    }
+    if (data.containsKey('allow_negative_stock')) {
+      context.handle(
+        _allowNegativeStockMeta,
+        allowNegativeStock.isAcceptableOrUnknown(
+          data['allow_negative_stock']!,
+          _allowNegativeStockMeta,
+        ),
+      );
+    }
+    if (data.containsKey('default_credit_limit')) {
+      context.handle(
+        _defaultCreditLimitMeta,
+        defaultCreditLimit.isAcceptableOrUnknown(
+          data['default_credit_limit']!,
+          _defaultCreditLimitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchantId};
+  @override
+  MerchantSettingRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MerchantSettingRow(
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      logoPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}logo_path'],
+      ),
+      ownerName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_name'],
+      ),
+      phone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}phone'],
+      ),
+      address: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}address'],
+      ),
+      taxNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tax_number'],
+      ),
+      taxesEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}taxes_enabled'],
+      )!,
+      defaultTaxRateBasisPoints: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}default_tax_rate_basis_points'],
+      )!,
+      pricesIncludeTax: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}prices_include_tax'],
+      )!,
+      defaultProductTaxable: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}default_product_taxable'],
+      )!,
+      allowNegativeStock: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}allow_negative_stock'],
+      )!,
+      defaultCreditLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}default_credit_limit'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $MerchantSettingsTable createAlias(String alias) {
+    return $MerchantSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class MerchantSettingRow extends DataClass
+    implements Insertable<MerchantSettingRow> {
+  final String merchantId;
+  final String? logoPath;
+  final String? ownerName;
+  final String? phone;
+  final String? address;
+  final String? taxNumber;
+  final bool taxesEnabled;
+  final int defaultTaxRateBasisPoints;
+  final bool pricesIncludeTax;
+  final bool defaultProductTaxable;
+  final bool allowNegativeStock;
+  final int? defaultCreditLimit;
+  final DateTime updatedAt;
+  const MerchantSettingRow({
+    required this.merchantId,
+    this.logoPath,
+    this.ownerName,
+    this.phone,
+    this.address,
+    this.taxNumber,
+    required this.taxesEnabled,
+    required this.defaultTaxRateBasisPoints,
+    required this.pricesIncludeTax,
+    required this.defaultProductTaxable,
+    required this.allowNegativeStock,
+    this.defaultCreditLimit,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_id'] = Variable<String>(merchantId);
+    if (!nullToAbsent || logoPath != null) {
+      map['logo_path'] = Variable<String>(logoPath);
+    }
+    if (!nullToAbsent || ownerName != null) {
+      map['owner_name'] = Variable<String>(ownerName);
+    }
+    if (!nullToAbsent || phone != null) {
+      map['phone'] = Variable<String>(phone);
+    }
+    if (!nullToAbsent || address != null) {
+      map['address'] = Variable<String>(address);
+    }
+    if (!nullToAbsent || taxNumber != null) {
+      map['tax_number'] = Variable<String>(taxNumber);
+    }
+    map['taxes_enabled'] = Variable<bool>(taxesEnabled);
+    map['default_tax_rate_basis_points'] = Variable<int>(
+      defaultTaxRateBasisPoints,
+    );
+    map['prices_include_tax'] = Variable<bool>(pricesIncludeTax);
+    map['default_product_taxable'] = Variable<bool>(defaultProductTaxable);
+    map['allow_negative_stock'] = Variable<bool>(allowNegativeStock);
+    if (!nullToAbsent || defaultCreditLimit != null) {
+      map['default_credit_limit'] = Variable<int>(defaultCreditLimit);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  MerchantSettingsCompanion toCompanion(bool nullToAbsent) {
+    return MerchantSettingsCompanion(
+      merchantId: Value(merchantId),
+      logoPath: logoPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(logoPath),
+      ownerName: ownerName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ownerName),
+      phone: phone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phone),
+      address: address == null && nullToAbsent
+          ? const Value.absent()
+          : Value(address),
+      taxNumber: taxNumber == null && nullToAbsent
+          ? const Value.absent()
+          : Value(taxNumber),
+      taxesEnabled: Value(taxesEnabled),
+      defaultTaxRateBasisPoints: Value(defaultTaxRateBasisPoints),
+      pricesIncludeTax: Value(pricesIncludeTax),
+      defaultProductTaxable: Value(defaultProductTaxable),
+      allowNegativeStock: Value(allowNegativeStock),
+      defaultCreditLimit: defaultCreditLimit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(defaultCreditLimit),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory MerchantSettingRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MerchantSettingRow(
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      logoPath: serializer.fromJson<String?>(json['logoPath']),
+      ownerName: serializer.fromJson<String?>(json['ownerName']),
+      phone: serializer.fromJson<String?>(json['phone']),
+      address: serializer.fromJson<String?>(json['address']),
+      taxNumber: serializer.fromJson<String?>(json['taxNumber']),
+      taxesEnabled: serializer.fromJson<bool>(json['taxesEnabled']),
+      defaultTaxRateBasisPoints: serializer.fromJson<int>(
+        json['defaultTaxRateBasisPoints'],
+      ),
+      pricesIncludeTax: serializer.fromJson<bool>(json['pricesIncludeTax']),
+      defaultProductTaxable: serializer.fromJson<bool>(
+        json['defaultProductTaxable'],
+      ),
+      allowNegativeStock: serializer.fromJson<bool>(json['allowNegativeStock']),
+      defaultCreditLimit: serializer.fromJson<int?>(json['defaultCreditLimit']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantId': serializer.toJson<String>(merchantId),
+      'logoPath': serializer.toJson<String?>(logoPath),
+      'ownerName': serializer.toJson<String?>(ownerName),
+      'phone': serializer.toJson<String?>(phone),
+      'address': serializer.toJson<String?>(address),
+      'taxNumber': serializer.toJson<String?>(taxNumber),
+      'taxesEnabled': serializer.toJson<bool>(taxesEnabled),
+      'defaultTaxRateBasisPoints': serializer.toJson<int>(
+        defaultTaxRateBasisPoints,
+      ),
+      'pricesIncludeTax': serializer.toJson<bool>(pricesIncludeTax),
+      'defaultProductTaxable': serializer.toJson<bool>(defaultProductTaxable),
+      'allowNegativeStock': serializer.toJson<bool>(allowNegativeStock),
+      'defaultCreditLimit': serializer.toJson<int?>(defaultCreditLimit),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  MerchantSettingRow copyWith({
+    String? merchantId,
+    Value<String?> logoPath = const Value.absent(),
+    Value<String?> ownerName = const Value.absent(),
+    Value<String?> phone = const Value.absent(),
+    Value<String?> address = const Value.absent(),
+    Value<String?> taxNumber = const Value.absent(),
+    bool? taxesEnabled,
+    int? defaultTaxRateBasisPoints,
+    bool? pricesIncludeTax,
+    bool? defaultProductTaxable,
+    bool? allowNegativeStock,
+    Value<int?> defaultCreditLimit = const Value.absent(),
+    DateTime? updatedAt,
+  }) => MerchantSettingRow(
+    merchantId: merchantId ?? this.merchantId,
+    logoPath: logoPath.present ? logoPath.value : this.logoPath,
+    ownerName: ownerName.present ? ownerName.value : this.ownerName,
+    phone: phone.present ? phone.value : this.phone,
+    address: address.present ? address.value : this.address,
+    taxNumber: taxNumber.present ? taxNumber.value : this.taxNumber,
+    taxesEnabled: taxesEnabled ?? this.taxesEnabled,
+    defaultTaxRateBasisPoints:
+        defaultTaxRateBasisPoints ?? this.defaultTaxRateBasisPoints,
+    pricesIncludeTax: pricesIncludeTax ?? this.pricesIncludeTax,
+    defaultProductTaxable: defaultProductTaxable ?? this.defaultProductTaxable,
+    allowNegativeStock: allowNegativeStock ?? this.allowNegativeStock,
+    defaultCreditLimit: defaultCreditLimit.present
+        ? defaultCreditLimit.value
+        : this.defaultCreditLimit,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  MerchantSettingRow copyWithCompanion(MerchantSettingsCompanion data) {
+    return MerchantSettingRow(
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      logoPath: data.logoPath.present ? data.logoPath.value : this.logoPath,
+      ownerName: data.ownerName.present ? data.ownerName.value : this.ownerName,
+      phone: data.phone.present ? data.phone.value : this.phone,
+      address: data.address.present ? data.address.value : this.address,
+      taxNumber: data.taxNumber.present ? data.taxNumber.value : this.taxNumber,
+      taxesEnabled: data.taxesEnabled.present
+          ? data.taxesEnabled.value
+          : this.taxesEnabled,
+      defaultTaxRateBasisPoints: data.defaultTaxRateBasisPoints.present
+          ? data.defaultTaxRateBasisPoints.value
+          : this.defaultTaxRateBasisPoints,
+      pricesIncludeTax: data.pricesIncludeTax.present
+          ? data.pricesIncludeTax.value
+          : this.pricesIncludeTax,
+      defaultProductTaxable: data.defaultProductTaxable.present
+          ? data.defaultProductTaxable.value
+          : this.defaultProductTaxable,
+      allowNegativeStock: data.allowNegativeStock.present
+          ? data.allowNegativeStock.value
+          : this.allowNegativeStock,
+      defaultCreditLimit: data.defaultCreditLimit.present
+          ? data.defaultCreditLimit.value
+          : this.defaultCreditLimit,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MerchantSettingRow(')
+          ..write('merchantId: $merchantId, ')
+          ..write('logoPath: $logoPath, ')
+          ..write('ownerName: $ownerName, ')
+          ..write('phone: $phone, ')
+          ..write('address: $address, ')
+          ..write('taxNumber: $taxNumber, ')
+          ..write('taxesEnabled: $taxesEnabled, ')
+          ..write('defaultTaxRateBasisPoints: $defaultTaxRateBasisPoints, ')
+          ..write('pricesIncludeTax: $pricesIncludeTax, ')
+          ..write('defaultProductTaxable: $defaultProductTaxable, ')
+          ..write('allowNegativeStock: $allowNegativeStock, ')
+          ..write('defaultCreditLimit: $defaultCreditLimit, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    merchantId,
+    logoPath,
+    ownerName,
+    phone,
+    address,
+    taxNumber,
+    taxesEnabled,
+    defaultTaxRateBasisPoints,
+    pricesIncludeTax,
+    defaultProductTaxable,
+    allowNegativeStock,
+    defaultCreditLimit,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MerchantSettingRow &&
+          other.merchantId == this.merchantId &&
+          other.logoPath == this.logoPath &&
+          other.ownerName == this.ownerName &&
+          other.phone == this.phone &&
+          other.address == this.address &&
+          other.taxNumber == this.taxNumber &&
+          other.taxesEnabled == this.taxesEnabled &&
+          other.defaultTaxRateBasisPoints == this.defaultTaxRateBasisPoints &&
+          other.pricesIncludeTax == this.pricesIncludeTax &&
+          other.defaultProductTaxable == this.defaultProductTaxable &&
+          other.allowNegativeStock == this.allowNegativeStock &&
+          other.defaultCreditLimit == this.defaultCreditLimit &&
+          other.updatedAt == this.updatedAt);
+}
+
+class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
+  final Value<String> merchantId;
+  final Value<String?> logoPath;
+  final Value<String?> ownerName;
+  final Value<String?> phone;
+  final Value<String?> address;
+  final Value<String?> taxNumber;
+  final Value<bool> taxesEnabled;
+  final Value<int> defaultTaxRateBasisPoints;
+  final Value<bool> pricesIncludeTax;
+  final Value<bool> defaultProductTaxable;
+  final Value<bool> allowNegativeStock;
+  final Value<int?> defaultCreditLimit;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const MerchantSettingsCompanion({
+    this.merchantId = const Value.absent(),
+    this.logoPath = const Value.absent(),
+    this.ownerName = const Value.absent(),
+    this.phone = const Value.absent(),
+    this.address = const Value.absent(),
+    this.taxNumber = const Value.absent(),
+    this.taxesEnabled = const Value.absent(),
+    this.defaultTaxRateBasisPoints = const Value.absent(),
+    this.pricesIncludeTax = const Value.absent(),
+    this.defaultProductTaxable = const Value.absent(),
+    this.allowNegativeStock = const Value.absent(),
+    this.defaultCreditLimit = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MerchantSettingsCompanion.insert({
+    required String merchantId,
+    this.logoPath = const Value.absent(),
+    this.ownerName = const Value.absent(),
+    this.phone = const Value.absent(),
+    this.address = const Value.absent(),
+    this.taxNumber = const Value.absent(),
+    this.taxesEnabled = const Value.absent(),
+    this.defaultTaxRateBasisPoints = const Value.absent(),
+    this.pricesIncludeTax = const Value.absent(),
+    this.defaultProductTaxable = const Value.absent(),
+    this.allowNegativeStock = const Value.absent(),
+    this.defaultCreditLimit = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : merchantId = Value(merchantId);
+  static Insertable<MerchantSettingRow> custom({
+    Expression<String>? merchantId,
+    Expression<String>? logoPath,
+    Expression<String>? ownerName,
+    Expression<String>? phone,
+    Expression<String>? address,
+    Expression<String>? taxNumber,
+    Expression<bool>? taxesEnabled,
+    Expression<int>? defaultTaxRateBasisPoints,
+    Expression<bool>? pricesIncludeTax,
+    Expression<bool>? defaultProductTaxable,
+    Expression<bool>? allowNegativeStock,
+    Expression<int>? defaultCreditLimit,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (logoPath != null) 'logo_path': logoPath,
+      if (ownerName != null) 'owner_name': ownerName,
+      if (phone != null) 'phone': phone,
+      if (address != null) 'address': address,
+      if (taxNumber != null) 'tax_number': taxNumber,
+      if (taxesEnabled != null) 'taxes_enabled': taxesEnabled,
+      if (defaultTaxRateBasisPoints != null)
+        'default_tax_rate_basis_points': defaultTaxRateBasisPoints,
+      if (pricesIncludeTax != null) 'prices_include_tax': pricesIncludeTax,
+      if (defaultProductTaxable != null)
+        'default_product_taxable': defaultProductTaxable,
+      if (allowNegativeStock != null)
+        'allow_negative_stock': allowNegativeStock,
+      if (defaultCreditLimit != null)
+        'default_credit_limit': defaultCreditLimit,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MerchantSettingsCompanion copyWith({
+    Value<String>? merchantId,
+    Value<String?>? logoPath,
+    Value<String?>? ownerName,
+    Value<String?>? phone,
+    Value<String?>? address,
+    Value<String?>? taxNumber,
+    Value<bool>? taxesEnabled,
+    Value<int>? defaultTaxRateBasisPoints,
+    Value<bool>? pricesIncludeTax,
+    Value<bool>? defaultProductTaxable,
+    Value<bool>? allowNegativeStock,
+    Value<int?>? defaultCreditLimit,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return MerchantSettingsCompanion(
+      merchantId: merchantId ?? this.merchantId,
+      logoPath: logoPath ?? this.logoPath,
+      ownerName: ownerName ?? this.ownerName,
+      phone: phone ?? this.phone,
+      address: address ?? this.address,
+      taxNumber: taxNumber ?? this.taxNumber,
+      taxesEnabled: taxesEnabled ?? this.taxesEnabled,
+      defaultTaxRateBasisPoints:
+          defaultTaxRateBasisPoints ?? this.defaultTaxRateBasisPoints,
+      pricesIncludeTax: pricesIncludeTax ?? this.pricesIncludeTax,
+      defaultProductTaxable:
+          defaultProductTaxable ?? this.defaultProductTaxable,
+      allowNegativeStock: allowNegativeStock ?? this.allowNegativeStock,
+      defaultCreditLimit: defaultCreditLimit ?? this.defaultCreditLimit,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (logoPath.present) {
+      map['logo_path'] = Variable<String>(logoPath.value);
+    }
+    if (ownerName.present) {
+      map['owner_name'] = Variable<String>(ownerName.value);
+    }
+    if (phone.present) {
+      map['phone'] = Variable<String>(phone.value);
+    }
+    if (address.present) {
+      map['address'] = Variable<String>(address.value);
+    }
+    if (taxNumber.present) {
+      map['tax_number'] = Variable<String>(taxNumber.value);
+    }
+    if (taxesEnabled.present) {
+      map['taxes_enabled'] = Variable<bool>(taxesEnabled.value);
+    }
+    if (defaultTaxRateBasisPoints.present) {
+      map['default_tax_rate_basis_points'] = Variable<int>(
+        defaultTaxRateBasisPoints.value,
+      );
+    }
+    if (pricesIncludeTax.present) {
+      map['prices_include_tax'] = Variable<bool>(pricesIncludeTax.value);
+    }
+    if (defaultProductTaxable.present) {
+      map['default_product_taxable'] = Variable<bool>(
+        defaultProductTaxable.value,
+      );
+    }
+    if (allowNegativeStock.present) {
+      map['allow_negative_stock'] = Variable<bool>(allowNegativeStock.value);
+    }
+    if (defaultCreditLimit.present) {
+      map['default_credit_limit'] = Variable<int>(defaultCreditLimit.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MerchantSettingsCompanion(')
+          ..write('merchantId: $merchantId, ')
+          ..write('logoPath: $logoPath, ')
+          ..write('ownerName: $ownerName, ')
+          ..write('phone: $phone, ')
+          ..write('address: $address, ')
+          ..write('taxNumber: $taxNumber, ')
+          ..write('taxesEnabled: $taxesEnabled, ')
+          ..write('defaultTaxRateBasisPoints: $defaultTaxRateBasisPoints, ')
+          ..write('pricesIncludeTax: $pricesIncludeTax, ')
+          ..write('defaultProductTaxable: $defaultProductTaxable, ')
+          ..write('allowNegativeStock: $allowNegativeStock, ')
+          ..write('defaultCreditLimit: $defaultCreditLimit, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $BranchesTable extends Branches with TableInfo<$BranchesTable, Branch> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -1614,6 +2427,32 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
     requiredDuringInsert: false,
     defaultValue: const Constant(1),
   );
+  static const VerificationMeta _mustChangePinMeta = const VerificationMeta(
+    'mustChangePin',
+  );
+  @override
+  late final GeneratedColumn<bool> mustChangePin = GeneratedColumn<bool>(
+    'must_change_pin',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("must_change_pin" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _pinUpdatedAtMeta = const VerificationMeta(
+    'pinUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> pinUpdatedAt = GeneratedColumn<DateTime>(
+    'pin_updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1637,6 +2476,8 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
     isActive,
     disabledAt,
     policyVersion,
+    mustChangePin,
+    pinUpdatedAt,
     createdAt,
   ];
   @override
@@ -1715,6 +2556,24 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
         ),
       );
     }
+    if (data.containsKey('must_change_pin')) {
+      context.handle(
+        _mustChangePinMeta,
+        mustChangePin.isAcceptableOrUnknown(
+          data['must_change_pin']!,
+          _mustChangePinMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pin_updated_at')) {
+      context.handle(
+        _pinUpdatedAtMeta,
+        pinUpdatedAt.isAcceptableOrUnknown(
+          data['pin_updated_at']!,
+          _pinUpdatedAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1766,6 +2625,14 @@ class $UsersTable extends Users with TableInfo<$UsersTable, User> {
         DriftSqlType.int,
         data['${effectivePrefix}policy_version'],
       )!,
+      mustChangePin: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}must_change_pin'],
+      )!,
+      pinUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}pin_updated_at'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1793,6 +2660,10 @@ class User extends DataClass implements Insertable<User> {
 
   /// Policy version the local session/overrides were resolved against.
   final int policyVersion;
+
+  /// True when a temporary PIN was issued and must be rotated before operating.
+  final bool mustChangePin;
+  final DateTime? pinUpdatedAt;
   final DateTime createdAt;
   const User({
     required this.id,
@@ -1804,6 +2675,8 @@ class User extends DataClass implements Insertable<User> {
     required this.isActive,
     this.disabledAt,
     required this.policyVersion,
+    required this.mustChangePin,
+    this.pinUpdatedAt,
     required this.createdAt,
   });
   @override
@@ -1822,6 +2695,10 @@ class User extends DataClass implements Insertable<User> {
       map['disabled_at'] = Variable<DateTime>(disabledAt);
     }
     map['policy_version'] = Variable<int>(policyVersion);
+    map['must_change_pin'] = Variable<bool>(mustChangePin);
+    if (!nullToAbsent || pinUpdatedAt != null) {
+      map['pin_updated_at'] = Variable<DateTime>(pinUpdatedAt);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -1841,6 +2718,10 @@ class User extends DataClass implements Insertable<User> {
           ? const Value.absent()
           : Value(disabledAt),
       policyVersion: Value(policyVersion),
+      mustChangePin: Value(mustChangePin),
+      pinUpdatedAt: pinUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pinUpdatedAt),
       createdAt: Value(createdAt),
     );
   }
@@ -1860,6 +2741,8 @@ class User extends DataClass implements Insertable<User> {
       isActive: serializer.fromJson<bool>(json['isActive']),
       disabledAt: serializer.fromJson<DateTime?>(json['disabledAt']),
       policyVersion: serializer.fromJson<int>(json['policyVersion']),
+      mustChangePin: serializer.fromJson<bool>(json['mustChangePin']),
+      pinUpdatedAt: serializer.fromJson<DateTime?>(json['pinUpdatedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -1876,6 +2759,8 @@ class User extends DataClass implements Insertable<User> {
       'isActive': serializer.toJson<bool>(isActive),
       'disabledAt': serializer.toJson<DateTime?>(disabledAt),
       'policyVersion': serializer.toJson<int>(policyVersion),
+      'mustChangePin': serializer.toJson<bool>(mustChangePin),
+      'pinUpdatedAt': serializer.toJson<DateTime?>(pinUpdatedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -1890,6 +2775,8 @@ class User extends DataClass implements Insertable<User> {
     bool? isActive,
     Value<DateTime?> disabledAt = const Value.absent(),
     int? policyVersion,
+    bool? mustChangePin,
+    Value<DateTime?> pinUpdatedAt = const Value.absent(),
     DateTime? createdAt,
   }) => User(
     id: id ?? this.id,
@@ -1901,6 +2788,8 @@ class User extends DataClass implements Insertable<User> {
     isActive: isActive ?? this.isActive,
     disabledAt: disabledAt.present ? disabledAt.value : this.disabledAt,
     policyVersion: policyVersion ?? this.policyVersion,
+    mustChangePin: mustChangePin ?? this.mustChangePin,
+    pinUpdatedAt: pinUpdatedAt.present ? pinUpdatedAt.value : this.pinUpdatedAt,
     createdAt: createdAt ?? this.createdAt,
   );
   User copyWithCompanion(UsersCompanion data) {
@@ -1920,6 +2809,12 @@ class User extends DataClass implements Insertable<User> {
       policyVersion: data.policyVersion.present
           ? data.policyVersion.value
           : this.policyVersion,
+      mustChangePin: data.mustChangePin.present
+          ? data.mustChangePin.value
+          : this.mustChangePin,
+      pinUpdatedAt: data.pinUpdatedAt.present
+          ? data.pinUpdatedAt.value
+          : this.pinUpdatedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -1936,6 +2831,8 @@ class User extends DataClass implements Insertable<User> {
           ..write('isActive: $isActive, ')
           ..write('disabledAt: $disabledAt, ')
           ..write('policyVersion: $policyVersion, ')
+          ..write('mustChangePin: $mustChangePin, ')
+          ..write('pinUpdatedAt: $pinUpdatedAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1952,6 +2849,8 @@ class User extends DataClass implements Insertable<User> {
     isActive,
     disabledAt,
     policyVersion,
+    mustChangePin,
+    pinUpdatedAt,
     createdAt,
   );
   @override
@@ -1967,6 +2866,8 @@ class User extends DataClass implements Insertable<User> {
           other.isActive == this.isActive &&
           other.disabledAt == this.disabledAt &&
           other.policyVersion == this.policyVersion &&
+          other.mustChangePin == this.mustChangePin &&
+          other.pinUpdatedAt == this.pinUpdatedAt &&
           other.createdAt == this.createdAt);
 }
 
@@ -1980,6 +2881,8 @@ class UsersCompanion extends UpdateCompanion<User> {
   final Value<bool> isActive;
   final Value<DateTime?> disabledAt;
   final Value<int> policyVersion;
+  final Value<bool> mustChangePin;
+  final Value<DateTime?> pinUpdatedAt;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const UsersCompanion({
@@ -1992,6 +2895,8 @@ class UsersCompanion extends UpdateCompanion<User> {
     this.isActive = const Value.absent(),
     this.disabledAt = const Value.absent(),
     this.policyVersion = const Value.absent(),
+    this.mustChangePin = const Value.absent(),
+    this.pinUpdatedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2005,6 +2910,8 @@ class UsersCompanion extends UpdateCompanion<User> {
     this.isActive = const Value.absent(),
     this.disabledAt = const Value.absent(),
     this.policyVersion = const Value.absent(),
+    this.mustChangePin = const Value.absent(),
+    this.pinUpdatedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -2022,6 +2929,8 @@ class UsersCompanion extends UpdateCompanion<User> {
     Expression<bool>? isActive,
     Expression<DateTime>? disabledAt,
     Expression<int>? policyVersion,
+    Expression<bool>? mustChangePin,
+    Expression<DateTime>? pinUpdatedAt,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -2035,6 +2944,8 @@ class UsersCompanion extends UpdateCompanion<User> {
       if (isActive != null) 'is_active': isActive,
       if (disabledAt != null) 'disabled_at': disabledAt,
       if (policyVersion != null) 'policy_version': policyVersion,
+      if (mustChangePin != null) 'must_change_pin': mustChangePin,
+      if (pinUpdatedAt != null) 'pin_updated_at': pinUpdatedAt,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2050,6 +2961,8 @@ class UsersCompanion extends UpdateCompanion<User> {
     Value<bool>? isActive,
     Value<DateTime?>? disabledAt,
     Value<int>? policyVersion,
+    Value<bool>? mustChangePin,
+    Value<DateTime?>? pinUpdatedAt,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -2063,6 +2976,8 @@ class UsersCompanion extends UpdateCompanion<User> {
       isActive: isActive ?? this.isActive,
       disabledAt: disabledAt ?? this.disabledAt,
       policyVersion: policyVersion ?? this.policyVersion,
+      mustChangePin: mustChangePin ?? this.mustChangePin,
+      pinUpdatedAt: pinUpdatedAt ?? this.pinUpdatedAt,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -2098,6 +3013,12 @@ class UsersCompanion extends UpdateCompanion<User> {
     if (policyVersion.present) {
       map['policy_version'] = Variable<int>(policyVersion.value);
     }
+    if (mustChangePin.present) {
+      map['must_change_pin'] = Variable<bool>(mustChangePin.value);
+    }
+    if (pinUpdatedAt.present) {
+      map['pin_updated_at'] = Variable<DateTime>(pinUpdatedAt.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2119,7 +3040,1121 @@ class UsersCompanion extends UpdateCompanion<User> {
           ..write('isActive: $isActive, ')
           ..write('disabledAt: $disabledAt, ')
           ..write('policyVersion: $policyVersion, ')
+          ..write('mustChangePin: $mustChangePin, ')
+          ..write('pinUpdatedAt: $pinUpdatedAt, ')
           ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $UserBranchMembershipsTable extends UserBranchMemberships
+    with TableInfo<$UserBranchMembershipsTable, UserBranchMembership> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UserBranchMembershipsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    userId,
+    merchantId,
+    branchId,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'user_branch_memberships';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UserBranchMembership> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, branchId};
+  @override
+  UserBranchMembership map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UserBranchMembership(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $UserBranchMembershipsTable createAlias(String alias) {
+    return $UserBranchMembershipsTable(attachedDatabase, alias);
+  }
+}
+
+class UserBranchMembership extends DataClass
+    implements Insertable<UserBranchMembership> {
+  final String userId;
+  final String merchantId;
+  final String branchId;
+  final DateTime createdAt;
+  const UserBranchMembership({
+    required this.userId,
+    required this.merchantId,
+    required this.branchId,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<String>(userId);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  UserBranchMembershipsCompanion toCompanion(bool nullToAbsent) {
+    return UserBranchMembershipsCompanion(
+      userId: Value(userId),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory UserBranchMembership.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UserBranchMembership(
+      userId: serializer.fromJson<String>(json['userId']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<String>(userId),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  UserBranchMembership copyWith({
+    String? userId,
+    String? merchantId,
+    String? branchId,
+    DateTime? createdAt,
+  }) => UserBranchMembership(
+    userId: userId ?? this.userId,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  UserBranchMembership copyWithCompanion(UserBranchMembershipsCompanion data) {
+    return UserBranchMembership(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserBranchMembership(')
+          ..write('userId: $userId, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(userId, merchantId, branchId, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UserBranchMembership &&
+          other.userId == this.userId &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.createdAt == this.createdAt);
+}
+
+class UserBranchMembershipsCompanion
+    extends UpdateCompanion<UserBranchMembership> {
+  final Value<String> userId;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const UserBranchMembershipsCompanion({
+    this.userId = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UserBranchMembershipsCompanion.insert({
+    required String userId,
+    required String merchantId,
+    required String branchId,
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId);
+  static Insertable<UserBranchMembership> custom({
+    Expression<String>? userId,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UserBranchMembershipsCompanion copyWith({
+    Value<String>? userId,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return UserBranchMembershipsCompanion(
+      userId: userId ?? this.userId,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UserBranchMembershipsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StaffPolicyOverridesTable extends StaffPolicyOverrides
+    with TableInfo<$StaffPolicyOverridesTable, StaffPolicyOverrideRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StaffPolicyOverridesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _maxDiscountPercentMeta =
+      const VerificationMeta('maxDiscountPercent');
+  @override
+  late final GeneratedColumn<int> maxDiscountPercent = GeneratedColumn<int>(
+    'max_discount_percent',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maxRefundAmountCentsMeta =
+      const VerificationMeta('maxRefundAmountCents');
+  @override
+  late final GeneratedColumn<int> maxRefundAmountCents = GeneratedColumn<int>(
+    'max_refund_amount_cents',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maxExpenseAmountCentsMeta =
+      const VerificationMeta('maxExpenseAmountCents');
+  @override
+  late final GeneratedColumn<int> maxExpenseAmountCents = GeneratedColumn<int>(
+    'max_expense_amount_cents',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maxShiftVarianceCentsMeta =
+      const VerificationMeta('maxShiftVarianceCents');
+  @override
+  late final GeneratedColumn<int> maxShiftVarianceCents = GeneratedColumn<int>(
+    'max_shift_variance_cents',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _emergencyManagerCapPercentMeta =
+      const VerificationMeta('emergencyManagerCapPercent');
+  @override
+  late final GeneratedColumn<int> emergencyManagerCapPercent =
+      GeneratedColumn<int>(
+        'emergency_manager_cap_percent',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _canEditPriceMeta = const VerificationMeta(
+    'canEditPrice',
+  );
+  @override
+  late final GeneratedColumn<bool> canEditPrice = GeneratedColumn<bool>(
+    'can_edit_price',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("can_edit_price" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _canCancelInvoiceMeta = const VerificationMeta(
+    'canCancelInvoice',
+  );
+  @override
+  late final GeneratedColumn<bool> canCancelInvoice = GeneratedColumn<bool>(
+    'can_cancel_invoice',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("can_cancel_invoice" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _policyVersionMeta = const VerificationMeta(
+    'policyVersion',
+  );
+  @override
+  late final GeneratedColumn<int> policyVersion = GeneratedColumn<int>(
+    'policy_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    userId,
+    maxDiscountPercent,
+    maxRefundAmountCents,
+    maxExpenseAmountCents,
+    maxShiftVarianceCents,
+    emergencyManagerCapPercent,
+    canEditPrice,
+    canCancelInvoice,
+    policyVersion,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'staff_policy_overrides';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StaffPolicyOverrideRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('max_discount_percent')) {
+      context.handle(
+        _maxDiscountPercentMeta,
+        maxDiscountPercent.isAcceptableOrUnknown(
+          data['max_discount_percent']!,
+          _maxDiscountPercentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_refund_amount_cents')) {
+      context.handle(
+        _maxRefundAmountCentsMeta,
+        maxRefundAmountCents.isAcceptableOrUnknown(
+          data['max_refund_amount_cents']!,
+          _maxRefundAmountCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_expense_amount_cents')) {
+      context.handle(
+        _maxExpenseAmountCentsMeta,
+        maxExpenseAmountCents.isAcceptableOrUnknown(
+          data['max_expense_amount_cents']!,
+          _maxExpenseAmountCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('max_shift_variance_cents')) {
+      context.handle(
+        _maxShiftVarianceCentsMeta,
+        maxShiftVarianceCents.isAcceptableOrUnknown(
+          data['max_shift_variance_cents']!,
+          _maxShiftVarianceCentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('emergency_manager_cap_percent')) {
+      context.handle(
+        _emergencyManagerCapPercentMeta,
+        emergencyManagerCapPercent.isAcceptableOrUnknown(
+          data['emergency_manager_cap_percent']!,
+          _emergencyManagerCapPercentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('can_edit_price')) {
+      context.handle(
+        _canEditPriceMeta,
+        canEditPrice.isAcceptableOrUnknown(
+          data['can_edit_price']!,
+          _canEditPriceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('can_cancel_invoice')) {
+      context.handle(
+        _canCancelInvoiceMeta,
+        canCancelInvoice.isAcceptableOrUnknown(
+          data['can_cancel_invoice']!,
+          _canCancelInvoiceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('policy_version')) {
+      context.handle(
+        _policyVersionMeta,
+        policyVersion.isAcceptableOrUnknown(
+          data['policy_version']!,
+          _policyVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StaffPolicyOverrideRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StaffPolicyOverrideRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      maxDiscountPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_discount_percent'],
+      ),
+      maxRefundAmountCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_refund_amount_cents'],
+      ),
+      maxExpenseAmountCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_expense_amount_cents'],
+      ),
+      maxShiftVarianceCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_shift_variance_cents'],
+      ),
+      emergencyManagerCapPercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}emergency_manager_cap_percent'],
+      ),
+      canEditPrice: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}can_edit_price'],
+      ),
+      canCancelInvoice: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}can_cancel_invoice'],
+      ),
+      policyVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}policy_version'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $StaffPolicyOverridesTable createAlias(String alias) {
+    return $StaffPolicyOverridesTable(attachedDatabase, alias);
+  }
+}
+
+class StaffPolicyOverrideRow extends DataClass
+    implements Insertable<StaffPolicyOverrideRow> {
+  final String id;
+  final String merchantId;
+  final String userId;
+  final int? maxDiscountPercent;
+  final int? maxRefundAmountCents;
+  final int? maxExpenseAmountCents;
+  final int? maxShiftVarianceCents;
+  final int? emergencyManagerCapPercent;
+  final bool? canEditPrice;
+  final bool? canCancelInvoice;
+  final int policyVersion;
+  final DateTime updatedAt;
+  const StaffPolicyOverrideRow({
+    required this.id,
+    required this.merchantId,
+    required this.userId,
+    this.maxDiscountPercent,
+    this.maxRefundAmountCents,
+    this.maxExpenseAmountCents,
+    this.maxShiftVarianceCents,
+    this.emergencyManagerCapPercent,
+    this.canEditPrice,
+    this.canCancelInvoice,
+    required this.policyVersion,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['user_id'] = Variable<String>(userId);
+    if (!nullToAbsent || maxDiscountPercent != null) {
+      map['max_discount_percent'] = Variable<int>(maxDiscountPercent);
+    }
+    if (!nullToAbsent || maxRefundAmountCents != null) {
+      map['max_refund_amount_cents'] = Variable<int>(maxRefundAmountCents);
+    }
+    if (!nullToAbsent || maxExpenseAmountCents != null) {
+      map['max_expense_amount_cents'] = Variable<int>(maxExpenseAmountCents);
+    }
+    if (!nullToAbsent || maxShiftVarianceCents != null) {
+      map['max_shift_variance_cents'] = Variable<int>(maxShiftVarianceCents);
+    }
+    if (!nullToAbsent || emergencyManagerCapPercent != null) {
+      map['emergency_manager_cap_percent'] = Variable<int>(
+        emergencyManagerCapPercent,
+      );
+    }
+    if (!nullToAbsent || canEditPrice != null) {
+      map['can_edit_price'] = Variable<bool>(canEditPrice);
+    }
+    if (!nullToAbsent || canCancelInvoice != null) {
+      map['can_cancel_invoice'] = Variable<bool>(canCancelInvoice);
+    }
+    map['policy_version'] = Variable<int>(policyVersion);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  StaffPolicyOverridesCompanion toCompanion(bool nullToAbsent) {
+    return StaffPolicyOverridesCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      userId: Value(userId),
+      maxDiscountPercent: maxDiscountPercent == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maxDiscountPercent),
+      maxRefundAmountCents: maxRefundAmountCents == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maxRefundAmountCents),
+      maxExpenseAmountCents: maxExpenseAmountCents == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maxExpenseAmountCents),
+      maxShiftVarianceCents: maxShiftVarianceCents == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maxShiftVarianceCents),
+      emergencyManagerCapPercent:
+          emergencyManagerCapPercent == null && nullToAbsent
+          ? const Value.absent()
+          : Value(emergencyManagerCapPercent),
+      canEditPrice: canEditPrice == null && nullToAbsent
+          ? const Value.absent()
+          : Value(canEditPrice),
+      canCancelInvoice: canCancelInvoice == null && nullToAbsent
+          ? const Value.absent()
+          : Value(canCancelInvoice),
+      policyVersion: Value(policyVersion),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory StaffPolicyOverrideRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StaffPolicyOverrideRow(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      userId: serializer.fromJson<String>(json['userId']),
+      maxDiscountPercent: serializer.fromJson<int?>(json['maxDiscountPercent']),
+      maxRefundAmountCents: serializer.fromJson<int?>(
+        json['maxRefundAmountCents'],
+      ),
+      maxExpenseAmountCents: serializer.fromJson<int?>(
+        json['maxExpenseAmountCents'],
+      ),
+      maxShiftVarianceCents: serializer.fromJson<int?>(
+        json['maxShiftVarianceCents'],
+      ),
+      emergencyManagerCapPercent: serializer.fromJson<int?>(
+        json['emergencyManagerCapPercent'],
+      ),
+      canEditPrice: serializer.fromJson<bool?>(json['canEditPrice']),
+      canCancelInvoice: serializer.fromJson<bool?>(json['canCancelInvoice']),
+      policyVersion: serializer.fromJson<int>(json['policyVersion']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'userId': serializer.toJson<String>(userId),
+      'maxDiscountPercent': serializer.toJson<int?>(maxDiscountPercent),
+      'maxRefundAmountCents': serializer.toJson<int?>(maxRefundAmountCents),
+      'maxExpenseAmountCents': serializer.toJson<int?>(maxExpenseAmountCents),
+      'maxShiftVarianceCents': serializer.toJson<int?>(maxShiftVarianceCents),
+      'emergencyManagerCapPercent': serializer.toJson<int?>(
+        emergencyManagerCapPercent,
+      ),
+      'canEditPrice': serializer.toJson<bool?>(canEditPrice),
+      'canCancelInvoice': serializer.toJson<bool?>(canCancelInvoice),
+      'policyVersion': serializer.toJson<int>(policyVersion),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  StaffPolicyOverrideRow copyWith({
+    String? id,
+    String? merchantId,
+    String? userId,
+    Value<int?> maxDiscountPercent = const Value.absent(),
+    Value<int?> maxRefundAmountCents = const Value.absent(),
+    Value<int?> maxExpenseAmountCents = const Value.absent(),
+    Value<int?> maxShiftVarianceCents = const Value.absent(),
+    Value<int?> emergencyManagerCapPercent = const Value.absent(),
+    Value<bool?> canEditPrice = const Value.absent(),
+    Value<bool?> canCancelInvoice = const Value.absent(),
+    int? policyVersion,
+    DateTime? updatedAt,
+  }) => StaffPolicyOverrideRow(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    userId: userId ?? this.userId,
+    maxDiscountPercent: maxDiscountPercent.present
+        ? maxDiscountPercent.value
+        : this.maxDiscountPercent,
+    maxRefundAmountCents: maxRefundAmountCents.present
+        ? maxRefundAmountCents.value
+        : this.maxRefundAmountCents,
+    maxExpenseAmountCents: maxExpenseAmountCents.present
+        ? maxExpenseAmountCents.value
+        : this.maxExpenseAmountCents,
+    maxShiftVarianceCents: maxShiftVarianceCents.present
+        ? maxShiftVarianceCents.value
+        : this.maxShiftVarianceCents,
+    emergencyManagerCapPercent: emergencyManagerCapPercent.present
+        ? emergencyManagerCapPercent.value
+        : this.emergencyManagerCapPercent,
+    canEditPrice: canEditPrice.present ? canEditPrice.value : this.canEditPrice,
+    canCancelInvoice: canCancelInvoice.present
+        ? canCancelInvoice.value
+        : this.canCancelInvoice,
+    policyVersion: policyVersion ?? this.policyVersion,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  StaffPolicyOverrideRow copyWithCompanion(StaffPolicyOverridesCompanion data) {
+    return StaffPolicyOverrideRow(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      maxDiscountPercent: data.maxDiscountPercent.present
+          ? data.maxDiscountPercent.value
+          : this.maxDiscountPercent,
+      maxRefundAmountCents: data.maxRefundAmountCents.present
+          ? data.maxRefundAmountCents.value
+          : this.maxRefundAmountCents,
+      maxExpenseAmountCents: data.maxExpenseAmountCents.present
+          ? data.maxExpenseAmountCents.value
+          : this.maxExpenseAmountCents,
+      maxShiftVarianceCents: data.maxShiftVarianceCents.present
+          ? data.maxShiftVarianceCents.value
+          : this.maxShiftVarianceCents,
+      emergencyManagerCapPercent: data.emergencyManagerCapPercent.present
+          ? data.emergencyManagerCapPercent.value
+          : this.emergencyManagerCapPercent,
+      canEditPrice: data.canEditPrice.present
+          ? data.canEditPrice.value
+          : this.canEditPrice,
+      canCancelInvoice: data.canCancelInvoice.present
+          ? data.canCancelInvoice.value
+          : this.canCancelInvoice,
+      policyVersion: data.policyVersion.present
+          ? data.policyVersion.value
+          : this.policyVersion,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StaffPolicyOverrideRow(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('userId: $userId, ')
+          ..write('maxDiscountPercent: $maxDiscountPercent, ')
+          ..write('maxRefundAmountCents: $maxRefundAmountCents, ')
+          ..write('maxExpenseAmountCents: $maxExpenseAmountCents, ')
+          ..write('maxShiftVarianceCents: $maxShiftVarianceCents, ')
+          ..write('emergencyManagerCapPercent: $emergencyManagerCapPercent, ')
+          ..write('canEditPrice: $canEditPrice, ')
+          ..write('canCancelInvoice: $canCancelInvoice, ')
+          ..write('policyVersion: $policyVersion, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    userId,
+    maxDiscountPercent,
+    maxRefundAmountCents,
+    maxExpenseAmountCents,
+    maxShiftVarianceCents,
+    emergencyManagerCapPercent,
+    canEditPrice,
+    canCancelInvoice,
+    policyVersion,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StaffPolicyOverrideRow &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.userId == this.userId &&
+          other.maxDiscountPercent == this.maxDiscountPercent &&
+          other.maxRefundAmountCents == this.maxRefundAmountCents &&
+          other.maxExpenseAmountCents == this.maxExpenseAmountCents &&
+          other.maxShiftVarianceCents == this.maxShiftVarianceCents &&
+          other.emergencyManagerCapPercent == this.emergencyManagerCapPercent &&
+          other.canEditPrice == this.canEditPrice &&
+          other.canCancelInvoice == this.canCancelInvoice &&
+          other.policyVersion == this.policyVersion &&
+          other.updatedAt == this.updatedAt);
+}
+
+class StaffPolicyOverridesCompanion
+    extends UpdateCompanion<StaffPolicyOverrideRow> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> userId;
+  final Value<int?> maxDiscountPercent;
+  final Value<int?> maxRefundAmountCents;
+  final Value<int?> maxExpenseAmountCents;
+  final Value<int?> maxShiftVarianceCents;
+  final Value<int?> emergencyManagerCapPercent;
+  final Value<bool?> canEditPrice;
+  final Value<bool?> canCancelInvoice;
+  final Value<int> policyVersion;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const StaffPolicyOverridesCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.maxDiscountPercent = const Value.absent(),
+    this.maxRefundAmountCents = const Value.absent(),
+    this.maxExpenseAmountCents = const Value.absent(),
+    this.maxShiftVarianceCents = const Value.absent(),
+    this.emergencyManagerCapPercent = const Value.absent(),
+    this.canEditPrice = const Value.absent(),
+    this.canCancelInvoice = const Value.absent(),
+    this.policyVersion = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StaffPolicyOverridesCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String userId,
+    this.maxDiscountPercent = const Value.absent(),
+    this.maxRefundAmountCents = const Value.absent(),
+    this.maxExpenseAmountCents = const Value.absent(),
+    this.maxShiftVarianceCents = const Value.absent(),
+    this.emergencyManagerCapPercent = const Value.absent(),
+    this.canEditPrice = const Value.absent(),
+    this.canCancelInvoice = const Value.absent(),
+    this.policyVersion = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       userId = Value(userId);
+  static Insertable<StaffPolicyOverrideRow> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? userId,
+    Expression<int>? maxDiscountPercent,
+    Expression<int>? maxRefundAmountCents,
+    Expression<int>? maxExpenseAmountCents,
+    Expression<int>? maxShiftVarianceCents,
+    Expression<int>? emergencyManagerCapPercent,
+    Expression<bool>? canEditPrice,
+    Expression<bool>? canCancelInvoice,
+    Expression<int>? policyVersion,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (userId != null) 'user_id': userId,
+      if (maxDiscountPercent != null)
+        'max_discount_percent': maxDiscountPercent,
+      if (maxRefundAmountCents != null)
+        'max_refund_amount_cents': maxRefundAmountCents,
+      if (maxExpenseAmountCents != null)
+        'max_expense_amount_cents': maxExpenseAmountCents,
+      if (maxShiftVarianceCents != null)
+        'max_shift_variance_cents': maxShiftVarianceCents,
+      if (emergencyManagerCapPercent != null)
+        'emergency_manager_cap_percent': emergencyManagerCapPercent,
+      if (canEditPrice != null) 'can_edit_price': canEditPrice,
+      if (canCancelInvoice != null) 'can_cancel_invoice': canCancelInvoice,
+      if (policyVersion != null) 'policy_version': policyVersion,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StaffPolicyOverridesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? userId,
+    Value<int?>? maxDiscountPercent,
+    Value<int?>? maxRefundAmountCents,
+    Value<int?>? maxExpenseAmountCents,
+    Value<int?>? maxShiftVarianceCents,
+    Value<int?>? emergencyManagerCapPercent,
+    Value<bool?>? canEditPrice,
+    Value<bool?>? canCancelInvoice,
+    Value<int>? policyVersion,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return StaffPolicyOverridesCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      userId: userId ?? this.userId,
+      maxDiscountPercent: maxDiscountPercent ?? this.maxDiscountPercent,
+      maxRefundAmountCents: maxRefundAmountCents ?? this.maxRefundAmountCents,
+      maxExpenseAmountCents:
+          maxExpenseAmountCents ?? this.maxExpenseAmountCents,
+      maxShiftVarianceCents:
+          maxShiftVarianceCents ?? this.maxShiftVarianceCents,
+      emergencyManagerCapPercent:
+          emergencyManagerCapPercent ?? this.emergencyManagerCapPercent,
+      canEditPrice: canEditPrice ?? this.canEditPrice,
+      canCancelInvoice: canCancelInvoice ?? this.canCancelInvoice,
+      policyVersion: policyVersion ?? this.policyVersion,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (maxDiscountPercent.present) {
+      map['max_discount_percent'] = Variable<int>(maxDiscountPercent.value);
+    }
+    if (maxRefundAmountCents.present) {
+      map['max_refund_amount_cents'] = Variable<int>(
+        maxRefundAmountCents.value,
+      );
+    }
+    if (maxExpenseAmountCents.present) {
+      map['max_expense_amount_cents'] = Variable<int>(
+        maxExpenseAmountCents.value,
+      );
+    }
+    if (maxShiftVarianceCents.present) {
+      map['max_shift_variance_cents'] = Variable<int>(
+        maxShiftVarianceCents.value,
+      );
+    }
+    if (emergencyManagerCapPercent.present) {
+      map['emergency_manager_cap_percent'] = Variable<int>(
+        emergencyManagerCapPercent.value,
+      );
+    }
+    if (canEditPrice.present) {
+      map['can_edit_price'] = Variable<bool>(canEditPrice.value);
+    }
+    if (canCancelInvoice.present) {
+      map['can_cancel_invoice'] = Variable<bool>(canCancelInvoice.value);
+    }
+    if (policyVersion.present) {
+      map['policy_version'] = Variable<int>(policyVersion.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StaffPolicyOverridesCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('userId: $userId, ')
+          ..write('maxDiscountPercent: $maxDiscountPercent, ')
+          ..write('maxRefundAmountCents: $maxRefundAmountCents, ')
+          ..write('maxExpenseAmountCents: $maxExpenseAmountCents, ')
+          ..write('maxShiftVarianceCents: $maxShiftVarianceCents, ')
+          ..write('emergencyManagerCapPercent: $emergencyManagerCapPercent, ')
+          ..write('canEditPrice: $canEditPrice, ')
+          ..write('canCancelInvoice: $canCancelInvoice, ')
+          ..write('policyVersion: $policyVersion, ')
+          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4051,6 +6086,21 @@ class $ProductsTable extends Products
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _isTaxableMeta = const VerificationMeta(
+    'isTaxable',
+  );
+  @override
+  late final GeneratedColumn<bool> isTaxable = GeneratedColumn<bool>(
+    'is_taxable',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_taxable" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _isActiveMeta = const VerificationMeta(
     'isActive',
   );
@@ -4104,6 +6154,7 @@ class $ProductsTable extends Products
     purchaseCost,
     minSellingPrice,
     trackStock,
+    isTaxable,
     isActive,
     createdAt,
     updatedAt,
@@ -4213,6 +6264,12 @@ class $ProductsTable extends Products
         trackStock.isAcceptableOrUnknown(data['track_stock']!, _trackStockMeta),
       );
     }
+    if (data.containsKey('is_taxable')) {
+      context.handle(
+        _isTaxableMeta,
+        isTaxable.isAcceptableOrUnknown(data['is_taxable']!, _isTaxableMeta),
+      );
+    }
     if (data.containsKey('is_active')) {
       context.handle(
         _isActiveMeta,
@@ -4288,6 +6345,10 @@ class $ProductsTable extends Products
         DriftSqlType.bool,
         data['${effectivePrefix}track_stock'],
       )!,
+      isTaxable: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_taxable'],
+      )!,
       isActive: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
@@ -4322,6 +6383,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
   final int purchaseCost;
   final int? minSellingPrice;
   final bool trackStock;
+  final bool isTaxable;
   final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -4338,6 +6400,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     required this.purchaseCost,
     this.minSellingPrice,
     required this.trackStock,
+    required this.isTaxable,
     required this.isActive,
     required this.createdAt,
     required this.updatedAt,
@@ -4367,6 +6430,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       map['min_selling_price'] = Variable<int>(minSellingPrice);
     }
     map['track_stock'] = Variable<bool>(trackStock);
+    map['is_taxable'] = Variable<bool>(isTaxable);
     map['is_active'] = Variable<bool>(isActive);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -4395,6 +6459,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
           ? const Value.absent()
           : Value(minSellingPrice),
       trackStock: Value(trackStock),
+      isTaxable: Value(isTaxable),
       isActive: Value(isActive),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -4421,6 +6486,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       purchaseCost: serializer.fromJson<int>(json['purchaseCost']),
       minSellingPrice: serializer.fromJson<int?>(json['minSellingPrice']),
       trackStock: serializer.fromJson<bool>(json['trackStock']),
+      isTaxable: serializer.fromJson<bool>(json['isTaxable']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -4442,6 +6508,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       'purchaseCost': serializer.toJson<int>(purchaseCost),
       'minSellingPrice': serializer.toJson<int?>(minSellingPrice),
       'trackStock': serializer.toJson<bool>(trackStock),
+      'isTaxable': serializer.toJson<bool>(isTaxable),
       'isActive': serializer.toJson<bool>(isActive),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -4461,6 +6528,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     int? purchaseCost,
     Value<int?> minSellingPrice = const Value.absent(),
     bool? trackStock,
+    bool? isTaxable,
     bool? isActive,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -4479,6 +6547,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
         ? minSellingPrice.value
         : this.minSellingPrice,
     trackStock: trackStock ?? this.trackStock,
+    isTaxable: isTaxable ?? this.isTaxable,
     isActive: isActive ?? this.isActive,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -4511,6 +6580,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       trackStock: data.trackStock.present
           ? data.trackStock.value
           : this.trackStock,
+      isTaxable: data.isTaxable.present ? data.isTaxable.value : this.isTaxable,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -4532,6 +6602,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
           ..write('purchaseCost: $purchaseCost, ')
           ..write('minSellingPrice: $minSellingPrice, ')
           ..write('trackStock: $trackStock, ')
+          ..write('isTaxable: $isTaxable, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -4553,6 +6624,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     purchaseCost,
     minSellingPrice,
     trackStock,
+    isTaxable,
     isActive,
     createdAt,
     updatedAt,
@@ -4573,6 +6645,7 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
           other.purchaseCost == this.purchaseCost &&
           other.minSellingPrice == this.minSellingPrice &&
           other.trackStock == this.trackStock &&
+          other.isTaxable == this.isTaxable &&
           other.isActive == this.isActive &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -4591,6 +6664,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
   final Value<int> purchaseCost;
   final Value<int?> minSellingPrice;
   final Value<bool> trackStock;
+  final Value<bool> isTaxable;
   final Value<bool> isActive;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -4608,6 +6682,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     this.purchaseCost = const Value.absent(),
     this.minSellingPrice = const Value.absent(),
     this.trackStock = const Value.absent(),
+    this.isTaxable = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -4626,6 +6701,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     required int purchaseCost,
     this.minSellingPrice = const Value.absent(),
     this.trackStock = const Value.absent(),
+    this.isTaxable = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -4649,6 +6725,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     Expression<int>? purchaseCost,
     Expression<int>? minSellingPrice,
     Expression<bool>? trackStock,
+    Expression<bool>? isTaxable,
     Expression<bool>? isActive,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -4668,6 +6745,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
       if (purchaseCost != null) 'purchase_cost': purchaseCost,
       if (minSellingPrice != null) 'min_selling_price': minSellingPrice,
       if (trackStock != null) 'track_stock': trackStock,
+      if (isTaxable != null) 'is_taxable': isTaxable,
       if (isActive != null) 'is_active': isActive,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -4688,6 +6766,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     Value<int>? purchaseCost,
     Value<int?>? minSellingPrice,
     Value<bool>? trackStock,
+    Value<bool>? isTaxable,
     Value<bool>? isActive,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -4706,6 +6785,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
       purchaseCost: purchaseCost ?? this.purchaseCost,
       minSellingPrice: minSellingPrice ?? this.minSellingPrice,
       trackStock: trackStock ?? this.trackStock,
+      isTaxable: isTaxable ?? this.isTaxable,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -4752,6 +6832,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     if (trackStock.present) {
       map['track_stock'] = Variable<bool>(trackStock.value);
     }
+    if (isTaxable.present) {
+      map['is_taxable'] = Variable<bool>(isTaxable.value);
+    }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
@@ -4782,6 +6865,7 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
           ..write('purchaseCost: $purchaseCost, ')
           ..write('minSellingPrice: $minSellingPrice, ')
           ..write('trackStock: $trackStock, ')
+          ..write('isTaxable: $isTaxable, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -21210,6 +23294,110 @@ class $ApprovalRequestsTable extends ApprovalRequests
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+    'transaction_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _revisionNumberMeta = const VerificationMeta(
+    'revisionNumber',
+  );
+  @override
+  late final GeneratedColumn<int> revisionNumber = GeneratedColumn<int>(
+    'revision_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _payloadHashMeta = const VerificationMeta(
+    'payloadHash',
+  );
+  @override
+  late final GeneratedColumn<String> payloadHash = GeneratedColumn<String>(
+    'payload_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _policyVersionMeta = const VerificationMeta(
+    'policyVersion',
+  );
+  @override
+  late final GeneratedColumn<String> policyVersion = GeneratedColumn<String>(
+    'policy_version',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+    'expires_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reviewerDeviceIdMeta = const VerificationMeta(
+    'reviewerDeviceId',
+  );
+  @override
+  late final GeneratedColumn<String> reviewerDeviceId = GeneratedColumn<String>(
+    'reviewer_device_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _emergencyOverrideMeta = const VerificationMeta(
+    'emergencyOverride',
+  );
+  @override
+  late final GeneratedColumn<bool> emergencyOverride = GeneratedColumn<bool>(
+    'emergency_override',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("emergency_override" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _consumedAtMeta = const VerificationMeta(
+    'consumedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> consumedAt = GeneratedColumn<DateTime>(
+    'consumed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _consumedTransactionIdMeta =
+      const VerificationMeta('consumedTransactionId');
+  @override
+  late final GeneratedColumn<String> consumedTransactionId =
+      GeneratedColumn<String>(
+        'consumed_transaction_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -21247,6 +23435,15 @@ class $ApprovalRequestsTable extends ApprovalRequests
     policyLimit,
     status,
     reason,
+    transactionId,
+    revisionNumber,
+    payloadHash,
+    policyVersion,
+    expiresAt,
+    reviewerDeviceId,
+    emergencyOverride,
+    consumedAt,
+    consumedTransactionId,
     createdAt,
     resolvedAt,
   ];
@@ -21369,6 +23566,81 @@ class $ApprovalRequestsTable extends ApprovalRequests
         reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
       );
     }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('revision_number')) {
+      context.handle(
+        _revisionNumberMeta,
+        revisionNumber.isAcceptableOrUnknown(
+          data['revision_number']!,
+          _revisionNumberMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payload_hash')) {
+      context.handle(
+        _payloadHashMeta,
+        payloadHash.isAcceptableOrUnknown(
+          data['payload_hash']!,
+          _payloadHashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('policy_version')) {
+      context.handle(
+        _policyVersionMeta,
+        policyVersion.isAcceptableOrUnknown(
+          data['policy_version']!,
+          _policyVersionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    }
+    if (data.containsKey('reviewer_device_id')) {
+      context.handle(
+        _reviewerDeviceIdMeta,
+        reviewerDeviceId.isAcceptableOrUnknown(
+          data['reviewer_device_id']!,
+          _reviewerDeviceIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('emergency_override')) {
+      context.handle(
+        _emergencyOverrideMeta,
+        emergencyOverride.isAcceptableOrUnknown(
+          data['emergency_override']!,
+          _emergencyOverrideMeta,
+        ),
+      );
+    }
+    if (data.containsKey('consumed_at')) {
+      context.handle(
+        _consumedAtMeta,
+        consumedAt.isAcceptableOrUnknown(data['consumed_at']!, _consumedAtMeta),
+      );
+    }
+    if (data.containsKey('consumed_transaction_id')) {
+      context.handle(
+        _consumedTransactionIdMeta,
+        consumedTransactionId.isAcceptableOrUnknown(
+          data['consumed_transaction_id']!,
+          _consumedTransactionIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -21438,6 +23710,42 @@ class $ApprovalRequestsTable extends ApprovalRequests
         DriftSqlType.string,
         data['${effectivePrefix}reason'],
       ),
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transaction_id'],
+      ),
+      revisionNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision_number'],
+      )!,
+      payloadHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_hash'],
+      ),
+      policyVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}policy_version'],
+      ),
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expires_at'],
+      ),
+      reviewerDeviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reviewer_device_id'],
+      ),
+      emergencyOverride: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}emergency_override'],
+      )!,
+      consumedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}consumed_at'],
+      ),
+      consumedTransactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}consumed_transaction_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -21468,6 +23776,15 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
   final String policyLimit;
   final String status;
   final String? reason;
+  final String? transactionId;
+  final int revisionNumber;
+  final String? payloadHash;
+  final String? policyVersion;
+  final DateTime? expiresAt;
+  final String? reviewerDeviceId;
+  final bool emergencyOverride;
+  final DateTime? consumedAt;
+  final String? consumedTransactionId;
   final DateTime createdAt;
   final DateTime? resolvedAt;
   const ApprovalRequest({
@@ -21483,6 +23800,15 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
     required this.policyLimit,
     required this.status,
     this.reason,
+    this.transactionId,
+    required this.revisionNumber,
+    this.payloadHash,
+    this.policyVersion,
+    this.expiresAt,
+    this.reviewerDeviceId,
+    required this.emergencyOverride,
+    this.consumedAt,
+    this.consumedTransactionId,
     required this.createdAt,
     this.resolvedAt,
   });
@@ -21506,6 +23832,29 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
     map['status'] = Variable<String>(status);
     if (!nullToAbsent || reason != null) {
       map['reason'] = Variable<String>(reason);
+    }
+    if (!nullToAbsent || transactionId != null) {
+      map['transaction_id'] = Variable<String>(transactionId);
+    }
+    map['revision_number'] = Variable<int>(revisionNumber);
+    if (!nullToAbsent || payloadHash != null) {
+      map['payload_hash'] = Variable<String>(payloadHash);
+    }
+    if (!nullToAbsent || policyVersion != null) {
+      map['policy_version'] = Variable<String>(policyVersion);
+    }
+    if (!nullToAbsent || expiresAt != null) {
+      map['expires_at'] = Variable<DateTime>(expiresAt);
+    }
+    if (!nullToAbsent || reviewerDeviceId != null) {
+      map['reviewer_device_id'] = Variable<String>(reviewerDeviceId);
+    }
+    map['emergency_override'] = Variable<bool>(emergencyOverride);
+    if (!nullToAbsent || consumedAt != null) {
+      map['consumed_at'] = Variable<DateTime>(consumedAt);
+    }
+    if (!nullToAbsent || consumedTransactionId != null) {
+      map['consumed_transaction_id'] = Variable<String>(consumedTransactionId);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || resolvedAt != null) {
@@ -21532,6 +23881,29 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
       reason: reason == null && nullToAbsent
           ? const Value.absent()
           : Value(reason),
+      transactionId: transactionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(transactionId),
+      revisionNumber: Value(revisionNumber),
+      payloadHash: payloadHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(payloadHash),
+      policyVersion: policyVersion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(policyVersion),
+      expiresAt: expiresAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expiresAt),
+      reviewerDeviceId: reviewerDeviceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reviewerDeviceId),
+      emergencyOverride: Value(emergencyOverride),
+      consumedAt: consumedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(consumedAt),
+      consumedTransactionId: consumedTransactionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(consumedTransactionId),
       createdAt: Value(createdAt),
       resolvedAt: resolvedAt == null && nullToAbsent
           ? const Value.absent()
@@ -21559,6 +23931,17 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
       policyLimit: serializer.fromJson<String>(json['policyLimit']),
       status: serializer.fromJson<String>(json['status']),
       reason: serializer.fromJson<String?>(json['reason']),
+      transactionId: serializer.fromJson<String?>(json['transactionId']),
+      revisionNumber: serializer.fromJson<int>(json['revisionNumber']),
+      payloadHash: serializer.fromJson<String?>(json['payloadHash']),
+      policyVersion: serializer.fromJson<String?>(json['policyVersion']),
+      expiresAt: serializer.fromJson<DateTime?>(json['expiresAt']),
+      reviewerDeviceId: serializer.fromJson<String?>(json['reviewerDeviceId']),
+      emergencyOverride: serializer.fromJson<bool>(json['emergencyOverride']),
+      consumedAt: serializer.fromJson<DateTime?>(json['consumedAt']),
+      consumedTransactionId: serializer.fromJson<String?>(
+        json['consumedTransactionId'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       resolvedAt: serializer.fromJson<DateTime?>(json['resolvedAt']),
     );
@@ -21581,6 +23964,17 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
       'policyLimit': serializer.toJson<String>(policyLimit),
       'status': serializer.toJson<String>(status),
       'reason': serializer.toJson<String?>(reason),
+      'transactionId': serializer.toJson<String?>(transactionId),
+      'revisionNumber': serializer.toJson<int>(revisionNumber),
+      'payloadHash': serializer.toJson<String?>(payloadHash),
+      'policyVersion': serializer.toJson<String?>(policyVersion),
+      'expiresAt': serializer.toJson<DateTime?>(expiresAt),
+      'reviewerDeviceId': serializer.toJson<String?>(reviewerDeviceId),
+      'emergencyOverride': serializer.toJson<bool>(emergencyOverride),
+      'consumedAt': serializer.toJson<DateTime?>(consumedAt),
+      'consumedTransactionId': serializer.toJson<String?>(
+        consumedTransactionId,
+      ),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'resolvedAt': serializer.toJson<DateTime?>(resolvedAt),
     };
@@ -21599,6 +23993,15 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
     String? policyLimit,
     String? status,
     Value<String?> reason = const Value.absent(),
+    Value<String?> transactionId = const Value.absent(),
+    int? revisionNumber,
+    Value<String?> payloadHash = const Value.absent(),
+    Value<String?> policyVersion = const Value.absent(),
+    Value<DateTime?> expiresAt = const Value.absent(),
+    Value<String?> reviewerDeviceId = const Value.absent(),
+    bool? emergencyOverride,
+    Value<DateTime?> consumedAt = const Value.absent(),
+    Value<String?> consumedTransactionId = const Value.absent(),
     DateTime? createdAt,
     Value<DateTime?> resolvedAt = const Value.absent(),
   }) => ApprovalRequest(
@@ -21617,6 +24020,23 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
     policyLimit: policyLimit ?? this.policyLimit,
     status: status ?? this.status,
     reason: reason.present ? reason.value : this.reason,
+    transactionId: transactionId.present
+        ? transactionId.value
+        : this.transactionId,
+    revisionNumber: revisionNumber ?? this.revisionNumber,
+    payloadHash: payloadHash.present ? payloadHash.value : this.payloadHash,
+    policyVersion: policyVersion.present
+        ? policyVersion.value
+        : this.policyVersion,
+    expiresAt: expiresAt.present ? expiresAt.value : this.expiresAt,
+    reviewerDeviceId: reviewerDeviceId.present
+        ? reviewerDeviceId.value
+        : this.reviewerDeviceId,
+    emergencyOverride: emergencyOverride ?? this.emergencyOverride,
+    consumedAt: consumedAt.present ? consumedAt.value : this.consumedAt,
+    consumedTransactionId: consumedTransactionId.present
+        ? consumedTransactionId.value
+        : this.consumedTransactionId,
     createdAt: createdAt ?? this.createdAt,
     resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
   );
@@ -21650,6 +24070,31 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
           : this.policyLimit,
       status: data.status.present ? data.status.value : this.status,
       reason: data.reason.present ? data.reason.value : this.reason,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      revisionNumber: data.revisionNumber.present
+          ? data.revisionNumber.value
+          : this.revisionNumber,
+      payloadHash: data.payloadHash.present
+          ? data.payloadHash.value
+          : this.payloadHash,
+      policyVersion: data.policyVersion.present
+          ? data.policyVersion.value
+          : this.policyVersion,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      reviewerDeviceId: data.reviewerDeviceId.present
+          ? data.reviewerDeviceId.value
+          : this.reviewerDeviceId,
+      emergencyOverride: data.emergencyOverride.present
+          ? data.emergencyOverride.value
+          : this.emergencyOverride,
+      consumedAt: data.consumedAt.present
+          ? data.consumedAt.value
+          : this.consumedAt,
+      consumedTransactionId: data.consumedTransactionId.present
+          ? data.consumedTransactionId.value
+          : this.consumedTransactionId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       resolvedAt: data.resolvedAt.present
           ? data.resolvedAt.value
@@ -21672,6 +24117,15 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
           ..write('policyLimit: $policyLimit, ')
           ..write('status: $status, ')
           ..write('reason: $reason, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('revisionNumber: $revisionNumber, ')
+          ..write('payloadHash: $payloadHash, ')
+          ..write('policyVersion: $policyVersion, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('reviewerDeviceId: $reviewerDeviceId, ')
+          ..write('emergencyOverride: $emergencyOverride, ')
+          ..write('consumedAt: $consumedAt, ')
+          ..write('consumedTransactionId: $consumedTransactionId, ')
           ..write('createdAt: $createdAt, ')
           ..write('resolvedAt: $resolvedAt')
           ..write(')'))
@@ -21679,7 +24133,7 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     merchantId,
     branchId,
@@ -21692,9 +24146,18 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
     policyLimit,
     status,
     reason,
+    transactionId,
+    revisionNumber,
+    payloadHash,
+    policyVersion,
+    expiresAt,
+    reviewerDeviceId,
+    emergencyOverride,
+    consumedAt,
+    consumedTransactionId,
     createdAt,
     resolvedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -21711,6 +24174,15 @@ class ApprovalRequest extends DataClass implements Insertable<ApprovalRequest> {
           other.policyLimit == this.policyLimit &&
           other.status == this.status &&
           other.reason == this.reason &&
+          other.transactionId == this.transactionId &&
+          other.revisionNumber == this.revisionNumber &&
+          other.payloadHash == this.payloadHash &&
+          other.policyVersion == this.policyVersion &&
+          other.expiresAt == this.expiresAt &&
+          other.reviewerDeviceId == this.reviewerDeviceId &&
+          other.emergencyOverride == this.emergencyOverride &&
+          other.consumedAt == this.consumedAt &&
+          other.consumedTransactionId == this.consumedTransactionId &&
           other.createdAt == this.createdAt &&
           other.resolvedAt == this.resolvedAt);
 }
@@ -21728,6 +24200,15 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
   final Value<String> policyLimit;
   final Value<String> status;
   final Value<String?> reason;
+  final Value<String?> transactionId;
+  final Value<int> revisionNumber;
+  final Value<String?> payloadHash;
+  final Value<String?> policyVersion;
+  final Value<DateTime?> expiresAt;
+  final Value<String?> reviewerDeviceId;
+  final Value<bool> emergencyOverride;
+  final Value<DateTime?> consumedAt;
+  final Value<String?> consumedTransactionId;
   final Value<DateTime> createdAt;
   final Value<DateTime?> resolvedAt;
   final Value<int> rowid;
@@ -21744,6 +24225,15 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
     this.policyLimit = const Value.absent(),
     this.status = const Value.absent(),
     this.reason = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.revisionNumber = const Value.absent(),
+    this.payloadHash = const Value.absent(),
+    this.policyVersion = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.reviewerDeviceId = const Value.absent(),
+    this.emergencyOverride = const Value.absent(),
+    this.consumedAt = const Value.absent(),
+    this.consumedTransactionId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.resolvedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -21761,6 +24251,15 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
     required String policyLimit,
     required String status,
     this.reason = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.revisionNumber = const Value.absent(),
+    this.payloadHash = const Value.absent(),
+    this.policyVersion = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.reviewerDeviceId = const Value.absent(),
+    this.emergencyOverride = const Value.absent(),
+    this.consumedAt = const Value.absent(),
+    this.consumedTransactionId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.resolvedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -21787,6 +24286,15 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
     Expression<String>? policyLimit,
     Expression<String>? status,
     Expression<String>? reason,
+    Expression<String>? transactionId,
+    Expression<int>? revisionNumber,
+    Expression<String>? payloadHash,
+    Expression<String>? policyVersion,
+    Expression<DateTime>? expiresAt,
+    Expression<String>? reviewerDeviceId,
+    Expression<bool>? emergencyOverride,
+    Expression<DateTime>? consumedAt,
+    Expression<String>? consumedTransactionId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? resolvedAt,
     Expression<int>? rowid,
@@ -21805,6 +24313,16 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
       if (policyLimit != null) 'policy_limit': policyLimit,
       if (status != null) 'status': status,
       if (reason != null) 'reason': reason,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (revisionNumber != null) 'revision_number': revisionNumber,
+      if (payloadHash != null) 'payload_hash': payloadHash,
+      if (policyVersion != null) 'policy_version': policyVersion,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (reviewerDeviceId != null) 'reviewer_device_id': reviewerDeviceId,
+      if (emergencyOverride != null) 'emergency_override': emergencyOverride,
+      if (consumedAt != null) 'consumed_at': consumedAt,
+      if (consumedTransactionId != null)
+        'consumed_transaction_id': consumedTransactionId,
       if (createdAt != null) 'created_at': createdAt,
       if (resolvedAt != null) 'resolved_at': resolvedAt,
       if (rowid != null) 'rowid': rowid,
@@ -21824,6 +24342,15 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
     Value<String>? policyLimit,
     Value<String>? status,
     Value<String?>? reason,
+    Value<String?>? transactionId,
+    Value<int>? revisionNumber,
+    Value<String?>? payloadHash,
+    Value<String?>? policyVersion,
+    Value<DateTime?>? expiresAt,
+    Value<String?>? reviewerDeviceId,
+    Value<bool>? emergencyOverride,
+    Value<DateTime?>? consumedAt,
+    Value<String?>? consumedTransactionId,
     Value<DateTime>? createdAt,
     Value<DateTime?>? resolvedAt,
     Value<int>? rowid,
@@ -21842,6 +24369,16 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
       policyLimit: policyLimit ?? this.policyLimit,
       status: status ?? this.status,
       reason: reason ?? this.reason,
+      transactionId: transactionId ?? this.transactionId,
+      revisionNumber: revisionNumber ?? this.revisionNumber,
+      payloadHash: payloadHash ?? this.payloadHash,
+      policyVersion: policyVersion ?? this.policyVersion,
+      expiresAt: expiresAt ?? this.expiresAt,
+      reviewerDeviceId: reviewerDeviceId ?? this.reviewerDeviceId,
+      emergencyOverride: emergencyOverride ?? this.emergencyOverride,
+      consumedAt: consumedAt ?? this.consumedAt,
+      consumedTransactionId:
+          consumedTransactionId ?? this.consumedTransactionId,
       createdAt: createdAt ?? this.createdAt,
       resolvedAt: resolvedAt ?? this.resolvedAt,
       rowid: rowid ?? this.rowid,
@@ -21889,6 +24426,35 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
     if (reason.present) {
       map['reason'] = Variable<String>(reason.value);
     }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (revisionNumber.present) {
+      map['revision_number'] = Variable<int>(revisionNumber.value);
+    }
+    if (payloadHash.present) {
+      map['payload_hash'] = Variable<String>(payloadHash.value);
+    }
+    if (policyVersion.present) {
+      map['policy_version'] = Variable<String>(policyVersion.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (reviewerDeviceId.present) {
+      map['reviewer_device_id'] = Variable<String>(reviewerDeviceId.value);
+    }
+    if (emergencyOverride.present) {
+      map['emergency_override'] = Variable<bool>(emergencyOverride.value);
+    }
+    if (consumedAt.present) {
+      map['consumed_at'] = Variable<DateTime>(consumedAt.value);
+    }
+    if (consumedTransactionId.present) {
+      map['consumed_transaction_id'] = Variable<String>(
+        consumedTransactionId.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -21916,6 +24482,15 @@ class ApprovalRequestsCompanion extends UpdateCompanion<ApprovalRequest> {
           ..write('policyLimit: $policyLimit, ')
           ..write('status: $status, ')
           ..write('reason: $reason, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('revisionNumber: $revisionNumber, ')
+          ..write('payloadHash: $payloadHash, ')
+          ..write('policyVersion: $policyVersion, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('reviewerDeviceId: $reviewerDeviceId, ')
+          ..write('emergencyOverride: $emergencyOverride, ')
+          ..write('consumedAt: $consumedAt, ')
+          ..write('consumedTransactionId: $consumedTransactionId, ')
           ..write('createdAt: $createdAt, ')
           ..write('resolvedAt: $resolvedAt, ')
           ..write('rowid: $rowid')
@@ -32549,9 +35124,16 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $MerchantsTable merchants = $MerchantsTable(this);
+  late final $MerchantSettingsTable merchantSettings = $MerchantSettingsTable(
+    this,
+  );
   late final $BranchesTable branches = $BranchesTable(this);
   late final $DevicesTable devices = $DevicesTable(this);
   late final $UsersTable users = $UsersTable(this);
+  late final $UserBranchMembershipsTable userBranchMemberships =
+      $UserBranchMembershipsTable(this);
+  late final $StaffPolicyOverridesTable staffPolicyOverrides =
+      $StaffPolicyOverridesTable(this);
   late final $StaffPinAttemptsTable staffPinAttempts = $StaffPinAttemptsTable(
     this,
   );
@@ -32628,9 +35210,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     merchants,
+    merchantSettings,
     branches,
     devices,
     users,
+    userBranchMemberships,
+    staffPolicyOverrides,
     staffPinAttempts,
     auditLogs,
     categories,
@@ -33641,10 +36226,11 @@ class $$MerchantsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (salesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          SaleEntry
+                          SaleEntry,
+                          $SalesTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33655,17 +36241,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).salesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (paymentsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          PaymentEntry
+                          PaymentEntry,
+                          $PaymentsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33676,17 +36261,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).paymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (purchasesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          PurchaseEntry
+                          PurchaseEntry,
+                          $PurchasesTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33697,17 +36281,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).purchasesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (purchasePaymentsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          PurchasePaymentEntry
+                          PurchasePaymentEntry,
+                          $PurchasePaymentsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33718,17 +36301,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).purchasePaymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (expensesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          ExpenseEntry
+                          ExpenseEntry,
+                          $ExpensesTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33739,17 +36321,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).expensesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (moneyTransfersRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          MoneyTransferEntry
+                          MoneyTransferEntry,
+                          $MoneyTransfersTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33760,17 +36341,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).moneyTransfersRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (cashShiftsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          CashShiftEntry
+                          CashShiftEntry,
+                          $CashShiftsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33781,17 +36361,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).cashShiftsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (returnsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          ReturnEntry
+                          ReturnEntry,
+                          $ReturnsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33802,17 +36381,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).returnsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (invoiceRevisionsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          InvoiceRevisionEntry
+                          InvoiceRevisionEntry,
+                          $InvoiceRevisionsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33823,17 +36401,16 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).invoiceRevisionsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                       if (moneyAccountMovementsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Merchant,
                           $MerchantsTable,
-                          MoneyAccountMovementEntry
+                          MoneyAccountMovementEntry,
+                          $MoneyAccountMovementsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MerchantsTableReferences
@@ -33844,10 +36421,8 @@ class $$MerchantsTableTableManager
                                 table,
                                 p0,
                               ).moneyAccountMovementsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.merchantId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'merchant_id',
                           typedResults: items,
                         ),
                     ];
@@ -33882,6 +36457,393 @@ typedef $$MerchantsTableProcessedTableManager =
         bool invoiceRevisionsRefs,
         bool moneyAccountMovementsRefs,
       })
+    >;
+typedef $$MerchantSettingsTableCreateCompanionBuilder =
+    MerchantSettingsCompanion Function({
+      required String merchantId,
+      Value<String?> logoPath,
+      Value<String?> ownerName,
+      Value<String?> phone,
+      Value<String?> address,
+      Value<String?> taxNumber,
+      Value<bool> taxesEnabled,
+      Value<int> defaultTaxRateBasisPoints,
+      Value<bool> pricesIncludeTax,
+      Value<bool> defaultProductTaxable,
+      Value<bool> allowNegativeStock,
+      Value<int?> defaultCreditLimit,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$MerchantSettingsTableUpdateCompanionBuilder =
+    MerchantSettingsCompanion Function({
+      Value<String> merchantId,
+      Value<String?> logoPath,
+      Value<String?> ownerName,
+      Value<String?> phone,
+      Value<String?> address,
+      Value<String?> taxNumber,
+      Value<bool> taxesEnabled,
+      Value<int> defaultTaxRateBasisPoints,
+      Value<bool> pricesIncludeTax,
+      Value<bool> defaultProductTaxable,
+      Value<bool> allowNegativeStock,
+      Value<int?> defaultCreditLimit,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$MerchantSettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $MerchantSettingsTable> {
+  $$MerchantSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get logoPath => $composableBuilder(
+    column: $table.logoPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerName => $composableBuilder(
+    column: $table.ownerName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get phone => $composableBuilder(
+    column: $table.phone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get address => $composableBuilder(
+    column: $table.address,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taxNumber => $composableBuilder(
+    column: $table.taxNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get taxesEnabled => $composableBuilder(
+    column: $table.taxesEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get defaultTaxRateBasisPoints => $composableBuilder(
+    column: $table.defaultTaxRateBasisPoints,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get pricesIncludeTax => $composableBuilder(
+    column: $table.pricesIncludeTax,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get defaultProductTaxable => $composableBuilder(
+    column: $table.defaultProductTaxable,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get allowNegativeStock => $composableBuilder(
+    column: $table.allowNegativeStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get defaultCreditLimit => $composableBuilder(
+    column: $table.defaultCreditLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MerchantSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $MerchantSettingsTable> {
+  $$MerchantSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get logoPath => $composableBuilder(
+    column: $table.logoPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerName => $composableBuilder(
+    column: $table.ownerName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get phone => $composableBuilder(
+    column: $table.phone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get address => $composableBuilder(
+    column: $table.address,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taxNumber => $composableBuilder(
+    column: $table.taxNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get taxesEnabled => $composableBuilder(
+    column: $table.taxesEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get defaultTaxRateBasisPoints => $composableBuilder(
+    column: $table.defaultTaxRateBasisPoints,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get pricesIncludeTax => $composableBuilder(
+    column: $table.pricesIncludeTax,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get defaultProductTaxable => $composableBuilder(
+    column: $table.defaultProductTaxable,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get allowNegativeStock => $composableBuilder(
+    column: $table.allowNegativeStock,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get defaultCreditLimit => $composableBuilder(
+    column: $table.defaultCreditLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MerchantSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MerchantSettingsTable> {
+  $$MerchantSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get logoPath =>
+      $composableBuilder(column: $table.logoPath, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerName =>
+      $composableBuilder(column: $table.ownerName, builder: (column) => column);
+
+  GeneratedColumn<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => column);
+
+  GeneratedColumn<String> get address =>
+      $composableBuilder(column: $table.address, builder: (column) => column);
+
+  GeneratedColumn<String> get taxNumber =>
+      $composableBuilder(column: $table.taxNumber, builder: (column) => column);
+
+  GeneratedColumn<bool> get taxesEnabled => $composableBuilder(
+    column: $table.taxesEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get defaultTaxRateBasisPoints => $composableBuilder(
+    column: $table.defaultTaxRateBasisPoints,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get pricesIncludeTax => $composableBuilder(
+    column: $table.pricesIncludeTax,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get defaultProductTaxable => $composableBuilder(
+    column: $table.defaultProductTaxable,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get allowNegativeStock => $composableBuilder(
+    column: $table.allowNegativeStock,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get defaultCreditLimit => $composableBuilder(
+    column: $table.defaultCreditLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$MerchantSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MerchantSettingsTable,
+          MerchantSettingRow,
+          $$MerchantSettingsTableFilterComposer,
+          $$MerchantSettingsTableOrderingComposer,
+          $$MerchantSettingsTableAnnotationComposer,
+          $$MerchantSettingsTableCreateCompanionBuilder,
+          $$MerchantSettingsTableUpdateCompanionBuilder,
+          (
+            MerchantSettingRow,
+            BaseReferences<
+              _$AppDatabase,
+              $MerchantSettingsTable,
+              MerchantSettingRow
+            >,
+          ),
+          MerchantSettingRow,
+          PrefetchHooks Function()
+        > {
+  $$MerchantSettingsTableTableManager(
+    _$AppDatabase db,
+    $MerchantSettingsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MerchantSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MerchantSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MerchantSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantId = const Value.absent(),
+                Value<String?> logoPath = const Value.absent(),
+                Value<String?> ownerName = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
+                Value<String?> address = const Value.absent(),
+                Value<String?> taxNumber = const Value.absent(),
+                Value<bool> taxesEnabled = const Value.absent(),
+                Value<int> defaultTaxRateBasisPoints = const Value.absent(),
+                Value<bool> pricesIncludeTax = const Value.absent(),
+                Value<bool> defaultProductTaxable = const Value.absent(),
+                Value<bool> allowNegativeStock = const Value.absent(),
+                Value<int?> defaultCreditLimit = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MerchantSettingsCompanion(
+                merchantId: merchantId,
+                logoPath: logoPath,
+                ownerName: ownerName,
+                phone: phone,
+                address: address,
+                taxNumber: taxNumber,
+                taxesEnabled: taxesEnabled,
+                defaultTaxRateBasisPoints: defaultTaxRateBasisPoints,
+                pricesIncludeTax: pricesIncludeTax,
+                defaultProductTaxable: defaultProductTaxable,
+                allowNegativeStock: allowNegativeStock,
+                defaultCreditLimit: defaultCreditLimit,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantId,
+                Value<String?> logoPath = const Value.absent(),
+                Value<String?> ownerName = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
+                Value<String?> address = const Value.absent(),
+                Value<String?> taxNumber = const Value.absent(),
+                Value<bool> taxesEnabled = const Value.absent(),
+                Value<int> defaultTaxRateBasisPoints = const Value.absent(),
+                Value<bool> pricesIncludeTax = const Value.absent(),
+                Value<bool> defaultProductTaxable = const Value.absent(),
+                Value<bool> allowNegativeStock = const Value.absent(),
+                Value<int?> defaultCreditLimit = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MerchantSettingsCompanion.insert(
+                merchantId: merchantId,
+                logoPath: logoPath,
+                ownerName: ownerName,
+                phone: phone,
+                address: address,
+                taxNumber: taxNumber,
+                taxesEnabled: taxesEnabled,
+                defaultTaxRateBasisPoints: defaultTaxRateBasisPoints,
+                pricesIncludeTax: pricesIncludeTax,
+                defaultProductTaxable: defaultProductTaxable,
+                allowNegativeStock: allowNegativeStock,
+                defaultCreditLimit: defaultCreditLimit,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MerchantSettingsTable, MerchantSettingRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $MerchantSettingsTable,
+                    MerchantSettingRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MerchantSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MerchantSettingsTable,
+      MerchantSettingRow,
+      $$MerchantSettingsTableFilterComposer,
+      $$MerchantSettingsTableOrderingComposer,
+      $$MerchantSettingsTableAnnotationComposer,
+      $$MerchantSettingsTableCreateCompanionBuilder,
+      $$MerchantSettingsTableUpdateCompanionBuilder,
+      (
+        MerchantSettingRow,
+        BaseReferences<
+          _$AppDatabase,
+          $MerchantSettingsTable,
+          MerchantSettingRow
+        >,
+      ),
+      MerchantSettingRow,
+      PrefetchHooks Function()
     >;
 typedef $$BranchesTableCreateCompanionBuilder = BranchesCompanion Function({
   required String id,
@@ -35683,10 +38645,11 @@ class $$BranchesTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (stockLevelsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          StockLevelEntry
+                          StockLevelEntry,
+                          $StockLevelsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35697,17 +38660,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).stockLevelsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (stockMovementsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          StockMovementEntry
+                          StockMovementEntry,
+                          $StockMovementsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35718,17 +38680,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).stockMovementsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (customersRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          CustomerEntry
+                          CustomerEntry,
+                          $CustomersTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35739,17 +38700,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).customersRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (suppliersRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          SupplierEntry
+                          SupplierEntry,
+                          $SuppliersTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35760,17 +38720,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).suppliersRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (moneyAccountsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          MoneyAccountEntry
+                          MoneyAccountEntry,
+                          $MoneyAccountsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35781,17 +38740,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).moneyAccountsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (partyTransactionsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          PartyTransactionEntry
+                          PartyTransactionEntry,
+                          $PartyTransactionsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35802,17 +38760,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).partyTransactionsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (salesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          SaleEntry
+                          SaleEntry,
+                          $SalesTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35823,17 +38780,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).salesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (paymentsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          PaymentEntry
+                          PaymentEntry,
+                          $PaymentsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35844,17 +38800,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).paymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (purchasesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          PurchaseEntry
+                          PurchaseEntry,
+                          $PurchasesTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35865,17 +38820,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).purchasesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (purchasePaymentsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          PurchasePaymentEntry
+                          PurchasePaymentEntry,
+                          $PurchasePaymentsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35886,17 +38840,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).purchasePaymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (expensesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          ExpenseEntry
+                          ExpenseEntry,
+                          $ExpensesTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35907,17 +38860,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).expensesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (moneyTransfersRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          MoneyTransferEntry
+                          MoneyTransferEntry,
+                          $MoneyTransfersTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35928,17 +38880,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).moneyTransfersRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (cashShiftsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          CashShiftEntry
+                          CashShiftEntry,
+                          $CashShiftsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35949,17 +38900,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).cashShiftsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (returnsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          ReturnEntry
+                          ReturnEntry,
+                          $ReturnsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35970,17 +38920,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).returnsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (invoiceRevisionsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          InvoiceRevisionEntry
+                          InvoiceRevisionEntry,
+                          $InvoiceRevisionsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -35991,17 +38940,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).invoiceRevisionsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (stockCountsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          StockCountEntry
+                          StockCountEntry,
+                          $StockCountsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -36012,17 +38960,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).stockCountsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (stockCountLocksRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          StockCountLockEntry
+                          StockCountLockEntry,
+                          $StockCountLocksTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -36033,17 +38980,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).stockCountLocksRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (moneyAccountMovementsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          MoneyAccountMovementEntry
+                          MoneyAccountMovementEntry,
+                          $MoneyAccountMovementsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -36054,17 +39000,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).moneyAccountMovementsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (paymentSchedulesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          PaymentScheduleEntry
+                          PaymentScheduleEntry,
+                          $PaymentSchedulesTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -36075,17 +39020,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).paymentSchedulesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (paymentAllocationsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          PaymentAllocationEntry
+                          PaymentAllocationEntry,
+                          $PaymentAllocationsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -36096,17 +39040,16 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).paymentAllocationsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                       if (paymentChequesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Branch,
                           $BranchesTable,
-                          PaymentChequeEntry
+                          PaymentChequeEntry,
+                          $PaymentChequesTable
                         >(
                           currentTable: table,
                           referencedTable: $$BranchesTableReferences
@@ -36117,10 +39060,8 @@ class $$BranchesTableTableManager
                                 table,
                                 p0,
                               ).paymentChequesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.branchId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
                     ];
@@ -36542,22 +39483,28 @@ class $$DevicesTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (salesRefs)
-                    await $_getPrefetchedData<Device, $DevicesTable, SaleEntry>(
+                    await $_getPrefetchedDataByColumns<
+                      Device,
+                      $DevicesTable,
+                      SaleEntry,
+                      $SalesTable
+                    >(
                       currentTable: table,
                       referencedTable: $$DevicesTableReferences._salesRefsTable(
                         db,
                       ),
                       managerFromTypedResult: (p0) =>
                           $$DevicesTableReferences(db, table, p0).salesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.deviceId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'device_id',
                       typedResults: items,
                     ),
                   if (cashShiftsRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       Device,
                       $DevicesTable,
-                      CashShiftEntry
+                      CashShiftEntry,
+                      $CashShiftsTable
                     >(
                       currentTable: table,
                       referencedTable: $$DevicesTableReferences
@@ -36567,8 +39514,8 @@ class $$DevicesTableTableManager
                         table,
                         p0,
                       ).cashShiftsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.deviceId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'device_id',
                       typedResults: items,
                     ),
                 ];
@@ -36603,6 +39550,8 @@ typedef $$UsersTableCreateCompanionBuilder = UsersCompanion Function({
   Value<bool> isActive,
   Value<DateTime?> disabledAt,
   Value<int> policyVersion,
+  Value<bool> mustChangePin,
+  Value<DateTime?> pinUpdatedAt,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -36616,6 +39565,8 @@ typedef $$UsersTableUpdateCompanionBuilder = UsersCompanion Function({
   Value<bool> isActive,
   Value<DateTime?> disabledAt,
   Value<int> policyVersion,
+  Value<bool> mustChangePin,
+  Value<DateTime?> pinUpdatedAt,
   Value<DateTime> createdAt,
   Value<int> rowid,
 });
@@ -36693,6 +39644,16 @@ class $$UsersTableFilterComposer extends Composer<_$AppDatabase, $UsersTable> {
 
   ColumnFilters<int> get policyVersion => $composableBuilder(
     column: $table.policyVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get mustChangePin => $composableBuilder(
+    column: $table.mustChangePin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get pinUpdatedAt => $composableBuilder(
+    column: $table.pinUpdatedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -36781,6 +39742,16 @@ class $$UsersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get mustChangePin => $composableBuilder(
+    column: $table.mustChangePin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get pinUpdatedAt => $composableBuilder(
+    column: $table.pinUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -36826,6 +39797,16 @@ class $$UsersTableAnnotationComposer
 
   GeneratedColumn<int> get policyVersion => $composableBuilder(
     column: $table.policyVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get mustChangePin => $composableBuilder(
+    column: $table.mustChangePin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get pinUpdatedAt => $composableBuilder(
+    column: $table.pinUpdatedAt,
     builder: (column) => column,
   );
 
@@ -36895,6 +39876,8 @@ class $$UsersTableTableManager
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime?> disabledAt = const Value.absent(),
                 Value<int> policyVersion = const Value.absent(),
+                Value<bool> mustChangePin = const Value.absent(),
+                Value<DateTime?> pinUpdatedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => UsersCompanion(
@@ -36907,6 +39890,8 @@ class $$UsersTableTableManager
                 isActive: isActive,
                 disabledAt: disabledAt,
                 policyVersion: policyVersion,
+                mustChangePin: mustChangePin,
+                pinUpdatedAt: pinUpdatedAt,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -36921,6 +39906,8 @@ class $$UsersTableTableManager
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime?> disabledAt = const Value.absent(),
                 Value<int> policyVersion = const Value.absent(),
+                Value<bool> mustChangePin = const Value.absent(),
+                Value<DateTime?> pinUpdatedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => UsersCompanion.insert(
@@ -36933,6 +39920,8 @@ class $$UsersTableTableManager
                 isActive: isActive,
                 disabledAt: disabledAt,
                 policyVersion: policyVersion,
+                mustChangePin: mustChangePin,
+                pinUpdatedAt: pinUpdatedAt,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -36952,18 +39941,19 @@ class $$UsersTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (cashShiftsRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       User,
                       $UsersTable,
-                      CashShiftEntry
+                      CashShiftEntry,
+                      $CashShiftsTable
                     >(
                       currentTable: table,
                       referencedTable: $$UsersTableReferences
                           ._cashShiftsRefsTable(db),
                       managerFromTypedResult: (p0) =>
                           $$UsersTableReferences(db, table, p0).cashShiftsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.userId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'user_id',
                       typedResults: items,
                     ),
                 ];
@@ -36987,6 +39977,599 @@ typedef $$UsersTableProcessedTableManager =
       (User, $$UsersTableReferences),
       User,
       PrefetchHooks Function({bool cashShiftsRefs})
+    >;
+typedef $$UserBranchMembershipsTableCreateCompanionBuilder =
+    UserBranchMembershipsCompanion Function({
+      required String userId,
+      required String merchantId,
+      required String branchId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+typedef $$UserBranchMembershipsTableUpdateCompanionBuilder =
+    UserBranchMembershipsCompanion Function({
+      Value<String> userId,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$UserBranchMembershipsTableFilterComposer
+    extends Composer<_$AppDatabase, $UserBranchMembershipsTable> {
+  $$UserBranchMembershipsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UserBranchMembershipsTableOrderingComposer
+    extends Composer<_$AppDatabase, $UserBranchMembershipsTable> {
+  $$UserBranchMembershipsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UserBranchMembershipsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $UserBranchMembershipsTable> {
+  $$UserBranchMembershipsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$UserBranchMembershipsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $UserBranchMembershipsTable,
+          UserBranchMembership,
+          $$UserBranchMembershipsTableFilterComposer,
+          $$UserBranchMembershipsTableOrderingComposer,
+          $$UserBranchMembershipsTableAnnotationComposer,
+          $$UserBranchMembershipsTableCreateCompanionBuilder,
+          $$UserBranchMembershipsTableUpdateCompanionBuilder,
+          (
+            UserBranchMembership,
+            BaseReferences<
+              _$AppDatabase,
+              $UserBranchMembershipsTable,
+              UserBranchMembership
+            >,
+          ),
+          UserBranchMembership,
+          PrefetchHooks Function()
+        > {
+  $$UserBranchMembershipsTableTableManager(
+    _$AppDatabase db,
+    $UserBranchMembershipsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UserBranchMembershipsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$UserBranchMembershipsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$UserBranchMembershipsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> userId = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UserBranchMembershipsCompanion(
+                userId: userId,
+                merchantId: merchantId,
+                branchId: branchId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String userId,
+                required String merchantId,
+                required String branchId,
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UserBranchMembershipsCompanion.insert(
+                userId: userId,
+                merchantId: merchantId,
+                branchId: branchId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $UserBranchMembershipsTable,
+                    UserBranchMembership
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $UserBranchMembershipsTable,
+                    UserBranchMembership
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UserBranchMembershipsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $UserBranchMembershipsTable,
+      UserBranchMembership,
+      $$UserBranchMembershipsTableFilterComposer,
+      $$UserBranchMembershipsTableOrderingComposer,
+      $$UserBranchMembershipsTableAnnotationComposer,
+      $$UserBranchMembershipsTableCreateCompanionBuilder,
+      $$UserBranchMembershipsTableUpdateCompanionBuilder,
+      (
+        UserBranchMembership,
+        BaseReferences<
+          _$AppDatabase,
+          $UserBranchMembershipsTable,
+          UserBranchMembership
+        >,
+      ),
+      UserBranchMembership,
+      PrefetchHooks Function()
+    >;
+typedef $$StaffPolicyOverridesTableCreateCompanionBuilder =
+    StaffPolicyOverridesCompanion Function({
+      required String id,
+      required String merchantId,
+      required String userId,
+      Value<int?> maxDiscountPercent,
+      Value<int?> maxRefundAmountCents,
+      Value<int?> maxExpenseAmountCents,
+      Value<int?> maxShiftVarianceCents,
+      Value<int?> emergencyManagerCapPercent,
+      Value<bool?> canEditPrice,
+      Value<bool?> canCancelInvoice,
+      Value<int> policyVersion,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$StaffPolicyOverridesTableUpdateCompanionBuilder =
+    StaffPolicyOverridesCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> userId,
+      Value<int?> maxDiscountPercent,
+      Value<int?> maxRefundAmountCents,
+      Value<int?> maxExpenseAmountCents,
+      Value<int?> maxShiftVarianceCents,
+      Value<int?> emergencyManagerCapPercent,
+      Value<bool?> canEditPrice,
+      Value<bool?> canCancelInvoice,
+      Value<int> policyVersion,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$StaffPolicyOverridesTableFilterComposer
+    extends Composer<_$AppDatabase, $StaffPolicyOverridesTable> {
+  $$StaffPolicyOverridesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxDiscountPercent => $composableBuilder(
+    column: $table.maxDiscountPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxRefundAmountCents => $composableBuilder(
+    column: $table.maxRefundAmountCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxExpenseAmountCents => $composableBuilder(
+    column: $table.maxExpenseAmountCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxShiftVarianceCents => $composableBuilder(
+    column: $table.maxShiftVarianceCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get emergencyManagerCapPercent => $composableBuilder(
+    column: $table.emergencyManagerCapPercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get canEditPrice => $composableBuilder(
+    column: $table.canEditPrice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get canCancelInvoice => $composableBuilder(
+    column: $table.canCancelInvoice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$StaffPolicyOverridesTableOrderingComposer
+    extends Composer<_$AppDatabase, $StaffPolicyOverridesTable> {
+  $$StaffPolicyOverridesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxDiscountPercent => $composableBuilder(
+    column: $table.maxDiscountPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxRefundAmountCents => $composableBuilder(
+    column: $table.maxRefundAmountCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxExpenseAmountCents => $composableBuilder(
+    column: $table.maxExpenseAmountCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxShiftVarianceCents => $composableBuilder(
+    column: $table.maxShiftVarianceCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get emergencyManagerCapPercent => $composableBuilder(
+    column: $table.emergencyManagerCapPercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get canEditPrice => $composableBuilder(
+    column: $table.canEditPrice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get canCancelInvoice => $composableBuilder(
+    column: $table.canCancelInvoice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StaffPolicyOverridesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StaffPolicyOverridesTable> {
+  $$StaffPolicyOverridesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<int> get maxDiscountPercent => $composableBuilder(
+    column: $table.maxDiscountPercent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxRefundAmountCents => $composableBuilder(
+    column: $table.maxRefundAmountCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxExpenseAmountCents => $composableBuilder(
+    column: $table.maxExpenseAmountCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get maxShiftVarianceCents => $composableBuilder(
+    column: $table.maxShiftVarianceCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get emergencyManagerCapPercent => $composableBuilder(
+    column: $table.emergencyManagerCapPercent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get canEditPrice => $composableBuilder(
+    column: $table.canEditPrice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get canCancelInvoice => $composableBuilder(
+    column: $table.canCancelInvoice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$StaffPolicyOverridesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StaffPolicyOverridesTable,
+          StaffPolicyOverrideRow,
+          $$StaffPolicyOverridesTableFilterComposer,
+          $$StaffPolicyOverridesTableOrderingComposer,
+          $$StaffPolicyOverridesTableAnnotationComposer,
+          $$StaffPolicyOverridesTableCreateCompanionBuilder,
+          $$StaffPolicyOverridesTableUpdateCompanionBuilder,
+          (
+            StaffPolicyOverrideRow,
+            BaseReferences<
+              _$AppDatabase,
+              $StaffPolicyOverridesTable,
+              StaffPolicyOverrideRow
+            >,
+          ),
+          StaffPolicyOverrideRow,
+          PrefetchHooks Function()
+        > {
+  $$StaffPolicyOverridesTableTableManager(
+    _$AppDatabase db,
+    $StaffPolicyOverridesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StaffPolicyOverridesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StaffPolicyOverridesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$StaffPolicyOverridesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<int?> maxDiscountPercent = const Value.absent(),
+                Value<int?> maxRefundAmountCents = const Value.absent(),
+                Value<int?> maxExpenseAmountCents = const Value.absent(),
+                Value<int?> maxShiftVarianceCents = const Value.absent(),
+                Value<int?> emergencyManagerCapPercent = const Value.absent(),
+                Value<bool?> canEditPrice = const Value.absent(),
+                Value<bool?> canCancelInvoice = const Value.absent(),
+                Value<int> policyVersion = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StaffPolicyOverridesCompanion(
+                id: id,
+                merchantId: merchantId,
+                userId: userId,
+                maxDiscountPercent: maxDiscountPercent,
+                maxRefundAmountCents: maxRefundAmountCents,
+                maxExpenseAmountCents: maxExpenseAmountCents,
+                maxShiftVarianceCents: maxShiftVarianceCents,
+                emergencyManagerCapPercent: emergencyManagerCapPercent,
+                canEditPrice: canEditPrice,
+                canCancelInvoice: canCancelInvoice,
+                policyVersion: policyVersion,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String userId,
+                Value<int?> maxDiscountPercent = const Value.absent(),
+                Value<int?> maxRefundAmountCents = const Value.absent(),
+                Value<int?> maxExpenseAmountCents = const Value.absent(),
+                Value<int?> maxShiftVarianceCents = const Value.absent(),
+                Value<int?> emergencyManagerCapPercent = const Value.absent(),
+                Value<bool?> canEditPrice = const Value.absent(),
+                Value<bool?> canCancelInvoice = const Value.absent(),
+                Value<int> policyVersion = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StaffPolicyOverridesCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                userId: userId,
+                maxDiscountPercent: maxDiscountPercent,
+                maxRefundAmountCents: maxRefundAmountCents,
+                maxExpenseAmountCents: maxExpenseAmountCents,
+                maxShiftVarianceCents: maxShiftVarianceCents,
+                emergencyManagerCapPercent: emergencyManagerCapPercent,
+                canEditPrice: canEditPrice,
+                canCancelInvoice: canCancelInvoice,
+                policyVersion: policyVersion,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $StaffPolicyOverridesTable,
+                    StaffPolicyOverrideRow
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $StaffPolicyOverridesTable,
+                    StaffPolicyOverrideRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$StaffPolicyOverridesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StaffPolicyOverridesTable,
+      StaffPolicyOverrideRow,
+      $$StaffPolicyOverridesTableFilterComposer,
+      $$StaffPolicyOverridesTableOrderingComposer,
+      $$StaffPolicyOverridesTableAnnotationComposer,
+      $$StaffPolicyOverridesTableCreateCompanionBuilder,
+      $$StaffPolicyOverridesTableUpdateCompanionBuilder,
+      (
+        StaffPolicyOverrideRow,
+        BaseReferences<
+          _$AppDatabase,
+          $StaffPolicyOverridesTable,
+          StaffPolicyOverrideRow
+        >,
+      ),
+      StaffPolicyOverrideRow,
+      PrefetchHooks Function()
     >;
 typedef $$StaffPinAttemptsTableCreateCompanionBuilder =
     StaffPinAttemptsCompanion Function({
@@ -37732,10 +41315,11 @@ class $$CategoriesTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (productsRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       CategoryEntry,
                       $CategoriesTable,
-                      ProductEntry
+                      ProductEntry,
+                      $ProductsTable
                     >(
                       currentTable: table,
                       referencedTable: $$CategoriesTableReferences
@@ -37746,8 +41330,8 @@ class $$CategoriesTableTableManager
                             table,
                             p0,
                           ).productsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.categoryId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'category_id',
                       typedResults: items,
                     ),
                 ];
@@ -38311,10 +41895,11 @@ class $$UnitsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (productsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           UnitEntry,
                           $UnitsTable,
-                          ProductEntry
+                          ProductEntry,
+                          $ProductsTable
                         >(
                           currentTable: table,
                           referencedTable: $$UnitsTableReferences
@@ -38325,17 +41910,16 @@ class $$UnitsTableTableManager
                                 table,
                                 p0,
                               ).productsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.baseUnitId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'base_unit_id',
                           typedResults: items,
                         ),
                       if (productUnitsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           UnitEntry,
                           $UnitsTable,
-                          ProductUnitEntry
+                          ProductUnitEntry,
+                          $ProductUnitsTable
                         >(
                           currentTable: table,
                           referencedTable: $$UnitsTableReferences
@@ -38346,17 +41930,16 @@ class $$UnitsTableTableManager
                                 table,
                                 p0,
                               ).productUnitsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.unitId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'unit_id',
                           typedResults: items,
                         ),
                       if (saleItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           UnitEntry,
                           $UnitsTable,
-                          SaleItemEntry
+                          SaleItemEntry,
+                          $SaleItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$UnitsTableReferences
@@ -38367,17 +41950,16 @@ class $$UnitsTableTableManager
                                 table,
                                 p0,
                               ).saleItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.unitId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'unit_id',
                           typedResults: items,
                         ),
                       if (purchaseItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           UnitEntry,
                           $UnitsTable,
-                          PurchaseItemEntry
+                          PurchaseItemEntry,
+                          $PurchaseItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$UnitsTableReferences
@@ -38388,10 +41970,8 @@ class $$UnitsTableTableManager
                                 table,
                                 p0,
                               ).purchaseItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.unitId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'unit_id',
                           typedResults: items,
                         ),
                     ];
@@ -38434,6 +42014,7 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   required int purchaseCost,
   Value<int?> minSellingPrice,
   Value<bool> trackStock,
+  Value<bool> isTaxable,
   Value<bool> isActive,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -38452,6 +42033,7 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<int> purchaseCost,
   Value<int?> minSellingPrice,
   Value<bool> trackStock,
+  Value<bool> isTaxable,
   Value<bool> isActive,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -38701,6 +42283,11 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<bool> get trackStock => $composableBuilder(
     column: $table.trackStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isTaxable => $composableBuilder(
+    column: $table.isTaxable,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -39025,6 +42612,11 @@ class $$ProductsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isTaxable => $composableBuilder(
+    column: $table.isTaxable,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isActive => $composableBuilder(
     column: $table.isActive,
     builder: (column) => ColumnOrderings(column),
@@ -39135,6 +42727,9 @@ class $$ProductsTableAnnotationComposer
     column: $table.trackStock,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get isTaxable =>
+      $composableBuilder(column: $table.isTaxable, builder: (column) => column);
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
@@ -39443,6 +43038,7 @@ class $$ProductsTableTableManager
                 Value<int> purchaseCost = const Value.absent(),
                 Value<int?> minSellingPrice = const Value.absent(),
                 Value<bool> trackStock = const Value.absent(),
+                Value<bool> isTaxable = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -39460,6 +43056,7 @@ class $$ProductsTableTableManager
                 purchaseCost: purchaseCost,
                 minSellingPrice: minSellingPrice,
                 trackStock: trackStock,
+                isTaxable: isTaxable,
                 isActive: isActive,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -39479,6 +43076,7 @@ class $$ProductsTableTableManager
                 required int purchaseCost,
                 Value<int?> minSellingPrice = const Value.absent(),
                 Value<bool> trackStock = const Value.absent(),
+                Value<bool> isTaxable = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -39496,6 +43094,7 @@ class $$ProductsTableTableManager
                 purchaseCost: purchaseCost,
                 minSellingPrice: minSellingPrice,
                 trackStock: trackStock,
+                isTaxable: isTaxable,
                 isActive: isActive,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -39578,10 +43177,11 @@ class $$ProductsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (productUnitsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ProductEntry,
                           $ProductsTable,
-                          ProductUnitEntry
+                          ProductUnitEntry,
+                          $ProductUnitsTable
                         >(
                           currentTable: table,
                           referencedTable: $$ProductsTableReferences
@@ -39592,17 +43192,16 @@ class $$ProductsTableTableManager
                                 table,
                                 p0,
                               ).productUnitsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.productId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
                           typedResults: items,
                         ),
                       if (stockLevelsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ProductEntry,
                           $ProductsTable,
-                          StockLevelEntry
+                          StockLevelEntry,
+                          $StockLevelsTable
                         >(
                           currentTable: table,
                           referencedTable: $$ProductsTableReferences
@@ -39613,17 +43212,16 @@ class $$ProductsTableTableManager
                                 table,
                                 p0,
                               ).stockLevelsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.productId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
                           typedResults: items,
                         ),
                       if (stockMovementsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ProductEntry,
                           $ProductsTable,
-                          StockMovementEntry
+                          StockMovementEntry,
+                          $StockMovementsTable
                         >(
                           currentTable: table,
                           referencedTable: $$ProductsTableReferences
@@ -39634,17 +43232,16 @@ class $$ProductsTableTableManager
                                 table,
                                 p0,
                               ).stockMovementsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.productId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
                           typedResults: items,
                         ),
                       if (saleItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ProductEntry,
                           $ProductsTable,
-                          SaleItemEntry
+                          SaleItemEntry,
+                          $SaleItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$ProductsTableReferences
@@ -39655,17 +43252,16 @@ class $$ProductsTableTableManager
                                 table,
                                 p0,
                               ).saleItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.productId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
                           typedResults: items,
                         ),
                       if (purchaseItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ProductEntry,
                           $ProductsTable,
-                          PurchaseItemEntry
+                          PurchaseItemEntry,
+                          $PurchaseItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$ProductsTableReferences
@@ -39676,17 +43272,16 @@ class $$ProductsTableTableManager
                                 table,
                                 p0,
                               ).purchaseItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.productId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
                           typedResults: items,
                         ),
                       if (returnItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ProductEntry,
                           $ProductsTable,
-                          ReturnItemEntry
+                          ReturnItemEntry,
+                          $ReturnItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$ProductsTableReferences
@@ -39697,17 +43292,16 @@ class $$ProductsTableTableManager
                                 table,
                                 p0,
                               ).returnItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.productId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
                           typedResults: items,
                         ),
                       if (stockCountItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ProductEntry,
                           $ProductsTable,
-                          StockCountItemEntry
+                          StockCountItemEntry,
+                          $StockCountItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$ProductsTableReferences
@@ -39718,17 +43312,16 @@ class $$ProductsTableTableManager
                                 table,
                                 p0,
                               ).stockCountItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.productId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
                           typedResults: items,
                         ),
                       if (stockCountLocksRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ProductEntry,
                           $ProductsTable,
-                          StockCountLockEntry
+                          StockCountLockEntry,
+                          $StockCountLocksTable
                         >(
                           currentTable: table,
                           referencedTable: $$ProductsTableReferences
@@ -39739,10 +43332,8 @@ class $$ProductsTableTableManager
                                 table,
                                 p0,
                               ).stockCountLocksRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.productId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
                           typedResults: items,
                         ),
                     ];
@@ -41404,10 +44995,11 @@ class $$StockMovementsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (stockCountItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           StockMovementEntry,
                           $StockMovementsTable,
-                          StockCountItemEntry
+                          StockCountItemEntry,
+                          $StockCountItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$StockMovementsTableReferences
@@ -41418,10 +45010,8 @@ class $$StockMovementsTableTableManager
                                 table,
                                 p0,
                               ).stockCountItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.adjustmentMovementId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'adjustment_movement_id',
                           typedResults: items,
                         ),
                     ];
@@ -41991,18 +45581,19 @@ class $$CustomersTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (salesRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       CustomerEntry,
                       $CustomersTable,
-                      SaleEntry
+                      SaleEntry,
+                      $SalesTable
                     >(
                       currentTable: table,
                       referencedTable: $$CustomersTableReferences
                           ._salesRefsTable(db),
                       managerFromTypedResult: (p0) =>
                           $$CustomersTableReferences(db, table, p0).salesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.customerId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'customer_id',
                       typedResults: items,
                     ),
                 ];
@@ -42548,10 +46139,11 @@ class $$SuppliersTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (purchasesRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       SupplierEntry,
                       $SuppliersTable,
-                      PurchaseEntry
+                      PurchaseEntry,
+                      $PurchasesTable
                     >(
                       currentTable: table,
                       referencedTable: $$SuppliersTableReferences
@@ -42562,8 +46154,8 @@ class $$SuppliersTableTableManager
                             table,
                             p0,
                           ).purchasesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.supplierId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'supplier_id',
                       typedResults: items,
                     ),
                 ];
@@ -43671,10 +47263,11 @@ class $$MoneyAccountsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (partyTransactionsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          PartyTransactionEntry
+                          PartyTransactionEntry,
+                          $PartyTransactionsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43685,17 +47278,16 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).partyTransactionsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.moneyAccountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'money_account_id',
                           typedResults: items,
                         ),
                       if (paymentsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          PaymentEntry
+                          PaymentEntry,
+                          $PaymentsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43706,17 +47298,16 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).paymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.moneyAccountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'money_account_id',
                           typedResults: items,
                         ),
                       if (purchasePaymentsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          PurchasePaymentEntry
+                          PurchasePaymentEntry,
+                          $PurchasePaymentsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43727,17 +47318,16 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).purchasePaymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.moneyAccountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'money_account_id',
                           typedResults: items,
                         ),
                       if (expensesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          ExpenseEntry
+                          ExpenseEntry,
+                          $ExpensesTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43748,17 +47338,16 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).expensesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.moneyAccountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'money_account_id',
                           typedResults: items,
                         ),
                       if (transfersOut)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          MoneyTransferEntry
+                          MoneyTransferEntry,
+                          $MoneyTransfersTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43769,17 +47358,16 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).transfersOut,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.fromAccountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'from_account_id',
                           typedResults: items,
                         ),
                       if (transfersIn)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          MoneyTransferEntry
+                          MoneyTransferEntry,
+                          $MoneyTransfersTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43790,17 +47378,16 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).transfersIn,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.toAccountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'to_account_id',
                           typedResults: items,
                         ),
                       if (returnsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          ReturnEntry
+                          ReturnEntry,
+                          $ReturnsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43811,17 +47398,16 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).returnsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.moneyAccountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'money_account_id',
                           typedResults: items,
                         ),
                       if (moneyAccountMovementsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          MoneyAccountMovementEntry
+                          MoneyAccountMovementEntry,
+                          $MoneyAccountMovementsTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43832,17 +47418,16 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).moneyAccountMovementsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.accountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
                           typedResults: items,
                         ),
                       if (paymentChequesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MoneyAccountEntry,
                           $MoneyAccountsTable,
-                          PaymentChequeEntry
+                          PaymentChequeEntry,
+                          $PaymentChequesTable
                         >(
                           currentTable: table,
                           referencedTable: $$MoneyAccountsTableReferences
@@ -43853,10 +47438,8 @@ class $$MoneyAccountsTableTableManager
                                 table,
                                 p0,
                               ).paymentChequesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.accountId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
                           typedResults: items,
                         ),
                     ];
@@ -44534,10 +48117,11 @@ class $$PartyTransactionsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (paymentAllocationsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           PartyTransactionEntry,
                           $PartyTransactionsTable,
-                          PaymentAllocationEntry
+                          PaymentAllocationEntry,
+                          $PaymentAllocationsTable
                         >(
                           currentTable: table,
                           referencedTable: $$PartyTransactionsTableReferences
@@ -44548,10 +48132,8 @@ class $$PartyTransactionsTableTableManager
                                 table,
                                 p0,
                               ).paymentAllocationsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.paymentId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'payment_id',
                           typedResults: items,
                         ),
                     ];
@@ -45579,10 +49161,11 @@ class $$SalesTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (saleItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           SaleEntry,
                           $SalesTable,
-                          SaleItemEntry
+                          SaleItemEntry,
+                          $SaleItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$SalesTableReferences
@@ -45593,17 +49176,16 @@ class $$SalesTableTableManager
                                 table,
                                 p0,
                               ).saleItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.saleId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'sale_id',
                           typedResults: items,
                         ),
                       if (paymentsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           SaleEntry,
                           $SalesTable,
-                          PaymentEntry
+                          PaymentEntry,
+                          $PaymentsTable
                         >(
                           currentTable: table,
                           referencedTable: $$SalesTableReferences
@@ -45614,10 +49196,8 @@ class $$SalesTableTableManager
                                 table,
                                 p0,
                               ).paymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.saleId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'sale_id',
                           typedResults: items,
                         ),
                     ];
@@ -48123,10 +51703,11 @@ class $$PurchasesTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (purchaseItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           PurchaseEntry,
                           $PurchasesTable,
-                          PurchaseItemEntry
+                          PurchaseItemEntry,
+                          $PurchaseItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$PurchasesTableReferences
@@ -48137,17 +51718,16 @@ class $$PurchasesTableTableManager
                                 table,
                                 p0,
                               ).purchaseItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.purchaseId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'purchase_id',
                           typedResults: items,
                         ),
                       if (purchasePaymentsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           PurchaseEntry,
                           $PurchasesTable,
-                          PurchasePaymentEntry
+                          PurchasePaymentEntry,
+                          $PurchasePaymentsTable
                         >(
                           currentTable: table,
                           referencedTable: $$PurchasesTableReferences
@@ -48158,10 +51738,8 @@ class $$PurchasesTableTableManager
                                 table,
                                 p0,
                               ).purchasePaymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.purchaseId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'purchase_id',
                           typedResults: items,
                         ),
                     ];
@@ -52640,10 +56218,11 @@ class $$ReturnsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (returnItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           ReturnEntry,
                           $ReturnsTable,
-                          ReturnItemEntry
+                          ReturnItemEntry,
+                          $ReturnItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$ReturnsTableReferences
@@ -52654,10 +56233,8 @@ class $$ReturnsTableTableManager
                                 table,
                                 p0,
                               ).returnItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.returnId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'return_id',
                           typedResults: items,
                         ),
                     ];
@@ -53681,6 +57258,15 @@ typedef $$ApprovalRequestsTableCreateCompanionBuilder =
       required String policyLimit,
       required String status,
       Value<String?> reason,
+      Value<String?> transactionId,
+      Value<int> revisionNumber,
+      Value<String?> payloadHash,
+      Value<String?> policyVersion,
+      Value<DateTime?> expiresAt,
+      Value<String?> reviewerDeviceId,
+      Value<bool> emergencyOverride,
+      Value<DateTime?> consumedAt,
+      Value<String?> consumedTransactionId,
       Value<DateTime> createdAt,
       Value<DateTime?> resolvedAt,
       Value<int> rowid,
@@ -53699,6 +57285,15 @@ typedef $$ApprovalRequestsTableUpdateCompanionBuilder =
       Value<String> policyLimit,
       Value<String> status,
       Value<String?> reason,
+      Value<String?> transactionId,
+      Value<int> revisionNumber,
+      Value<String?> payloadHash,
+      Value<String?> policyVersion,
+      Value<DateTime?> expiresAt,
+      Value<String?> reviewerDeviceId,
+      Value<bool> emergencyOverride,
+      Value<DateTime?> consumedAt,
+      Value<String?> consumedTransactionId,
       Value<DateTime> createdAt,
       Value<DateTime?> resolvedAt,
       Value<int> rowid,
@@ -53770,6 +57365,51 @@ class $$ApprovalRequestsTableFilterComposer
 
   ColumnFilters<String> get reason => $composableBuilder(
     column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revisionNumber => $composableBuilder(
+    column: $table.revisionNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reviewerDeviceId => $composableBuilder(
+    column: $table.reviewerDeviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get emergencyOverride => $composableBuilder(
+    column: $table.emergencyOverride,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get consumedAt => $composableBuilder(
+    column: $table.consumedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get consumedTransactionId => $composableBuilder(
+    column: $table.consumedTransactionId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -53853,6 +57493,51 @@ class $$ApprovalRequestsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revisionNumber => $composableBuilder(
+    column: $table.revisionNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reviewerDeviceId => $composableBuilder(
+    column: $table.reviewerDeviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get emergencyOverride => $composableBuilder(
+    column: $table.emergencyOverride,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get consumedAt => $composableBuilder(
+    column: $table.consumedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get consumedTransactionId => $composableBuilder(
+    column: $table.consumedTransactionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -53925,6 +57610,49 @@ class $$ApprovalRequestsTableAnnotationComposer
   GeneratedColumn<String> get reason =>
       $composableBuilder(column: $table.reason, builder: (column) => column);
 
+  GeneratedColumn<String> get transactionId => $composableBuilder(
+    column: $table.transactionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get revisionNumber => $composableBuilder(
+    column: $table.revisionNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get payloadHash => $composableBuilder(
+    column: $table.payloadHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get policyVersion => $composableBuilder(
+    column: $table.policyVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<String> get reviewerDeviceId => $composableBuilder(
+    column: $table.reviewerDeviceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get emergencyOverride => $composableBuilder(
+    column: $table.emergencyOverride,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get consumedAt => $composableBuilder(
+    column: $table.consumedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get consumedTransactionId => $composableBuilder(
+    column: $table.consumedTransactionId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -53983,6 +57711,15 @@ class $$ApprovalRequestsTableTableManager
                 Value<String> policyLimit = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> reason = const Value.absent(),
+                Value<String?> transactionId = const Value.absent(),
+                Value<int> revisionNumber = const Value.absent(),
+                Value<String?> payloadHash = const Value.absent(),
+                Value<String?> policyVersion = const Value.absent(),
+                Value<DateTime?> expiresAt = const Value.absent(),
+                Value<String?> reviewerDeviceId = const Value.absent(),
+                Value<bool> emergencyOverride = const Value.absent(),
+                Value<DateTime?> consumedAt = const Value.absent(),
+                Value<String?> consumedTransactionId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> resolvedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -53999,6 +57736,15 @@ class $$ApprovalRequestsTableTableManager
                 policyLimit: policyLimit,
                 status: status,
                 reason: reason,
+                transactionId: transactionId,
+                revisionNumber: revisionNumber,
+                payloadHash: payloadHash,
+                policyVersion: policyVersion,
+                expiresAt: expiresAt,
+                reviewerDeviceId: reviewerDeviceId,
+                emergencyOverride: emergencyOverride,
+                consumedAt: consumedAt,
+                consumedTransactionId: consumedTransactionId,
                 createdAt: createdAt,
                 resolvedAt: resolvedAt,
                 rowid: rowid,
@@ -54017,6 +57763,15 @@ class $$ApprovalRequestsTableTableManager
                 required String policyLimit,
                 required String status,
                 Value<String?> reason = const Value.absent(),
+                Value<String?> transactionId = const Value.absent(),
+                Value<int> revisionNumber = const Value.absent(),
+                Value<String?> payloadHash = const Value.absent(),
+                Value<String?> policyVersion = const Value.absent(),
+                Value<DateTime?> expiresAt = const Value.absent(),
+                Value<String?> reviewerDeviceId = const Value.absent(),
+                Value<bool> emergencyOverride = const Value.absent(),
+                Value<DateTime?> consumedAt = const Value.absent(),
+                Value<String?> consumedTransactionId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime?> resolvedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -54033,6 +57788,15 @@ class $$ApprovalRequestsTableTableManager
                 policyLimit: policyLimit,
                 status: status,
                 reason: reason,
+                transactionId: transactionId,
+                revisionNumber: revisionNumber,
+                payloadHash: payloadHash,
+                policyVersion: policyVersion,
+                expiresAt: expiresAt,
+                reviewerDeviceId: reviewerDeviceId,
+                emergencyOverride: emergencyOverride,
+                consumedAt: consumedAt,
+                consumedTransactionId: consumedTransactionId,
                 createdAt: createdAt,
                 resolvedAt: resolvedAt,
                 rowid: rowid,
@@ -57304,10 +61068,11 @@ class $$StockCountsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (stockCountItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           StockCountEntry,
                           $StockCountsTable,
-                          StockCountItemEntry
+                          StockCountItemEntry,
+                          $StockCountItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$StockCountsTableReferences
@@ -57318,17 +61083,16 @@ class $$StockCountsTableTableManager
                                 table,
                                 p0,
                               ).stockCountItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.countId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'count_id',
                           typedResults: items,
                         ),
                       if (stockCountLocksRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           StockCountEntry,
                           $StockCountsTable,
-                          StockCountLockEntry
+                          StockCountLockEntry,
+                          $StockCountLocksTable
                         >(
                           currentTable: table,
                           referencedTable: $$StockCountsTableReferences
@@ -57339,10 +61103,8 @@ class $$StockCountsTableTableManager
                                 table,
                                 p0,
                               ).stockCountLocksRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.countId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'count_id',
                           typedResults: items,
                         ),
                     ];
@@ -59574,10 +63336,11 @@ class $$PaymentSchedulesTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (paymentScheduleItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           PaymentScheduleEntry,
                           $PaymentSchedulesTable,
-                          PaymentScheduleItemEntry
+                          PaymentScheduleItemEntry,
+                          $PaymentScheduleItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$PaymentSchedulesTableReferences
@@ -59588,10 +63351,8 @@ class $$PaymentSchedulesTableTableManager
                                 table,
                                 p0,
                               ).paymentScheduleItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.scheduleId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'schedule_id',
                           typedResults: items,
                         ),
                     ];
@@ -59995,10 +63756,11 @@ class $$PaymentScheduleItemsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (paymentAllocationsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           PaymentScheduleItemEntry,
                           $PaymentScheduleItemsTable,
-                          PaymentAllocationEntry
+                          PaymentAllocationEntry,
+                          $PaymentAllocationsTable
                         >(
                           currentTable: table,
                           referencedTable: $$PaymentScheduleItemsTableReferences
@@ -60009,10 +63771,8 @@ class $$PaymentScheduleItemsTableTableManager
                                 table,
                                 p0,
                               ).paymentAllocationsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.installmentId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'installment_id',
                           typedResults: items,
                         ),
                     ];
@@ -62030,12 +65790,18 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$MerchantsTableTableManager get merchants =>
       $$MerchantsTableTableManager(_db, _db.merchants);
+  $$MerchantSettingsTableTableManager get merchantSettings =>
+      $$MerchantSettingsTableTableManager(_db, _db.merchantSettings);
   $$BranchesTableTableManager get branches =>
       $$BranchesTableTableManager(_db, _db.branches);
   $$DevicesTableTableManager get devices =>
       $$DevicesTableTableManager(_db, _db.devices);
   $$UsersTableTableManager get users =>
       $$UsersTableTableManager(_db, _db.users);
+  $$UserBranchMembershipsTableTableManager get userBranchMemberships =>
+      $$UserBranchMembershipsTableTableManager(_db, _db.userBranchMemberships);
+  $$StaffPolicyOverridesTableTableManager get staffPolicyOverrides =>
+      $$StaffPolicyOverridesTableTableManager(_db, _db.staffPolicyOverrides);
   $$StaffPinAttemptsTableTableManager get staffPinAttempts =>
       $$StaffPinAttemptsTableTableManager(_db, _db.staffPinAttempts);
   $$AuditLogsTableTableManager get auditLogs =>

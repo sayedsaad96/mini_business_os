@@ -12,6 +12,9 @@ class Users extends Table {
   DateTimeColumn get disabledAt => dateTime().nullable()();
   /// Policy version the local session/overrides were resolved against.
   IntColumn get policyVersion => integer().withDefault(const Constant(1))();
+  /// True when a temporary PIN was issued and must be rotated before operating.
+  BoolColumn get mustChangePin => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get pinUpdatedAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   @override

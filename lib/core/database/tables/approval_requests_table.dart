@@ -11,8 +11,17 @@ class ApprovalRequests extends Table {
   TextColumn get targetEntityDescription => text()();
   TextColumn get requestedValue => text()();
   TextColumn get policyLimit => text()();
-  TextColumn get status => text()(); // approvedLocally, emergencyOverride, rejected, pending
+  TextColumn get status => text()(); // pending, approved, approvedLocally, rejected, expired, cancelled, consumed, emergencyOverride
   TextColumn get reason => text().nullable()();
+  TextColumn get transactionId => text().nullable()();
+  IntColumn get revisionNumber => integer().withDefault(const Constant(1))();
+  TextColumn get payloadHash => text().nullable()();
+  TextColumn get policyVersion => text().nullable()();
+  DateTimeColumn get expiresAt => dateTime().nullable()();
+  TextColumn get reviewerDeviceId => text().nullable()();
+  BoolColumn get emergencyOverride => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get consumedAt => dateTime().nullable()();
+  TextColumn get consumedTransactionId => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get resolvedAt => dateTime().nullable()();
 

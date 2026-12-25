@@ -17,6 +17,7 @@ class Products extends Table {
   IntColumn get purchaseCost => integer()(); // minor units
   IntColumn get minSellingPrice => integer().nullable()(); // minor units
   BoolColumn get trackStock => boolean().withDefault(const Constant(true))();
+  BoolColumn get isTaxable => boolean().withDefault(const Constant(true))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();

@@ -5,9 +5,12 @@ import '../time/business_time_zone.dart';
 import 'connection/connection.dart' as impl;
 import 'migrations/database_migration_exception.dart';
 import 'tables/merchants_table.dart';
+import 'tables/merchant_settings_table.dart';
 import 'tables/branches_table.dart';
 import 'tables/devices_table.dart';
 import 'tables/users_table.dart';
+import 'tables/user_branch_memberships_table.dart';
+import 'tables/staff_policy_overrides_table.dart';
 import 'tables/staff_pin_attempts_table.dart';
 import 'tables/audit_logs_table.dart';
 import 'tables/categories_table.dart';
@@ -52,9 +55,12 @@ part 'app_database.g.dart';
 @DriftDatabase(
   tables: [
     Merchants,
+    MerchantSettings,
     Branches,
     Devices,
     Users,
+    UserBranchMemberships,
+    StaffPolicyOverrides,
     StaffPinAttempts,
     AuditLogs,
     Categories,
@@ -105,7 +111,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 34;
+  int get schemaVersion => 37;
 
   String? _backupPath;
   String? _databasePath;
@@ -144,7 +150,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 33 || to != 34) {
+          if (currentVersion != from || from < 1 || from > 36 || to != 37) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -309,6 +315,61 @@ class AppDatabase extends _$AppDatabase {
             }
             await m.createTable(syncMeta);
           }
+          if (from < 35) {
+            await m.createTable(userBranchMemberships);
+            await m.createTable(staffPolicyOverrides);
+            if (legacyTables == null || legacyTables.contains('users')) {
+              await m.addColumn(users, users.mustChangePin);
+              await m.addColumn(users, users.pinUpdatedAt);
+            }
+            // Backfill explicit memberships only for non-null valid branches.
+            // A null branch_id NEVER grants implicit all-branch access.
+            await customStatement('''
+              INSERT OR IGNORE INTO user_branch_memberships (user_id, merchant_id, branch_id, created_at)
+              SELECT u.id, u.merchant_id, u.branch_id, u.created_at
+              FROM users u
+              JOIN branches b ON b.id = u.branch_id AND b.merchant_id = u.merchant_id
+              WHERE u.branch_id IS NOT NULL
+            ''');
+          }
+          if (from < 36) {
+            if (legacyTables == null ||
+                legacyTables.contains('approval_requests')) {
+              await m.addColumn(
+                approvalRequests,
+                approvalRequests.transactionId,
+              );
+              await m.addColumn(
+                approvalRequests,
+                approvalRequests.revisionNumber,
+              );
+              await m.addColumn(approvalRequests, approvalRequests.payloadHash);
+              await m.addColumn(
+                approvalRequests,
+                approvalRequests.policyVersion,
+              );
+              await m.addColumn(approvalRequests, approvalRequests.expiresAt);
+              await m.addColumn(
+                approvalRequests,
+                approvalRequests.reviewerDeviceId,
+              );
+              await m.addColumn(
+                approvalRequests,
+                approvalRequests.emergencyOverride,
+              );
+              await m.addColumn(approvalRequests, approvalRequests.consumedAt);
+              await m.addColumn(
+                approvalRequests,
+                approvalRequests.consumedTransactionId,
+              );
+            }
+          }
+          if (from < 37) {
+            await m.createTable(merchantSettings);
+            if (legacyTables == null || legacyTables.contains('products')) {
+              await m.addColumn(products, products.isTaxable);
+            }
+          }
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -317,7 +378,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 34');
+          await customStatement('PRAGMA user_version = 37');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -583,6 +644,11 @@ class AppDatabase extends _$AppDatabase {
       },
       if (version < 33) 'sync_pull_cursors',
       if (version < 34) 'sync_meta',
+      if (version < 35) ...{
+        'user_branch_memberships',
+        'staff_policy_overrides',
+      },
+      if (version < 37) 'merchant_settings',
     };
     final names =
         rows.map((row) => row.read<String>('name')).toSet()
@@ -611,6 +677,9 @@ class AppDatabase extends _$AppDatabase {
         includeV22: version >= 22,
         includeV32: version >= 32,
         includeV34: version >= 34,
+        includeV35: version >= 35,
+        includeV36: version >= 36,
+        includeV37: version >= 37,
       );
     }
   }
@@ -703,11 +772,30 @@ class AppDatabase extends _$AppDatabase {
     bool includeV22 = false,
     bool includeV32 = false,
     bool includeV34 = false,
+    bool includeV35 = false,
+    bool includeV36 = false,
+    bool includeV37 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
       if (!includeV32 && name == 'branches') 'business_time_zone',
+      if (!includeV37 && name == 'products') 'is_taxable',
       if (!includeV34 && name == 'users') ...{'disabled_at', 'policy_version'},
+      if (!includeV35 && name == 'users') ...{
+        'must_change_pin',
+        'pin_updated_at',
+      },
+      if (!includeV36 && name == 'approval_requests') ...{
+        'transaction_id',
+        'revision_number',
+        'payload_hash',
+        'policy_version',
+        'expires_at',
+        'reviewer_device_id',
+        'emergency_override',
+        'consumed_at',
+        'consumed_transaction_id',
+      },
       if (!includeV34 && name == 'sync_outbox') ...{
         'actor_id',
         'revocation_window',
