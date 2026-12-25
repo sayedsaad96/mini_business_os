@@ -1,0 +1,157 @@
+import 'package:equatable/equatable.dart';
+
+import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+
+class StockMovementSummary extends Equatable {
+  const StockMovementSummary({
+    required this.movementType,
+    required this.count,
+    required this.totalQuantity,
+    required this.totalValue,
+  });
+
+  final String movementType;
+  final int count;
+  final Quantity totalQuantity;
+  final Money totalValue;
+
+  String get arabicLabel => switch (movementType) {
+    'sale' => 'مبيعات',
+    'purchase' => 'مشتريات',
+    'sale_return' => 'مرتجع مبيعات',
+    'purchase_return' => 'مرتجع مشتريات',
+    'opening' => 'رصيد افتتاحي',
+    'adjustment' => 'تسوية مخزون',
+    'damaged' || 'damage' => 'تالف',
+    'stock_count' => 'جرد فعلي',
+    'cancellation' => 'إلغاء فاتورة',
+    _ => movementType,
+  };
+
+  @override
+  List<Object?> get props => [movementType, count, totalQuantity, totalValue];
+}
+
+class AccountBalanceSnapshot extends Equatable {
+  const AccountBalanceSnapshot({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.balance,
+  });
+
+  final String id;
+  final String name;
+  final String type;
+  final Money balance;
+
+  String get arabicType => switch (type) {
+    'cash' => 'نقدية / درج',
+    'bank' => 'حساب بنكي',
+    'wallet' => 'محفظة إلكترونية',
+    'instapay' => 'إنستاباي',
+    _ => type,
+  };
+
+  @override
+  List<Object?> get props => [id, name, type, balance];
+}
+
+class ChequeStatusSummary extends Equatable {
+  const ChequeStatusSummary({
+    required this.status,
+    required this.count,
+    required this.totalAmount,
+  });
+
+  final String status;
+  final int count;
+  final Money totalAmount;
+
+  String get arabicStatus => switch (status) {
+    'pending' => 'قيد الانتظار',
+    'cleared' => 'تم الصرف / التحصيل',
+    'reversed' => 'مرتجع / معكوس',
+    'cancelled' => 'ملغى',
+    _ => status,
+  };
+
+  @override
+  List<Object?> get props => [status, count, totalAmount];
+}
+
+class OperationsActivityReport extends Equatable {
+  const OperationsActivityReport({
+    required this.startDate,
+    required this.endDate,
+    this.businessTimeZoneId,
+    required this.stockMovements,
+    required this.stockCountsCount,
+    required this.damagedCount,
+    required this.adjustmentsCount,
+    required this.accounts,
+    required this.cheques,
+    required this.openShiftsCount,
+    required this.closedShiftsCount,
+    required this.totalShiftVariance,
+    required this.pendingApprovalsCount,
+    required this.approvedApprovalsCount,
+    required this.rejectedApprovalsCount,
+  });
+
+  factory OperationsActivityReport.empty({
+    required DateTime startDate,
+    required DateTime endDate,
+  }) => OperationsActivityReport(
+    startDate: startDate,
+    endDate: endDate,
+    stockMovements: const [],
+    stockCountsCount: 0,
+    damagedCount: 0,
+    adjustmentsCount: 0,
+    accounts: const [],
+    cheques: const [],
+    openShiftsCount: 0,
+    closedShiftsCount: 0,
+    totalShiftVariance: Money.zero(),
+    pendingApprovalsCount: 0,
+    approvedApprovalsCount: 0,
+    rejectedApprovalsCount: 0,
+  );
+
+  final DateTime startDate;
+  final DateTime endDate;
+  final String? businessTimeZoneId;
+  final List<StockMovementSummary> stockMovements;
+  final int stockCountsCount;
+  final int damagedCount;
+  final int adjustmentsCount;
+  final List<AccountBalanceSnapshot> accounts;
+  final List<ChequeStatusSummary> cheques;
+  final int openShiftsCount;
+  final int closedShiftsCount;
+  final Money totalShiftVariance;
+  final int pendingApprovalsCount;
+  final int approvedApprovalsCount;
+  final int rejectedApprovalsCount;
+
+  @override
+  List<Object?> get props => [
+    startDate,
+    endDate,
+    businessTimeZoneId,
+    stockMovements,
+    stockCountsCount,
+    damagedCount,
+    adjustmentsCount,
+    accounts,
+    cheques,
+    openShiftsCount,
+    closedShiftsCount,
+    totalShiftVariance,
+    pendingApprovalsCount,
+    approvedApprovalsCount,
+    rejectedApprovalsCount,
+  ];
+}

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -16,6 +17,7 @@ import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../sync/domain/repositories/sync_repository.dart';
 import '../../data/services/backup_file_codec.dart';
 import '../../domain/repositories/backup_repository.dart';
 import '../../domain/models/backup_manifest.dart';
@@ -239,6 +241,31 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
             onPressed: () => Navigator.of(dialogCtx).pop(),
             child: const Text('إلغاء'),
           ),
+          OutlinedButton.icon(
+            key: const Key('pick_backup_file_button'),
+            onPressed: () async {
+              final picked = await openFile(
+                acceptedTypeGroups: const [
+                  XTypeGroup(
+                    label: 'MBOS Backup',
+                    extensions: ['mbos', 'json'],
+                  ),
+                ],
+              );
+              if (picked == null || !dialogCtx.mounted) return;
+              Navigator.of(dialogCtx).pop();
+              final passphrase = await _askPassphrase(create: false);
+              if (!context.mounted || passphrase == null) return;
+              await context.read<BackupCubit>().inspectBackupFile(
+                File(picked.path),
+                currentMerchantId: _merchantId ?? 'm-default',
+                currentBranchId: _branchId,
+                passphrase: passphrase.isEmpty ? null : passphrase,
+              );
+            },
+            icon: const Icon(AppIcons.import, size: 18),
+            label: const Text('اختيار ملف'),
+          ),
           FilledButton.icon(
             onPressed: () async {
               final input = textController.text.trim();
@@ -355,6 +382,10 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                   children: [
                     // Security Banner
                     _buildSecurityStatusCard(context, state),
+                    if (state.restoreReconciliationPending) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _buildReconciliationBanner(context),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
 
                     // Action Buttons
@@ -440,6 +471,68 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
         );
       }
     }
+  }
+
+  Widget _buildReconciliationBanner(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    return AppCard(
+      key: const Key('restore_reconciliation_banner'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(AppIcons.warning, color: semantic.warning),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'وضع القراءة والتصدير فقط — بانتظار المصالحة السحابية',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: semantic.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'تمت استعادة نسخة احتياطية لهذا الفرع السحابي. يمكنك الاطلاع على البيانات وتصدير التقارير، ولن تُفتح العمليات الجديدة إلا بعد الاتصال بالخادم وإتمام المصالحة.',
+            style: TextStyle(fontSize: 13, color: semantic.textSecondary),
+          ),
+          if (getIt.isRegistered<SyncRepository>() && _merchantId != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.icon(
+                key: const Key('reconcile_restored_branch_button'),
+                onPressed: () async {
+                  final result = await getIt<SyncRepository>().syncAll(
+                    merchantId: _merchantId!,
+                    branchId: _branchId,
+                    force: true,
+                  );
+                  if (!context.mounted) return;
+                  await context.read<BackupCubit>().loadBackupsHistory(
+                    _merchantId!,
+                  );
+                  if (!context.mounted) return;
+                  showAppSnackBar(
+                    context,
+                    result.errorMessage ?? 'تمت المصالحة السحابية بنجاح.',
+                    type: result.errorMessage == null
+                        ? AppSnackBarType.success
+                        : AppSnackBarType.warning,
+                  );
+                },
+                icon: const Icon(AppIcons.refresh, size: 18),
+                label: const Text('بدء المصالحة السحابية الآن'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Widget _buildSecurityStatusCard(BuildContext context, BackupState state) {

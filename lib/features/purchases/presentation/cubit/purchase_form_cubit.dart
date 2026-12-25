@@ -12,6 +12,8 @@ import '../../../products/domain/models/product.dart';
 import '../../../products/domain/models/unit.dart';
 import '../../../products/domain/repositories/product_repository.dart';
 import '../../../sales/domain/models/sale_payment.dart';
+import '../../../settings/domain/models/merchant_settings.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../domain/models/purchase_cart.dart';
 import '../../domain/models/purchase_invoice.dart';
 import '../../domain/models/purchase_item.dart';
@@ -24,6 +26,8 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   final ProductRepository _productRepo;
   final PartyRepository _partyRepo;
   final ActivationRepository? _activationRepository;
+  final SettingsRepository? _settingsRepository;
+  MerchantSettingsModel? _settings;
   String? _merchantId;
   String? _branchId;
   ({Object key, String id, DateTime createdAt, List<String> itemIds, String paymentId})? _submission;
@@ -34,6 +38,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     required ProductRepository productRepository,
     required PartyRepository partyRepository,
     this._activationRepository,
+    this._settingsRepository,
   }) : _purchaseRepo = purchaseRepository,
        _productRepo = productRepository,
        _partyRepo = partyRepository,
@@ -68,6 +73,19 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
           drawers.where((a) => a.isDefault).firstOrNull ??
           drawers.firstOrNull ??
           accounts.firstOrNull;
+
+      MerchantSettingsModel? settings;
+      if (_settingsRepository != null) {
+        try {
+          settings = await _settingsRepository.getSettings(
+            merchantId,
+            branchId: branchId,
+          );
+        } catch (_) {
+          settings = null;
+        }
+      }
+      _settings = settings;
 
       emit(state.copyWith(
         status: PurchaseFormStatus.ready,
@@ -115,7 +133,11 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   }
 
   void setPaymentTerms(PurchasePaymentTerms terms, {DateTime? dueDate}) {
-    final updatedCart = state.cart.setPaymentTerms(terms, dueDate: dueDate);
+    final resolvedDueDate = dueDate ?? terms.defaultDueDateFrom(DateTime.now());
+    final updatedCart = state.cart.setPaymentTerms(
+      terms,
+      dueDate: resolvedDueDate,
+    );
     emit(state.copyWith(cart: updatedCart));
   }
 
@@ -127,12 +149,16 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     int baseUnitMultiplier = 1,
   }) {
     final effectiveUnit = unit ?? product.baseUnit;
+    final defaultTaxRule = _settings?.defaultTaxRuleForProduct(
+      isTaxable: product.isTaxable,
+    );
     final updatedCart = state.cart.addItem(
       product: product,
       unit: effectiveUnit,
       quantity: quantity,
       customCost: customCost,
       baseUnitMultiplier: baseUnitMultiplier,
+      taxRule: defaultTaxRule,
     );
     emit(state.copyWith(cart: updatedCart));
   }

@@ -309,6 +309,11 @@ class SaleRepositoryImpl implements SaleRepository {
     }
 
     // 4. Process payments & update drawer (money accounts)
+    if (checkoutPayments.any((p) => p.paymentMethod == PaymentMethod.cheque)) {
+      throw ArgumentError(
+        'لا يمكن تسجيل الشيك كتحصيل نقدي فوري؛ سجّله كشيك معلق حتى تحصيله',
+      );
+    }
     for (final payment in checkoutPayments) {
       if (payment.amount > Money.zero()) {
         await _db
@@ -708,6 +713,40 @@ class SaleRepositoryImpl implements SaleRepository {
           ? null
           : Money(entry.lineNetAmount!),
       createdAt: entry.createdAt,
+    );
+  }
+
+  @override
+  Future<CustomerLastPrice?> getLastCustomerUnitPrice({
+    required String merchantId,
+    required String branchId,
+    required String customerId,
+    required String productId,
+    required String unitId,
+  }) async {
+    final sales = _db.sales;
+    final items = _db.saleItems;
+    final row = await (_db.select(items).join([
+          innerJoin(sales, sales.id.equalsExp(items.saleId)),
+        ])
+          ..where(
+            sales.merchantId.equals(merchantId) &
+                sales.branchId.equals(branchId) &
+                sales.customerId.equals(customerId) &
+                sales.status.equals('cancelled').not() &
+                items.productId.equals(productId) &
+                items.unitId.equals(unitId),
+          )
+          ..orderBy([OrderingTerm.desc(sales.createdAt)])
+          ..limit(1))
+        .getSingleOrNull();
+    if (row == null) return null;
+    final sale = row.readTable(sales);
+    final item = row.readTable(items);
+    return CustomerLastPrice(
+      unitPrice: Money(item.unitPrice),
+      soldAt: sale.createdAt,
+      invoiceNumber: sale.invoiceNumber,
     );
   }
 

@@ -7,6 +7,8 @@ import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/documents/business_document_service.dart';
+import '../../../../core/files/export_destination.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_snack_bar.dart';
@@ -22,6 +24,7 @@ import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
 import '../../../auth/presentation/cubit/staff_auth_state.dart';
 import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../domain/models/purchase_invoice.dart';
 import '../../domain/models/purchase_item.dart';
 import '../../domain/models/purchase_payment.dart';
@@ -114,17 +117,91 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
     return _buildPurchase();
   }
 
+  Future<void> _exportPurchasePdf(
+    PurchaseInvoice purchase,
+    List<PurchaseItem> items,
+  ) async {
+    try {
+      var businessName = 'Mini Business OS';
+      String? branchName;
+      String? taxNumber;
+      if (getIt.isRegistered<SettingsRepository>()) {
+        try {
+          final settings = await getIt<SettingsRepository>().getSettings(
+            purchase.merchantId,
+            branchId: purchase.branchId,
+          );
+          businessName = settings.businessName;
+          branchName = settings.branchName;
+          taxNumber = settings.taxNumber;
+        } catch (_) {
+          // Keep default header when settings are unavailable.
+        }
+      }
+      final service = getIt.isRegistered<BusinessDocumentService>()
+          ? getIt<BusinessDocumentService>()
+          : const BusinessDocumentService();
+      final destination = getIt.isRegistered<ExportDestination>()
+          ? getIt<ExportDestination>()
+          : const ExportDestination();
+      final snapshot = service.purchaseSnapshot(
+        purchase: purchase,
+        items: items,
+        businessName: businessName,
+        branchName: branchName,
+        taxNumber: taxNumber,
+      );
+      final bytes = await service.buildPdf(
+        snapshot,
+        format: DocumentPaperFormat.a4,
+      );
+      final result = await destination.deliver(
+        name: '${purchase.invoiceNumber}.pdf',
+        mimeType: 'application/pdf',
+        bytes: bytes,
+      );
+      if (!mounted || result == ExportResult.cancelled) return;
+      showAppSnackBar(
+        context,
+        result == ExportResult.saved
+            ? 'تم حفظ فاتورة المشتريات PDF بنجاح'
+            : 'تم تجهيز ملف PDF للمشاركة',
+        type: AppSnackBarType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'تعذر تصدير PDF: $e',
+        type: AppSnackBarType.error,
+      );
+    }
+  }
+
   Widget _buildPurchase() {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('تفاصيل فاتورة المشتريات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-      ),
-      body: BlocBuilder<PurchasesCubit, PurchasesState>(
-        builder: (context, state) {
-          return AppSwitcher(
-            child: state.status == PurchasesStatus.loading && state.selectedPurchase == null
+    return BlocBuilder<PurchasesCubit, PurchasesState>(
+      builder: (context, state) {
+        final purchase = state.selectedPurchase;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('تفاصيل فاتورة المشتريات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            actions: [
+              if (purchase != null)
+                IconButton(
+                  key: const Key('purchase-export-pdf-button'),
+                  tooltip: 'تصدير/مشاركة PDF (A4)',
+                  icon: const Icon(AppIcons.share),
+                  onPressed: () => _exportPurchasePdf(
+                    purchase,
+                    state.selectedPurchaseItems,
+                  ),
+                ),
+            ],
+          ),
+          body: AppSwitcher(
+            child: state.status == PurchasesStatus.loading && purchase == null
                 ? const LoadingView(items: 6, key: ValueKey('purchase-detail-loading'))
-                : state.selectedPurchase == null
+                : purchase == null
                     ? KeyedSubtree(
                         key: const ValueKey('purchase-detail-missing'),
                         child: const EmptyStateView(
@@ -133,12 +210,12 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                         ),
                       )
                     : KeyedSubtree(
-                        key: ValueKey('purchase-detail-content-${state.selectedPurchase!.id}'),
+                        key: ValueKey('purchase-detail-content-${purchase.id}'),
                         child: _buildContent(context, state),
                       ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 

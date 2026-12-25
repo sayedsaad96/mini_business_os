@@ -10,7 +10,9 @@ import 'package:mini_business_os/features/auth/data/repositories/staff_repositor
 import 'package:mini_business_os/features/auth/data/services/staff_auth_service_impl.dart';
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/owner/data/repositories/owner_remote_repository_impl.dart';
+import 'package:mini_business_os/features/owner/domain/models/data_freshness.dart';
 import 'package:mini_business_os/features/owner/domain/models/decision_item.dart';
+import 'package:mini_business_os/features/owner/domain/services/owner_cloud_client.dart';
 import 'package:mini_business_os/features/reports/data/repositories/report_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/repositories/sync_repository_impl.dart';
 import 'package:mini_business_os/features/sync/data/services/connectivity_service.dart';
@@ -464,7 +466,7 @@ void main() {
       final outboxEvents = await syncRepo.watchOutboxEvents(merchantId).first;
       expect(outboxEvents.length, equals(1));
       final event = outboxEvents.first;
-      expect(event.entityType, equals('approval_action'));
+      expect(event.entityType, equals('decision_resolution'));
       expect(event.entityId, equals(reqId));
       expect(event.operation, equals('insert'));
 
@@ -519,5 +521,151 @@ void main() {
       expect(request.approvedByUserId, ownerId);
       expect(await db.select(db.postingApprovals).get(), isEmpty);
     });
+
+    test('pulse computes real expected drawer cash excluding pending cheques and merges server freshness', () async {
+      final now = DateTime.now();
+      await (db.update(db.cashShifts)
+            ..where((s) => s.branchId.equals(branch1Id)))
+          .write(CashShiftsCompanion(openedAt: Value(now.subtract(const Duration(minutes: 5)))));
+      final duringShift = now.subtract(const Duration(minutes: 2));
+      await db.into(db.moneyAccounts).insert(
+        MoneyAccountsCompanion.insert(
+          id: 'cash-b1',
+          merchantId: merchantId,
+          branchId: Value(branch1Id),
+          name: 'درج 1',
+          type: 'cash',
+          isDefault: const Value(true),
+        ),
+      );
+      await db.into(db.moneyAccounts).insert(
+        MoneyAccountsCompanion.insert(
+          id: 'bank-b1',
+          merchantId: merchantId,
+          branchId: Value(branch1Id),
+          name: 'بنك 1',
+          type: 'bank',
+        ),
+      );
+      // Cash sale payment (+400), expense (-150), transfer out of drawer (-100),
+      // and a pending bank cheque (+900) that must NOT enter expected drawer cash.
+      await db.into(db.payments).insert(
+        PaymentsCompanion.insert(
+          id: 'pay-cash-1',
+          merchantId: merchantId,
+          branchId: branch1Id,
+          saleId: 'sale-cash-1',
+          moneyAccountId: 'cash-b1',
+          paymentMethod: 'cash',
+          amount: 40000,
+          createdAt: Value(duringShift),
+        ),
+      );
+      await db.into(db.expenses).insert(
+        ExpensesCompanion.insert(
+          id: 'exp-cash-1',
+          merchantId: merchantId,
+          branchId: branch1Id,
+          moneyAccountId: 'cash-b1',
+          categoryId: 'misc',
+          categoryName: 'متنوع',
+          amount: 15000,
+          paymentMethod: const Value('cash'),
+          expenseDate: duringShift,
+        ),
+      );
+      await db.into(db.moneyTransfers).insert(
+        MoneyTransfersCompanion.insert(
+          id: 'tr-1',
+          merchantId: merchantId,
+          branchId: branch1Id,
+          fromAccountId: 'cash-b1',
+          toAccountId: 'bank-b1',
+          amount: 10000,
+          createdAt: Value(duringShift),
+        ),
+      );
+      await db.into(db.paymentCheques).insert(
+        PaymentChequesCompanion.insert(
+          id: 'chq-pending',
+          merchantId: merchantId,
+          branchId: branch1Id,
+          partyType: 'customer',
+          partyId: customer1Id,
+          accountId: 'bank-b1',
+          currency: 'EGP',
+          amount: 90000,
+          chequeNumber: 'CHK-1',
+          requestHash: 'rh-1',
+          status: 'pending',
+          registeredAt: duringShift,
+        ),
+      );
+
+      final serverTime = DateTime.utc(2026, 12, 25, 12);
+      final fakeCloud = _FakeOwnerCloudClient(
+        OwnerCloudPulse(
+          merchantId: merchantId,
+          serverTime: serverTime,
+          branches: [
+            OwnerCloudBranchFreshness(
+              branchId: branch1Id,
+              branchName: 'فرع المعادي',
+              businessTimeZone: 'Africa/Cairo',
+              lastAckAt: serverTime.subtract(const Duration(minutes: 2)),
+              lastSequence: 12,
+              pendingApprovalsCount: 1,
+              serverTime: serverTime,
+            ),
+            OwnerCloudBranchFreshness(
+              branchId: branch2Id,
+              branchName: 'فرع مدينة نصر',
+              businessTimeZone: 'Africa/Cairo',
+              lastAckAt: serverTime.subtract(const Duration(minutes: 45)),
+              lastSequence: 4,
+              pendingApprovalsCount: 0,
+              serverTime: serverTime,
+            ),
+          ],
+        ),
+      );
+      final cloudRepo = OwnerRemoteRepositoryImpl(
+        db: db,
+        staffAuth: staffAuthService,
+        syncRepo: syncRepo,
+        reports: ReportRepositoryImpl(db),
+        cloudClient: fakeCloud,
+      );
+
+      final metrics = await cloudRepo.getPulseMetrics(merchantId);
+      // Opening 1000 + cash sale 400 - expense 150 - transfer 100 = 1150 EGP.
+      expect(metrics.totalCashInDrawers, 115000);
+      expect(metrics.freshness.state, DataFreshnessState.stale);
+      expect(metrics.hasStaleOrIncompleteBranches, isTrue);
+      expect(metrics.staleBranchNames, ['فرع مدينة نصر']);
+      final b1 = metrics.branchSummaries.firstWhere((b) => b.branchId == branch1Id);
+      final b2 = metrics.branchSummaries.firstWhere((b) => b.branchId == branch2Id);
+      expect(b1.expectedDrawerCash, 115000);
+      expect(b1.freshness.state, DataFreshnessState.live);
+      expect(b1.pendingApprovalsCount, 1);
+      expect(b2.freshness.state, DataFreshnessState.stale);
+    });
   });
+}
+
+class _FakeOwnerCloudClient implements OwnerCloudClient {
+  _FakeOwnerCloudClient(this._pulse);
+  final OwnerCloudPulse _pulse;
+
+  @override
+  bool get supportsOwnerDecisions => false;
+
+  @override
+  bool get supportsOwnerPulse => true;
+
+  @override
+  Future<OwnerCloudPulse?> fetchOwnerPulse({String? branchId}) async => _pulse;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -32,8 +32,22 @@ abstract class BackupRepository {
     required String passphrase,
   });
 
-  /// Atomically restores all database tables from a valid backup package
-  Future<void> restoreFromPackage(BackupPackage package);
+  /// Atomically restores all database tables from a valid backup package.
+  ///
+  /// When [requireCloudReconciliation] is omitted, cloud-linked branches are
+  /// detected automatically and locked to read/export-only mode until online
+  /// cloud reconciliation completes.
+  Future<void> restoreFromPackage(
+    BackupPackage package, {
+    bool? requireCloudReconciliation,
+  });
+
+  /// Returns true when a restored cloud-linked branch still awaits online
+  /// reconciliation before new operational postings may resume.
+  Future<bool> isRestoreReconciliationPending();
+
+  /// Streams whether a restored cloud-linked branch awaits reconciliation.
+  Stream<bool> watchRestoreReconciliationPending();
 
   /// Returns a list of local backup manifests stored on this device
   Future<List<BackupManifest>> getLocalBackupsHistory(String merchantId);

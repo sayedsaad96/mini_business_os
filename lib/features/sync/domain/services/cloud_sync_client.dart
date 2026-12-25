@@ -1,3 +1,4 @@
+import '../models/branch_watermark.dart';
 import '../models/device_sync_status.dart';
 import '../models/licence_refresh_result.dart';
 import '../models/sync_delta.dart';
@@ -45,6 +46,12 @@ abstract interface class DeviceStatusClient {
 /// retired writer epoch. Active writers must keep using [CloudSyncClient].
 abstract interface class RecoveryTransport {
   Future<SyncPushResult> pushRecoveryEvents(List<SyncEvent> events);
+}
+
+/// Optional capability: fetch the branch and device watermark used to
+/// reconcile a cloud-linked branch after restoring a local backup.
+abstract interface class WatermarkClient {
+  Future<BranchWatermark?> fetchBranchWatermark();
 }
 
 /// Optional capability: one delta page at a time so the cursor advances only

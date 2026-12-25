@@ -50,6 +50,8 @@ class BackupSerializer {
     // 2. Query all tables in logical order
     await collect(_db.merchants, 'merchants',
         _db.select(_db.merchants)..where((t) => t.id.equals(merchantId)));
+    await collect(_db.merchantSettings, 'merchantSettings',
+        _db.select(_db.merchantSettings)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.branches, 'branches',
         _db.select(_db.branches)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.devices, 'devices',
@@ -59,6 +61,10 @@ class BackupSerializer {
     for (final user in data['users']!) {
       user.remove('pinHash');
     }
+    await collect(_db.userBranchMemberships, 'userBranchMemberships',
+        _db.select(_db.userBranchMemberships)..where((t) => t.merchantId.equals(merchantId)));
+    await collect(_db.staffPolicyOverrides, 'staffPolicyOverrides',
+        _db.select(_db.staffPolicyOverrides)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.categories, 'categories',
         _db.select(_db.categories)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.units, 'units',
@@ -196,7 +202,30 @@ class BackupSerializer {
     data.addAll(journal);
     entityCounts.addAll(journal.map((table, rows) => MapEntry(table, rows.length)));
 
-    // 3. Compute Checksum
+    // 3. Compute Checksum & capture watermark metadata when available.
+    final activeDevices = (data['devices'] ?? const [])
+        .where((row) => row['isActive'] == true)
+        .toList();
+    final activeDeviceId = activeDevices.length == 1
+        ? activeDevices.single['id'] as String?
+        : null;
+    int? writerEpoch;
+    int? lastDeviceSequence;
+    if (activeDeviceId != null) {
+      final matchingSequences = (journal['postingDeviceSequences'] ?? const [])
+          .where((row) => row['deviceId'] == activeDeviceId)
+          .toList();
+      if (matchingSequences.isNotEmpty) {
+        matchingSequences.sort(
+          (a, b) => ((b['writerEpoch'] as num?)?.toInt() ?? 0).compareTo(
+            (a['writerEpoch'] as num?)?.toInt() ?? 0,
+          ),
+        );
+        final latest = matchingSequences.first;
+        writerEpoch = (latest['writerEpoch'] as num?)?.toInt();
+        lastDeviceSequence = (latest['lastSequence'] as num?)?.toInt();
+      }
+    }
     final checksum = BackupPackage.computeChecksum(data);
 
     final manifest = BackupManifest(
@@ -208,6 +237,9 @@ class BackupSerializer {
       schemaVersion: BackupManifest.currentSchemaVersion,
       checksum: checksum,
       entityCounts: entityCounts,
+      deviceId: activeDeviceId,
+      writerEpoch: writerEpoch,
+      lastDeviceSequence: lastDeviceSequence,
     );
 
     return BackupPackage(manifest: manifest, data: data);

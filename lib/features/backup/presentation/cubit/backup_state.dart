@@ -24,6 +24,7 @@ class BackupState extends Equatable {
   final DateTime? lastBackupDate;
   final String? safetySnapshotPath;
   final String? lastSavedFilePath;
+  final bool restoreReconciliationPending;
 
   const BackupState({
     required this.status,
@@ -35,6 +36,7 @@ class BackupState extends Equatable {
     this.lastBackupDate,
     this.safetySnapshotPath,
     this.lastSavedFilePath,
+    this.restoreReconciliationPending = false,
   });
 
   factory BackupState.initial() {
@@ -54,6 +56,7 @@ class BackupState extends Equatable {
     DateTime? lastBackupDate,
     String? safetySnapshotPath,
     String? lastSavedFilePath,
+    bool? restoreReconciliationPending,
     bool clearActive = false,
   }) {
     return BackupState(
@@ -66,6 +69,8 @@ class BackupState extends Equatable {
       lastBackupDate: lastBackupDate ?? this.lastBackupDate,
       safetySnapshotPath: safetySnapshotPath ?? this.safetySnapshotPath,
       lastSavedFilePath: lastSavedFilePath ?? this.lastSavedFilePath,
+      restoreReconciliationPending:
+          restoreReconciliationPending ?? this.restoreReconciliationPending,
     );
   }
 
@@ -80,5 +85,6 @@ class BackupState extends Equatable {
         lastBackupDate,
         safetySnapshotPath,
         lastSavedFilePath,
+        restoreReconciliationPending,
       ];
 }

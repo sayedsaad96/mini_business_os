@@ -1,9 +1,12 @@
 import 'package:get_it/get_it.dart';
 
+import '../../app/locale_cubit.dart';
 import '../../app/theme_cubit.dart';
 import '../config/licence_config.dart';
 import '../config/server_config.dart';
 import '../database/app_database.dart';
+import '../documents/business_document_service.dart';
+import '../files/export_destination.dart';
 import '../../features/activation/data/services/device_licence_store_impl.dart';
 import '../../features/activation/data/services/http_activation_client.dart';
 import '../../features/activation/domain/models/device_licence.dart';
@@ -28,6 +31,7 @@ import '../../features/parties/presentation/cubit/parties_cubit.dart';
 
 import '../../features/sales/data/repositories/sale_repository_impl.dart';
 import '../../features/sales/domain/repositories/sale_repository.dart';
+import '../../features/sales/domain/services/barcode_scanner_service.dart';
 import '../../features/sales/presentation/cubit/pos_cubit.dart';
 import '../../features/sales/presentation/cubit/sales_cubit.dart';
 
@@ -57,6 +61,7 @@ import '../../features/auth/domain/repositories/staff_repository.dart';
 import '../../features/auth/domain/repositories/policy_repository.dart';
 import '../../features/auth/domain/repositories/approval_repository.dart';
 import '../../features/auth/domain/services/staff_auth_service.dart';
+import '../../features/auth/domain/services/staff_access_authorizer.dart';
 import '../../features/auth/domain/services/approval_service.dart';
 import '../../features/auth/data/repositories/staff_repository_impl.dart';
 import '../../features/auth/data/repositories/policy_repository_impl.dart';
@@ -83,7 +88,10 @@ import '../../features/sync/data/services/server_cloud_sync_client.dart';
 import '../../features/sync/domain/repositories/sync_repository.dart';
 import '../../features/sync/data/repositories/sync_repository_impl.dart';
 import '../../features/sync/presentation/cubit/sync_cubit.dart';
+import '../../features/settings/domain/repositories/settings_repository.dart';
+import '../../features/settings/data/repositories/settings_repository_impl.dart';
 import '../../features/owner/domain/repositories/owner_remote_repository.dart';
+import '../../features/owner/domain/services/owner_cloud_client.dart';
 import '../../features/owner/data/repositories/owner_remote_repository_impl.dart';
 import '../../features/owner/presentation/cubit/owner_pulse_cubit.dart';
 import '../../features/owner/presentation/cubit/decision_inbox_cubit.dart';
@@ -102,11 +110,32 @@ Future<void> setupInjection({
   if (getIt.isRegistered<ThemeCubit>()) {
     await getIt.unregister<ThemeCubit>();
   }
+  if (getIt.isRegistered<LocaleCubit>()) {
+    await getIt.unregister<LocaleCubit>();
+  }
   if (getIt.isRegistered<DecisionInboxCubit>()) {
     await getIt.unregister<DecisionInboxCubit>();
   }
+  if (getIt.isRegistered<SettingsRepository>()) {
+    await getIt.unregister<SettingsRepository>();
+  }
+  if (getIt.isRegistered<BusinessDocumentService>()) {
+    await getIt.unregister<BusinessDocumentService>();
+  }
+  if (getIt.isRegistered<ReceiptPrinterService>()) {
+    await getIt.unregister<ReceiptPrinterService>();
+  }
+  if (getIt.isRegistered<BarcodeScannerService>()) {
+    await getIt.unregister<BarcodeScannerService>();
+  }
+  if (getIt.isRegistered<ExportDestination>()) {
+    await getIt.unregister<ExportDestination>();
+  }
   if (getIt.isRegistered<OwnerRemoteRepository>()) {
     await getIt.unregister<OwnerRemoteRepository>();
+  }
+  if (getIt.isRegistered<OwnerCloudClient>()) {
+    await getIt.unregister<OwnerCloudClient>();
   }
   if (getIt.isRegistered<SyncCubit>()) {
     await getIt.unregister<SyncCubit>();
@@ -158,6 +187,9 @@ Future<void> setupInjection({
   }
   if (getIt.isRegistered<StaffAuthService>()) {
     await getIt.unregister<StaffAuthService>();
+  }
+  if (getIt.isRegistered<StaffAccessAuthorizer>()) {
+    await getIt.unregister<StaffAccessAuthorizer>();
   }
   if (getIt.isRegistered<ApprovalRepository>()) {
     await getIt.unregister<ApprovalRepository>();
@@ -284,9 +316,12 @@ Future<void> setupInjection({
           defaultKeyId: configuredLicenceDefaultKeyId(),
         );
 
-  // App appearance (theme mode persisted on device)
+  // App appearance (theme mode and language persisted on device)
   getIt.registerLazySingleton<ThemeCubit>(
     () => ThemeCubit(storage: SecureThemeModeStorage()),
+  );
+  getIt.registerLazySingleton<LocaleCubit>(
+    () => LocaleCubit(storage: SecureLocaleStorage()),
   );
   getIt.registerLazySingleton<LocalPostingApprovals>(
     () => LocalPostingApprovals(
@@ -340,7 +375,10 @@ Future<void> setupInjection({
 
   // Feature: Products
   getIt.registerLazySingleton<ProductRepository>(
-    () => ProductRepositoryImpl(getIt<AppDatabase>()),
+    () => ProductRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
   );
   getIt.registerFactory<ProductsCubit>(
     () => ProductsCubit(getIt<ProductRepository>()),
@@ -348,7 +386,10 @@ Future<void> setupInjection({
 
   // Feature: Inventory
   getIt.registerLazySingleton<InventoryRepository>(
-    () => InventoryRepositoryImpl(getIt<AppDatabase>()),
+    () => InventoryRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
   );
   getIt.registerLazySingleton<StockCountRepository>(
     () => StockCountRepositoryImpl(
@@ -364,7 +405,10 @@ Future<void> setupInjection({
 
   // Feature: Parties & Money Accounts
   getIt.registerLazySingleton<PartyRepository>(
-    () => PartyRepositoryImpl(getIt<AppDatabase>()),
+    () => PartyRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
   );
   getIt.registerFactory<PartiesCubit>(
     () => PartiesCubit(getIt<PartyRepository>()),
@@ -385,6 +429,8 @@ Future<void> setupInjection({
       partyRepository: getIt<PartyRepository>(),
       activationRepository: getIt<ActivationRepository>(),
       staffAuth: getIt<StaffAuthService>(),
+      settingsRepository: getIt<SettingsRepository>(),
+      barcodeScanner: getIt<BarcodeScannerService>(),
     ),
   );
   getIt.registerFactory<SalesCubit>(() => SalesCubit(getIt<SaleRepository>()));
@@ -399,6 +445,7 @@ Future<void> setupInjection({
       productRepository: getIt<ProductRepository>(),
       partyRepository: getIt<PartyRepository>(),
       activationRepository: getIt<ActivationRepository>(),
+      settingsRepository: getIt<SettingsRepository>(),
     ),
   );
   getIt.registerFactory<PurchasesCubit>(
@@ -485,6 +532,12 @@ Future<void> setupInjection({
       db: getIt<AppDatabase>(),
     ),
   );
+  getIt.registerLazySingleton<StaffAccessAuthorizer>(
+    () => StaffAccessAuthorizer(
+      getIt<AppDatabase>(),
+      getIt<StaffAuthService>(),
+    ),
+  );
   getIt.registerLazySingleton<ApprovalService>(
     () => ApprovalServiceImpl(getIt<PolicyRepository>()),
   );
@@ -512,7 +565,10 @@ Future<void> setupInjection({
     ),
   );
   getIt.registerLazySingleton<ReportRepository>(
-    () => ReportRepositoryImpl(getIt<AppDatabase>()),
+    () => ReportRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
   );
   getIt.registerFactory<ReportsCubit>(
     () => ReportsCubit(getIt<ReportRepository>(), getIt<CsvExportService>()),
@@ -533,6 +589,12 @@ Future<void> setupInjection({
     () => BackupRepositoryImpl(
       getIt<BackupSerializer>(),
       getIt<BackupDeserializer>(),
+      db: getIt<AppDatabase>(),
+      runWithSyncSuspended: <T>(Future<T> Function() action) {
+        final sync = getIt<SyncRepository>();
+        if (sync is SyncRepositoryImpl) return sync.runExclusive(action);
+        return action();
+      },
     ),
   );
   getIt.registerFactory<BackupCubit>(
@@ -544,22 +606,26 @@ Future<void> setupInjection({
     () => ConnectivityService(autoStart: testDb == null),
     dispose: (service) => service.dispose(),
   );
+  final ServerCloudSyncClient? cloudSyncClient = isServerConfigured
+      ? ServerCloudSyncClient(
+          baseUrl: serverBaseUrl,
+          authHeaders: () {
+            final token = licenceStore.cached?.deviceToken;
+            return token == null || token.isEmpty
+                ? const <String, String>{}
+                : {'Authorization': 'Bearer $token'};
+          },
+        )
+      : null;
+  if (cloudSyncClient != null) {
+    getIt.registerSingleton<OwnerCloudClient>(cloudSyncClient);
+  }
   getIt.registerLazySingleton<SyncRepository>(
     () => SyncRepositoryImpl(
       getIt<AppDatabase>(),
       // The real client is wired only when the build carries a server URL;
       // unprovisioned builds keep local-only operation.
-      isServerConfigured
-          ? ServerCloudSyncClient(
-              baseUrl: serverBaseUrl,
-              authHeaders: () {
-                final token = licenceStore.cached?.deviceToken;
-                return token == null || token.isEmpty
-                    ? const <String, String>{}
-                    : {'Authorization': 'Bearer $token'};
-              },
-            )
-          : null,
+      cloudSyncClient,
       getIt<ConnectivityService>(),
       licenceStore: licenceStore,
       licenceVerifier: licenceVerifier,
@@ -580,6 +646,26 @@ Future<void> setupInjection({
     ),
   );
 
+  // Feature: Merchant Business & Tax Settings + Documents & Scanner
+  getIt.registerLazySingleton<BusinessDocumentService>(
+    () => const BusinessDocumentService(),
+  );
+  getIt.registerLazySingleton<ReceiptPrinterService>(
+    () => const OfflineThermalPrinterService(),
+  );
+  getIt.registerLazySingleton<BarcodeScannerService>(
+    () => const UnavailableCameraBarcodeScanner(),
+  );
+  getIt.registerLazySingleton<ExportDestination>(
+    () => const ExportDestination(),
+  );
+  getIt.registerLazySingleton<SettingsRepository>(
+    () => SettingsRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
+  );
+
   // Feature: Owner Remote Experience & Decision Inbox
   getIt.registerLazySingleton<OwnerRemoteRepository>(
     () => OwnerRemoteRepositoryImpl(
@@ -587,6 +673,8 @@ Future<void> setupInjection({
       staffAuth: getIt<StaffAuthService>(),
       syncRepo: getIt<SyncRepository>(),
       reports: getIt<ReportRepository>(),
+      cloudClient: cloudSyncClient,
+      shiftRepo: getIt<ShiftRepository>(),
     ),
   );
   getIt.registerFactoryParam<OwnerPulseCubit, String?, String?>(

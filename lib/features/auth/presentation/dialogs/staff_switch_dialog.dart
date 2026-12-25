@@ -54,7 +54,15 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
       );
       if (!mounted) return;
       setState(() {
-        _staffList = list.where((user) => widget.branchId != null && user.branchId == widget.branchId).toList();
+        _staffList = list
+            .where(
+              (user) =>
+                  widget.branchId != null &&
+                  (user.branchIds.isNotEmpty
+                      ? user.branchIds.contains(widget.branchId)
+                      : user.branchId == widget.branchId),
+            )
+            .toList();
         _isLoading = false;
         final current = _getCubit().state.activeUser;
         _selectedUser = _staffList.where((u) => u.id == current?.id).firstOrNull;
@@ -94,22 +102,146 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
     if (_selectedUser == null || _checking) return;
     setState(() => _checking = true);
     final cubit = _getCubit();
-    final success = await cubit.switchUser(_selectedUser!.id, _enteredPin);
-    if (mounted) {
-      setState(() => _checking = false);
-      if (success) {
-        Navigator.pop(context, true);
-        showAppSnackBar(
-          context,
-          'مرحباً ${_selectedUser!.name} (${_selectedUser!.role.arabicName})',
-          type: AppSnackBarType.success,
-        );
-      } else {
-        setState(() {
-          _enteredPin = '';
-          _errorMessage = cubit.state.errorMessage ?? 'تعذر تسجيل الدخول';
-        });
+    final selected = _selectedUser!;
+    final enteredPin = _enteredPin;
+    final success = await cubit.switchUser(selected.id, enteredPin);
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (success) {
+      if (selected.mustChangePin) {
+        final changed = await _promptForcedPinChange(selected, enteredPin);
+        if (!mounted) return;
+        if (!changed) {
+          cubit.lockSession();
+          setState(() {
+            _enteredPin = '';
+            _errorMessage = 'يلزم تغيير رمز PIN المؤقت قبل متابعة العمل';
+          });
+          return;
+        }
+        final refreshed = await cubit.switchUser(selected.id, _enteredPin);
+        if (!mounted || !refreshed) {
+          cubit.lockSession();
+          return;
+        }
       }
+      Navigator.pop(context, true);
+      showAppSnackBar(
+        context,
+        'مرحباً ${selected.name} (${selected.role.arabicName})',
+        type: AppSnackBarType.success,
+      );
+    } else {
+      setState(() {
+        _enteredPin = '';
+        _errorMessage = cubit.state.errorMessage ?? 'تعذر تسجيل الدخول';
+      });
+    }
+  }
+
+  Future<bool> _promptForcedPinChange(
+    UserProfile user,
+    String temporaryPin,
+  ) async {
+    final newPinCtrl = TextEditingController();
+    final confirmPinCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    String? submitError;
+    try {
+      final result = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: const Text('تغيير رمز PIN المؤقت'),
+            content: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'هذا الرمز مؤقت. اختر رمزاً جديداً من 4 أرقام قبل المتابعة.',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const Key('forced_new_pin'),
+                    controller: newPinCtrl,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'رمز PIN الجديد',
+                    ),
+                    validator: (value) {
+                      final v = value?.trim() ?? '';
+                      if (!RegExp(r'^\d{4}$').hasMatch(v) || v == '0000') {
+                        return 'أدخل 4 أرقام صالحة (مختلفة عن 0000)';
+                      }
+                      if (v == temporaryPin) {
+                        return 'اختر رمزاً مختلفاً عن الرمز المؤقت';
+                      }
+                      return null;
+                    },
+                  ),
+                  TextFormField(
+                    key: const Key('forced_confirm_pin'),
+                    controller: confirmPinCtrl,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'تأكيد رمز PIN الجديد',
+                    ),
+                    validator: (value) => value?.trim() != newPinCtrl.text.trim()
+                        ? 'الرمزان غير متطابقين'
+                        : null,
+                  ),
+                  if (submitError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      submitError!,
+                      style: TextStyle(
+                        color: AppSemanticColors.of(ctx).danger,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                key: const Key('forced_pin_submit'),
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
+                  final chosen = newPinCtrl.text.trim();
+                  try {
+                    await getIt<StaffRepository>().changeOwnPin(
+                      userId: user.id,
+                      currentPin: temporaryPin,
+                      newPin: chosen,
+                    );
+                    _enteredPin = chosen;
+                    if (dialogCtx.mounted) Navigator.pop(dialogCtx, true);
+                  } catch (e) {
+                    setDialogState(() => submitError = '$e');
+                  }
+                },
+                child: const Text('حفظ والمتابعة'),
+              ),
+            ],
+          ),
+        ),
+      );
+      return result == true;
+    } finally {
+      newPinCtrl.dispose();
+      confirmPinCtrl.dispose();
     }
   }
 

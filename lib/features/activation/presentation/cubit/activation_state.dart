@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../../../core/database/app_database.dart';
+import '../../domain/models/activation_registration.dart';
 import '../../domain/models/business_preset.dart';
 
 abstract class ActivationState extends Equatable {
@@ -39,6 +40,19 @@ class ActivationLoading extends ActivationState {
 
   @override
   List<Object?> get props => [message];
+}
+
+class ActivationAuthorizedPendingPin extends ActivationState {
+  final ActivationRegistration registration;
+  final String deviceName;
+
+  const ActivationAuthorizedPendingPin({
+    required this.registration,
+    required this.deviceName,
+  });
+
+  @override
+  List<Object?> get props => [registration, deviceName];
 }
 
 class ActivationSuccess extends ActivationState {

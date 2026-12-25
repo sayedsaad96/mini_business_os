@@ -112,7 +112,39 @@ class OwnerPulseView extends StatelessWidget {
                   const SizedBox(height: 16),
                 ],
 
-                // 2. Alert Banner ("محتاج انتباهك") if any pending decisions
+                // 2. Stale/incomplete branch freshness warning
+                if (metrics.hasStaleOrIncompleteBranches) ...[
+                  Container(
+                    key: const Key('stale-branches-warning'),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: semantic.dangerContainer,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: semantic.danger.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(AppIcons.cloudOff, color: semantic.danger, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'بيانات قديمة أو ناقصة من: ${metrics.staleBranchNames.join('، ')}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: semantic.dangerOnContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                // 3. Alert Banner ("محتاج انتباهك") if any pending decisions
                 if (pendingCount > 0) ...[
                   _buildAlertBanner(context, pendingCount),
                 ],
@@ -156,11 +188,11 @@ class OwnerPulseView extends StatelessWidget {
                         accentTone: AppTone.danger,
                       ),
                       KpiCard(
-                        label: 'عهد الورديات',
+                        label: 'نقدية الأدراج المتوقعة',
                         value: Money(metrics.totalCashInDrawers).formatted,
                         numericValue: metrics.totalCashInDrawers.toDouble(),
                         valueFormatter: (t) => Money(t.round()).formatted,
-                        subtitle: 'عهد افتتاح الورديات المفتوحة',
+                        subtitle: 'الافتتاح + صافي حركات الدرج',
                         icon: AppIcons.treasury,
                         accentTone: AppTone.warning,
                       ),

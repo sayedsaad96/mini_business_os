@@ -6,6 +6,7 @@ enum PaymentMethod {
   wallet('محفظة إلكترونية (كاش)'),
   card('بطاقة بنكية / فيزا'),
   bankTransfer('تحويل بنكي'),
+  cheque('شيك بنكي'),
   other('طريقة أخرى');
 
   final String arabicName;
@@ -21,6 +22,8 @@ enum PaymentMethod {
         return PaymentMethod.card;
       case 'bank_transfer':
         return PaymentMethod.bankTransfer;
+      case 'cheque':
+        return PaymentMethod.cheque;
       case 'other':
         return PaymentMethod.other;
       case 'cash':
@@ -41,6 +44,8 @@ enum PaymentMethod {
         return 'card';
       case PaymentMethod.bankTransfer:
         return 'bank_transfer';
+      case PaymentMethod.cheque:
+        return 'cheque';
       case PaymentMethod.other:
         return 'other';
     }

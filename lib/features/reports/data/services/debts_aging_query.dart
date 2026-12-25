@@ -19,6 +19,8 @@ Future<DebtsAgingReport> loadDebtsAgingReport(
   AppDatabase db, {
   required String merchantId,
   required String? branchId,
+  String? customerId,
+  String? supplierId,
 }) => db.transaction(() async {
   final now = DateTime.now();
   final allocator = PaymentAllocator(db);
@@ -45,6 +47,9 @@ Future<DebtsAgingReport> loadDebtsAgingReport(
                   c.id.isNotValue('cust-general-cash') &
                   c.isWalkIn.equals(false) &
                   c.currentBalance.isNotValue(0) &
+                  (customerId == null
+                      ? const Constant(true)
+                      : c.id.equals(customerId)) &
                   _branchScope(c.branchId, branchId),
             )
             ..orderBy([
@@ -58,6 +63,9 @@ Future<DebtsAgingReport> loadDebtsAgingReport(
               (s) =>
                   s.merchantId.equals(merchantId) &
                   s.currentBalance.isNotValue(0) &
+                  (supplierId == null
+                      ? const Constant(true)
+                      : s.id.equals(supplierId)) &
                   _branchScope(s.branchId, branchId),
             )
             ..orderBy([

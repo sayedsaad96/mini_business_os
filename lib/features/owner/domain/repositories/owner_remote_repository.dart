@@ -47,4 +47,32 @@ abstract class OwnerRemoteRepository {
     required String decisionId,
     required String reason,
   });
+
+  /// Creates an idempotent pending decision request bound to a transaction
+  /// revision, payload hash, and policy version.
+  Future<DecisionItem> createDecisionRequest({
+    required String merchantId,
+    required String branchId,
+    required String actionType,
+    required String targetEntityId,
+    required String targetDescription,
+    required int requestedValue,
+    required int policyLimit,
+    required String transactionId,
+    int revisionNumber = 1,
+    required String payloadHash,
+    required String policyVersion,
+    DateTime? expiresAt,
+  });
+
+  /// Consumes an approved decision exactly once when transaction, payload
+  /// hash, policy version, and expiry all match. Never posts business rows.
+  Future<void> consumeDecision({
+    required String merchantId,
+    required String branchId,
+    required String decisionId,
+    required String transactionId,
+    required String payloadHash,
+    required String policyVersion,
+  });
 }

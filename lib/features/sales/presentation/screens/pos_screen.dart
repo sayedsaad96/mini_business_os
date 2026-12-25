@@ -71,6 +71,46 @@ class _PosScreenViewState extends State<_PosScreenView> {
     }
   }
 
+  Future<void> _onCameraScanPressed() async {
+    final cubit = context.read<PosCubit>();
+    final beforeRaw = cubit.state.cart.items.fold<int>(
+      0,
+      (sum, item) => sum + item.quantity.rawValue,
+    );
+    try {
+      final result = await cubit.scanCameraBarcode();
+      if (!mounted) return;
+      if (!result.hasCode) {
+        _barcodeFocus.requestFocus();
+        showAppSnackBar(
+          context,
+          result.message ?? 'أدخل الباركود يدوياً',
+          type: AppSnackBarType.warning,
+        );
+        return;
+      }
+      final afterRaw = cubit.state.cart.items.fold<int>(
+        0,
+        (sum, item) => sum + item.quantity.rawValue,
+      );
+      if (afterRaw == beforeRaw) {
+        showAppSnackBar(
+          context,
+          'لم يتم العثور على صنف بالباركود: ${result.code}',
+          type: AppSnackBarType.warning,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      _barcodeFocus.requestFocus();
+      showAppSnackBar(
+        context,
+        'تعذر تشغيل ماسح الكاميرا. أدخل الباركود يدوياً.',
+        type: AppSnackBarType.error,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<PosCubit, PosState>(
@@ -180,7 +220,14 @@ class _PosScreenViewState extends State<_PosScreenView> {
                   onSubmitted: _onBarcodeSubmitted,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
+              IconButton(
+                key: const Key('pos-camera-scan-button'),
+                tooltip: 'مسح بالكاميرا',
+                icon: const Icon(AppIcons.qrCode),
+                onPressed: _onCameraScanPressed,
+              ),
+              const SizedBox(width: 4),
               Expanded(
                 flex: 3,
                 child: TextField(
@@ -508,6 +555,49 @@ class _PosScreenViewState extends State<_PosScreenView> {
                                   rule: item.taxRule,
                                   onChanged: (rule) => context.read<PosCubit>().setLineTax(item.id, rule),
                                 ),
+                                if (state.selectedCustomer != null) ...[
+                                  Builder(
+                                    builder: (ctx) {
+                                      final last = state.lastCustomerPrices[
+                                          '${item.product.id}:${item.unit.id}'];
+                                      if (last == null ||
+                                          last.unitPrice == item.unitPrice) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: InkWell(
+                                          key: Key(
+                                            'apply-last-price-${item.product.id}',
+                                          ),
+                                          borderRadius: BorderRadius.circular(6),
+                                          onTap: () => ctx
+                                              .read<PosCubit>()
+                                              .applyLastCustomerPrice(item.id),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: semantic.infoContainer,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              'آخر سعر للعميل: ${last.unitPrice.formatArabic()} • تطبيق',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w600,
+                                                color: semantic.info,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
                               ],
                             ),
                           ),

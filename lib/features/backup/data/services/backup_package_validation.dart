@@ -3,9 +3,12 @@ import '../../domain/models/backup_package.dart';
 
 const backupPortableTables = {
   'merchants',
+  'merchantSettings',
   'branches',
   'devices',
   'users',
+  'userBranchMemberships',
+  'staffPolicyOverrides',
   'categories',
   'units',
   'products',

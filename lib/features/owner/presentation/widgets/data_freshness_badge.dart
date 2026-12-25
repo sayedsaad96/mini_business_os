@@ -18,13 +18,14 @@ class DataFreshnessBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = freshness.isLocalOnly
-        ? AppTone.neutral
-        : !freshness.isOnline
-        ? AppTone.danger
-        : freshness.isLive
-        ? AppTone.success
-        : AppTone.warning;
+    final tone = switch (freshness.state) {
+      DataFreshnessState.local => AppTone.neutral,
+      DataFreshnessState.offline => AppTone.danger,
+      DataFreshnessState.incomplete => AppTone.danger,
+      DataFreshnessState.stale => AppTone.warning,
+      DataFreshnessState.live =>
+        freshness.isLive ? AppTone.success : AppTone.warning,
+    };
     final (statusColor, containerColor) = tone.resolveColors(context);
 
     return Container(

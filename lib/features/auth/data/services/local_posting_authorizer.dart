@@ -40,6 +40,8 @@ class LocalPostingAuthorizer
       'جهاز اقتران المالك غير مصرح له بترحيل العمليات التشغيلية.';
   static const _disabledStaffMessage =
       'تم إيقاف صلاحية هذا المستخدم. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.';
+  static const _mustChangePinMessage =
+      'يلزم تغيير رمز PIN المؤقت قبل متابعة العمل';
   static const _disabledDeviceMessage =
       'تم إيقاف صلاحية هذا الجهاز. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.';
   static const _recoveryRequiredMessage =
@@ -50,6 +52,8 @@ class LocalPostingAuthorizer
       'ساعة الجهاز غير متوافقة مع وقت الخادم. صحّح وقت الجهاز ثم أعد المحاولة.';
   static const _untrustedStatusMessage =
       'تعذّر التحقق من حالة الجهاز الموثوقة. شغّل المزامنة ثم أعد المحاولة.';
+  static const _restoreReconciliationRequiredMessage =
+      'تمت استعادة نسخة احتياطية لهذا الفرع السحابي. يلزم الاتصال بالخادم وإتمام المصالحة السحابية قبل تسجيل عمليات جديدة (القراءة والتصدير متاحان فقط).';
   static const _clockTolerance = Duration(minutes: 5);
 
   @override
@@ -181,25 +185,49 @@ class LocalPostingAuthorizer
         .customSelect(
           '''
       SELECT u.role,
-             CASE WHEN u.is_active = 1 AND u.disabled_at IS NULL THEN 1 ELSE 0 END AS authorised
+             CASE WHEN u.is_active = 1 AND u.disabled_at IS NULL THEN 1 ELSE 0 END AS authorised,
+             u.must_change_pin
       FROM users u
-      JOIN branches b ON b.id = u.branch_id AND b.merchant_id = u.merchant_id AND b.status = 'active'
+      JOIN branches b ON b.id = ? AND b.merchant_id = u.merchant_id AND b.status = 'active'
       JOIN devices d ON d.branch_id = b.id AND d.merchant_id = b.merchant_id AND d.is_active = 1
-      WHERE u.id = ? AND u.merchant_id = ? AND b.id = ? AND d.id = ?
+      WHERE u.id = ? AND u.merchant_id = ? AND d.id = ?
+        AND (
+          EXISTS (
+            SELECT 1 FROM user_branch_memberships m
+            WHERE m.user_id = u.id AND m.merchant_id = u.merchant_id AND m.branch_id = b.id
+          )
+          OR (
+            NOT EXISTS (
+              SELECT 1 FROM user_branch_memberships m
+              WHERE m.user_id = u.id AND m.merchant_id = u.merchant_id
+            )
+            AND u.branch_id IS NOT NULL
+            AND u.branch_id = b.id
+          )
+        )
         AND (SELECT COUNT(*) FROM devices WHERE is_active = 1) = 1
       ''',
           variables: [
+            Variable(session.branchId),
             Variable(session.userId),
             Variable(session.merchantId),
-            Variable(session.branchId),
             Variable(session.deviceId),
           ],
-          readsFrom: {_db.users, _db.branches, _db.devices},
+          readsFrom: {
+            _db.users,
+            _db.userBranchMemberships,
+            _db.branches,
+            _db.devices,
+          },
         )
         .getSingleOrNull();
     if (membership != null &&
         (membership.data['authorised'] as int? ?? 0) != 1) {
       throw StateError(_disabledStaffMessage);
+    }
+    if (membership != null &&
+        (membership.data['must_change_pin'] as int? ?? 0) == 1) {
+      throw StateError(_mustChangePinMessage);
     }
     final allowedRoles = switch (action) {
       _invoiceRevisionHistory => UserRole.values,
@@ -315,6 +343,12 @@ class LocalPostingAuthorizer
     StaffSession session,
     int writerEpoch,
   ) async {
+    final reconciliationRequired =
+        await _readSyncMeta('restore_reconciliation_required') == 'true';
+    if (reconciliationRequired) {
+      throw StateError(_restoreReconciliationRequiredMessage);
+    }
+
     final statusRaw = await _readSyncMeta('device_status');
     if (statusRaw != null) {
       final DeviceSyncStatus status;

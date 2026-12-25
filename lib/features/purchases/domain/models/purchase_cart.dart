@@ -125,6 +125,7 @@ class PurchaseCart {
     Quantity? quantity,
     Money? customCost,
     int baseUnitMultiplier = 1,
+    InvoiceTaxRule? taxRule,
   }) {
     final qty = quantity ?? Quantity.integer(1);
     final cost = customCost ?? product.purchaseCost;
@@ -151,6 +152,7 @@ class PurchaseCart {
         quantity: qty,
         baseUnitMultiplier: baseUnitMultiplier,
         unitCost: cost,
+        taxRule: taxRule,
       );
       return copyWith(items: [...items, newItem]);
     }

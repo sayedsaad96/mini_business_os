@@ -21,8 +21,9 @@ class ApprovalServiceImpl implements ApprovalService {
       return const ApprovalAllowed();
     }
 
-    final policy = await _policyRepository.getPolicyForRole(
+    final policy = await _policyRepository.getEffectivePolicyForUser(
       merchantId: activeUser.merchantId,
+      userId: activeUser.id,
       role: activeUser.role,
     );
 

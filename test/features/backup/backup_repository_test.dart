@@ -200,7 +200,12 @@ void main() {
     await expectLater(reenroll(role: UserRole.owner), throwsStateError);
     await expectLater(reenroll(pin: '0000'), throwsArgumentError);
     expect(await staff.verifyStaffPin(id: historicalOwner.id, pin: '4781'), isFalse);
-    expect(await db.select(db.auditLogs).get(), isEmpty);
+    expect(
+      await (db.select(db.auditLogs)
+            ..where((row) => row.action.equals('staff_pin_reenrolled')))
+          .get(),
+      isEmpty,
+    );
 
     await reenroll();
     await expectLater(reenroll(pin: '5149'), throwsStateError);
@@ -210,7 +215,9 @@ void main() {
     expect(profile.role, UserRole.cashier);
     expect(await staff.verifyStaffPin(id: historicalOwner.id, pin: '1593'), isTrue);
     expect(await staff.verifyStaffPin(id: historicalOwner.id, pin: '4781'), isFalse);
-    final audit = await db.select(db.auditLogs).getSingle();
+    final audit = await (db.select(db.auditLogs)
+          ..where((row) => row.action.equals('staff_pin_reenrolled')))
+        .getSingle();
     expect(audit.action, 'staff_pin_reenrolled');
     expect(audit.userId, owner.id);
     expect(audit.entityId, historicalOwner.id);

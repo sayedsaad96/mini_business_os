@@ -327,5 +327,50 @@ void main() {
 
       expect(find.text('لا توجد قرارات معلقة'), findsOneWidget);
     });
+
+    testWidgets('renders consumed, expired, cancelled, and emergency override badges in history', (tester) async {
+      final now = DateTime.now();
+      mockRepo.pendingDecisions = [];
+      mockRepo.resolvedDecisions = [
+        resolvedItem.copyWith(
+          id: 'd-consumed',
+          status: DecisionStatus.consumed,
+          isEmergencyOverride: true,
+          resolvedBy: 'المالك',
+          resolutionNote: 'موافقة طارئة',
+        ),
+        resolvedItem.copyWith(
+          id: 'd-expired',
+          status: DecisionStatus.expired,
+          resolvedAt: now,
+        ),
+        resolvedItem.copyWith(
+          id: 'd-cancelled',
+          status: DecisionStatus.cancelled,
+          resolvedAt: now,
+        ),
+      ];
+      await cubit.loadDecisions();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BlocProvider<DecisionInboxCubit>.value(
+              value: cubit,
+              child: const DecisionInboxView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('سجل القرارات'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('مستهلكة'), findsOneWidget);
+      expect(find.text('تجاوز طارئ'), findsOneWidget);
+      expect(find.text('منتهية الصلاحية'), findsOneWidget);
+      expect(find.text('ملغاة'), findsOneWidget);
+      expect(find.text('بواسطة: المالك'), findsOneWidget);
+    });
   });
 }

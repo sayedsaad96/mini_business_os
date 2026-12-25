@@ -13,9 +13,11 @@ abstract class StaffRepository {
   Future<UserProfile> createStaffMember({
     required String merchantId,
     String? branchId,
+    List<String>? branchIds,
     required String name,
     required UserRole role,
     required String pin,
+    bool isTemporaryPin = false,
   });
 
   Future<UserProfile> updateStaffMember({
@@ -26,7 +28,24 @@ abstract class StaffRepository {
     bool? isActive,
   });
 
-  Future<void> setStaffPin({required String id, required String newPin});
+  Future<void> setStaffPin({
+    required String id,
+    required String newPin,
+    bool isTemporary = false,
+  });
+
+  Future<void> changeOwnPin({
+    required String userId,
+    required String currentPin,
+    required String newPin,
+  });
+
+  Future<List<String>> getBranchMemberships(String userId);
+
+  Future<void> setBranchMemberships({
+    required String userId,
+    required List<String> branchIds,
+  });
 
   Future<void> reenrollStaffMember({
     required String id,

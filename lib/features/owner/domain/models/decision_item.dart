@@ -6,7 +6,14 @@ enum DecisionCategory {
   shiftVariance,
 }
 
-enum DecisionStatus { pending, approved, rejected }
+enum DecisionStatus {
+  pending,
+  approved,
+  rejected,
+  expired,
+  cancelled,
+  consumed,
+}
 
 class DecisionItem {
   final String id;
@@ -25,6 +32,13 @@ class DecisionItem {
   final String? resolutionNote;
   final String? resolvedBy;
   final DateTime? resolvedAt;
+  final String? transactionId;
+  final String? payloadHash;
+  final String? policyVersion;
+  final DateTime? expiresAt;
+  final String? reviewerDeviceId;
+  final bool isEmergencyOverride;
+  final DateTime? consumedAt;
 
   const DecisionItem({
     required this.id,
@@ -43,6 +57,13 @@ class DecisionItem {
     this.resolutionNote,
     this.resolvedBy,
     this.resolvedAt,
+    this.transactionId,
+    this.payloadHash,
+    this.policyVersion,
+    this.expiresAt,
+    this.reviewerDeviceId,
+    this.isEmergencyOverride = false,
+    this.consumedAt,
   });
 
   /// Evaluates whether this item exceeds routine thresholds and warrants Owner PIN confirmation.
@@ -87,6 +108,13 @@ class DecisionItem {
     String? resolutionNote,
     String? resolvedBy,
     DateTime? resolvedAt,
+    String? transactionId,
+    String? payloadHash,
+    String? policyVersion,
+    DateTime? expiresAt,
+    String? reviewerDeviceId,
+    bool? isEmergencyOverride,
+    DateTime? consumedAt,
   }) {
     return DecisionItem(
       id: id ?? this.id,
@@ -105,6 +133,13 @@ class DecisionItem {
       resolutionNote: resolutionNote ?? this.resolutionNote,
       resolvedBy: resolvedBy ?? this.resolvedBy,
       resolvedAt: resolvedAt ?? this.resolvedAt,
+      transactionId: transactionId ?? this.transactionId,
+      payloadHash: payloadHash ?? this.payloadHash,
+      policyVersion: policyVersion ?? this.policyVersion,
+      expiresAt: expiresAt ?? this.expiresAt,
+      reviewerDeviceId: reviewerDeviceId ?? this.reviewerDeviceId,
+      isEmergencyOverride: isEmergencyOverride ?? this.isEmergencyOverride,
+      consumedAt: consumedAt ?? this.consumedAt,
     );
   }
 }

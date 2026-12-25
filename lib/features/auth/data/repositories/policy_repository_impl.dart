@@ -27,6 +27,84 @@ class PolicyRepositoryImpl implements PolicyRepository {
   }
 
   @override
+  Future<PolicyLimit> getEffectivePolicyForUser({
+    required String merchantId,
+    required String userId,
+    required UserRole role,
+  }) async {
+    final base = await getPolicyForRole(merchantId: merchantId, role: role);
+    final override = await (_db.select(_db.staffPolicyOverrides)
+          ..where(
+            (o) =>
+                o.merchantId.equals(merchantId) & o.userId.equals(userId),
+          ))
+        .getSingleOrNull();
+    if (override == null) return base;
+    return PolicyLimit(
+      id: '${base.id}:override:${override.id}',
+      merchantId: merchantId,
+      role: role,
+      maxDiscountPercent:
+          override.maxDiscountPercent ?? base.maxDiscountPercent,
+      maxRefundAmount: override.maxRefundAmountCents != null
+          ? Money(override.maxRefundAmountCents!)
+          : base.maxRefundAmount,
+      maxExpenseAmount: override.maxExpenseAmountCents != null
+          ? Money(override.maxExpenseAmountCents!)
+          : base.maxExpenseAmount,
+      maxShiftVariance: override.maxShiftVarianceCents != null
+          ? Money(override.maxShiftVarianceCents!)
+          : base.maxShiftVariance,
+      emergencyManagerCapPercent:
+          override.emergencyManagerCapPercent ??
+          base.emergencyManagerCapPercent,
+      canEditPrice: override.canEditPrice ?? base.canEditPrice,
+      canCancelInvoice: override.canCancelInvoice ?? base.canCancelInvoice,
+      updatedAt: override.updatedAt,
+      revision: '${base.revision ?? 'base'}:ov-${override.policyVersion}',
+    );
+  }
+
+  @override
+  Future<void> saveStaffPolicyOverride({
+    required String merchantId,
+    required String userId,
+    int? maxDiscountPercent,
+    int? maxRefundAmountCents,
+    int? maxExpenseAmountCents,
+    int? maxShiftVarianceCents,
+    int? emergencyManagerCapPercent,
+    bool? canEditPrice,
+    bool? canCancelInvoice,
+  }) async {
+    final existing = await (_db.select(_db.staffPolicyOverrides)
+          ..where(
+            (o) =>
+                o.merchantId.equals(merchantId) & o.userId.equals(userId),
+          ))
+        .getSingleOrNull();
+    final now = DateTime.now();
+    await _db
+        .into(_db.staffPolicyOverrides)
+        .insertOnConflictUpdate(
+          StaffPolicyOverridesCompanion(
+            id: Value(existing?.id ?? const Uuid().v4()),
+            merchantId: Value(merchantId),
+            userId: Value(userId),
+            maxDiscountPercent: Value(maxDiscountPercent),
+            maxRefundAmountCents: Value(maxRefundAmountCents),
+            maxExpenseAmountCents: Value(maxExpenseAmountCents),
+            maxShiftVarianceCents: Value(maxShiftVarianceCents),
+            emergencyManagerCapPercent: Value(emergencyManagerCapPercent),
+            canEditPrice: Value(canEditPrice),
+            canCancelInvoice: Value(canCancelInvoice),
+            policyVersion: Value((existing?.policyVersion ?? 0) + 1),
+            updatedAt: Value(now),
+          ),
+        );
+  }
+
+  @override
   Future<void> savePolicy(PolicyLimit policy) async {
     final now = DateTime.now();
     await _db.into(_db.policyLimits).insertOnConflictUpdate(

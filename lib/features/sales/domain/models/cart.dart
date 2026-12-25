@@ -124,6 +124,7 @@ class Cart {
     Quantity? quantity,
     Money? customPrice,
     int baseUnitMultiplier = 1,
+    InvoiceTaxRule? taxRule,
   }) {
     final qty = quantity ?? Quantity.integer(1);
     final price = customPrice ?? product.defaultSellingPrice;
@@ -148,6 +149,7 @@ class Cart {
         baseUnitMultiplier: baseUnitMultiplier,
         unitPrice: price,
         costPrice: product.purchaseCost,
+        taxRule: taxRule,
       );
       return copyWith(items: [...items, newItem]);
     }

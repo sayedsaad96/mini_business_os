@@ -6,6 +6,8 @@ import 'package:intl/intl.dart' hide TextDirection;
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/documents/business_document_service.dart';
+import '../../../../core/files/export_destination.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
@@ -20,6 +22,7 @@ import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
 import '../../../auth/presentation/cubit/staff_auth_state.dart';
 import '../../../auth/presentation/dialogs/manager_override_dialog.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../domain/models/sale_invoice.dart';
 import '../../domain/models/sale_item.dart';
 import '../../domain/models/sale_payment.dart';
@@ -51,7 +54,113 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
   bool _cancelInProgress = false;
   bool _correctingPrice = false;
   int _notesVersion = 0;
+  String? _loadedSettingsKey;
+  String _businessName = 'محل التجارة الذكية';
+  String? _branchName;
+  String? _taxNumber;
   ModalRoute<dynamic>? _approvalRoute;
+
+  Future<void> _ensureDocumentHeaderLoaded(SaleInvoice sale) async {
+    final key = '${sale.merchantId}:${sale.branchId}';
+    if (_loadedSettingsKey == key || !getIt.isRegistered<SettingsRepository>()) {
+      return;
+    }
+    _loadedSettingsKey = key;
+    try {
+      final settings = await getIt<SettingsRepository>().getSettings(
+        sale.merchantId,
+        branchId: sale.branchId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _businessName = settings.businessName;
+        _branchName = settings.branchName;
+        _taxNumber = settings.taxNumber;
+      });
+    } catch (_) {
+      // Keep fallback header when settings are unavailable in limited views.
+    }
+  }
+
+  BusinessDocumentSnapshot _buildSnapshot(
+    SaleInvoice sale,
+    List<SaleItem> items,
+    List<SalePayment> payments,
+  ) {
+    final service = getIt.isRegistered<BusinessDocumentService>()
+        ? getIt<BusinessDocumentService>()
+        : const BusinessDocumentService();
+    return service.saleSnapshot(
+      sale: sale,
+      items: items,
+      payments: payments,
+      businessName: _businessName,
+      branchName: _branchName,
+      taxNumber: _taxNumber,
+    );
+  }
+
+  Future<void> _printThermalReceipt(
+    SaleInvoice sale,
+    List<SaleItem> items,
+    List<SalePayment> payments,
+  ) async {
+    try {
+      await _ensureDocumentHeaderLoaded(sale);
+      final snapshot = _buildSnapshot(sale, items, payments);
+      final bytes = const EscPosReceiptBuilder().build(snapshot);
+      final printer = getIt.isRegistered<ReceiptPrinterService>()
+          ? getIt<ReceiptPrinterService>()
+          : const OfflineThermalPrinterService();
+      final outcome = await printer.printReceipt(bytes);
+      if (!mounted) return;
+      final type = outcome.status == PrinterOutcomeStatus.printed
+          ? AppSnackBarType.success
+          : (outcome.status == PrinterOutcomeStatus.printerDisconnected
+                ? AppSnackBarType.warning
+                : AppSnackBarType.error);
+      showAppSnackBar(context, outcome.message, type: type);
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'تعذرت الطباعة الحرارية: $e', type: AppSnackBarType.error);
+    }
+  }
+
+  Future<void> _exportPdf(
+    SaleInvoice sale,
+    List<SaleItem> items,
+    List<SalePayment> payments,
+    DocumentPaperFormat format,
+  ) async {
+    try {
+      await _ensureDocumentHeaderLoaded(sale);
+      final service = getIt.isRegistered<BusinessDocumentService>()
+          ? getIt<BusinessDocumentService>()
+          : const BusinessDocumentService();
+      final destination = getIt.isRegistered<ExportDestination>()
+          ? getIt<ExportDestination>()
+          : const ExportDestination();
+      final snapshot = _buildSnapshot(sale, items, payments);
+      final bytes = await service.buildPdf(snapshot, format: format);
+      final suffix = format == DocumentPaperFormat.thermal80mm ? '80mm' : 'A4';
+      final result = await destination.deliver(
+        name: '${sale.invoiceNumber}-$suffix.pdf',
+        mimeType: 'application/pdf',
+        bytes: bytes,
+      );
+      if (!mounted || result == ExportResult.cancelled) return;
+      showAppSnackBar(
+        context,
+        result == ExportResult.saved
+            ? 'تم حفظ ملف PDF بنجاح'
+            : 'تم تجهيز ملف PDF للمشاركة',
+        type: AppSnackBarType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'تعذر تصدير PDF: $e', type: AppSnackBarType.error);
+    }
+  }
 
   @override
   void dispose() {
@@ -114,6 +223,11 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
     return BlocBuilder<SalesCubit, SalesState>(
       builder: (context, state) {
         final sale = state.selectedSale;
+        if (sale != null) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _ensureDocumentHeaderLoaded(sale),
+          );
+        }
 
         return Scaffold(
           appBar: AppBar(
@@ -123,16 +237,47 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
             ),
             actions: [
               if (sale != null)
-                IconButton(
-                  tooltip: 'طباعة الإيصال',
+                PopupMenuButton<String>(
+                  key: const Key('sale-document-menu'),
+                  tooltip: 'الطباعة والتصدير',
                   icon: const Icon(AppIcons.print),
-                  onPressed: () {
-                    showAppSnackBar(
-                      context,
-                      'تم إرسال الفاتورة إلى طابعة الإيصالات الحرارية (ESC/POS)',
-                      type: AppSnackBarType.success,
-                    );
+                  onSelected: (value) {
+                    if (value == 'pdf_a4') {
+                      _exportPdf(
+                        sale,
+                        state.selectedSaleItems,
+                        state.selectedSalePayments,
+                        DocumentPaperFormat.a4,
+                      );
+                    } else if (value == 'pdf_80mm') {
+                      _exportPdf(
+                        sale,
+                        state.selectedSaleItems,
+                        state.selectedSalePayments,
+                        DocumentPaperFormat.thermal80mm,
+                      );
+                    } else if (value == 'thermal_print') {
+                      _printThermalReceipt(
+                        sale,
+                        state.selectedSaleItems,
+                        state.selectedSalePayments,
+                      );
+                    }
                   },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'pdf_a4',
+                      child: Text('تصدير/مشاركة PDF (A4)'),
+                    ),
+                    PopupMenuItem(
+                      value: 'pdf_80mm',
+                      child: Text('تصدير/مشاركة إيصال PDF (80mm)'),
+                    ),
+                    PopupMenuItem(
+                      value: 'thermal_print',
+                      child: Text('طباعة حرارية (ESC/POS)'),
+                    ),
+                  ],
                 ),
             ],
           ),
@@ -231,9 +376,19 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                 Icon(AppIcons.store, size: 40, color: semantic.textPrimary),
                 const SizedBox(height: 6),
                 Text(
-                  'محل التجارة الذكية',
+                  _businessName,
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: semantic.textPrimary),
                 ),
+                if (_branchName != null && _branchName!.isNotEmpty)
+                  Text(
+                    _branchName!,
+                    style: TextStyle(color: semantic.textSecondary, fontSize: 12),
+                  ),
+                if (_taxNumber != null && _taxNumber!.isNotEmpty)
+                  Text(
+                    'الرقم الضريبي: $_taxNumber',
+                    style: TextStyle(color: semantic.textSecondary, fontSize: 11),
+                  ),
                 Text(
                   'فاتورة بيع إلكترونية مبسطة',
                   style: TextStyle(color: semantic.textSecondary, fontSize: 13),
@@ -482,13 +637,18 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                 child: FilledButton.icon(
                   icon: const Icon(AppIcons.print),
                   label: const Text('طباعة إيصال حراري'),
-                  onPressed: () {
-                    showAppSnackBar(
-                      context,
-                      'جاري إرسال أمر الطباعة إلى الطابعة المحددة',
-                      type: AppSnackBarType.success,
-                    );
-                  },
+                  onPressed: () => _printThermalReceipt(sale, items, payments),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                icon: const Icon(AppIcons.share, size: 18),
+                label: const Text('PDF A4'),
+                onPressed: () => _exportPdf(
+                  sale,
+                  items,
+                  payments,
+                  DocumentPaperFormat.a4,
                 ),
               ),
             ],

@@ -63,12 +63,20 @@ class StaffAuthServiceImpl implements StaffAuthService {
   bool _matches(
     UserProfile? user,
     ({String merchantId, String branchId, String deviceId})? scope,
-  ) =>
-      user != null &&
-      scope != null &&
-      user.isActive &&
-      user.merchantId == scope.merchantId &&
-      user.branchId == scope.branchId;
+  ) {
+    if (user == null ||
+        scope == null ||
+        !user.isActive ||
+        user.merchantId != scope.merchantId) {
+      return false;
+    }
+    if (user.branchIds.isNotEmpty) {
+      return user.branchIds.contains(scope.branchId);
+    }
+    return user.branchId != null &&
+        user.branchId!.isNotEmpty &&
+        user.branchId == scope.branchId;
+  }
 
   @override
   Future<bool> switchActiveUser({

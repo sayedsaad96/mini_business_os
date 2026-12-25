@@ -7,12 +7,15 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/documents/business_document_service.dart';
+import '../../../../core/files/export_destination.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/money_account.dart';
@@ -139,6 +142,74 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     }
   }
 
+  Future<void> _exportStatementPdf() async {
+    final branchId = _branchId;
+    final merchantId = _merchantId;
+    final isCustomer = widget.partyType == PartyType.customer;
+    final partyName = isCustomer ? _customer?.name : _supplier?.name;
+    final balance = isCustomer
+        ? _customer?.currentBalance
+        : _supplier?.currentBalance;
+    if (branchId == null ||
+        merchantId == null ||
+        partyName == null ||
+        balance == null) {
+      return;
+    }
+    final cubitState = _partiesCubit.state;
+    final txs = cubitState is PartiesLoaded
+        ? cubitState.selectedPartyTransactions
+        : const <PartyTransaction>[];
+    try {
+      var businessName = 'Mini Business OS';
+      if (getIt.isRegistered<SettingsRepository>()) {
+        try {
+          final settings = await getIt<SettingsRepository>().getSettings(
+            merchantId,
+            branchId: branchId,
+          );
+          businessName = settings.businessName;
+        } catch (_) {
+          // Keep fallback business name.
+        }
+      }
+      final service = getIt.isRegistered<BusinessDocumentService>()
+          ? getIt<BusinessDocumentService>()
+          : const BusinessDocumentService();
+      final destination = getIt.isRegistered<ExportDestination>()
+          ? getIt<ExportDestination>()
+          : const ExportDestination();
+      final bytes = await service.buildPartyStatementPdf(
+        branchId: branchId,
+        businessName: businessName,
+        partyName: partyName,
+        partyId: widget.partyId,
+        currentBalance: balance,
+        transactions: txs,
+      );
+      final result = await destination.deliver(
+        name: 'statement-${widget.partyId}.pdf',
+        mimeType: 'application/pdf',
+        bytes: bytes,
+      );
+      if (!mounted || result == ExportResult.cancelled) return;
+      showAppSnackBar(
+        context,
+        result == ExportResult.saved
+            ? 'تم حفظ كشف الحساب PDF بنجاح'
+            : 'تم تجهيز كشف الحساب للمشاركة',
+        type: AppSnackBarType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'تعذر تصدير كشف الحساب: $e',
+        type: AppSnackBarType.error,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isCustomer = widget.partyType == PartyType.customer;
@@ -156,6 +227,13 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                 : 'كشف حساب مورد: $partyName',
           ),
           actions: [
+            if (_customer != null || _supplier != null)
+              IconButton(
+                key: const Key('party-export-statement-button'),
+                icon: const Icon(AppIcons.share),
+                tooltip: 'تصدير كشف الحساب PDF',
+                onPressed: _exportStatementPdf,
+              ),
             IconButton(
               icon: const Icon(AppIcons.refresh),
               tooltip: 'تحديث كشف الحساب',

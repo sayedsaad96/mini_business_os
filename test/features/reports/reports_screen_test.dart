@@ -7,6 +7,7 @@ import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/core/files/export_destination.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/reports/presentation/screens/reports_dashboard_screen.dart';
 
 import '../../support/staff_pin_fixture.dart';
@@ -24,6 +25,13 @@ void main() {
       deviceName: 'Main Register',
         ownerPin: '7416',
       customPreset: BusinessPreset.supermarket,
+    );
+    final owner = (await db.select(db.users).get()).singleWhere(
+      (user) => user.role == 'owner',
+    );
+    await getIt<StaffAuthService>().switchActiveUser(
+      userId: owner.id,
+      pin: '7416',
     );
   });
 

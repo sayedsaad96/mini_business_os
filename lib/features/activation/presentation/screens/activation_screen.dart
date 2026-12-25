@@ -12,6 +12,7 @@ import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../domain/models/business_preset.dart';
+import '../../domain/models/device_role.dart';
 import '../cubit/activation_cubit.dart';
 import '../cubit/activation_state.dart';
 
@@ -76,11 +77,38 @@ class _ActivationViewState extends State<_ActivationView> {
   }
 
   void _submit() {
+    final state = context.read<ActivationCubit>().state;
+    if (!widget.allowDemoSelection && state is ActivationAuthorizedPendingPin) {
+      final pin = _pinController.text;
+      if (!RegExp(r'^\d{4}$').hasMatch(pin) || pin == '0000') {
+        showAppSnackBar(
+          context,
+          'اختر رمز PIN من أربعة أرقام غير 0000',
+          type: AppSnackBarType.warning,
+        );
+        return;
+      }
+      context.read<ActivationCubit>().completeLocalPinEnrollment(
+        registration: state.registration,
+        deviceName: state.deviceName,
+        ownerPin: pin,
+      );
+      return;
+    }
+
     final code = _codeController.text.trim();
     final device = _deviceController.text.trim();
 
     if (code.isEmpty) {
       showAppSnackBar(context, 'يرجى إدخال رمز التفعيل', type: AppSnackBarType.warning);
+      return;
+    }
+
+    if (!widget.allowDemoSelection) {
+      context.read<ActivationCubit>().authorizeCode(
+        code: code,
+        deviceName: device.isNotEmpty ? device : 'جهاز الكاشير 1',
+      );
       return;
     }
 
@@ -118,6 +146,9 @@ class _ActivationViewState extends State<_ActivationView> {
         }
       },
       builder: (context, state) {
+        final pendingLocalPin =
+            !widget.allowDemoSelection &&
+            state is ActivationAuthorizedPendingPin;
         return Scaffold(
           appBar: AppBar(
             title: const Text('تفعيل النشاط والجهاز التشغيلي'),
@@ -263,72 +294,118 @@ class _ActivationViewState extends State<_ActivationView> {
                         const SizedBox(height: 20),
                       ],
 
-                      // Input 1: Activation Code
-                      Text(
-                        widget.allowDemoSelection
-                            ? '2. رمز التفعيل (Activation Code)'
-                            : '1. رمز التفعيل (Activation Code)',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: semantic.textPrimary,
+                      if (!pendingLocalPin) ...[
+                        // Input 1: Activation Code
+                        Text(
+                          widget.allowDemoSelection
+                              ? '2. رمز التفعيل (Activation Code)'
+                              : '1. رمز التفعيل أو اقتران المالك (ACT / OWN)',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: semantic.textPrimary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: _codeController,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: const InputDecoration(
-                          hintText: 'مثال: ACT-GARMENT-2026',
-                          prefixIcon: Icon(AppIcons.activation),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _codeController,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(
+                            hintText: 'مثال: ACT-GARMENT-2026',
+                            prefixIcon: Icon(AppIcons.activation),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
+                        const SizedBox(height: AppSpacing.lg),
 
-                      // Input 2: Device Name
-                      Text(
-                        widget.allowDemoSelection
-                            ? '3. اسم هذا الجهاز التشغيلي'
-                            : '2. اسم هذا الجهاز التشغيلي',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: semantic.textPrimary,
+                        // Input 2: Device Name
+                        Text(
+                          widget.allowDemoSelection
+                              ? '3. اسم هذا الجهاز التشغيلي'
+                              : '2. اسم هذا الجهاز',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: semantic.textPrimary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: _deviceController,
-                        decoration: const InputDecoration(
-                          hintText: 'مثال: جهاز الكاشير 1، POS شباك 2',
-                          prefixIcon: Icon(AppIcons.database),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _deviceController,
+                          decoration: const InputDecoration(
+                            hintText: 'مثال: جهاز الكاشير 1، POS شباك 2',
+                            prefixIcon: Icon(AppIcons.database),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 28),
+                        const SizedBox(height: 28),
+                      ] else ...[
+                        Container(
+                          key: const Key('server-authorized-banner'),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: semantic.successContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                state.registration.role == DeviceRole.owner
+                                    ? 'تم التحقق من جهاز المالك بنجاح'
+                                    : 'تم التحقق من الجهاز التشغيلي بنجاح',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: semantic.success,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${state.registration.businessName} • ${state.registration.branchName}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: semantic.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
 
-                      Text(
-                        widget.allowDemoSelection
-                            ? '4. رمز PIN للمالك'
-                            : '3. رمز PIN للمالك',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: semantic.textPrimary,
+                      if (widget.allowDemoSelection || pendingLocalPin) ...[
+                        Text(
+                          widget.allowDemoSelection
+                              ? '4. رمز PIN للمالك'
+                              : 'أنشئ رمز PIN محلي للمالك',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: semantic.textPrimary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: _pinController,
-                        obscureText: true,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                        decoration: const InputDecoration(
-                          labelText: 'رمز PIN للمالك',
-                          hintText: 'أربعة أرقام',
-                          prefixIcon: Icon(AppIcons.lock),
+                        if (pendingLocalPin) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'يُحفظ رمز PIN محلياً على هذا الجهاز فقط ولا يُرسل إلى الخادم.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: semantic.textSecondary,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _pinController,
+                          obscureText: true,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                          decoration: const InputDecoration(
+                            labelText: 'رمز PIN للمالك',
+                            hintText: 'أربعة أرقام',
+                            prefixIcon: Icon(AppIcons.lock),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 28),
+                        const SizedBox(height: 28),
+                      ],
 
                       // Submit Activation Button
                       FilledButton(
@@ -345,9 +422,13 @@ class _ActivationViewState extends State<_ActivationView> {
                                   color: Theme.of(context).colorScheme.onPrimary,
                                 ),
                               )
-                            : const Text(
-                                'تفعيل الجهاز والبدء في التشغيل',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                            : Text(
+                                pendingLocalPin
+                                    ? 'حفظ رمز PIN وإتمام التفعيل'
+                                    : widget.allowDemoSelection
+                                    ? 'تفعيل الجهاز والبدء في التشغيل'
+                                    : 'التحقق من رمز التفعيل',
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                               ),
                       ),
                     ],

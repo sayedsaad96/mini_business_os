@@ -20,6 +20,26 @@ class MockPolicyRepository implements PolicyRepository {
   }
 
   @override
+  Future<PolicyLimit> getEffectivePolicyForUser({
+    required String merchantId,
+    required String userId,
+    required UserRole role,
+  }) => getPolicyForRole(merchantId: merchantId, role: role);
+
+  @override
+  Future<void> saveStaffPolicyOverride({
+    required String merchantId,
+    required String userId,
+    int? maxDiscountPercent,
+    int? maxRefundAmountCents,
+    int? maxExpenseAmountCents,
+    int? maxShiftVarianceCents,
+    int? emergencyManagerCapPercent,
+    bool? canEditPrice,
+    bool? canCancelInvoice,
+  }) async {}
+
+  @override
   Future<void> savePolicy(PolicyLimit policy) async {
     policies[policy.role] = policy;
   }

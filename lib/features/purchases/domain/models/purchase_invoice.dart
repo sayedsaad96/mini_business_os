@@ -24,7 +24,10 @@ enum PurchasePaymentTerms {
   net15,
   net30,
   net60,
-  custom;
+  weekly,
+  monthly,
+  custom,
+  openCredit;
 
   String get arabicName {
     switch (this) {
@@ -38,8 +41,34 @@ enum PurchasePaymentTerms {
         return 'آجل 30 يوماً';
       case PurchasePaymentTerms.net60:
         return 'آجل 60 يوماً';
+      case PurchasePaymentTerms.weekly:
+        return 'أقساط أسبوعية';
+      case PurchasePaymentTerms.monthly:
+        return 'أقساط شهرية';
       case PurchasePaymentTerms.custom:
-        return 'آجل مخصص';
+        return 'أقساط مخصصة';
+      case PurchasePaymentTerms.openCredit:
+        return 'حساب مفتوح (آجل)';
+    }
+  }
+
+  DateTime? defaultDueDateFrom(DateTime issueDate) {
+    switch (this) {
+      case PurchasePaymentTerms.immediate:
+        return issueDate;
+      case PurchasePaymentTerms.net7:
+      case PurchasePaymentTerms.weekly:
+        return issueDate.add(const Duration(days: 7));
+      case PurchasePaymentTerms.net15:
+        return issueDate.add(const Duration(days: 15));
+      case PurchasePaymentTerms.net30:
+      case PurchasePaymentTerms.monthly:
+        return issueDate.add(const Duration(days: 30));
+      case PurchasePaymentTerms.net60:
+        return issueDate.add(const Duration(days: 60));
+      case PurchasePaymentTerms.custom:
+      case PurchasePaymentTerms.openCredit:
+        return null;
     }
   }
 }

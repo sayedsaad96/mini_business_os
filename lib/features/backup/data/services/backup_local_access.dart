@@ -18,7 +18,20 @@ class BackupLocalAccess {
   }) async {
     final data = package.data;
     final users = (data['users'] ?? const [])
-        .map((row) => User.fromJson({...row, 'pinHash': ''}))
+        .map(
+          (row) => User.fromJson({
+            ...row,
+            'pinHash': '',
+            if (package.manifest.schemaVersion < 34) ...{
+              'disabledAt': null,
+              'policyVersion': 1,
+            },
+            if (package.manifest.schemaVersion < 35) ...{
+              'mustChangePin': false,
+              'pinUpdatedAt': null,
+            },
+          }),
+        )
         .toList();
     final devices = (data['devices'] ?? const []).map(Device.fromJson).toList();
     final currentDevices =

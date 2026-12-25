@@ -258,8 +258,9 @@ class LocalPostingApprovals {
     if (role == null || role == UserRole.viewer) {
       throw StateError('لا يملك الموظف صلاحية إقفال الوردية');
     }
-    final actor = await _policies.getPolicyForRole(
+    final actor = await _policies.getEffectivePolicyForUser(
       merchantId: context.merchantId,
+      userId: context.actorId,
       role: role,
     );
     if (terms.currency != actor.maxShiftVariance.currency.code) {
@@ -333,8 +334,9 @@ class LocalPostingApprovals {
         terms.currency == policy.maxRefundAmount.currency.code &&
         terms.amountMinor <= policy.maxRefundAmount.minorUnits &&
         (!cancelling || policy.canCancelInvoice);
-    final actor = await _policies.getPolicyForRole(
+    final actor = await _policies.getEffectivePolicyForUser(
       merchantId: context.merchantId,
+      userId: context.actorId,
       role: role,
     );
     if (terms.currency != actor.maxRefundAmount.currency.code) {
@@ -384,8 +386,9 @@ class LocalPostingApprovals {
     if (role == null || role == UserRole.viewer) {
       throw StateError('لا يملك الموظف صلاحية تسجيل مصروف');
     }
-    final actorPolicy = await _policies.getPolicyForRole(
+    final actorPolicy = await _policies.getEffectivePolicyForUser(
       merchantId: context.merchantId,
+      userId: context.actorId,
       role: role,
     );
     if (terms.currency != actorPolicy.maxExpenseAmount.currency.code) {
@@ -441,8 +444,9 @@ class LocalPostingApprovals {
     }
     // A normal catalog sale does not need to read commercial limits.
     if (!terms.priceChanged && terms.discountMinor == 0) return null;
-    final actorPolicy = await _policies.getPolicyForRole(
+    final actorPolicy = await _policies.getEffectivePolicyForUser(
       merchantId: context.merchantId,
+      userId: context.actorId,
       role: role!,
     );
     if (_within(terms, actorPolicy) &&

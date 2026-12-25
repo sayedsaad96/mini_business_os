@@ -18,6 +18,7 @@ class Product extends Equatable {
   final Money purchaseCost;
   final Money? minSellingPrice;
   final bool trackStock;
+  final bool isTaxable;
   final bool isActive;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -37,6 +38,7 @@ class Product extends Equatable {
     required this.purchaseCost,
     this.minSellingPrice,
     this.trackStock = true,
+    this.isTaxable = true,
     this.isActive = true,
     this.createdAt,
     this.updatedAt,
@@ -57,6 +59,7 @@ class Product extends Equatable {
     Money? purchaseCost,
     Money? minSellingPrice,
     bool? trackStock,
+    bool? isTaxable,
     bool? isActive,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -76,6 +79,7 @@ class Product extends Equatable {
       purchaseCost: purchaseCost ?? this.purchaseCost,
       minSellingPrice: minSellingPrice ?? this.minSellingPrice,
       trackStock: trackStock ?? this.trackStock,
+      isTaxable: isTaxable ?? this.isTaxable,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -98,6 +102,7 @@ class Product extends Equatable {
         purchaseCost,
         minSellingPrice,
         trackStock,
+        isTaxable,
         isActive,
       ];
 }

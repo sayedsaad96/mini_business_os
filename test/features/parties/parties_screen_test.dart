@@ -9,6 +9,7 @@ import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/parties/domain/models/customer.dart';
 import 'package:mini_business_os/features/parties/domain/models/party_transaction.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
@@ -37,6 +38,13 @@ void main() {
 
     // Pre-seed defaults
     await getIt<PartyRepository>().seedDefaultPartiesIfEmpty(merchant!.id, branch!.id);
+    final owner = (await db.select(db.users).get()).singleWhere(
+      (user) => user.role == 'owner',
+    );
+    await getIt<StaffAuthService>().switchActiveUser(
+      userId: owner.id,
+      pin: '7416',
+    );
   });
 
   tearDown(() async {

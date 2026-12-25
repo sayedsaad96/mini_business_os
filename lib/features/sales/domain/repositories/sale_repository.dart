@@ -1,6 +1,19 @@
+import '../../../../core/money/money.dart';
 import '../models/sale_invoice.dart';
 import '../models/sale_item.dart';
 import '../models/sale_payment.dart';
+
+class CustomerLastPrice {
+  const CustomerLastPrice({
+    required this.unitPrice,
+    required this.soldAt,
+    required this.invoiceNumber,
+  });
+
+  final Money unitPrice;
+  final DateTime soldAt;
+  final String invoiceNumber;
+}
 
 abstract class SaleRepository {
   /// Executes atomic checkout: persists sale header, items, payments,
@@ -34,4 +47,14 @@ abstract class SaleRepository {
 
   /// Generates next sequential invoice number for a branch (e.g. "INV-0001")
   Future<String> generateNextInvoiceNumber(String merchantId, String branchId);
+
+  /// Returns the last posted non-cancelled unit price sold to [customerId] for
+  /// [productId] and [unitId] in [branchId], if any.
+  Future<CustomerLastPrice?> getLastCustomerUnitPrice({
+    required String merchantId,
+    required String branchId,
+    required String customerId,
+    required String productId,
+    required String unitId,
+  }) async => null;
 }

@@ -176,10 +176,53 @@ void main() {
         expect(find.text('عليا'), findsOneWidget);
         expect(find.textContaining('2500.00'), findsOneWidget);
 
-        expect(find.text('عهد الورديات'), findsOneWidget);
+        expect(find.text('نقدية الأدراج المتوقعة'), findsOneWidget);
         expect(find.textContaining('1500.00'), findsOneWidget);
       },
     );
+
+    testWidgets('shows warning banner when any branch is stale or incomplete', (
+      tester,
+    ) async {
+      mockRepo.metricsToReturn = OwnerPulseMetrics(
+        totalSalesToday: 10000,
+        salesCountToday: 1,
+        totalCollectionsToday: 10000,
+        totalExpensesToday: 0,
+        totalReceivables: 0,
+        totalPayables: 0,
+        totalCashInDrawers: 5000,
+        branchSummaries: [
+          BranchPulseSummary(
+            branchId: 'b-stale',
+            branchName: 'فرع الإسكندرية',
+            salesToday: 10000,
+            salesCountToday: 1,
+            freshness: DataFreshness.stale(
+              lastSyncedAt: DateTime.now().subtract(const Duration(hours: 2)),
+            ),
+          ),
+        ],
+        freshness: DataFreshness.stale(),
+      );
+      await cubit.loadMetrics();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BlocProvider<OwnerPulseCubit>.value(
+              value: cubit,
+              child: const OwnerPulseView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('stale-branches-warning')), findsOneWidget);
+      expect(
+        find.text('بيانات قديمة أو ناقصة من: فرع الإسكندرية'),
+        findsOneWidget,
+      );
+    });
 
     testWidgets(
       'renders "محتاج انتباهك" alert banner when pending approvals exist',
@@ -276,7 +319,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('بيانات محلية'), findsNWidgets(2));
+    expect(find.textContaining('بيانات محلية'), findsNWidgets(2));
     expect(find.text('حالة الاتصال غير معروفة'), findsOneWidget);
     expect(find.text('متصل'), findsNothing);
     expect(find.text('غير متصل'), findsNothing);

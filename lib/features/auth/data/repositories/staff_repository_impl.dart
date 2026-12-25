@@ -115,9 +115,6 @@ class StaffRepositoryImpl implements StaffRepository {
           predicate =
               predicate & u.isActive.equals(true) & u.pinHash.equals('').not();
         }
-        if (branchId != null) {
-          predicate = predicate & u.branchId.equals(branchId);
-        }
         return predicate;
       })
       ..orderBy([
@@ -125,7 +122,30 @@ class StaffRepositoryImpl implements StaffRepository {
       ]);
 
     final rows = await query.get();
-    return rows.map(_mapUserToProfile).toList();
+    final memberships = await (_db.select(_db.userBranchMemberships)
+          ..where((m) => m.merchantId.equals(merchantId)))
+        .get();
+    final memberBranches = <String, List<String>>{};
+    for (final membership in memberships) {
+      memberBranches
+          .putIfAbsent(membership.userId, () => <String>[])
+          .add(membership.branchId);
+    }
+
+    final profiles = <UserProfile>[];
+    for (final row in rows) {
+      final explicit = memberBranches[row.id] ?? const <String>[];
+      if (branchId != null) {
+        final allowed = explicit.isNotEmpty
+            ? explicit.contains(branchId)
+            : (row.branchId != null &&
+                row.branchId!.isNotEmpty &&
+                row.branchId == branchId);
+        if (!allowed) continue;
+      }
+      profiles.add(_mapUserToProfile(row, branchIds: explicit));
+    }
+    return profiles;
   }
 
   @override
@@ -133,18 +153,28 @@ class StaffRepositoryImpl implements StaffRepository {
     final row = await (_db.select(
       _db.users,
     )..where((u) => u.id.equals(id))).getSingleOrNull();
-    return row != null ? _mapUserToProfile(row) : null;
+    if (row == null) return null;
+    final branchIds = await getBranchMemberships(id);
+    return _mapUserToProfile(row, branchIds: branchIds);
   }
 
   @override
   Future<UserProfile> createStaffMember({
     required String merchantId,
     String? branchId,
+    List<String>? branchIds,
     required String name,
     required UserRole role,
     required String pin,
+    bool isTemporaryPin = false,
   }) => _administer((session) async {
-    await _requireOwner(session, merchantId, branchId);
+    final resolvedBranches = {
+      if (branchId != null && branchId.isNotEmpty) branchId,
+      ...?branchIds?.where((b) => b.isNotEmpty),
+    }.toList(growable: false);
+    final primaryBranch = branchId ??
+        (resolvedBranches.isNotEmpty ? resolvedBranches.first : null);
+    await _requireOwner(session, merchantId, primaryBranch);
     _requirePinFormat(pin);
     final id = _uuid.v4();
     final now = DateTime.now();
@@ -156,11 +186,48 @@ class StaffRepositoryImpl implements StaffRepository {
           UsersCompanion.insert(
             id: id,
             merchantId: merchantId,
-            branchId: Value(branchId),
+            branchId: Value(primaryBranch),
             name: name,
             role: role.name,
             pinHash: hashedPin,
             isActive: const Value(true),
+            mustChangePin: Value(isTemporaryPin),
+            pinUpdatedAt: Value(now),
+            createdAt: Value(now),
+          ),
+        );
+    for (final targetBranchId in resolvedBranches) {
+      await _db
+          .into(_db.userBranchMemberships)
+          .insertOnConflictUpdate(
+            UserBranchMembershipsCompanion.insert(
+              userId: id,
+              merchantId: merchantId,
+              branchId: targetBranchId,
+              createdAt: Value(now),
+            ),
+          );
+    }
+    await _db
+        .into(_db.auditLogs)
+        .insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: merchantId,
+            branchId: Value(primaryBranch),
+            userId: Value(session?.userId),
+            action: isTemporaryPin
+                ? 'staff.temporary_pin_issued'
+                : 'staff.created',
+            entityType: 'staff',
+            entityId: id,
+            detailsJson: Value(
+              jsonEncode({
+                'role': role.name,
+                'branchIds': resolvedBranches,
+                'isTemporaryPin': isTemporaryPin,
+              }),
+            ),
             createdAt: Value(now),
           ),
         );
@@ -168,10 +235,12 @@ class StaffRepositoryImpl implements StaffRepository {
     return UserProfile(
       id: id,
       merchantId: merchantId,
-      branchId: branchId,
+      branchId: primaryBranch,
       name: name,
       role: role,
       isActive: true,
+      mustChangePin: isTemporaryPin,
+      branchIds: resolvedBranches,
       createdAt: now,
     );
   });
@@ -213,7 +282,11 @@ class StaffRepositoryImpl implements StaffRepository {
   });
 
   @override
-  Future<void> setStaffPin({required String id, required String newPin}) =>
+  Future<void> setStaffPin({
+    required String id,
+    required String newPin,
+    bool isTemporary = false,
+  }) =>
       _administer((session) async {
         final staff = await getStaffById(id);
         if (staff == null) throw StateError('الموظف غير متاح');
@@ -222,11 +295,150 @@ class StaffRepositoryImpl implements StaffRepository {
           throw StateError('أعد تسجيل الموظف لتعيين دوره ورمز دخوله');
         }
         _requirePinFormat(newPin);
+        final now = _now();
         final hashed = await _sealPin(staff.merchantId, id, newPin);
         await (_db.update(_db.users)..where((u) => u.id.equals(id))).write(
-          UsersCompanion(pinHash: Value(hashed)),
+          UsersCompanion(
+            pinHash: Value(hashed),
+            mustChangePin: Value(isTemporary),
+            pinUpdatedAt: Value(now),
+          ),
         );
+        await _db
+            .into(_db.auditLogs)
+            .insert(
+              AuditLogsCompanion.insert(
+                id: _uuid.v4(),
+                merchantId: staff.merchantId,
+                branchId: Value(staff.branchId),
+                userId: Value(session?.userId),
+                action: isTemporary
+                    ? 'staff.temporary_pin_issued'
+                    : 'staff.pin_reset',
+                entityType: 'staff',
+                entityId: id,
+                detailsJson: Value(jsonEncode({'isTemporary': isTemporary})),
+                createdAt: Value(now),
+              ),
+            );
       });
+
+  @override
+  Future<void> changeOwnPin({
+    required String userId,
+    required String currentPin,
+    required String newPin,
+  }) => _db.transaction(() async {
+    if (currentPin == newPin) {
+      throw ArgumentError('يجب اختيار رمز PIN جديد مختلف عن الرمز الحالي');
+    }
+    _requirePinFormat(newPin);
+    final row = await (_db.select(
+      _db.users,
+    )..where((u) => u.id.equals(userId))).getSingleOrNull();
+    if (row == null || !row.isActive || row.disabledAt != null) {
+      throw StateError('حساب الموظف غير متاح');
+    }
+    final scope = jsonEncode(['staff', userId]);
+    final failures = await _checkAttemptLimit(scope);
+    final matches = await _matchesPin(row, currentPin);
+    await _recordAttempt(scope, failures, success: matches);
+    if (!matches) {
+      throw StateError('رمز PIN الحالي غير صحيح');
+    }
+    final now = _now();
+    final sealed = await _sealPin(row.merchantId, userId, newPin);
+    await (_db.update(_db.users)..where((u) => u.id.equals(userId))).write(
+      UsersCompanion(
+        pinHash: Value(sealed),
+        mustChangePin: const Value(false),
+        pinUpdatedAt: Value(now),
+      ),
+    );
+    await _db
+        .into(_db.auditLogs)
+        .insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: row.merchantId,
+            branchId: Value(row.branchId),
+            userId: Value(userId),
+            action: 'staff.pin_changed',
+            entityType: 'staff',
+            entityId: userId,
+            detailsJson: Value(jsonEncode({'mustChangePinCleared': row.mustChangePin})),
+            createdAt: Value(now),
+          ),
+        );
+  });
+
+  @override
+  Future<List<String>> getBranchMemberships(String userId) async {
+    final rows = await (_db.select(_db.userBranchMemberships)
+          ..where((m) => m.userId.equals(userId))
+          ..orderBy([(m) => OrderingTerm.asc(m.branchId)]))
+        .get();
+    return rows.map((row) => row.branchId).toList(growable: false);
+  }
+
+  @override
+  Future<void> setBranchMemberships({
+    required String userId,
+    required List<String> branchIds,
+  }) => _administer((session) async {
+    final staff = await getStaffById(userId);
+    if (staff == null) throw StateError('الموظف غير متاح');
+    await _requireOwner(session, staff.merchantId, staff.branchId);
+    final unique = branchIds.where((b) => b.isNotEmpty).toSet().toList();
+    if (unique.isNotEmpty) {
+      final validBranches = await (_db.select(_db.branches)
+            ..where(
+              (b) =>
+                  b.merchantId.equals(staff.merchantId) &
+                  b.id.isIn(unique),
+            ))
+          .get();
+      if (validBranches.length != unique.length) {
+        throw StateError('أحد الفروع المحددة لا يتبع النشاط التجاري');
+      }
+    }
+    final now = _now();
+    await (_db.delete(_db.userBranchMemberships)
+          ..where((m) => m.userId.equals(userId)))
+        .go();
+    for (final branchId in unique) {
+      await _db
+          .into(_db.userBranchMemberships)
+          .insert(
+            UserBranchMembershipsCompanion.insert(
+              userId: userId,
+              merchantId: staff.merchantId,
+              branchId: branchId,
+              createdAt: Value(now),
+            ),
+          );
+    }
+    await (_db.update(_db.users)..where((u) => u.id.equals(userId))).write(
+      UsersCompanion(
+        branchId: Value(unique.isEmpty ? null : unique.first),
+      ),
+    );
+    await _db
+        .into(_db.auditLogs)
+        .insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: staff.merchantId,
+            branchId: Value(session?.branchId ?? staff.branchId),
+            userId: Value(session?.userId),
+            action: 'staff.memberships_updated',
+            entityType: 'staff',
+            entityId: userId,
+            detailsJson: Value(jsonEncode({'branchIds': unique})),
+            createdAt: Value(now),
+          ),
+        );
+  });
 
   @override
   Future<void> reenrollStaffMember({
@@ -347,10 +559,24 @@ class StaffRepositoryImpl implements StaffRepository {
     )..where((u) => u.id.equals(id))).getSingleOrNull();
     if (row == null ||
         !row.isActive ||
+        row.disabledAt != null ||
         row.pinHash.isEmpty ||
-        (merchantId != null && row.merchantId != merchantId) ||
-        (branchId != null && row.branchId != branchId)) {
+        (merchantId != null && row.merchantId != merchantId)) {
       return false;
+    }
+    if (branchId != null) {
+      final memberships = await (_db.select(_db.userBranchMemberships)
+            ..where(
+              (m) =>
+                  m.userId.equals(id) & m.merchantId.equals(row.merchantId),
+            ))
+          .get();
+      final allowed = memberships.isNotEmpty
+          ? memberships.any((m) => m.branchId == branchId)
+          : (row.branchId != null &&
+              row.branchId!.isNotEmpty &&
+              row.branchId == branchId);
+      if (!allowed) return false;
     }
     final scope = jsonEncode(['staff', id]);
     final failures = await _checkAttemptLimit(scope);
@@ -450,15 +676,20 @@ class StaffRepositoryImpl implements StaffRepository {
           .firstOrNull ??
       UserRole.viewer;
 
-  UserProfile _mapUserToProfile(User row) {
+  UserProfile _mapUserToProfile(
+    User row, {
+    List<String> branchIds = const [],
+  }) {
     return UserProfile(
       id: row.id,
       merchantId: row.merchantId,
       branchId: row.branchId,
       name: row.name,
       role: _safeRole(row.role),
-      isActive: row.isActive && row.pinHash.isNotEmpty,
+      isActive: row.isActive && row.disabledAt == null && row.pinHash.isNotEmpty,
       needsPinEnrollment: row.pinHash.isEmpty,
+      mustChangePin: row.mustChangePin,
+      branchIds: branchIds,
       createdAt: row.createdAt,
     );
   }

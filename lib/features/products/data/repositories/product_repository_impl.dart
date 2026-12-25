@@ -7,6 +7,8 @@ import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
 import '../../../activation/domain/models/business_preset.dart';
+import '../../../auth/domain/models/app_capability.dart';
+import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/product_packaging_unit.dart';
@@ -16,9 +18,10 @@ import '../../domain/services/preset_catalog_seeder.dart';
 
 class ProductRepositoryImpl implements ProductRepository, PagedProductRepository {
   final AppDatabase _db;
+  final StaffAccessAuthorizer? _authorizer;
   static const _uuid = Uuid();
 
-  ProductRepositoryImpl(this._db);
+  ProductRepositoryImpl(this._db, {this._authorizer});
 
   Future<Branch?> _findBranch({String? merchantId, String? branchId}) async {
     if (branchId == null) {
@@ -59,7 +62,13 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     String? categoryId,
     String query = '',
     int limit = 50,
-  }) => _db.transaction(() async {
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     final branch = await _findBranch(
       merchantId: merchantId,
       branchId: branchId,
@@ -131,14 +140,21 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
       }
     }
     return ProductCatalogPage(results, cursor);
-  });
+    });
+  }
 
   @override
   Future<ProductScanMatch?> findScanMatch(
     String code, {
     required String merchantId,
     required String branchId,
-  }) => _db.transaction(() async {
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     final branch = await _findBranch(
       merchantId: merchantId,
       branchId: branchId,
@@ -197,7 +213,8 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
         : product.packagingUnits.where((p) => p.id == pack.id).singleOrNull;
     if (pack != null && packaging == null) return null;
     return ProductScanMatch(product, packaging);
-  });
+    });
+  }
 
   @override
   Future<List<Product>> getProducts({
@@ -207,6 +224,11 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     String? branchId,
     bool reviewOnly = false,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final branch = await _findBranch(
       merchantId: merchantId,
       branchId: branchId,
@@ -310,6 +332,7 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
             ? null
             : Money(product.minSellingPrice!),
         trackStock: product.trackStock,
+        isTaxable: product.isTaxable,
         isActive: product.isActive,
         createdAt: product.createdAt,
         updatedAt: product.updatedAt,
@@ -323,6 +346,11 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     String? merchantId,
     String? branchId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final branch = await _findBranch(
       merchantId: merchantId,
       branchId: branchId,
@@ -340,6 +368,11 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     String? merchantId,
     String? branchId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final branch = await _findBranch(
       merchantId: merchantId,
       branchId: branchId,
@@ -384,6 +417,11 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     Quantity? initialStock,
     Money? initialCost,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageProducts,
+      merchantId: product.merchantId,
+      branchId: branchId ?? product.branchId,
+    );
     final pId = product.id.isEmpty ? _uuid.v4() : product.id;
     final now = DateTime.now();
 
@@ -477,6 +515,7 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
               purchaseCost: product.purchaseCost.minorUnits,
               minSellingPrice: Value(product.minSellingPrice?.minorUnits),
               trackStock: Value(product.trackStock),
+              isTaxable: Value(product.isTaxable),
               isActive: Value(product.isActive),
               createdAt: Value(existing?.createdAt ?? product.createdAt ?? now),
               updatedAt: Value(now),
@@ -577,6 +616,11 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     String? merchantId,
     String? branchId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final branch = await _findBranch(
       merchantId: merchantId,
       branchId: branchId,
@@ -602,6 +646,11 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     String? merchantId,
     String? branchId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final branch = await _requireBranch(
       merchantId: merchantId,
       branchId: branchId,
@@ -629,6 +678,11 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
 
   @override
   Future<List<Unit>> getUnits({String? merchantId, String? branchId}) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final branch = await _findBranch(
       merchantId: merchantId,
       branchId: branchId,
@@ -645,6 +699,11 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     String? merchantId,
     String? branchId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageProducts,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     if (scale <= 0) throw ArgumentError.value(scale, 'scale');
     final branch = await _requireBranch(
       merchantId: merchantId,

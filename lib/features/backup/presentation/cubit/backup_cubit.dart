@@ -17,6 +17,8 @@ class BackupCubit extends Cubit<BackupState> {
       final manifests = await _backupRepository.getLocalBackupsHistory(
         merchantId,
       );
+      final reconciliationPending = await _backupRepository
+          .isRestoreReconciliationPending();
 
       DateTime? latestDate;
       if (manifests.isNotEmpty) {
@@ -28,6 +30,7 @@ class BackupCubit extends Cubit<BackupState> {
           status: BackupStatus.idle,
           backupsHistory: manifests,
           lastBackupDate: latestDate,
+          restoreReconciliationPending: reconciliationPending,
           errorMessage: null,
         ),
       );
@@ -258,10 +261,12 @@ class BackupCubit extends Cubit<BackupState> {
       // 2. Perform atomic database restore
       await _backupRepository.restoreFromPackage(package);
 
-      // 3. Reload backups history
+      // 3. Reload backups history and read-only reconciliation flag
       final manifests = await _backupRepository.getLocalBackupsHistory(
         merchantId,
       );
+      final reconciliationPending = await _backupRepository
+          .isRestoreReconciliationPending();
       final latestDate = manifests.isNotEmpty
           ? manifests.first.createdAt
           : null;
@@ -269,10 +274,13 @@ class BackupCubit extends Cubit<BackupState> {
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.success,
-          successMessage: 'تمت استعادة كافة البيانات بنجاح وأمان',
+          successMessage: reconciliationPending
+              ? 'تمت استعادة البيانات في وضع القراءة فقط حتى إتمام المصالحة السحابية.'
+              : 'تمت استعادة كافة البيانات بنجاح وأمان',
           safetySnapshotPath: safetyPath,
           backupsHistory: manifests,
           lastBackupDate: latestDate,
+          restoreReconciliationPending: reconciliationPending,
           clearActive: true,
         ),
       );

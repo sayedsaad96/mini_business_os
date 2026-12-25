@@ -10,27 +10,93 @@ import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
 import '../../../../core/time/business_time_zone.dart';
+import '../../../auth/domain/models/app_capability.dart';
+import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/operations_activity_report.dart';
 import '../../domain/models/profit_loss_report.dart';
+import '../../domain/models/report_filter.dart';
 import '../../domain/models/sales_report.dart';
 import '../../domain/repositories/report_repository.dart';
 import '../services/debts_aging_query.dart';
 
 class ReportRepositoryImpl implements ReportRepository {
   final AppDatabase _db;
+  final StaffAccessAuthorizer? _authorizer;
 
-  ReportRepositoryImpl(this._db);
+  ReportRepositoryImpl(this._db, {this._authorizer});
+
+  Expression<bool> _applySaleFilter(
+    Sales sales,
+    String merchantId,
+    String? branchId,
+    ReportFilter? filter,
+  ) {
+    Expression<bool> expr = const Constant(true);
+    if (filter == null || filter.isEmpty) return expr;
+    if (filter.staffId != null) {
+      expr = expr & sales.cashierId.equals(filter.staffId!);
+    }
+    if (filter.customerId != null) {
+      expr = expr & sales.customerId.equals(filter.customerId!);
+    }
+    if (filter.paymentMethod != null || filter.moneyAccountId != null) {
+      final p = _db.payments;
+      var pCond = p.merchantId.equals(merchantId);
+      if (branchId != null) pCond = pCond & p.branchId.equals(branchId);
+      if (filter.paymentMethod != null) {
+        pCond = pCond & p.paymentMethod.equals(filter.paymentMethod!);
+      }
+      if (filter.moneyAccountId != null) {
+        pCond = pCond & p.moneyAccountId.equals(filter.moneyAccountId!);
+      }
+      final matchingSaleIds = _db.selectOnly(p)
+        ..addColumns([p.saleId])
+        ..where(pCond);
+      expr = expr & sales.id.isInQuery(matchingSaleIds);
+    }
+    return expr;
+  }
+
+  Future<Set<String>?> _productIdsForCategory(
+    String merchantId,
+    ReportFilter? filter,
+  ) async {
+    final categoryId = filter?.categoryId;
+    final productId = filter?.productId;
+    if (categoryId == null && productId == null) return null;
+    final q = _db.selectOnly(_db.products)
+      ..addColumns([_db.products.id])
+      ..where(_db.products.merchantId.equals(merchantId));
+    if (categoryId != null) {
+      q.where(_db.products.categoryId.equals(categoryId));
+    }
+    if (productId != null) {
+      q.where(_db.products.id.equals(productId));
+    }
+    final rows = await q.get();
+    return {for (final r in rows) r.read(_db.products.id)!};
+  }
 
   @override
   Future<DailyClosingSummary> getDailyClosingSummary({
     required String merchantId,
     String? branchId,
     required DateTime date,
-  }) => _db.transaction(() async {
-    final days = await _branchDays(merchantId, branchId, date);
+    ReportFilter? filter,
+  }) async {
+    final effectiveBranchId = filter?.branchId ?? branchId;
+    await _authorizer?.requireCapability(
+      AppCapability.viewReports,
+      merchantId: merchantId,
+      branchId: effectiveBranchId,
+    );
+    return _db.transaction(() async {
+    final activeFilter = filter != null && filter.hasActiveFilters ? filter : null;
+    final days = await _branchDays(merchantId, effectiveBranchId, date);
     final currency = await PaymentAllocator(_db).findCurrency(merchantId);
     var netCollectionMinor = BigInt.zero;
     var saleCredits = 0;
@@ -76,8 +142,8 @@ class ReportRepositoryImpl implements ReportRepository {
 
     final sales = _db.sales;
     final saleScope = _invoiceScope(
-      sales, merchantId, branchId, _onBranchDays(sales.createdAt, sales.branchId, days),
-    );
+      sales, merchantId, effectiveBranchId, _onBranchDays(sales.createdAt, sales.branchId, days),
+    ) & _applySaleFilter(sales, merchantId, effectiveBranchId, activeFilter);
     final salesList = await (_db.select(sales)..where((_) => saleScope)).get();
 
     var grossSalesMinor = 0;
@@ -101,8 +167,20 @@ class ReportRepositoryImpl implements ReportRepository {
       ..where((p) {
         var predicate = p.merchantId.equals(merchantId) &
             _onBranchDays(p.createdAt, p.branchId, days);
-        if (branchId != null) {
-          predicate = predicate & p.branchId.equals(branchId);
+        if (effectiveBranchId != null) {
+          predicate = predicate & p.branchId.equals(effectiveBranchId);
+        }
+        if (activeFilter?.paymentMethod != null) {
+          predicate = predicate & p.paymentMethod.equals(activeFilter!.paymentMethod!);
+        }
+        if (activeFilter?.moneyAccountId != null) {
+          predicate = predicate & p.moneyAccountId.equals(activeFilter!.moneyAccountId!);
+        }
+        if (activeFilter?.staffId != null || activeFilter?.customerId != null) {
+          final filteredSaleIds = _db.selectOnly(sales)
+            ..addColumns([sales.id])
+            ..where(saleScope);
+          predicate = predicate & p.saleId.isInQuery(filteredSaleIds);
         }
         return predicate;
       });
@@ -135,8 +213,19 @@ class ReportRepositoryImpl implements ReportRepository {
         var predicate = r.merchantId.equals(merchantId) &
             r.returnType.equals('sale_return') &
             _onBranchDays(r.createdAt, r.branchId, days);
-        if (branchId != null) {
-          predicate = predicate & r.branchId.equals(branchId);
+        if (effectiveBranchId != null) {
+          predicate = predicate & r.branchId.equals(effectiveBranchId);
+        }
+        if (activeFilter?.customerId != null) {
+          predicate = predicate & r.partyId.equals(activeFilter!.customerId!);
+        }
+        if (activeFilter?.staffId != null ||
+            activeFilter?.paymentMethod != null ||
+            activeFilter?.moneyAccountId != null) {
+          final filteredSaleIds = _db.selectOnly(sales)
+            ..addColumns([sales.id])
+            ..where(saleScope);
+          predicate = predicate & r.sourceInvoiceId.isInQuery(filteredSaleIds);
         }
         return predicate;
       });
@@ -153,8 +242,11 @@ class ReportRepositoryImpl implements ReportRepository {
       ..where((e) {
         var predicate = e.merchantId.equals(merchantId) &
             _onBranchDays(e.expenseDate, e.branchId, days);
-        if (branchId != null) {
-          predicate = predicate & e.branchId.equals(branchId);
+        if (effectiveBranchId != null) {
+          predicate = predicate & e.branchId.equals(effectiveBranchId);
+        }
+        if (activeFilter?.moneyAccountId != null) {
+          predicate = predicate & e.moneyAccountId.equals(activeFilter!.moneyAccountId!);
         }
         return predicate;
       });
@@ -171,8 +263,11 @@ class ReportRepositoryImpl implements ReportRepository {
       ..where((s) {
         var predicate = s.merchantId.equals(merchantId) &
             _onBranchDays(s.openedAt, s.branchId, days);
-        if (branchId != null) {
-          predicate = predicate & s.branchId.equals(branchId);
+        if (effectiveBranchId != null) {
+          predicate = predicate & s.branchId.equals(effectiveBranchId);
+        }
+        if (activeFilter?.staffId != null) {
+          predicate = predicate & s.userId.equals(activeFilter!.staffId!);
         }
         return predicate;
       });
@@ -190,12 +285,28 @@ class ReportRepositoryImpl implements ReportRepository {
       cashVarianceMinor += (sh.variance ?? 0);
     }
 
+    final hasFilteredSaleScope = activeFilter != null &&
+        (activeFilter.staffId != null ||
+            activeFilter.customerId != null ||
+            activeFilter.paymentMethod != null ||
+            activeFilter.moneyAccountId != null);
+    final effectiveSaleCredits = hasFilteredSaleScope ? 0 : saleCredits;
+    final effectiveSaleTaxCredits = hasFilteredSaleScope ? 0 : saleTaxCredits;
+    final effectiveSaleRefunds = hasFilteredSaleScope ? 0 : saleRefunds;
+    final effectivePurchaseRefunds = hasFilteredSaleScope ? 0 : purchaseRefunds;
+    final effectiveCollections = hasFilteredSaleScope
+        ? Money(
+            cashSalesMinor + cardSalesMinor + instaPaySalesMinor + vodafoneCashSalesMinor,
+            currency: currency ?? Money.zero().currency,
+          )
+        : netCollections;
+
     final net = _netSales(
-      salesList, returnsList, saleCredits, saleTaxCredits,
+      salesList, returnsList, effectiveSaleCredits, effectiveSaleTaxCredits,
     );
     final profit = await _calculateProfit(
       merchantId: merchantId,
-      branchId: branchId,
+      branchId: effectiveBranchId,
       startDate: days.firstOrNull?.start ?? date,
       endDate: days.firstOrNull?.end ?? date,
       branchDays: days,
@@ -203,24 +314,25 @@ class ReportRepositoryImpl implements ReportRepository {
       hasSales: salesList.isNotEmpty,
       net: net,
       expensesMinor: totalExpensesMinor,
+      filter: activeFilter,
     );
 
     return DailyClosingSummary(
       merchantId: merchantId,
-      branchId: branchId,
+      branchId: effectiveBranchId,
       date: date,
       grossSales: Money(grossSalesMinor),
       netSales: Money(net.revenue),
       netTax: Money(net.tax),
       totalDiscounts: Money(discountsMinor),
-      salePriceCredits: Money(saleCredits),
-      salePriceRefunds: Money(saleRefunds),
-      purchasePriceRefunds: Money(purchaseRefunds),
+      salePriceCredits: Money(effectiveSaleCredits),
+      salePriceRefunds: Money(effectiveSaleRefunds),
+      purchasePriceRefunds: Money(effectivePurchaseRefunds),
       totalRefunds: Money(totalRefundsMinor),
       salesCount: salesCount,
       returnsCount: returnsCount,
       averageInvoiceValue: averageInvoiceValue,
-      netCollections: netCollections,
+      netCollections: effectiveCollections,
       cashSales: Money(cashSalesMinor),
       cardSales: Money(cardSalesMinor),
       instaPaySales: Money(instaPaySalesMinor),
@@ -237,7 +349,8 @@ class ReportRepositoryImpl implements ReportRepository {
       netProfitAfterExpenses: profit.netProfit,
       hasEstimatedCosts: profit.hasEstimatedCosts,
     );
-  });
+    });
+  }
 
   @override
   Future<SalesReport> getSalesReport({
@@ -245,7 +358,25 @@ class ReportRepositoryImpl implements ReportRepository {
     String? branchId,
     required DateTime startDate,
     required DateTime endDate,
-  }) => _db.transaction(() async {
+    ReportFilter? filter,
+  }) async {
+    final effectiveBranchId = filter?.branchId ?? branchId;
+    await _authorizer?.requireCapability(
+      AppCapability.viewReports,
+      merchantId: merchantId,
+      branchId: effectiveBranchId,
+    );
+    final activeFilter = filter != null && filter.hasActiveFilters ? filter : null;
+    if (activeFilter != null) {
+      return _getFilteredSalesReport(
+        merchantId: merchantId,
+        branchId: effectiveBranchId,
+        startDate: startDate,
+        endDate: endDate,
+        filter: activeFilter,
+      );
+    }
+    return _db.transaction(() async {
 
     final sales = _db.sales;
     final saleScope = _invoiceScope(
@@ -603,22 +734,39 @@ class ReportRepositoryImpl implements ReportRepository {
       salesByStaff: salesByStaff,
       paymentBreakdown: paymentBreakdown,
     );
-  });
+    });
+  }
 
   @override
   Future<InventoryValuationReport> getInventoryValuationReport({
     required String merchantId,
     String? branchId,
+    ReportFilter? filter,
   }) async {
+    final effectiveBranchId = filter?.branchId ?? branchId;
+    await _authorizer?.requireCapability(
+      AppCapability.viewReports,
+      merchantId: merchantId,
+      branchId: effectiveBranchId,
+    );
     // 1. Fetch active products
     final productsQuery = _db.select(_db.products)
-      ..where((p) => p.merchantId.equals(merchantId) & p.isActive.equals(true));
-    if (branchId != null) {
+      ..where((p) {
+        var predicate = p.merchantId.equals(merchantId) & p.isActive.equals(true);
+        if (filter?.productId != null) {
+          predicate = predicate & p.id.equals(filter!.productId!);
+        }
+        if (filter?.categoryId != null) {
+          predicate = predicate & p.categoryId.equals(filter!.categoryId!);
+        }
+        return predicate;
+      });
+    if (effectiveBranchId != null) {
       final historicalProducts = _db.selectOnly(_db.stockLevels)
         ..addColumns([_db.stockLevels.productId])
         ..where(_db.stockLevels.merchantId.equals(merchantId) &
-            _db.stockLevels.branchId.equals(branchId));
-      productsQuery.where((p) => p.branchId.equals(branchId) | p.id.isInQuery(historicalProducts));
+            _db.stockLevels.branchId.equals(effectiveBranchId));
+      productsQuery.where((p) => p.branchId.equals(effectiveBranchId) | p.id.isInQuery(historicalProducts));
     }
     final products = await productsQuery.get();
 
@@ -631,8 +779,11 @@ class ReportRepositoryImpl implements ReportRepository {
     final stockQuery = _db.select(_db.stockLevels)
       ..where((s) {
         var predicate = s.merchantId.equals(merchantId);
-        if (branchId != null) {
-          predicate = predicate & s.branchId.equals(branchId);
+        if (effectiveBranchId != null) {
+          predicate = predicate & s.branchId.equals(effectiveBranchId);
+        }
+        if (filter?.productId != null) {
+          predicate = predicate & s.productId.equals(filter!.productId!);
         }
         return predicate;
       });
@@ -668,7 +819,7 @@ class ReportRepositoryImpl implements ReportRepository {
       }
 
       // Historical balances contribute to valuation independently of catalog ownership.
-      if (p.branchId == null || (branchId != null && p.branchId != branchId)) continue;
+      if (p.branchId == null || (effectiveBranchId != null && p.branchId != effectiveBranchId)) continue;
       final s = positions.where((s) => s.branchId == p.branchId).firstOrNull;
       final qtyVal = s != null ? s.currentQuantityValue.toInt() : 0;
       final scale = s?.quantityScale ?? 1;
@@ -729,7 +880,22 @@ class ReportRepositoryImpl implements ReportRepository {
   Future<DebtsAgingReport> getDebtsAgingReport({
     required String merchantId,
     String? branchId,
-  }) => loadDebtsAgingReport(_db, merchantId: merchantId, branchId: branchId);
+    ReportFilter? filter,
+  }) async {
+    final effectiveBranchId = filter?.branchId ?? branchId;
+    await _authorizer?.requireCapability(
+      AppCapability.viewReports,
+      merchantId: merchantId,
+      branchId: effectiveBranchId,
+    );
+    return loadDebtsAgingReport(
+      _db,
+      merchantId: merchantId,
+      branchId: effectiveBranchId,
+      customerId: filter?.customerId,
+      supplierId: filter?.supplierId,
+    );
+  }
 
   Future<List<_BranchDay>> _branchDays(
     String merchantId,
@@ -765,12 +931,21 @@ class ReportRepositoryImpl implements ReportRepository {
     String? branchId,
     required DateTime startDate,
     required DateTime endDate,
-  }) => _db.transaction(() async {
+    ReportFilter? filter,
+  }) async {
+    final effectiveBranchId = filter?.branchId ?? branchId;
+    await _authorizer?.requireCapability(
+      AppCapability.viewProfitReports,
+      merchantId: merchantId,
+      branchId: effectiveBranchId,
+    );
+    final activeFilter = filter != null && filter.hasActiveFilters ? filter : null;
+    return _db.transaction(() async {
 
     final sales = _db.sales;
     final saleScope = _invoiceScope(
-      sales, merchantId, branchId, _within(sales.createdAt, startDate, endDate),
-    );
+      sales, merchantId, effectiveBranchId, _within(sales.createdAt, startDate, endDate),
+    ) & _applySaleFilter(sales, merchantId, effectiveBranchId, activeFilter);
     final salesList = await (_db.select(sales)..where((_) => saleScope)).get();
 
     // 3. Fetch Operating Expenses
@@ -778,8 +953,11 @@ class ReportRepositoryImpl implements ReportRepository {
       ..where((e) {
         var predicate = e.merchantId.equals(merchantId) &
             _within(e.expenseDate, startDate, endDate);
-        if (branchId != null) {
-          predicate = predicate & e.branchId.equals(branchId);
+        if (effectiveBranchId != null) {
+          predicate = predicate & e.branchId.equals(effectiveBranchId);
+        }
+        if (activeFilter?.moneyAccountId != null) {
+          predicate = predicate & e.moneyAccountId.equals(activeFilter!.moneyAccountId!);
         }
         return predicate;
       });
@@ -790,30 +968,600 @@ class ReportRepositoryImpl implements ReportRepository {
       expensesMinor += e.amount;
     }
 
-    final priceAdjustments = await invoicePriceAdjustmentsInRange(
-      _db,
-      merchantId: merchantId,
-      branchId: branchId,
-      invoiceKind: 'sale',
-      start: startDate,
-      end: endDate,
-    );
+    final hasFilteredSaleScope = activeFilter != null &&
+        (activeFilter.staffId != null ||
+            activeFilter.customerId != null ||
+            activeFilter.paymentMethod != null ||
+            activeFilter.moneyAccountId != null ||
+            activeFilter.productId != null ||
+            activeFilter.categoryId != null);
+
+    final priceAdjustments = hasFilteredSaleScope
+        ? (credits: 0, taxCredits: 0, refunds: 0)
+        : await invoicePriceAdjustmentsInRange(
+            _db,
+            merchantId: merchantId,
+            branchId: effectiveBranchId,
+            invoiceKind: 'sale',
+            start: startDate,
+            end: endDate,
+          );
     final returnNote = _db.returns;
     final salesReturns = await (_db.select(returnNote)..where(
-      (note) => _saleReturnScope(note, merchantId, branchId) & _within(note.createdAt, startDate, endDate),
+      (note) {
+        var pred = _saleReturnScope(note, merchantId, effectiveBranchId) &
+            _within(note.createdAt, startDate, endDate);
+        if (activeFilter?.customerId != null) {
+          pred = pred & note.partyId.equals(activeFilter!.customerId!);
+        }
+        if (activeFilter?.staffId != null ||
+            activeFilter?.paymentMethod != null ||
+            activeFilter?.moneyAccountId != null) {
+          final filteredSaleIds = _db.selectOnly(sales)
+            ..addColumns([sales.id])
+            ..where(saleScope);
+          pred = pred & note.sourceInvoiceId.isInQuery(filteredSaleIds);
+        }
+        return pred;
+      },
     )).get();
+    final productIds = await _productIdsForCategory(merchantId, activeFilter);
+    final ({int revenue, int tax}) net;
+    if (productIds != null) {
+      var rev = 0;
+      var tax = 0;
+      if (salesList.isNotEmpty && productIds.isNotEmpty) {
+        final saleIds = {for (final s in salesList) s.id};
+        final lineRows = await (_db.select(_db.saleItems)
+              ..where(
+                (si) =>
+                    si.saleId.isIn(saleIds) & si.productId.isIn(productIds),
+              ))
+            .get();
+        for (final li in lineRows) {
+          final lineTax = li.lineTaxAmount ?? 0;
+          final lineNet = li.lineNetAmount ?? (li.totalPrice - lineTax);
+          rev += lineNet;
+          tax += lineTax;
+        }
+      }
+      if (salesReturns.isNotEmpty && productIds.isNotEmpty) {
+        final retIds = {for (final r in salesReturns) r.id};
+        final retRows = await (_db.select(_db.returnItems)
+              ..where(
+                (ri) =>
+                    ri.returnId.isIn(retIds) & ri.productId.isIn(productIds),
+              ))
+            .get();
+        for (final ri in retRows) {
+          final lineTax = ri.lineTaxAmount ?? 0;
+          rev -= (ri.totalAmount - lineTax);
+          tax -= lineTax;
+        }
+      }
+      net = (revenue: rev, tax: tax);
+    } else {
+      net = _netSales(
+        salesList,
+        salesReturns,
+        priceAdjustments.credits,
+        priceAdjustments.taxCredits,
+      );
+    }
     return _calculateProfit(
       merchantId: merchantId,
-      branchId: branchId,
+      branchId: effectiveBranchId,
       startDate: startDate,
       endDate: endDate,
       saleScope: saleScope,
       hasSales: salesList.isNotEmpty,
-      net: _netSales(salesList, salesReturns, priceAdjustments.credits, priceAdjustments.taxCredits),
+      net: net,
       expensesMinor: expensesMinor,
+      businessTimeZoneId: await _branchTimeZone(merchantId, effectiveBranchId),
+      filter: activeFilter,
+      productIds: productIds,
+    );
+    });
+  }
+
+  Future<SalesReport> _getFilteredSalesReport({
+    required String merchantId,
+    required String? branchId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required ReportFilter filter,
+  }) => _db.transaction(() async {
+    final sales = _db.sales;
+    final saleScope = _invoiceScope(
+      sales,
+      merchantId,
+      branchId,
+      _within(sales.createdAt, startDate, endDate),
+    ) & _applySaleFilter(sales, merchantId, branchId, filter);
+    final salesList = await (_db.select(sales)..where((_) => saleScope)).get();
+    final productIds = await _productIdsForCategory(merchantId, filter);
+
+    final saleIds = {for (final s in salesList) s.id};
+    final bySale = {for (final s in salesList) s.id: s};
+    final saleItems = saleIds.isEmpty
+        ? const <SaleItemEntry>[]
+        : await (_db.select(_db.saleItems)
+              ..where((si) {
+                var pred = si.saleId.isIn(saleIds);
+                if (productIds != null) {
+                  pred = productIds.isEmpty
+                      ? const Constant(false)
+                      : (pred & si.productId.isIn(productIds));
+                }
+                return pred;
+              }))
+            .get();
+
+    final returnsTable = _db.returns;
+    final returnsList = await (_db.select(returnsTable)
+          ..where((r) {
+            var pred = _saleReturnScope(r, merchantId, branchId) &
+                _within(r.createdAt, startDate, endDate);
+            if (filter.customerId != null) {
+              pred = pred & r.partyId.equals(filter.customerId!);
+            }
+            if (filter.staffId != null ||
+                filter.paymentMethod != null ||
+                filter.moneyAccountId != null) {
+              pred = saleIds.isEmpty
+                  ? const Constant(false)
+                  : (pred & r.sourceInvoiceId.isIn(saleIds));
+            }
+            return pred;
+          }))
+        .get();
+    final returnIds = {for (final r in returnsList) r.id};
+    final returnItems = returnIds.isEmpty
+        ? const <ReturnItemEntry>[]
+        : await (_db.select(_db.returnItems)
+              ..where((ri) {
+                var pred = ri.returnId.isIn(returnIds);
+                if (productIds != null) {
+                  pred = productIds.isEmpty
+                      ? const Constant(false)
+                      : (pred & ri.productId.isIn(productIds));
+                }
+                return pred;
+              }))
+            .get();
+
+    final productMap = <String, _ProductAggregation>{};
+    final salesByCashierMap = <String, int>{};
+    final cashierInvoiceCountMap = <String, int>{};
+    var grossSalesMinor = 0;
+    var discountsMinor = 0;
+    var netSalesMinor = 0;
+    var taxMinor = 0;
+    final matchedSaleIds = <String>{};
+
+    if (productIds == null) {
+      for (final s in salesList) {
+        matchedSaleIds.add(s.id);
+        grossSalesMinor += (s.subtotal + s.taxAmount);
+        netSalesMinor += s.totalAmount;
+        taxMinor += s.taxAmount;
+        discountsMinor += s.discountAmount;
+        final cashier = s.cashierId ?? 'unknown';
+        salesByCashierMap[cashier] =
+            (salesByCashierMap[cashier] ?? 0) + (s.totalAmount - s.taxAmount);
+        cashierInvoiceCountMap[cashier] =
+            (cashierInvoiceCountMap[cashier] ?? 0) + 1;
+      }
+    }
+
+    for (final si in saleItems) {
+      final lineTax = si.lineTaxAmount ?? 0;
+      final lineNet = si.lineNetAmount ?? (si.totalPrice - lineTax);
+      final BigInt costVal = si.issuedInventoryValue ??
+          (StockValuation.valueAtUnitCost(
+            Quantity(si.quantityValue, scale: si.quantityScale),
+            si.costPriceSnapshot,
+          ) * BigInt.from(si.baseUnitMultiplier));
+      if (productIds != null) {
+        matchedSaleIds.add(si.saleId);
+        grossSalesMinor += si.totalPrice + lineTax;
+        netSalesMinor += lineNet + lineTax;
+        taxMinor += lineTax;
+        discountsMinor += si.discountAmount + (si.invoiceDiscountShare ?? 0);
+        final cashier = bySale[si.saleId]?.cashierId ?? 'unknown';
+        salesByCashierMap[cashier] = (salesByCashierMap[cashier] ?? 0) + lineNet;
+      }
+      final existing = productMap[si.productId];
+      if (existing == null) {
+        productMap[si.productId] = _ProductAggregation(
+          productId: si.productId,
+          name: si.productName,
+          unitName: si.unitName,
+          quantityValue: si.quantityValue,
+          quantityScale: si.quantityScale,
+          revenue: lineNet,
+          cost: costVal,
+        );
+      } else {
+        existing.quantityValue += si.quantityValue;
+        existing.revenue += lineNet;
+        existing.cost += costVal;
+      }
+    }
+
+    if (productIds != null) {
+      for (final sid in matchedSaleIds) {
+        final cashier = bySale[sid]?.cashierId ?? 'unknown';
+        cashierInvoiceCountMap[cashier] =
+            (cashierInvoiceCountMap[cashier] ?? 0) + 1;
+      }
+    }
+
+    var refundsTotalMinor = 0;
+    var refundedTaxMinor = 0;
+    if (productIds == null) {
+      for (final r in returnsList) {
+        refundsTotalMinor += r.totalAmount;
+        refundedTaxMinor += r.taxAmount;
+      }
+    }
+    for (final ri in returnItems) {
+      final lineTax = ri.lineTaxAmount ?? 0;
+      final lineNet = ri.totalAmount - lineTax;
+      if (productIds != null) {
+        refundsTotalMinor += ri.totalAmount;
+        refundedTaxMinor += lineTax;
+      }
+      final existing = productMap.putIfAbsent(
+        ri.productId,
+        () => _ProductAggregation(
+          productId: ri.productId,
+          name: ri.productName,
+          unitName: ri.unitName ?? '',
+          quantityValue: 0,
+          quantityScale: ri.quantityScale ?? 1,
+          revenue: 0,
+          cost: BigInt.zero,
+        ),
+      );
+      existing.revenue -= lineNet;
+      if (ri.condition == 'resaleable') {
+        existing.cost -= ri.allocatedInventoryValue ?? BigInt.zero;
+      }
+    }
+
+    final sortedProducts = productMap.values.toList()
+      ..sort((a, b) => b.revenue.compareTo(a.revenue));
+    final topProducts = [
+      for (final p in sortedProducts.take(20))
+        ProductSalesItem(
+          productId: p.productId,
+          productName: p.name,
+          unitName: p.unitName,
+          quantitySold: Quantity(p.quantityValue, scale: p.quantityScale),
+          totalRevenue: Money(p.revenue),
+          estimatedCost: Money(_costInMinorUnits(p.cost)),
+          estimatedProfit: Money(p.revenue - _costInMinorUnits(p.cost)),
+        ),
+    ];
+
+    final categorySalesMap = <String, int>{};
+    final categoryItemCountMap = <String, int>{};
+    if (productMap.isNotEmpty) {
+      final rows = await (_db.selectOnly(_db.products)
+            ..addColumns([_db.products.id, _db.products.categoryId])
+            ..where(
+              _db.products.merchantId.equals(merchantId) &
+                  _db.products.id.isIn(productMap.keys),
+            ))
+          .get();
+      final prodToCat = {
+        for (final row in rows)
+          row.read(_db.products.id)!: row.read(_db.products.categoryId),
+      };
+      for (final p in productMap.values) {
+        final catId = prodToCat[p.productId] ?? 'uncategorized';
+        categorySalesMap[catId] = (categorySalesMap[catId] ?? 0) + p.revenue;
+        categoryItemCountMap[catId] = (categoryItemCountMap[catId] ?? 0) + 1;
+      }
+    }
+    final allCategories = await (_db.select(_db.categories)
+          ..where((c) => c.merchantId.equals(merchantId)))
+        .get();
+    final catNameMap = {for (final c in allCategories) c.id: c.name};
+    final salesByCategory = categorySalesMap.entries
+        .map(
+          (e) => CategorySalesItem(
+            categoryId: e.key,
+            categoryName: catNameMap[e.key] ?? 'أصناف عامة',
+            totalRevenue: Money(e.value),
+            itemsCount: categoryItemCountMap[e.key] ?? 0,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.totalRevenue.minorUnits.compareTo(a.totalRevenue.minorUnits));
+
+    final usersList = await (_db.select(_db.users)
+          ..where((u) => u.merchantId.equals(merchantId)))
+        .get();
+    final userNameMap = {for (final u in usersList) u.id: u.name};
+    final salesByStaff = salesByCashierMap.entries
+        .map(
+          (e) => StaffSalesPerformance(
+            staffUserId: e.key,
+            staffName: userNameMap[e.key] ?? (e.key == 'unknown' ? 'كاشير عام' : e.key),
+            invoicesCount: cashierInvoiceCountMap[e.key] ?? 0,
+            totalRevenue: Money(e.value),
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.totalRevenue.minorUnits.compareTo(a.totalRevenue.minorUnits));
+
+    final payments = _db.payments;
+    final paymentAmount = payments.amount.sum();
+    var paymentScope = payments.merchantId.equals(merchantId) &
+        _within(payments.createdAt, startDate, endDate) &
+        (branchId == null ? const Constant(true) : payments.branchId.equals(branchId));
+    if (filter.paymentMethod != null) {
+      paymentScope = paymentScope & payments.paymentMethod.equals(filter.paymentMethod!);
+    }
+    if (filter.moneyAccountId != null) {
+      paymentScope = paymentScope & payments.moneyAccountId.equals(filter.moneyAccountId!);
+    }
+    paymentScope = matchedSaleIds.isEmpty
+        ? const Constant(false)
+        : (paymentScope & payments.saleId.isIn(matchedSaleIds));
+    final paymentTotals = await (_db.selectOnly(payments)
+          ..addColumns([payments.paymentMethod, paymentAmount])
+          ..where(paymentScope)
+          ..groupBy([payments.paymentMethod]))
+        .get();
+    final paymentBreakdown = {
+      for (final row in paymentTotals)
+        row.read(payments.paymentMethod)!: Money(row.read(paymentAmount) ?? 0),
+    };
+
+    final netTax = taxMinor - refundedTaxMinor;
+    final netRevenue = netSalesMinor - refundsTotalMinor - netTax;
+    final invoicesCount = matchedSaleIds.length;
+    return SalesReport(
+      startDate: startDate,
+      endDate: endDate,
       businessTimeZoneId: await _branchTimeZone(merchantId, branchId),
+      grossSales: Money(grossSalesMinor),
+      netSales: Money(netRevenue),
+      netTax: Money(netTax),
+      totalDiscounts: Money(discountsMinor),
+      salePriceCredits: Money.zero(),
+      totalRefunds: Money(refundsTotalMinor),
+      invoicesCount: invoicesCount,
+      averageInvoiceValue: invoicesCount > 0
+          ? Money(netSalesMinor ~/ invoicesCount)
+          : Money.zero(),
+      topProducts: topProducts,
+      salesByCategory: salesByCategory,
+      salesByStaff: salesByStaff,
+      paymentBreakdown: paymentBreakdown,
     );
   });
+
+  @override
+  Future<OperationsActivityReport> getOperationsReport({
+    required String merchantId,
+    String? branchId,
+    required DateTime startDate,
+    required DateTime endDate,
+    ReportFilter? filter,
+  }) async {
+    final effectiveBranchId = filter?.branchId ?? branchId;
+    await _authorizer?.requireCapability(
+      AppCapability.viewReports,
+      merchantId: merchantId,
+      branchId: effectiveBranchId,
+    );
+    return _db.transaction(() async {
+      final productIds = await _productIdsForCategory(merchantId, filter);
+
+      final moveRows = await (_db.select(_db.stockMovements)
+            ..where((m) {
+              var pred = m.merchantId.equals(merchantId) &
+                  _within(m.createdAt, startDate, endDate);
+              if (effectiveBranchId != null) {
+                pred = pred & m.branchId.equals(effectiveBranchId);
+              }
+              if (filter?.staffId != null) {
+                pred = pred & m.createdByUserId.equals(filter!.staffId!);
+              }
+              if (productIds != null) {
+                pred = productIds.isEmpty
+                    ? const Constant(false)
+                    : (pred & m.productId.isIn(productIds));
+              }
+              return pred;
+            }))
+          .get();
+
+      final groupedMoves = <String, ({int count, int qty, int scale, BigInt val})>{};
+      var damagedCount = 0;
+      var adjustmentsCount = 0;
+      for (final m in moveRows) {
+        if (m.movementType == 'damaged' || m.movementType == 'damage') {
+          damagedCount++;
+        } else if (m.movementType == 'adjustment') {
+          adjustmentsCount++;
+        }
+        final prev = groupedMoves[m.movementType];
+        final qtyRaw = m.quantityValue.toInt();
+        final deltaVal = m.inventoryValueDelta ??
+            StockValuation.valueAtUnitCost(
+              Quantity(qtyRaw, scale: m.quantityScale),
+              m.costPrice,
+            );
+        if (prev == null) {
+          groupedMoves[m.movementType] = (
+            count: 1,
+            qty: qtyRaw,
+            scale: m.quantityScale,
+            val: deltaVal,
+          );
+        } else {
+          final targetScale = prev.scale >= m.quantityScale ? prev.scale : m.quantityScale;
+          final a = Quantity(prev.qty, scale: prev.scale).convertToScale(targetScale);
+          final b = Quantity(qtyRaw, scale: m.quantityScale).convertToScale(targetScale);
+          groupedMoves[m.movementType] = (
+            count: prev.count + 1,
+            qty: a.rawValue + b.rawValue,
+            scale: targetScale,
+            val: prev.val + deltaVal,
+          );
+        }
+      }
+      final stockMovements = [
+        for (final entry in groupedMoves.entries)
+          StockMovementSummary(
+            movementType: entry.key,
+            count: entry.value.count,
+            totalQuantity: Quantity(entry.value.qty, scale: entry.value.scale),
+            totalValue: Money(_costInMinorUnits(entry.value.val)),
+          ),
+      ]..sort((a, b) => b.count.compareTo(a.count));
+
+      final countsRows = await (_db.select(_db.stockCounts)
+            ..where((c) {
+              var pred = c.merchantId.equals(merchantId) &
+                  _within(c.createdAt, startDate, endDate);
+              if (effectiveBranchId != null) {
+                pred = pred & c.branchId.equals(effectiveBranchId);
+              }
+              if (filter?.staffId != null) {
+                pred = pred & c.openedByUserId.equals(filter!.staffId!);
+              }
+              return pred;
+            }))
+          .get();
+
+      final accountRows = await (_db.select(_db.moneyAccounts)
+            ..where((a) {
+              var pred = a.merchantId.equals(merchantId);
+              if (effectiveBranchId != null) {
+                pred = pred & a.branchId.equals(effectiveBranchId);
+              }
+              if (filter?.moneyAccountId != null) {
+                pred = pred & a.id.equals(filter!.moneyAccountId!);
+              }
+              return pred;
+            }))
+          .get();
+      final accounts = [
+        for (final a in accountRows)
+          AccountBalanceSnapshot(
+            id: a.id,
+            name: a.name,
+            type: a.type,
+            balance: Money(a.currentBalance),
+          ),
+      ];
+
+      final chequeRows = await (_db.select(_db.paymentCheques)
+            ..where((ch) {
+              var pred = ch.merchantId.equals(merchantId);
+              if (effectiveBranchId != null) {
+                pred = pred & ch.branchId.equals(effectiveBranchId);
+              }
+              if (filter?.moneyAccountId != null) {
+                pred = pred & ch.accountId.equals(filter!.moneyAccountId!);
+              }
+              return pred;
+            }))
+          .get();
+      final chequeGroups = <String, ({int count, int amount})>{};
+      for (final ch in chequeRows) {
+        final prev = chequeGroups[ch.status];
+        chequeGroups[ch.status] = prev == null
+            ? (count: 1, amount: ch.amount)
+            : (count: prev.count + 1, amount: prev.amount + ch.amount);
+      }
+      final cheques = [
+        for (final e in chequeGroups.entries)
+          ChequeStatusSummary(
+            status: e.key,
+            count: e.value.count,
+            totalAmount: Money(e.value.amount),
+          ),
+      ];
+
+      final shiftRows = await (_db.select(_db.cashShifts)
+            ..where((s) {
+              var pred = s.merchantId.equals(merchantId) &
+                  _within(s.openedAt, startDate, endDate);
+              if (effectiveBranchId != null) {
+                pred = pred & s.branchId.equals(effectiveBranchId);
+              }
+              if (filter?.staffId != null) {
+                pred = pred & s.userId.equals(filter!.staffId!);
+              }
+              return pred;
+            }))
+          .get();
+      var openShiftsCount = 0;
+      var closedShiftsCount = 0;
+      var varianceMinor = 0;
+      for (final s in shiftRows) {
+        if (s.status == 'open') {
+          openShiftsCount++;
+        } else {
+          closedShiftsCount++;
+          varianceMinor += s.variance ?? 0;
+        }
+      }
+
+      final approvalRows = await (_db.select(_db.approvalRequests)
+            ..where((a) {
+              var pred = a.merchantId.equals(merchantId) &
+                  _within(a.createdAt, startDate, endDate);
+              if (effectiveBranchId != null) {
+                pred = pred & a.branchId.equals(effectiveBranchId);
+              }
+              if (filter?.staffId != null) {
+                pred = pred & a.requestedByUserId.equals(filter!.staffId!);
+              }
+              return pred;
+            }))
+          .get();
+      var pendingCount = 0;
+      var approvedCount = 0;
+      var rejectedCount = 0;
+      for (final a in approvalRows) {
+        if (a.status == 'pending') {
+          pendingCount++;
+        } else if (a.status == 'approved' ||
+            a.status == 'approvedLocally' ||
+            a.status == 'consumed') {
+          approvedCount++;
+        } else if (a.status == 'rejected' || a.status == 'cancelled') {
+          rejectedCount++;
+        }
+      }
+
+      return OperationsActivityReport(
+        startDate: startDate,
+        endDate: endDate,
+        businessTimeZoneId: await _branchTimeZone(merchantId, effectiveBranchId),
+        stockMovements: stockMovements,
+        stockCountsCount: countsRows.length,
+        damagedCount: damagedCount,
+        adjustmentsCount: adjustmentsCount,
+        accounts: accounts,
+        cheques: cheques,
+        openShiftsCount: openShiftsCount,
+        closedShiftsCount: closedShiftsCount,
+        totalShiftVariance: Money(varianceMinor),
+        pendingApprovalsCount: pendingCount,
+        approvedApprovalsCount: approvedCount,
+        rejectedApprovalsCount: rejectedCount,
+      );
+    });
+  }
 
   Future<ProfitLossReport> _calculateProfit({
     required String merchantId,
@@ -826,6 +1574,8 @@ class ReportRepositoryImpl implements ReportRepository {
     required int expensesMinor,
     String? businessTimeZoneId,
     List<_BranchDay>? branchDays,
+    ReportFilter? filter,
+    Set<String>? productIds,
   }) async {
     Expression<bool> inPeriod(Expression<DateTime> column, Expression<String> branch) =>
         branchDays == null
@@ -837,57 +1587,105 @@ class ReportRepositoryImpl implements ReportRepository {
     var postedCogs = BigInt.zero;
     var hasEstimatedCosts = false;
     if (hasSales) {
-      final periodVariables = <Variable>[];
-      final String periodSql;
-      if (branchDays != null) {
-        if (branchDays.isEmpty) {
-          periodSql = '1 = 0';
-        } else {
-          periodSql = branchDays.map((day) {
-            periodVariables.addAll([
-              Variable(day.branchId),
-              Variable(day.start.toUtc()),
-              Variable(day.end.toUtc()),
-            ]);
-            return '(s.branch_id = ? AND s.created_at >= ? AND s.created_at < ?)';
-          }).join(' OR ');
+      if (filter != null && filter.hasActiveFilters) {
+        final filteredSaleIds = await (_db.selectOnly(_db.sales)
+              ..addColumns([_db.sales.id])
+              ..where(saleScope))
+            .get();
+        final saleIds = {for (final r in filteredSaleIds) r.read(_db.sales.id)!};
+        if (saleIds.isNotEmpty) {
+          final lines = await (_db.select(_db.saleItems)
+                ..where((si) {
+                  var pred = si.saleId.isIn(saleIds);
+                  if (productIds != null) {
+                    pred = productIds.isEmpty
+                        ? const Constant(false)
+                        : (pred & si.productId.isIn(productIds));
+                  }
+                  return pred;
+                }))
+              .get();
+          for (final li in lines) {
+            if (li.issuedInventoryValue != null) {
+              postedCogs += li.issuedInventoryValue!;
+            } else {
+              hasEstimatedCosts = true;
+              postedCogs += StockValuation.valueAtUnitCost(
+                Quantity(li.quantityValue, scale: li.quantityScale),
+                li.costPriceSnapshot,
+              ) * BigInt.from(li.baseUnitMultiplier);
+            }
+          }
         }
       } else {
-        periodSql =
-            '''(s.created_at >= ? AND s.created_at < ?${branchId == null ? '' : ' AND s.branch_id = ?'})''';
-        periodVariables.addAll([
-          Variable(startDate.toUtc()),
-          Variable(endDate.toUtc()),
-          if (branchId != null) Variable(branchId),
-        ]);
-      }
-      final costRows = await _db
-          .customSelect(
-            '''
+        final periodVariables = <Variable>[];
+        final String periodSql;
+        if (branchDays != null) {
+          if (branchDays.isEmpty) {
+            periodSql = '1 = 0';
+          } else {
+            periodSql = branchDays.map((day) {
+              periodVariables.addAll([
+                Variable(day.branchId),
+                Variable(day.start.toUtc()),
+                Variable(day.end.toUtc()),
+              ]);
+              return '(s.branch_id = ? AND s.created_at >= ? AND s.created_at < ?)';
+            }).join(' OR ');
+          }
+        } else {
+          periodSql =
+              '''(s.created_at >= ? AND s.created_at < ?${branchId == null ? '' : ' AND s.branch_id = ?'})''';
+          periodVariables.addAll([
+            Variable(startDate.toUtc()),
+            Variable(endDate.toUtc()),
+            if (branchId != null) Variable(branchId),
+          ]);
+        }
+        final costRows = await _db
+            .customSelect(
+              '''
       SELECT COALESCE(SUM(COALESCE(si.issued_inventory_value, $_estimatedLineCostSql)), 0) AS cogs,
              COALESCE(SUM(CASE WHEN si.issued_inventory_value IS NULL THEN 1 ELSE 0 END), 0) AS estimated
       FROM sale_items si
       JOIN sales s ON s.id = si.sale_id
       WHERE s.merchant_id = ? AND s.status <> 'cancelled' AND ($periodSql)
       ''',
-            variables: [
-              Variable(merchantId),
-              ...periodVariables,
-            ],
-            readsFrom: {_db.saleItems, _db.sales},
-          )
-          .get();
-      final costRow = costRows.single;
-      postedCogs = BigInt.from(costRow.read<int>('cogs'));
-      hasEstimatedCosts = costRow.read<int>('estimated') > 0;
+              variables: [
+                Variable(merchantId),
+                ...periodVariables,
+              ],
+              readsFrom: {_db.saleItems, _db.sales},
+            )
+            .get();
+        final costRow = costRows.single;
+        postedCogs = BigInt.from(costRow.read<int>('cogs'));
+        hasEstimatedCosts = costRow.read<int>('estimated') > 0;
+      }
     }
 
     final returnNote = _db.returns;
     final returnLines = _db.returnItems;
     final returnBranchScope = _saleReturnScope(returnNote, merchantId, branchId);
-    final returnScope =
+    var returnScope =
         returnBranchScope &
         inPeriod(returnNote.createdAt, returnNote.branchId);
+    if (filter?.customerId != null) {
+      returnScope = returnScope & returnNote.partyId.equals(filter!.customerId!);
+    }
+    if (filter?.staffId != null ||
+        filter?.paymentMethod != null ||
+        filter?.moneyAccountId != null) {
+      final filteredSaleIds = _db.selectOnly(_db.sales)
+        ..addColumns([_db.sales.id])
+        ..where(saleScope);
+      returnScope = returnScope & returnNote.sourceInvoiceId.isInQuery(filteredSaleIds);
+    }
+    if (productIds != null) {
+      returnScope = productIds.isEmpty
+          ? const Constant(false)
+          : (returnScope & returnLines.productId.isIn(productIds));
+    }
     final resaleable =
         await (_db.select(returnLines).join([
               innerJoin(

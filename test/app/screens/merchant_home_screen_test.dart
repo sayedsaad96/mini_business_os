@@ -8,9 +8,11 @@ import 'package:mini_business_os/core/di/injection.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/time/business_time_zone.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/reports/domain/models/daily_closing_summary.dart';
 import 'package:mini_business_os/features/reports/domain/models/debts_aging_report.dart';
 import 'package:mini_business_os/features/reports/domain/models/inventory_valuation_report.dart';
+import 'package:mini_business_os/features/reports/domain/models/report_filter.dart';
 import 'package:mini_business_os/features/reports/domain/repositories/report_repository.dart';
 
 import '../../support/staff_pin_fixture.dart';
@@ -23,6 +25,7 @@ class _Reports implements ReportRepository {
     required String merchantId,
     String? branchId,
     required DateTime date,
+    ReportFilter? filter,
   }) async {
     this.branchId = branchId;
     this.date = date;
@@ -37,6 +40,7 @@ class _Reports implements ReportRepository {
   Future<InventoryValuationReport> getInventoryValuationReport({
     required String merchantId,
     String? branchId,
+    ReportFilter? filter,
   }) async => InventoryValuationReport(
     totalCostValue: Money.zero(),
     totalRetailValue: Money.zero(),
@@ -50,6 +54,7 @@ class _Reports implements ReportRepository {
   Future<DebtsAgingReport> getDebtsAgingReport({
     required String merchantId,
     String? branchId,
+    ReportFilter? filter,
   }) async => DebtsAgingReport.empty();
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -69,6 +74,13 @@ void main() {
       ownerPin: '7416',
     );
     branch = (await getIt<ActivationRepository>().getActiveBranch())!;
+    final owner = (await db.select(db.users).get()).singleWhere(
+      (user) => user.role == 'owner',
+    );
+    await getIt<StaffAuthService>().switchActiveUser(
+      userId: owner.id,
+      pin: '7416',
+    );
     reports = _Reports();
     await getIt.unregister<ReportRepository>();
     getIt.registerSingleton<ReportRepository>(reports);

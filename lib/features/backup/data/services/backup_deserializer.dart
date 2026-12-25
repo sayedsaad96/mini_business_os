@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import '../../../../core/config/server_config.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/time/business_time_zone.dart';
 import '../../../auth/data/services/staff_pin_credentials.dart';
@@ -26,21 +29,63 @@ class BackupDeserializer {
   final AppDatabase _db;
   final BackupLocalAccess _localAccess;
   final StaffSession? Function()? _currentSession;
+  final bool Function() _isCloudConfigured;
+
+  static const restoreReconciliationRequiredKey =
+      'restore_reconciliation_required';
+  static const restoreBackupWatermarkKey = 'restore_backup_watermark';
 
   BackupDeserializer(
     AppDatabase db, {
     required StaffSession? Function() currentSession,
     StaffPinCredentials? credentials,
-  }) : this._(db, currentSession, credentials);
+    bool Function()? isCloudConfigured,
+  }) : this._(
+         db,
+         currentSession,
+         credentials,
+         isCloudConfigured ?? (() => isServerConfigured),
+       );
 
-  BackupDeserializer.forTesting(AppDatabase db, {StaffPinCredentials? credentials})
-    : this._(db, null, credentials);
+  BackupDeserializer.forTesting(
+    AppDatabase db, {
+    StaffPinCredentials? credentials,
+    bool Function()? isCloudConfigured,
+  }) : this._(
+         db,
+         null,
+         credentials,
+         isCloudConfigured ?? (() => false),
+       );
 
-  BackupDeserializer._(this._db, this._currentSession, StaffPinCredentials? credentials)
-    : _localAccess = BackupLocalAccess(_db, credentials ?? StaffPinCredentials());
+  BackupDeserializer._(
+    this._db,
+    this._currentSession,
+    StaffPinCredentials? credentials,
+    this._isCloudConfigured,
+  ) : _localAccess = BackupLocalAccess(_db, credentials ?? StaffPinCredentials());
+
+  Future<bool> _isCloudLinkedBranch() async {
+    if (_isCloudConfigured()) return true;
+    final rows = await (_db.select(_db.syncMeta)
+          ..where(
+            (row) => row.key.isIn(const [
+              'device_status',
+              'server_time',
+              'last_sync_at',
+              restoreReconciliationRequiredKey,
+            ]),
+          )
+          ..limit(1))
+        .get();
+    return rows.isNotEmpty;
+  }
 
   /// Atomically restores all database tables from the provided BackupPackage
-  Future<void> restore(BackupPackage package) async {
+  Future<void> restore(
+    BackupPackage package, {
+    bool? requireCloudReconciliation,
+  }) async {
     final session = _currentSession?.call();
     if (_currentSession != null && session == null) {
       throw StateError('سجّل الدخول بحساب المالك لاستعادة النسخة.');
@@ -95,6 +140,8 @@ class BackupDeserializer {
 
     // 2. Execute within an atomic transaction
     await _db.transaction(() async {
+      final needsCloudReconciliation =
+          requireCloudReconciliation ?? await _isCloudLinkedBranch();
       final localMerchants = await _db.select(_db.merchants).get();
       if (localMerchants.any((row) => row.id != package.manifest.merchantId) ||
           (session != null &&
@@ -144,9 +191,12 @@ class BackupDeserializer {
       await _db.delete(_db.policyLimits).go();
       await _db.delete(_db.approvalRequests).go();
       await _db.delete(_db.auditLogs).go();
+      await _db.delete(_db.staffPolicyOverrides).go();
+      await _db.delete(_db.userBranchMemberships).go();
       await _db.delete(_db.users).go();
       await _db.delete(_db.devices).go();
       await _db.delete(_db.branches).go();
+      await _db.delete(_db.merchantSettings).go();
       await _db.delete(_db.merchants).go();
 
       // Step B: Insert all tables in parent-to-child order using batch
@@ -156,9 +206,36 @@ class BackupDeserializer {
           final rows = data['merchants']!.map((r) => Merchant.fromJson(r));
           batch.insertAll(_db.merchants, rows);
         }
+        if (package.manifest.schemaVersion >= 37 &&
+            data.containsKey('merchantSettings')) {
+          batch.insertAll(
+            _db.merchantSettings,
+            data['merchantSettings']!.map(
+              (r) => MerchantSettingRow.fromJson(r),
+            ),
+          );
+        }
         batch.insertAll(_db.branches, branches);
         batch.insertAll(_db.devices, access.devices);
         batch.insertAll(_db.users, access.users);
+        if (package.manifest.schemaVersion >= 35 &&
+            data.containsKey('userBranchMemberships')) {
+          batch.insertAll(
+            _db.userBranchMemberships,
+            data['userBranchMemberships']!.map(
+              (r) => UserBranchMembership.fromJson(r),
+            ),
+          );
+        }
+        if (package.manifest.schemaVersion >= 35 &&
+            data.containsKey('staffPolicyOverrides')) {
+          batch.insertAll(
+            _db.staffPolicyOverrides,
+            data['staffPolicyOverrides']!.map(
+              (r) => StaffPolicyOverrideRow.fromJson(r),
+            ),
+          );
+        }
 
         // Catalogs
         if (data.containsKey('categories')) {
@@ -174,9 +251,11 @@ class BackupDeserializer {
           batch.insertAll(_db.units, rows);
         }
         if (data.containsKey('products')) {
-          final rows = data['products']!.map((r) => ProductEntry.fromJson(
-            legacyCatalog ? {...r, 'branchId': null} : r,
-          ));
+          final rows = data['products']!.map((r) => ProductEntry.fromJson({
+            ...r,
+            if (legacyCatalog) 'branchId': null,
+            if (package.manifest.schemaVersion < 37) 'isTaxable': true,
+          }));
           batch.insertAll(_db.products, rows);
         }
         if (data.containsKey('productUnits')) {
@@ -371,8 +450,24 @@ class BackupDeserializer {
           batch.insertAll(_db.policyLimits, rows);
         }
         if (data.containsKey('approvalRequests')) {
-          final rows = data['approvalRequests']!
-              .map((r) => ApprovalRequest.fromJson(r));
+          final rows = data['approvalRequests']!.map(
+            (r) => ApprovalRequest.fromJson(
+              package.manifest.schemaVersion < 36
+                  ? {
+                      ...r,
+                      'transactionId': null,
+                      'revisionNumber': 1,
+                      'payloadHash': null,
+                      'policyVersion': null,
+                      'expiresAt': null,
+                      'reviewerDeviceId': null,
+                      'emergencyOverride': false,
+                      'consumedAt': null,
+                      'consumedTransactionId': null,
+                    }
+                  : r,
+            ),
+          );
           batch.insertAll(_db.approvalRequests, rows);
         }
         if (data.containsKey('auditLogs')) {
@@ -413,6 +508,34 @@ class BackupDeserializer {
           LIMIT 1
         ''').get();
         if (invalid.isNotEmpty) throw StateError('Invalid stock count locks.');
+      }
+      if (needsCloudReconciliation) {
+        final now = DateTime.now().toUtc();
+        await _db
+            .into(_db.syncMeta)
+            .insertOnConflictUpdate(
+              SyncMetaCompanion.insert(
+                key: restoreReconciliationRequiredKey,
+                value: 'true',
+                updatedAt: now,
+              ),
+            );
+        await _db
+            .into(_db.syncMeta)
+            .insertOnConflictUpdate(
+              SyncMetaCompanion.insert(
+                key: restoreBackupWatermarkKey,
+                value: jsonEncode({
+                  'merchant_id': package.manifest.merchantId,
+                  'branch_id': package.manifest.branchId,
+                  'device_id': package.manifest.deviceId,
+                  'writer_epoch': package.manifest.writerEpoch,
+                  'last_sequence': package.manifest.lastDeviceSequence ?? 0,
+                  'created_at': package.manifest.createdAt.toUtc().toIso8601String(),
+                }),
+                updatedAt: now,
+              ),
+            );
       }
       if (session != null && !identical(_currentSession?.call(), session)) {
         throw StateError('تغيّرت جلسة المالك أثناء استعادة النسخة.');

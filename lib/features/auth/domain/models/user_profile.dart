@@ -8,6 +8,8 @@ class UserProfile {
   final UserRole role;
   final bool isActive;
   final bool needsPinEnrollment;
+  final bool mustChangePin;
+  final List<String> branchIds;
   final DateTime createdAt;
 
   const UserProfile({
@@ -18,6 +20,8 @@ class UserProfile {
     required this.role,
     required this.isActive,
     this.needsPinEnrollment = false,
+    this.mustChangePin = false,
+    this.branchIds = const [],
     required this.createdAt,
   });
 
@@ -34,6 +38,8 @@ class UserProfile {
     UserRole? role,
     bool? isActive,
     bool? needsPinEnrollment,
+    bool? mustChangePin,
+    List<String>? branchIds,
     DateTime? createdAt,
   }) {
     return UserProfile(
@@ -44,6 +50,8 @@ class UserProfile {
       role: role ?? this.role,
       isActive: isActive ?? this.isActive,
       needsPinEnrollment: needsPinEnrollment ?? this.needsPinEnrollment,
+      mustChangePin: mustChangePin ?? this.mustChangePin,
+      branchIds: branchIds ?? this.branchIds,
       createdAt: createdAt ?? this.createdAt,
     );
   }

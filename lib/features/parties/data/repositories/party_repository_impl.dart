@@ -8,6 +8,8 @@ import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
+import '../../../auth/domain/models/app_capability.dart';
+import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/money_account.dart';
@@ -20,9 +22,10 @@ import '../services/payment_allocator.dart';
 
 class PartyRepositoryImpl implements PartyRepository {
   final AppDatabase _db;
+  final StaffAccessAuthorizer? _authorizer;
   static const _uuid = Uuid();
 
-  PartyRepositoryImpl(this._db);
+  PartyRepositoryImpl(this._db, {this._authorizer});
 
   // ==========================================
   // CUSTOMER OPERATIONS
@@ -35,6 +38,11 @@ class PartyRepositoryImpl implements PartyRepository {
     String? searchQuery,
     bool? onlyWithBalance,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     var query = _db.select(_db.customers);
 
     if (merchantId != null) {
@@ -63,6 +71,11 @@ class PartyRepositoryImpl implements PartyRepository {
   Future<Customer?> getCustomerById(
     String id, {String? merchantId, String? branchId}
   ) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final query = _db.select(_db.customers)..where((c) => c.id.equals(id));
     if (merchantId != null) query.where((c) => c.merchantId.equals(merchantId));
     if (branchId != null) query.where((c) => c.branchId.equals(branchId));
@@ -77,6 +90,11 @@ class PartyRepositoryImpl implements PartyRepository {
     TransactionDirection? initialDirection,
     String? branchId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageParties,
+      merchantId: customer.merchantId,
+      branchId: branchId ?? customer.branchId,
+    );
     await _db.transaction(() async {
       final ownerBranch = _ownerBranch(branchId, customer.branchId);
       await BranchParties(_db).requireBranch(customer.merchantId, ownerBranch);
@@ -189,7 +207,13 @@ class PartyRepositoryImpl implements PartyRepository {
   @override
   Future<void> deleteCustomer(
     String id, {String? merchantId, String? branchId}
-  ) => _db.transaction(() async {
+  ) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     if (merchantId == null || branchId == null) {
       throw StateError('حدّد فرع العميل قبل إيقافه');
     }
@@ -201,7 +225,8 @@ class PartyRepositoryImpl implements PartyRepository {
         updatedAt: Value(DateTime.now()),
       ),
     );
-  });
+    });
+  }
 
   // ==========================================
   // SUPPLIER OPERATIONS
@@ -214,6 +239,11 @@ class PartyRepositoryImpl implements PartyRepository {
     String? searchQuery,
     bool? onlyWithBalance,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     var query = _db.select(_db.suppliers);
 
     if (merchantId != null) {
@@ -242,6 +272,11 @@ class PartyRepositoryImpl implements PartyRepository {
   Future<Supplier?> getSupplierById(
     String id, {String? merchantId, String? branchId}
   ) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final query = _db.select(_db.suppliers)..where((s) => s.id.equals(id));
     if (merchantId != null) query.where((s) => s.merchantId.equals(merchantId));
     if (branchId != null) query.where((s) => s.branchId.equals(branchId));
@@ -256,6 +291,11 @@ class PartyRepositoryImpl implements PartyRepository {
     TransactionDirection? initialDirection,
     String? branchId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageParties,
+      merchantId: supplier.merchantId,
+      branchId: branchId ?? supplier.branchId,
+    );
     await _db.transaction(() async {
       final ownerBranch = _ownerBranch(branchId, supplier.branchId);
       await BranchParties(_db).requireBranch(supplier.merchantId, ownerBranch);
@@ -368,7 +408,13 @@ class PartyRepositoryImpl implements PartyRepository {
   @override
   Future<void> deleteSupplier(
     String id, {String? merchantId, String? branchId}
-  ) => _db.transaction(() async {
+  ) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     if (merchantId == null || branchId == null) {
       throw StateError('حدّد فرع المورد قبل إيقافه');
     }
@@ -379,7 +425,8 @@ class PartyRepositoryImpl implements PartyRepository {
         updatedAt: Value(DateTime.now()),
       ),
     );
-  });
+    });
+  }
 
   String _ownerBranch(String? requested, String? storedInProfile) {
     final branch = requested ?? storedInProfile;
@@ -395,6 +442,11 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<List<MoneyAccount>> getMoneyAccounts({String? merchantId, String? branchId}) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     var query = _db.select(_db.moneyAccounts);
 
     if (merchantId != null) {
@@ -414,12 +466,30 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<MoneyAccount?> getMoneyAccountById(String id) async {
+    final session = await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+    );
     final entry = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(id))).getSingleOrNull();
+    if (entry != null &&
+        session != null &&
+        (entry.merchantId != session.merchantId ||
+            (entry.branchId != null && entry.branchId != session.branchId))) {
+      throw StateError(StaffAccessAuthorizer.accessDeniedMessage);
+    }
     return entry != null ? _mapMoneyAccountEntryToDomain(entry) : null;
   }
 
   @override
-  Future<void> saveMoneyAccount(MoneyAccount account) => _db.transaction(() async {
+  Future<void> saveMoneyAccount(MoneyAccount account) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageParties,
+      merchantId: account.merchantId,
+      branchId: account.branchId,
+    );
+    return _saveMoneyAccountInternal(account);
+  }
+
+  Future<void> _saveMoneyAccountInternal(MoneyAccount account) => _db.transaction(() async {
     final existing = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(account.id))).getSingleOrNull();
 
     if (existing != null) {
@@ -474,7 +544,20 @@ class PartyRepositoryImpl implements PartyRepository {
   Future<void> recordPartyTransaction(
     PartyTransaction transaction, {
     List<PaymentAllocationRequest>? allocations,
-  }) => _recordPartyTransaction(transaction, allocations: allocations);
+  }) async {
+    await _authorizer?.requireCapability(
+      _capabilityForVoucher(transaction),
+      merchantId: transaction.merchantId,
+      branchId: transaction.branchId,
+    );
+    return _recordPartyTransaction(transaction, allocations: allocations);
+  }
+
+  AppCapability _capabilityForVoucher(PartyTransaction transaction) {
+    if (_isCustomerReceipt(transaction)) return AppCapability.recordReceipt;
+    if (_isSupplierPayment(transaction)) return AppCapability.recordDisbursement;
+    return AppCapability.manageParties;
+  }
 
   bool _isCustomerReceipt(PartyTransaction transaction) =>
       transaction.partyType == PartyType.customer &&
@@ -701,8 +784,13 @@ class PartyRepositoryImpl implements PartyRepository {
   }
 
   @override
-  Future<void> registerCheque(PartyTransaction voucher) =>
-      _db.transaction(() async {
+  Future<void> registerCheque(PartyTransaction voucher) async {
+    await _authorizer?.requireCapability(
+      _capabilityForVoucher(voucher),
+      merchantId: voucher.merchantId,
+      branchId: voucher.branchId,
+    );
+    return _db.transaction(() async {
         final number = voucher.referenceId?.trim();
         final account = voucher.moneyAccountId;
         final receipt = _isCustomerReceipt(voucher);
@@ -779,12 +867,19 @@ class PartyRepositoryImpl implements PartyRepository {
           PaymentChequeStatus.pending,
         );
       });
+  }
 
   @override
   Future<List<PaymentCheque>> getCheques({
     required String merchantId,
     required String branchId,
-  }) => _db.transaction(() async {
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     await BranchParties(_db).requireBranch(merchantId, branchId);
     final cheques = _db.paymentCheques;
     final customers = _db.customers;
@@ -849,13 +944,20 @@ class PartyRepositoryImpl implements PartyRepository {
       );
     }).toList();
   });
+  }
 
   @override
   Future<void> clearCheque({
     required String merchantId,
     required String branchId,
     required String chequeId,
-  }) => _db.transaction(() async {
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     final cheque = await _requireCheque(merchantId, branchId, chequeId);
     if (cheque.status == PaymentChequeStatus.cleared.name) return;
     if (cheque.status != PaymentChequeStatus.pending.name) {
@@ -875,13 +977,20 @@ class PartyRepositoryImpl implements PartyRepository {
       ),
     );
   });
+  }
 
   @override
   Future<void> reverseCheque({
     required String merchantId,
     required String branchId,
     required String chequeId,
-  }) => _db.transaction(() async {
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     final cheque = await _requireCheque(merchantId, branchId, chequeId);
     if (cheque.status == PaymentChequeStatus.reversed.name) return;
     final clearingPaymentId = cheque.clearingPaymentId;
@@ -926,13 +1035,20 @@ class PartyRepositoryImpl implements PartyRepository {
       ),
     );
   });
+  }
 
   @override
   Future<void> cancelCheque({
     required String merchantId,
     required String branchId,
     required String chequeId,
-  }) => _db.transaction(() async {
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     final cheque = await _requireCheque(merchantId, branchId, chequeId);
     if (cheque.status == PaymentChequeStatus.cancelled.name) return;
     if (cheque.status != PaymentChequeStatus.pending.name) {
@@ -947,6 +1063,7 @@ class PartyRepositoryImpl implements PartyRepository {
       ),
     );
   });
+  }
 
   Future<PaymentChequeEntry?> _findCheque(String chequeId) => (_db.select(
     _db.paymentCheques,
@@ -964,6 +1081,13 @@ class PartyRepositoryImpl implements PartyRepository {
         cheque.branchId != branchId) {
       throw StateError('الشيك غير متاح لهذا الفرع');
     }
+    await _authorizer?.requireCapability(
+      cheque.partyType == 'customer'
+          ? AppCapability.recordReceipt
+          : AppCapability.recordDisbursement,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     return cheque;
   }
 
@@ -1061,29 +1185,61 @@ class PartyRepositoryImpl implements PartyRepository {
   @override
   Future<List<PaymentTarget>> getPaymentTargets({
     required String merchantId, required String branchId, required PartyType partyType, required String partyId,
-  }) => PaymentAllocator(_db).targets((merchantId: merchantId, branchId: branchId, partyType: partyType, partyId: partyId));
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return PaymentAllocator(_db).targets((merchantId: merchantId, branchId: branchId, partyType: partyType, partyId: partyId));
+  }
 
   @override
-  Future<Currency> getPaymentCurrency(String merchantId) => PaymentAllocator(_db).currencyFor(merchantId);
+  Future<Currency> getPaymentCurrency(String merchantId) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+    );
+    return PaymentAllocator(_db).currencyFor(merchantId);
+  }
 
   @override
   Future<void> createPaymentSchedule({
     required String merchantId, required String branchId, required PartyType partyType, required String partyId,
     required String invoiceId, required List<PaymentInstallmentDraft> installments,
-  }) => PaymentAllocator(_db).createSchedule(
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return PaymentAllocator(_db).createSchedule(
     (merchantId: merchantId, branchId: branchId, partyType: partyType, partyId: partyId), invoiceId,
     List<PaymentInstallmentDraft>.of(installments, growable: false),
   );
+  }
 
   @override
   Future<PaymentAllocationSummary?> getPaymentAllocationSummary(String paymentId, {
     required String merchantId, required String branchId,
-  }) => PaymentAllocator(_db).summary(paymentId, merchantId, branchId);
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return PaymentAllocator(_db).summary(paymentId, merchantId, branchId);
+  }
 
   @override
   Future<List<PartyTransaction>> getPartyTransactions(
     String partyId, PartyType partyType, {String? merchantId, String? branchId}
   ) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final query = _db.select(_db.partyTransactions)
       ..where((t) => t.partyId.equals(partyId) & t.partyType.equals(partyType.toDbString()))
       ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
@@ -1125,6 +1281,11 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<Money> getTotalReceivables({String? merchantId, String? branchId}) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     var query = _db.select(_db.customers)..where((c) => c.isActive.equals(true) & c.currentBalance.isBiggerThanValue(0));
     if (merchantId != null) {
       query = query..where((c) => c.merchantId.equals(merchantId));
@@ -1137,6 +1298,11 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<Money> getTotalPayables({String? merchantId, String? branchId}) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     var query = _db.select(_db.suppliers)..where((s) => s.isActive.equals(true) & s.currentBalance.isBiggerThanValue(0));
     if (merchantId != null) {
       query = query..where((s) => s.merchantId.equals(merchantId));
@@ -1172,11 +1338,11 @@ class PartyRepositoryImpl implements PartyRepository {
               ..limit(1))
             .getSingleOrNull();
         if (account == null) {
-          await saveMoneyAccount(MoneyAccount(
+          await _saveMoneyAccountInternal(MoneyAccount(
             id: _uuid.v4(), merchantId: merchantId, branchId: branchId,
             name: 'درج الكاشير الرئيسي', type: MoneyAccountType.cash, isDefault: true,
           ));
-          await saveMoneyAccount(MoneyAccount(
+          await _saveMoneyAccountInternal(MoneyAccount(
             id: _uuid.v4(), merchantId: merchantId, branchId: branchId,
             name: 'محفظة إنستاباي / كاش', type: MoneyAccountType.wallet,
           ));
@@ -1202,6 +1368,11 @@ class PartyRepositoryImpl implements PartyRepository {
     String? referenceNumber,
     String? notes,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     if (!amount.isPositive || fromAccountId == toAccountId ||
         transactionId?.trim().isEmpty == true) {
       throw ArgumentError('التحويل يحتاج مبلغًا موجبًا وحسابين مختلفين');
@@ -1279,6 +1450,11 @@ class PartyRepositoryImpl implements PartyRepository {
     String? merchantId,
     String? branchId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewParties,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final fromAcc = _db.alias(_db.moneyAccounts, 'from_acc');
     final toAcc = _db.alias(_db.moneyAccounts, 'to_acc');
 

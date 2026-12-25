@@ -38,6 +38,14 @@ class OwnerPulseMetrics {
     );
   }
 
+  bool get hasStaleOrIncompleteBranches =>
+      branchSummaries.any((b) => b.isStale || b.isIncomplete);
+
+  List<String> get staleBranchNames => branchSummaries
+      .where((b) => b.isStale || b.isIncomplete)
+      .map((b) => b.branchName)
+      .toList();
+
   OwnerPulseMetrics copyWith({
     int? totalSalesToday,
     int? salesCountToday,

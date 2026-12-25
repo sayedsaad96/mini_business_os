@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/config/activation_mode.dart';
+import '../../../../core/database/app_database.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import '../../domain/models/backup_validation_result.dart';
@@ -17,10 +18,18 @@ import '../services/backup_serializer.dart';
 class BackupRepositoryImpl implements BackupRepository {
   final BackupSerializer _serializer;
   final BackupDeserializer _deserializer;
+  final AppDatabase? _db;
+  final Future<T> Function<T>(Future<T> Function() action)?
+  _runWithSyncSuspended;
   final _authenticated = Expando<bool>();
   static const _codec = BackupFileCodec();
 
-  BackupRepositoryImpl(this._serializer, this._deserializer);
+  BackupRepositoryImpl(
+    this._serializer,
+    this._deserializer, {
+    this._db,
+    this._runWithSyncSuspended,
+  });
 
   Future<Directory> _getBackupsDirectory([String? customDirectory]) async {
     final directory =
@@ -132,12 +141,52 @@ class BackupRepositoryImpl implements BackupRepository {
   }
 
   @override
-  Future<void> restoreFromPackage(BackupPackage package) async {
+  Future<void> restoreFromPackage(
+    BackupPackage package, {
+    bool? requireCloudReconciliation,
+  }) async {
     if (_authenticated[package] != true) {
       throw StateError('يجب فحص نسخة مشفّرة مطابقة قبل الاستعادة.');
     }
-    await _deserializer.restore(package);
+    Future<void> performRestore() => _deserializer.restore(
+      package,
+      requireCloudReconciliation: requireCloudReconciliation,
+    );
+    final suspend = _runWithSyncSuspended;
+    if (suspend != null) {
+      await suspend(performRestore);
+    } else {
+      await performRestore();
+    }
     _authenticated[package] = null;
+  }
+
+  @override
+  Future<bool> isRestoreReconciliationPending() async {
+    final db = _db;
+    if (db == null) return false;
+    final row = await (db.select(db.syncMeta)
+          ..where(
+            (tbl) => tbl.key.equals(
+              BackupDeserializer.restoreReconciliationRequiredKey,
+            ),
+          ))
+        .getSingleOrNull();
+    return row?.value == 'true';
+  }
+
+  @override
+  Stream<bool> watchRestoreReconciliationPending() {
+    final db = _db;
+    if (db == null) return Stream<bool>.value(false);
+    return (db.select(db.syncMeta)
+          ..where(
+            (tbl) => tbl.key.equals(
+              BackupDeserializer.restoreReconciliationRequiredKey,
+            ),
+          ))
+        .watchSingleOrNull()
+        .map((row) => row?.value == 'true');
   }
 
   Stream<File> _backupFiles() async* {

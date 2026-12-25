@@ -503,5 +503,42 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('fetchBranchWatermark requires restore_reconcile_v1 capability', () async {
+      final client = ServerCloudSyncClient(
+        baseUrl: 'https://sync.example.com',
+        authHeaders: () => {'Authorization': 'Bearer test-device'},
+        transport: (uri, {method = 'GET', headers = const {}, body}) async {
+          if (uri.path == '/sync/health') {
+            return {
+              'ok': true,
+              'capabilities': ['posting_bundles_v2', 'restore_reconcile_v1'],
+            };
+          }
+          expect(uri.path, '/sync/watermark');
+          return {
+            'merchant_id': 'mer-1',
+            'branch_id': 'branch-1',
+            'device_id': 'dev-1',
+            'device_role': 'writer',
+            'device_status': 'active',
+            'writer_id': 'w-1',
+            'writer_epoch': 2,
+            'writer_epoch_status': 'active',
+            'server_last_sequence': 5,
+            'branch_last_sequence': 7,
+            'policy_version': 3,
+            'server_time': '2026-12-25T00:00:00Z',
+          };
+        },
+      );
+      expect(await client.fetchBranchWatermark(), isNull);
+      expect(await client.checkConnection(), isTrue);
+      final watermark = await client.fetchBranchWatermark();
+      expect(watermark, isNotNull);
+      expect(watermark!.writerEpoch, 2);
+      expect(watermark.serverLastSequence, 5);
+      expect(watermark.branchLastSequence, 7);
+    });
   });
 }

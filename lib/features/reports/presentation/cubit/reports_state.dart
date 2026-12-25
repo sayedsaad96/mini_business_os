@@ -2,8 +2,10 @@ import 'package:equatable/equatable.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/operations_activity_report.dart';
 import '../../domain/models/profit_loss_report.dart';
 import '../../domain/models/report_date_filter.dart';
+import '../../domain/models/report_filter.dart';
 import '../../domain/models/sales_report.dart';
 
 enum ReportsTab {
@@ -12,6 +14,7 @@ enum ReportsTab {
   profit,
   inventory,
   debts,
+  operations,
 }
 
 extension ReportsTabX on ReportsTab {
@@ -27,6 +30,8 @@ extension ReportsTabX on ReportsTab {
         return 'تقييم المخزون';
       case ReportsTab.debts:
         return 'الديون والآجل';
+      case ReportsTab.operations:
+        return 'العمليات والخزينة';
     }
   }
 }
@@ -34,6 +39,7 @@ extension ReportsTabX on ReportsTab {
 class ReportsState extends Equatable {
   final ReportsTab selectedTab;
   final ReportDateRange dateRange;
+  final ReportFilter filter;
   final bool isLoading;
   final String? errorMessage;
 
@@ -42,11 +48,13 @@ class ReportsState extends Equatable {
   final ProfitLossReport? profitLossReport;
   final InventoryValuationReport? inventoryReport;
   final DebtsAgingReport? debtsReport;
+  final OperationsActivityReport? operationsReport;
   final String? exportedCsv;
 
   const ReportsState({
     required this.selectedTab,
     required this.dateRange,
+    this.filter = const ReportFilter.empty(),
     this.isLoading = false,
     this.errorMessage,
     this.dailyClosing,
@@ -54,6 +62,7 @@ class ReportsState extends Equatable {
     this.profitLossReport,
     this.inventoryReport,
     this.debtsReport,
+    this.operationsReport,
     this.exportedCsv,
   });
 
@@ -61,12 +70,14 @@ class ReportsState extends Equatable {
     return ReportsState(
       selectedTab: ReportsTab.dailyClosing,
       dateRange: ReportDateRange.fromType(ReportDateFilterType.today),
+      filter: const ReportFilter.empty(),
     );
   }
 
   ReportsState copyWith({
     ReportsTab? selectedTab,
     ReportDateRange? dateRange,
+    ReportFilter? filter,
     bool? isLoading,
     String? errorMessage,
     DailyClosingSummary? dailyClosing,
@@ -74,12 +85,14 @@ class ReportsState extends Equatable {
     ProfitLossReport? profitLossReport,
     InventoryValuationReport? inventoryReport,
     DebtsAgingReport? debtsReport,
+    OperationsActivityReport? operationsReport,
     String? exportedCsv,
     bool clearExportedCsv = false,
   }) {
     return ReportsState(
       selectedTab: selectedTab ?? this.selectedTab,
       dateRange: dateRange ?? this.dateRange,
+      filter: filter ?? this.filter,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
       dailyClosing: dailyClosing ?? this.dailyClosing,
@@ -87,6 +100,7 @@ class ReportsState extends Equatable {
       profitLossReport: profitLossReport ?? this.profitLossReport,
       inventoryReport: inventoryReport ?? this.inventoryReport,
       debtsReport: debtsReport ?? this.debtsReport,
+      operationsReport: operationsReport ?? this.operationsReport,
       exportedCsv: clearExportedCsv ? null : (exportedCsv ?? this.exportedCsv),
     );
   }
@@ -95,6 +109,7 @@ class ReportsState extends Equatable {
   List<Object?> get props => [
         selectedTab,
         dateRange,
+        filter,
         isLoading,
         errorMessage,
         dailyClosing,
@@ -102,6 +117,7 @@ class ReportsState extends Equatable {
         profitLossReport,
         inventoryReport,
         debtsReport,
+        operationsReport,
         exportedCsv,
       ];
 }

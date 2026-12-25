@@ -7,18 +7,25 @@ import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
+import '../../../auth/domain/models/app_capability.dart';
+import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../domain/models/stock_level.dart';
 import '../../domain/models/stock_movement.dart';
 import '../../domain/repositories/inventory_repository.dart';
 
 class InventoryRepositoryImpl implements InventoryRepository {
   final AppDatabase _db;
+  final StaffAccessAuthorizer? _authorizer;
   static const _uuid = Uuid();
 
-  InventoryRepositoryImpl(this._db);
+  InventoryRepositoryImpl(this._db, {this._authorizer});
 
   @override
   Future<List<StockLevel>> getStockLevels(String branchId, {String? query, String? categoryId}) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewInventory,
+      branchId: branchId,
+    );
     final q = _db.select(_db.stockLevels).join([
       leftOuterJoin(_db.products, _db.products.id.equalsExp(_db.stockLevels.productId) &
           _db.products.merchantId.equalsExp(_db.stockLevels.merchantId)),
@@ -43,6 +50,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   @override
   Future<StockLevel?> getStockLevel(String branchId, String productId) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewInventory,
+      branchId: branchId,
+    );
     final result = await (_db.select(_db.stockLevels).join([
       leftOuterJoin(_db.products, _db.products.id.equalsExp(_db.stockLevels.productId) &
           _db.products.merchantId.equalsExp(_db.stockLevels.merchantId)),
@@ -86,6 +97,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   @override
   Future<List<StockMovement>> getMovements(String branchId, {String? productId, int limit = 50}) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewInventory,
+      branchId: branchId,
+    );
     final q = _db.select(_db.stockMovements)..where((t) => t.branchId.equals(branchId));
 
     if (productId != null) {
@@ -122,6 +137,11 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   @override
   Future<StockMovement> recordMovement(StockMovement movement, {bool enqueueLegacy = true}) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageInventory,
+      merchantId: movement.merchantId,
+      branchId: movement.branchId,
+    );
     final movementId = movement.id.isEmpty ? _uuid.v4() : movement.id;
     final now = DateTime.now();
 
@@ -247,6 +267,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required String reason,
     required String userId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageInventory,
+      branchId: branchId,
+    );
     final merchantId = (await (_db.select(_db.branches)..where((b) => b.id.equals(branchId))).getSingle()).merchantId;
     return _db.transaction(() async {
       final stock = await StockQuantity.load(_db, merchantId: merchantId,
@@ -280,6 +304,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required String reason,
     required String userId,
   }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageInventory,
+      branchId: branchId,
+    );
     if (!damagedQuantity.isPositive) throw ArgumentError('Damage must be positive');
     final merchantId = (await (_db.select(_db.branches)..where((b) => b.id.equals(branchId))).getSingle()).merchantId;
     return _db.transaction(() async {
@@ -303,6 +331,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
   @override
   Future<Money> getTotalInventoryValuation(String branchId) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewInventory,
+      branchId: branchId,
+    );
     final levels = await getStockLevels(branchId);
     final totalValue = levels.fold(BigInt.zero,
         (sum, level) => sum + level.displayInventoryValue);

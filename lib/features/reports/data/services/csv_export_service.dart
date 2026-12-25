@@ -3,7 +3,9 @@ import '../../../../core/time/business_time_zone.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/operations_activity_report.dart';
 import '../../domain/models/profit_loss_report.dart';
+import '../../domain/models/report_filter.dart';
 import '../../domain/models/sales_report.dart';
 
 /// RFC-4180 compliant CSV generator with UTF-8 Byte Order Mark (BOM)
@@ -33,12 +35,20 @@ class CsvExportService {
     return '${cells.map(_escape).join(',')}\r\n';
   }
 
+  void _writeFiltersHeader(StringBuffer buffer, ReportFilter? filter) {
+    if (filter == null || !filter.hasActiveFilters) return;
+    buffer.write(
+      _toCsvLine(['الفلاتر المطبقة', filter.describeActiveFilters().join(' | ')]),
+    );
+  }
+
   /// Exports Daily Closing (Z-Report) to CSV
-  String exportDailyClosing(DailyClosingSummary s) {
+  String exportDailyClosing(DailyClosingSummary s, {ReportFilter? filter}) {
     final buffer = StringBuffer(utf8Bom);
 
     buffer.write(_toCsvLine(['تقرير إقفال اليومية (Z-Report)']));
     buffer.write(_toCsvLine(['التاريخ', _dateFormatter.format(s.date)]));
+    _writeFiltersHeader(buffer, filter);
     buffer.write(_toCsvLine([]));
 
     buffer.write(_toCsvLine(['البند', 'القيمة']));
@@ -91,7 +101,7 @@ class CsvExportService {
   }
 
   /// Exports Sales Report to CSV
-  String exportSalesReport(SalesReport report) {
+  String exportSalesReport(SalesReport report, {ReportFilter? filter}) {
     final buffer = StringBuffer(utf8Bom);
 
     buffer.write(_toCsvLine(['تقرير المبيعات والمنتجات']));
@@ -101,6 +111,7 @@ class CsvExportService {
       'إلى',
       _reportDate(report.endDate.subtract(const Duration(microseconds: 1)), report.businessTimeZoneId),
     ]));
+    _writeFiltersHeader(buffer, filter);
     buffer.write(_toCsvLine([]));
 
     buffer.write(_toCsvLine(['المؤشر', 'القيمة']));
@@ -145,7 +156,7 @@ class CsvExportService {
     return buffer.toString();
   }
 
-  String exportProfitLoss(ProfitLossReport report) {
+  String exportProfitLoss(ProfitLossReport report, {ReportFilter? filter}) {
     final buffer = StringBuffer(utf8Bom)
       ..write(_toCsvLine(['تقرير الأرباح والخسائر']))
       ..write(_toCsvLine([
@@ -153,7 +164,9 @@ class CsvExportService {
         _reportDate(report.startDate, report.businessTimeZoneId),
         'إلى',
         _reportDate(report.endDate.subtract(const Duration(microseconds: 1)), report.businessTimeZoneId),
-      ]))
+      ]));
+    _writeFiltersHeader(buffer, filter);
+    buffer
       ..write(_toCsvLine(['البند', 'القيمة']))
       ..write(_toCsvLine(['صافي إيراد المبيعات', report.netSalesRevenue.formatted]))
       ..write(_toCsvLine(['صافي ضريبة المبيعات', report.netTax.formatted]))
@@ -175,11 +188,15 @@ class CsvExportService {
   }
 
   /// Exports Inventory Valuation Report to CSV
-  String exportInventoryValuation(InventoryValuationReport report) {
+  String exportInventoryValuation(
+    InventoryValuationReport report, {
+    ReportFilter? filter,
+  }) {
     final buffer = StringBuffer(utf8Bom);
 
     buffer.write(_toCsvLine(['تقرير تقييم المخزون والنواقص']));
     buffer.write(_toCsvLine(['تاريخ التقرير', _dateTimeFormatter.format(DateTime.now())]));
+    _writeFiltersHeader(buffer, filter);
     buffer.write(_toCsvLine([]));
 
     buffer.write(_toCsvLine(['المؤشر', 'القيمة']));
@@ -217,13 +234,14 @@ class CsvExportService {
   }
 
   /// Exports Debts Aging Report to CSV
-  String exportDebtsAging(DebtsAgingReport report) {
+  String exportDebtsAging(DebtsAgingReport report, {ReportFilter? filter}) {
     final buffer = StringBuffer(utf8Bom);
 
     buffer.write(_toCsvLine(['تقرير الديون والآجل وأعمار الحسابات']));
     if (report.asOf case final date?) {
       buffer.write(_toCsvLine(['تاريخ التقرير', _dateTimeFormatter.format(date)]));
     }
+    _writeFiltersHeader(buffer, filter);
     buffer.write(_toCsvLine([]));
 
     buffer.write(_toCsvLine(['المؤشر', 'المبلغ']));
@@ -263,6 +281,61 @@ class CsvExportService {
       ]));
     }
 
+    return buffer.toString();
+  }
+
+  /// Exports Operations, Stock Movements, Treasury, Cheques, Shifts, and Approvals to CSV.
+  String exportOperationsReport(
+    OperationsActivityReport report, {
+    ReportFilter? filter,
+  }) {
+    final buffer = StringBuffer(utf8Bom);
+    buffer.write(_toCsvLine(['تقرير العمليات والخزينة والمخزون']));
+    buffer.write(_toCsvLine([
+      'الفترة من',
+      _reportDate(report.startDate, report.businessTimeZoneId),
+      'إلى',
+      _reportDate(
+        report.endDate.subtract(const Duration(microseconds: 1)),
+        report.businessTimeZoneId,
+      ),
+    ]));
+    _writeFiltersHeader(buffer, filter);
+    buffer.write(_toCsvLine([]));
+
+    buffer.write(_toCsvLine(['مؤشرات التشغيل', 'القيمة']));
+    buffer.write(_toCsvLine(['عمليات الجرد', report.stockCountsCount]));
+    buffer.write(_toCsvLine(['حركات التالف', report.damagedCount]));
+    buffer.write(_toCsvLine(['التسويات المخزنية', report.adjustmentsCount]));
+    buffer.write(_toCsvLine(['الورديات المفتوحة', report.openShiftsCount]));
+    buffer.write(_toCsvLine(['الورديات المغلقة', report.closedShiftsCount]));
+    buffer.write(_toCsvLine(['إجمالي فارق جرد الورديات', report.totalShiftVariance.formatted]));
+    buffer.write(_toCsvLine(['الموافقات المعلقة', report.pendingApprovalsCount]));
+    buffer.write(_toCsvLine(['الموافقات المقبولة', report.approvedApprovalsCount]));
+    buffer.write(_toCsvLine(['الموافقات المرفوضة', report.rejectedApprovalsCount]));
+    buffer.write(_toCsvLine([]));
+
+    buffer.write(_toCsvLine(['حركة المخزون حسب النوع', 'العدد', 'الكمية', 'القيمة']));
+    for (final m in report.stockMovements) {
+      buffer.write(_toCsvLine([
+        m.arabicLabel,
+        m.count,
+        m.totalQuantity.toDisplayString(),
+        m.totalValue.formatted,
+      ]));
+    }
+    buffer.write(_toCsvLine([]));
+
+    buffer.write(_toCsvLine(['الحسابات والخزائن', 'النوع', 'الرصيد']));
+    for (final acc in report.accounts) {
+      buffer.write(_toCsvLine([acc.name, acc.arabicType, acc.balance.formatted]));
+    }
+    buffer.write(_toCsvLine([]));
+
+    buffer.write(_toCsvLine(['حالة الشيكات', 'العدد', 'الإجمالي']));
+    for (final ch in report.cheques) {
+      buffer.write(_toCsvLine([ch.arabicStatus, ch.count, ch.totalAmount.formatted]));
+    }
     return buffer.toString();
   }
 }

@@ -9,6 +9,7 @@ import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/core/quantity/quantity.dart';
 import 'package:mini_business_os/features/activation/domain/models/business_preset.dart';
 import 'package:mini_business_os/features/activation/domain/repositories/activation_repository.dart';
+import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/inventory/domain/models/stock_movement.dart';
 import 'package:mini_business_os/features/inventory/domain/repositories/inventory_repository.dart';
 import 'package:mini_business_os/features/products/domain/models/product.dart';
@@ -34,6 +35,16 @@ void main() {
 
     final merchant = await getIt<ActivationRepository>().getActiveMerchant();
     final branch = await getIt<ActivationRepository>().getActiveBranch();
+    final owner = (await db.select(db.users).get()).singleWhere(
+      (user) => user.role == 'owner',
+    );
+    expect(
+      await getIt<StaffAuthService>().switchActiveUser(
+        userId: owner.id,
+        pin: '7416',
+      ),
+      isTrue,
+    );
 
     await getIt<ProductRepository>().seedDefaultsIfEmpty(
       BusinessPreset.garmentSupplies,

@@ -76,6 +76,54 @@ class MockOwnerRemoteRepository implements OwnerRemoteRepository {
     pendingDecisions.removeWhere((d) => d.id == decisionId);
   }
 
+  @override
+  Future<DecisionItem> createDecisionRequest({
+    required String merchantId,
+    required String branchId,
+    required String actionType,
+    required String targetEntityId,
+    required String targetDescription,
+    required int requestedValue,
+    required int policyLimit,
+    required String transactionId,
+    int revisionNumber = 1,
+    required String payloadHash,
+    required String policyVersion,
+    DateTime? expiresAt,
+  }) async {
+    final item = DecisionItem(
+      id: 'req-$transactionId',
+      branchId: branchId,
+      branchName: 'Branch',
+      requesterId: 'u-1',
+      requesterName: 'Cashier',
+      category: DecisionCategory.discountOverride,
+      title: targetDescription,
+      description: targetDescription,
+      requestedValue: requestedValue,
+      thresholdLimit: policyLimit,
+      createdAt: DateTime.now(),
+      transactionId: transactionId,
+      payloadHash: payloadHash,
+      policyVersion: policyVersion,
+      expiresAt: expiresAt,
+    );
+    pendingDecisions.add(item);
+    return item;
+  }
+
+  @override
+  Future<void> consumeDecision({
+    required String merchantId,
+    required String branchId,
+    required String decisionId,
+    required String transactionId,
+    required String payloadHash,
+    required String policyVersion,
+  }) async {
+    pendingDecisions.removeWhere((d) => d.id == decisionId);
+  }
+
 }
 
 void main() {

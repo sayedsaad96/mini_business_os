@@ -94,7 +94,9 @@ void main() {
       expect(device!.deviceName, 'كاشير الفرع الرئيسي 1');
       expect(device.isActive, isTrue);
 
-      final logs = await db.select(db.auditLogs).get();
+      final logs = await (db.select(db.auditLogs)
+            ..where((row) => row.action.equals('device_activated')))
+          .get();
       expect(logs.length, 1);
       expect(logs.first.action, 'device_activated');
       expect(logs.first.entityId, device.id);

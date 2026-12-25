@@ -21,7 +21,24 @@ import '../../domain/repositories/activation_repository.dart';
 import '../../domain/services/activation_client.dart';
 import '../../domain/services/device_licence_store.dart';
 
-class ActivationRepositoryImpl implements ActivationRepository {
+/// Optional two-step contract for server-provisioned activation and `OWN-`
+/// owner pairing: Step 1 authorizes the code with the server without any PIN,
+/// and Step 2 creates the local owner PIN on the device.
+abstract class TwoStepActivationRepository {
+  Future<ActivationRegistration> authorizeCode({
+    required String activationCode,
+    required String deviceName,
+  });
+
+  Future<void> completeLocalEnrollment({
+    required ActivationRegistration registration,
+    required String deviceName,
+    required String ownerPin,
+  });
+}
+
+class ActivationRepositoryImpl
+    implements ActivationRepository, TwoStepActivationRepository {
   final AppDatabase _db;
   final Uuid _uuid;
   final StaffPinCredentials? _credentials;
@@ -219,17 +236,19 @@ class ActivationRepositoryImpl implements ActivationRepository {
   /// authoritative identities, and signs the entitlement. The raw code never
   /// reaches the local database; the audit trail records only the server
   /// registration IDs.
-  Future<void> _activateFromServer(
-    ActivationClient client, {
+  @override
+  Future<ActivationRegistration> authorizeCode({
     required String activationCode,
     required String deviceName,
-    required String ownerPin,
   }) async {
+    final client = _client;
+    if (client == null) {
+      throw StateError(productionActivationUnavailableMessage);
+    }
+    if (await getActiveDevice() != null) {
+      throw StateError('هذا الجهاز مفعّل بالفعل');
+    }
     final fingerprint = await _resolveDeviceFingerprint();
-    // The request derives the code kind from its prefix and a device-bound
-    // idempotency key from fingerprint + code, so retrying after a lost
-    // response asks the server for the original registration without
-    // persisting the raw code locally.
     final registration = await client.redeem(
       ActivationRequest(
         code: activationCode,
@@ -238,11 +257,51 @@ class ActivationRepositoryImpl implements ActivationRepository {
         platform: _resolvePlatform(),
       ),
     );
-    // Verify the signed licence before persisting anything: a build with a
-    // configured public key refuses responses that carry no valid licence.
-    // The credentials are stored first so a failed database transaction can
-    // simply clear them again instead of orphaning an activated device.
+    // Verify the signed licence before prompting for the local owner PIN.
+    _resolveCredentials(registration);
+    return registration;
+  }
+
+  @override
+  Future<void> completeLocalEnrollment({
+    required ActivationRegistration registration,
+    required String deviceName,
+    required String ownerPin,
+  }) async {
     final credentials = _resolveCredentials(registration);
+    await _persistRegistration(
+      registration,
+      deviceName: deviceName,
+      ownerPin: ownerPin,
+      credentials: credentials,
+    );
+  }
+
+  Future<void> _activateFromServer(
+    ActivationClient client, {
+    required String activationCode,
+    required String deviceName,
+    required String ownerPin,
+  }) async {
+    final registration = await authorizeCode(
+      activationCode: activationCode,
+      deviceName: deviceName,
+    );
+    await completeLocalEnrollment(
+      registration: registration,
+      deviceName: deviceName,
+      ownerPin: ownerPin,
+    );
+  }
+
+  Future<void> _persistRegistration(
+    ActivationRegistration registration, {
+    required String deviceName,
+    required String ownerPin,
+    StoredDeviceCredentials? credentials,
+  }) async {
+    // Save credentials first so a failed database transaction can clear them
+    // cleanly instead of orphaning an activated device.
     if (credentials != null) await _licenceStore?.save(credentials);
     final now = DateTime.now();
     try {

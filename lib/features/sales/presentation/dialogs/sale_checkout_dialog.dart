@@ -30,6 +30,9 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
 
   // Multi-payment method controllers
   final Map<String, TextEditingController> _splitControllers = {};
+  final TextEditingController _chequeNumberController = TextEditingController();
+  final TextEditingController _chequeAmountController = TextEditingController();
+  String? _selectedChequeBankId;
 
   Money _tenderedCash = Money.zero();
   Customer? _selectedCreditCustomer;
@@ -64,6 +67,8 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
     for (final c in _splitControllers.values) {
       c.dispose();
     }
+    _chequeNumberController.dispose();
+    _chequeAmountController.dispose();
     super.dispose();
   }
 
@@ -511,8 +516,28 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
       final amountNum = double.tryParse(entry.value.text.trim()) ?? 0;
       totalAllocated += Money.fromMajor(amountNum);
     }
+    final bankAccounts = state.moneyAccounts
+        .where((a) => a.type == MoneyAccountType.bank)
+        .toList();
+    final chequeAmount = Money.fromMajor(
+      double.tryParse(_chequeAmountController.text.trim()) ?? 0,
+    );
+    final selectedCustomer = state.selectedCustomer;
+    final canAddCheque =
+        bankAccounts.isNotEmpty &&
+        selectedCustomer != null &&
+        !selectedCustomer.isWalkIn;
+    final effectiveChequeAmount = canAddCheque && chequeAmount.isPositive
+        ? chequeAmount
+        : Money.zero();
+    if (canAddCheque &&
+        (_selectedChequeBankId == null ||
+            !bankAccounts.any((b) => b.id == _selectedChequeBankId))) {
+      _selectedChequeBankId = bankAccounts.first.id;
+    }
 
-    final remaining = total - totalAllocated;
+    final totalCovered = totalAllocated + effectiveChequeAmount;
+    final remaining = total - totalCovered;
     final isExact = remaining.isZero;
 
     return SingleChildScrollView(
@@ -557,6 +582,65 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
             );
           }),
 
+          if (canAddCheque) ...[
+            const Divider(height: 20),
+            Text(
+              'إضافة شيك معلق (غير محصل بعد — يبقى على حساب العميل حتى صرفه):',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+                color: semantic.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              key: const Key('split-cheque-bank-dropdown'),
+              initialValue: _selectedChequeBankId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'الحساب البنكي للشيك',
+                isDense: true,
+              ),
+              items: bankAccounts
+                  .map(
+                    (b) => DropdownMenuItem(value: b.id, child: Text(b.name)),
+                  )
+                  .toList(),
+              onChanged: (v) => setState(() => _selectedChequeBankId = v),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('split-cheque-number-field'),
+                    controller: _chequeNumberController,
+                    decoration: const InputDecoration(
+                      labelText: 'رقم الشيك',
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    key: const Key('split-cheque-amount-field'),
+                    controller: _chequeAmountController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'قيمة الشيك المعلق',
+                      suffixText: 'ج.م',
+                      isDense: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ],
+            ),
+          ],
+
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
@@ -565,23 +649,48 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: isExact ? semantic.success : semantic.warning),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Column(
               children: [
-                Text(
-                  isExact ? 'تم توزيع المبلغ بالكامل' : 'المتبقي للتوزيع أو كدين آجل:',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: isExact ? semantic.success : semantic.warning,
+                if (effectiveChequeAmount.isPositive)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'شيك معلق (يُضاف للآجل حتى تحصيله):',
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        ),
+                        Text(
+                          effectiveChequeAmount.formatArabic(),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: semantic.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Text(
-                  remaining.abs().formatArabic(),
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: isExact ? semantic.success : semantic.warning,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      isExact ? 'تم توزيع المبلغ بالكامل' : 'المتبقي للتوزيع أو كدين آجل:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: isExact ? semantic.success : semantic.warning,
+                      ),
+                    ),
+                    Text(
+                      remaining.abs().formatArabic(),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: isExact ? semantic.success : semantic.warning,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -593,7 +702,12 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                 ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: semantic.cardBackground, strokeWidth: 2))
                 : const Icon(AppIcons.success),
             label: const Text('تأكيد الدفع المتعدد'),
-            onPressed: (totalAllocated <= total && _discountError == null && state.status != PosStatus.checkingOut)
+            onPressed: (totalCovered <= total &&
+                    (!effectiveChequeAmount.isPositive ||
+                        (_chequeNumberController.text.trim().isNotEmpty &&
+                            _selectedChequeBankId != null)) &&
+                    _discountError == null &&
+                    state.status != PosStatus.checkingOut)
                 ? () {
                     final payments = <SalePayment>[];
                     for (final entry in _splitControllers.entries) {
@@ -602,7 +716,11 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                         final acc = state.moneyAccounts.firstWhere((a) => a.id == entry.key);
                         final method = acc.type == MoneyAccountType.cash
                             ? PaymentMethod.cash
-                            : (acc.name.contains('إنستاباي') ? PaymentMethod.instapay : PaymentMethod.wallet);
+                            : (acc.type == MoneyAccountType.bank
+                                  ? PaymentMethod.bankTransfer
+                                  : (acc.name.contains('إنستاباي')
+                                        ? PaymentMethod.instapay
+                                        : PaymentMethod.wallet));
 
                         payments.add(SalePayment(
                           id: '',
@@ -616,7 +734,21 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog>
                         ));
                       }
                     }
-                    context.read<PosCubit>().checkoutSplit(payments: payments, requestApproval: widget.requestApproval);
+                    final pendingCheque =
+                        effectiveChequeAmount.isPositive &&
+                                _selectedChequeBankId != null
+                            ? PendingChequePayment(
+                                bankAccountId: _selectedChequeBankId!,
+                                chequeNumber:
+                                    _chequeNumberController.text.trim(),
+                                amount: effectiveChequeAmount,
+                              )
+                            : null;
+                    context.read<PosCubit>().checkoutSplit(
+                      payments: payments,
+                      pendingCheque: pendingCheque,
+                      requestApproval: widget.requestApproval,
+                    );
                   }
                 : null,
           ),

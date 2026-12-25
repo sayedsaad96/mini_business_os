@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 
 class BackupManifest extends Equatable {
   // The backup format evolves independently of the local SQLite schema.
-  static const currentSchemaVersion = 34;
+  static const currentSchemaVersion = 37;
 
   final String format;
   final int version;
@@ -16,6 +16,9 @@ class BackupManifest extends Equatable {
   final String checksum;
   final Map<String, int> entityCounts;
   final String? storageId;
+  final String? deviceId;
+  final int? writerEpoch;
+  final int? lastDeviceSequence;
 
   const BackupManifest({
     this.format = 'mbos_backup',
@@ -30,6 +33,9 @@ class BackupManifest extends Equatable {
     required this.checksum,
     required this.entityCounts,
     this.storageId,
+    this.deviceId,
+    this.writerEpoch,
+    this.lastDeviceSequence,
   });
 
   int get totalEntities =>
@@ -48,6 +54,9 @@ class BackupManifest extends Equatable {
       'createdAt': createdAt.toUtc().toIso8601String(),
       'checksum': checksum,
       'entityCounts': entityCounts,
+      if (deviceId != null) 'deviceId': deviceId,
+      if (writerEpoch != null) 'writerEpoch': writerEpoch,
+      if (lastDeviceSequence != null) 'lastDeviceSequence': lastDeviceSequence,
     };
   }
 
@@ -67,6 +76,9 @@ class BackupManifest extends Equatable {
       createdAt: DateTime.parse(json['createdAt'] as String),
       checksum: json['checksum'] as String,
       entityCounts: counts,
+      deviceId: json['deviceId'] as String?,
+      writerEpoch: (json['writerEpoch'] as num?)?.toInt(),
+      lastDeviceSequence: (json['lastDeviceSequence'] as num?)?.toInt(),
     );
   }
 
@@ -84,5 +96,8 @@ class BackupManifest extends Equatable {
     checksum,
     entityCounts,
     storageId,
+    deviceId,
+    writerEpoch,
+    lastDeviceSequence,
   ];
 }

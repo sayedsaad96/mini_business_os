@@ -336,26 +336,54 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                       ],
                     ),
                   ),
-                if (!isPending)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: item.status == DecisionStatus.approved
-                          ? semantic.successContainer
-                          : semantic.dangerContainer,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      item.status == DecisionStatus.approved ? 'تمت الموافقة' : 'تم الرفض',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: item.status == DecisionStatus.approved
-                            ? semantic.success
-                            : semantic.danger,
+                if (!isPending) ...[
+                  if (item.isEmergencyOverride) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: semantic.warningContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'تجاوز طارئ',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: semantic.warning,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 6),
+                  ],
+                  Builder(
+                    builder: (context) {
+                      final (label, tone) = switch (item.status) {
+                        DecisionStatus.approved => ('تمت الموافقة', AppTone.success),
+                        DecisionStatus.consumed => ('مستهلكة', AppTone.info),
+                        DecisionStatus.rejected => ('تم الرفض', AppTone.danger),
+                        DecisionStatus.expired => ('منتهية الصلاحية', AppTone.warning),
+                        DecisionStatus.cancelled => ('ملغاة', AppTone.neutral),
+                        DecisionStatus.pending => ('بانتظار القرار', AppTone.warning),
+                      };
+                      final (fg, bg) = tone.resolveColors(context);
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: fg,
+                          ),
+                        ),
+                      );
+                    },
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 12),
@@ -421,8 +449,11 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
               ],
             ),
 
-            // Resolution reason for rejected items
-            if (!isPending && item.resolutionNote != null && item.resolutionNote!.isNotEmpty) ...[
+            // Resolution metadata and reason for resolved items
+            if (!isPending &&
+                ((item.resolvedBy != null && item.resolvedBy!.isNotEmpty) ||
+                    (item.resolutionNote != null &&
+                        item.resolutionNote!.isNotEmpty))) ...[
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,
@@ -431,9 +462,28 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                   color: semantic.innerTile,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
-                child: Text(
-                  'ملاحظة: ${item.resolutionNote!}',
-                  style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (item.resolvedBy != null && item.resolvedBy!.isNotEmpty)
+                      Text(
+                        'بواسطة: ${item.resolvedBy!}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: semantic.textSecondary,
+                        ),
+                      ),
+                    if (item.resolutionNote != null &&
+                        item.resolutionNote!.isNotEmpty)
+                      Text(
+                        'ملاحظة: ${item.resolutionNote!}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: semantic.textSecondary,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],

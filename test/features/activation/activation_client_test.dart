@@ -330,7 +330,9 @@ void main() {
 
         // The local owner file stays separate from the cloud identity, and the
         // raw code is never written to the audit trail.
-        final audit = await db.select(db.auditLogs).getSingle();
+        final audit = await (db.select(db.auditLogs)
+              ..where((row) => row.action.equals('device_activated')))
+            .getSingle();
         expect(audit.detailsJson, contains('"mode":"production"'));
         expect(audit.detailsJson, isNot(contains('REAL-CODE-1')));
       },
@@ -489,7 +491,9 @@ void main() {
           ownerPin: '1234',
         );
 
-        final audit = await db.select(db.auditLogs).getSingle();
+        final audit = await (db.select(db.auditLogs)
+              ..where((row) => row.action.equals('device_activated')))
+            .getSingle();
         final details = jsonDecode(audit.detailsJson!) as Map<String, dynamic>;
         expect(details['mode'], 'production');
         expect(details['role'], 'owner');
@@ -500,6 +504,43 @@ void main() {
           client.requests.single.idempotencyKey,
           isNot(contains('OWN-PAIR-1')),
         );
+      },
+    );
+
+    test(
+      'two-step owner pairing authorizes with server without PIN before local enrollment',
+      () async {
+        final client = _RecordingActivationClient(
+          (_) => ActivationRegistration.fromJson(
+            _registrationPayload(role: 'owner', writerId: null),
+          ),
+        );
+        final repository = ActivationRepositoryImpl(
+          db,
+          credentials: testStaffPinCredentials(db),
+          client: client,
+          deviceFingerprint: () async => 'fp-owner-2step',
+        );
+
+        final registration = await repository.authorizeCode(
+          activationCode: 'OWN-PAIR-2STEP',
+          deviceName: 'Owner Phone',
+        );
+        expect(client.requests.single.toJson().containsKey('pin'), isFalse);
+        expect(client.requests.single.toJson().containsKey('owner_pin'), isFalse);
+        expect(await db.select(db.users).get(), isEmpty);
+        expect(await db.select(db.devices).get(), isEmpty);
+
+        await repository.completeLocalEnrollment(
+          registration: registration,
+          deviceName: 'Owner Phone',
+          ownerPin: '7416',
+        );
+        expect(client.requests, hasLength(1));
+        expect(await repository.isDeviceActivated(), isTrue);
+        final owner = (await db.select(db.users).get()).single;
+        expect(owner.role, 'owner');
+        expect(owner.pinHash, isNot('7416'));
       },
     );
   });

@@ -11,6 +11,7 @@ import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../activation/domain/models/business_preset.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../domain/models/category.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
@@ -52,6 +53,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   Unit? _selectedBaseUnit;
   bool _isLoadingMeta = true;
   bool _isSaving = false;
+  bool _isTaxable = true;
   String? _merchantId;
   String? _branchId;
   late final ProductsCubit _productsCubit;
@@ -84,6 +86,18 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     final cats = await productRepo.getCategories(merchantId: _merchantId, branchId: _branchId);
     final units = await productRepo.getUnits(merchantId: _merchantId, branchId: _branchId);
+    var defaultTaxable = true;
+    if (widget.productToEdit == null && getIt.isRegistered<SettingsRepository>()) {
+      try {
+        final settings = await getIt<SettingsRepository>().getSettings(
+          _merchantId!,
+          branchId: _branchId,
+        );
+        defaultTaxable = settings.defaultProductTaxable;
+      } catch (_) {
+        // Keep safe default when settings are not yet accessible.
+      }
+    }
     if (!mounted) return;
 
     setState(() {
@@ -103,6 +117,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         }
         _selectedCategory = _categories.where((c) => c.id == p.categoryId).firstOrNull;
         _selectedBaseUnit = _units.where((u) => u.id == p.baseUnit.id).firstOrNull;
+        _isTaxable = p.isTaxable;
 
         if (p.packagingUnits.isNotEmpty) {
           _hasPackagingUnit = true;
@@ -115,6 +130,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           _selectedPackUnit = _units.where((u) => u.id == pu.unit.id).firstOrNull;
         }
       } else {
+        _isTaxable = defaultTaxable;
         if (_categories.isNotEmpty) _selectedCategory = _categories.first;
         if (_units.isNotEmpty) {
           _selectedBaseUnit = _units.firstWhere((u) => u.name == 'قطعة', orElse: () => _units.first);
@@ -218,6 +234,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         purchaseCost: costPrice,
         minSellingPrice: minSellingPrice,
         trackStock: existing?.trackStock ?? true,
+        isTaxable: _isTaxable,
         isActive: existing?.isActive ?? true,
         createdAt: existing?.createdAt,
       );
@@ -393,7 +410,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 12),
+                          SwitchListTile(
+                            key: const Key('product-taxable-switch'),
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('خاضع للضريبة'),
+                            subtitle: const Text(
+                              'يُطبق معدل الضريبة الافتراضي على هذا الصنف في الفواتير الجديدة عند تفعيل الضرائب',
+                            ),
+                            value: _isTaxable,
+                            activeThumbColor: semantic.success,
+                            onChanged: (val) => setState(() => _isTaxable = val),
+                          ),
+                          const SizedBox(height: 12),
 
                           if (widget.productToEdit == null) ...[
                             _buildSectionTitle('3. الرصيد الافتتاحي الأولي بالمخزن'),

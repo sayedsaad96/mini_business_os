@@ -7,6 +7,24 @@ abstract class PolicyRepository {
     required UserRole role,
   });
 
+  Future<PolicyLimit> getEffectivePolicyForUser({
+    required String merchantId,
+    required String userId,
+    required UserRole role,
+  });
+
+  Future<void> saveStaffPolicyOverride({
+    required String merchantId,
+    required String userId,
+    int? maxDiscountPercent,
+    int? maxRefundAmountCents,
+    int? maxExpenseAmountCents,
+    int? maxShiftVarianceCents,
+    int? emergencyManagerCapPercent,
+    bool? canEditPrice,
+    bool? canCancelInvoice,
+  });
+
   Future<void> savePolicy(PolicyLimit policy);
 
   Future<List<PolicyLimit>> getAllPolicies({required String merchantId});

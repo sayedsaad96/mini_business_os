@@ -12,8 +12,31 @@ import 'report_kpi_card.dart';
 
 class DebtsReportView extends StatelessWidget {
   final DebtsAgingReport report;
+  final bool canOpenParty;
+  final bool canRecordReceipt;
+  final bool canRecordDisbursement;
+  final bool canExportStatement;
+  final void Function(DebtorPartyItem customer)? onOpenCustomer;
+  final void Function(DebtorPartyItem supplier)? onOpenSupplier;
+  final void Function(DebtorPartyItem customer)? onCollectCustomer;
+  final void Function(DebtorPartyItem supplier)? onPaySupplier;
+  final void Function(DebtorPartyItem customer)? onShareCustomerStatement;
+  final void Function(DebtorPartyItem supplier)? onShareSupplierStatement;
 
-  const DebtsReportView({super.key, required this.report});
+  const DebtsReportView({
+    super.key,
+    required this.report,
+    this.canOpenParty = false,
+    this.canRecordReceipt = false,
+    this.canRecordDisbursement = false,
+    this.canExportStatement = false,
+    this.onOpenCustomer,
+    this.onOpenSupplier,
+    this.onCollectCustomer,
+    this.onPaySupplier,
+    this.onShareCustomerStatement,
+    this.onShareSupplierStatement,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -272,35 +295,66 @@ class DebtsReportView extends StatelessWidget {
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final customer = report.topDebtorCustomers[index];
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: semantic.warningContainer,
-                    child: Text(
-                      '${index + 1}',
-                      style: TextStyle(
-                        color: semantic.warningOnContainer,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                return Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: canOpenParty && onOpenCustomer != null
+                          ? () => onOpenCustomer!(customer)
+                          : null,
+                      leading: CircleAvatar(
+                        backgroundColor: semantic.warningContainer,
+                        child: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            color: semantic.warningOnContainer,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        customer.name,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      subtitle: Text(
+                        _contactAndActivity(customer),
+                        style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                      ),
+                      trailing: Text(
+                        customer.balance.formatted,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: semantic.warning,
+                        ),
                       ),
                     ),
-                  ),
-                  title: Text(
-                    customer.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
-                  subtitle: Text(
-                    _contactAndActivity(customer),
-                    style: TextStyle(fontSize: 11, color: semantic.textSecondary),
-                  ),
-                  trailing: Text(
-                    customer.balance.formatted,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: semantic.warning,
-                    ),
-                  ),
+                    if ((canRecordReceipt && onCollectCustomer != null) ||
+                        (canExportStatement && onShareCustomerStatement != null))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Wrap(
+                          spacing: 6,
+                          children: [
+                            if (canRecordReceipt && onCollectCustomer != null)
+                              TextButton.icon(
+                                onPressed: () => onCollectCustomer!(customer),
+                                icon: const Icon(AppIcons.moneyIn, size: 16),
+                                label: const Text('تحصيل'),
+                              ),
+                            if (canExportStatement &&
+                                onShareCustomerStatement != null)
+                              TextButton.icon(
+                                onPressed: () =>
+                                    onShareCustomerStatement!(customer),
+                                icon: const Icon(AppIcons.share, size: 16),
+                                label: const Text('كشف PDF'),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
                 );
               },
             ),
@@ -339,35 +393,66 @@ class DebtsReportView extends StatelessWidget {
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {
                 final supplier = report.topCreditorSuppliers[index];
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: semantic.dangerContainer,
-                    child: Text(
-                      '${index + 1}',
-                      style: TextStyle(
-                        color: semantic.dangerOnContainer,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
+                return Column(
+                  children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: canOpenParty && onOpenSupplier != null
+                          ? () => onOpenSupplier!(supplier)
+                          : null,
+                      leading: CircleAvatar(
+                        backgroundColor: semantic.dangerContainer,
+                        child: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            color: semantic.dangerOnContainer,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        supplier.name,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      subtitle: Text(
+                        _contactAndActivity(supplier),
+                        style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                      ),
+                      trailing: Text(
+                        supplier.balance.formatted,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          color: semantic.danger,
+                        ),
                       ),
                     ),
-                  ),
-                  title: Text(
-                    supplier.name,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
-                  subtitle: Text(
-                    _contactAndActivity(supplier),
-                    style: TextStyle(fontSize: 11, color: semantic.textSecondary),
-                  ),
-                  trailing: Text(
-                    supplier.balance.formatted,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: semantic.danger,
-                    ),
-                  ),
+                    if ((canRecordDisbursement && onPaySupplier != null) ||
+                        (canExportStatement && onShareSupplierStatement != null))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Wrap(
+                          spacing: 6,
+                          children: [
+                            if (canRecordDisbursement && onPaySupplier != null)
+                              TextButton.icon(
+                                onPressed: () => onPaySupplier!(supplier),
+                                icon: const Icon(AppIcons.moneyOut, size: 16),
+                                label: const Text('سداد'),
+                              ),
+                            if (canExportStatement &&
+                                onShareSupplierStatement != null)
+                              TextButton.icon(
+                                onPressed: () =>
+                                    onShareSupplierStatement!(supplier),
+                                icon: const Icon(AppIcons.share, size: 16),
+                                label: const Text('كشف PDF'),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
                 );
               },
             ),

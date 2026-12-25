@@ -236,7 +236,7 @@ void main() {
       );
       final events = await db.select(db.syncOutbox).get();
       expect(events, hasLength(1));
-      expect(events.single.entityType, 'approval_action');
+      expect(events.single.entityType, 'decision_resolution');
       final payload =
           jsonDecode(events.single.payload) as Map<String, dynamic>;
       expect(payload['reviewerId'], ownerId);
@@ -244,6 +244,158 @@ void main() {
       // transaction stays with the branch device that raised the request.
       expect(await db.select(db.postingApprovals).get(), isEmpty);
       expect(await db.select(db.postingReceipts).get(), isEmpty);
+    });
+
+    test('create and consume enforce binding, expiry, one-time use, and reviewer metadata',
+        () async {
+      final created = await repository.createDecisionRequest(
+        merchantId: merchantId,
+        branchId: branchId,
+        actionType: 'discount',
+        targetEntityId: 'sale-b2',
+        targetDescription: 'خصم عميل VIP',
+        requestedValue: 150,
+        policyLimit: 100,
+        transactionId: 'tx-b2',
+        payloadHash: 'hash-b2',
+        policyVersion: 'v2',
+        expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+      );
+      final retry = await repository.createDecisionRequest(
+        merchantId: merchantId,
+        branchId: branchId,
+        actionType: 'discount',
+        targetEntityId: 'sale-b2',
+        targetDescription: 'خصم عميل VIP',
+        requestedValue: 150,
+        policyLimit: 100,
+        transactionId: 'tx-b2',
+        payloadHash: 'hash-b2',
+        policyVersion: 'v2',
+        expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+      );
+      expect(retry.id, created.id);
+
+      // Server decision update carries reviewer identity, device, and emergency override.
+      cloudClient.pendingRemoteUpdates.add(
+        SyncRemoteUpdate(
+          id: 'srv-dec-v2',
+          entityType: 'approval_request',
+          entityId: created.id,
+          action: 'decision',
+          data: {
+            'status': 'approved',
+            'reviewer_id': ownerId,
+            'reviewer_device_id': 'owner-pad-1',
+            'emergency_override': true,
+            'reason': 'موافقة طارئة',
+            'resolved_at': '2026-12-25T01:00:00Z',
+          },
+          timestamp: DateTime.utc(2026, 12, 25, 1),
+        ),
+      );
+      final session = await syncRepo.syncAll(merchantId: merchantId);
+      expect(session.pulledCount, 1);
+      final approved = await (db.select(db.approvalRequests)
+            ..where((r) => r.id.equals(created.id)))
+          .getSingle();
+      expect(approved.status, 'approved');
+      expect(approved.approvedByUserId, ownerId);
+      expect(approved.reviewerDeviceId, 'owner-pad-1');
+      expect(approved.emergencyOverride, isTrue);
+      // Approval alone never posts anything.
+      expect(await db.select(db.postingReceipts).get(), isEmpty);
+
+      // Changed payload hash or policy version cannot consume.
+      await expectLater(
+        repository.consumeDecision(
+          merchantId: merchantId,
+          branchId: branchId,
+          decisionId: created.id,
+          transactionId: 'tx-b2',
+          payloadHash: 'different-hash',
+          policyVersion: 'v2',
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        repository.consumeDecision(
+          merchantId: merchantId,
+          branchId: branchId,
+          decisionId: created.id,
+          transactionId: 'tx-b2',
+          payloadHash: 'hash-b2',
+          policyVersion: 'v99',
+        ),
+        throwsStateError,
+      );
+
+      // Cross-branch consume denied.
+      await expectLater(
+        repository.consumeDecision(
+          merchantId: merchantId,
+          branchId: 'other-branch',
+          decisionId: created.id,
+          transactionId: 'tx-b2',
+          payloadHash: 'hash-b2',
+          policyVersion: 'v2',
+        ),
+        throwsStateError,
+      );
+
+      // Exact match consumes once; replay fails.
+      await repository.consumeDecision(
+        merchantId: merchantId,
+        branchId: branchId,
+        decisionId: created.id,
+        transactionId: 'tx-b2',
+        payloadHash: 'hash-b2',
+        policyVersion: 'v2',
+      );
+      await expectLater(
+        repository.consumeDecision(
+          merchantId: merchantId,
+          branchId: branchId,
+          decisionId: created.id,
+          transactionId: 'tx-b2',
+          payloadHash: 'hash-b2',
+          policyVersion: 'v2',
+        ),
+        throwsStateError,
+      );
+      final consumed = await (db.select(db.approvalRequests)
+            ..where((r) => r.id.equals(created.id)))
+          .getSingle();
+      expect(consumed.status, 'consumed');
+      expect(consumed.consumedTransactionId, 'tx-b2');
+      expect(consumed.consumedAt, isNotNull);
+
+      // Expired pending decision cannot be approved.
+      final overdue = await repository.createDecisionRequest(
+        merchantId: merchantId,
+        branchId: branchId,
+        actionType: 'discount',
+        targetEntityId: 'sale-exp',
+        targetDescription: 'منتهي',
+        requestedValue: 100,
+        policyLimit: 50,
+        transactionId: 'tx-exp',
+        payloadHash: 'hash-exp',
+        policyVersion: 'v2',
+        expiresAt: DateTime.now().subtract(const Duration(minutes: 1)),
+      );
+      await expectLater(
+        repository.approveDecision(
+          merchantId: merchantId,
+          decisionId: overdue.id,
+          note: 'late',
+        ),
+        throwsStateError,
+      );
+      final expiredRow = await (db.select(db.approvalRequests)
+            ..where((r) => r.id.equals(overdue.id)))
+          .getSingle();
+      expect(expiredRow.status, 'expired');
     });
   });
 

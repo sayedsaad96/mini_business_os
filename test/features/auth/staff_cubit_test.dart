@@ -29,9 +29,11 @@ class MockStaffRepository implements StaffRepository {
   Future<UserProfile> createStaffMember({
     required String merchantId,
     String? branchId,
+    List<String>? branchIds,
     required String name,
     required UserRole role,
     required String pin,
+    bool isTemporaryPin = false,
   }) async {
     final user = UserProfile(
       id: 'u-${users.length + 1}',
@@ -40,6 +42,8 @@ class MockStaffRepository implements StaffRepository {
       name: name,
       role: role,
       isActive: true,
+      mustChangePin: isTemporaryPin,
+      branchIds: branchIds ?? (branchId == null ? const [] : [branchId]),
       createdAt: DateTime.now(),
     );
     users.add(user);
@@ -66,7 +70,27 @@ class MockStaffRepository implements StaffRepository {
   }
 
   @override
-  Future<void> setStaffPin({required String id, required String newPin}) async {}
+  Future<void> setStaffPin({
+    required String id,
+    required String newPin,
+    bool isTemporary = false,
+  }) async {}
+
+  @override
+  Future<void> changeOwnPin({
+    required String userId,
+    required String currentPin,
+    required String newPin,
+  }) async {}
+
+  @override
+  Future<List<String>> getBranchMemberships(String userId) async => const [];
+
+  @override
+  Future<void> setBranchMemberships({
+    required String userId,
+    required List<String> branchIds,
+  }) async {}
 
   @override
   Future<void> reenrollStaffMember({

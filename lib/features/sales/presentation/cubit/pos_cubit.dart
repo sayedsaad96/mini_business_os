@@ -11,16 +11,32 @@ import '../../../auth/domain/models/checkout_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
 import '../../../parties/domain/models/customer.dart';
 import '../../../parties/domain/models/money_account.dart';
+import '../../../parties/domain/models/party_transaction.dart';
 import '../../../parties/domain/repositories/party_repository.dart';
 import '../../../products/domain/models/product.dart';
 import '../../../products/domain/models/unit.dart';
 import '../../../products/domain/repositories/product_repository.dart';
+import '../../../settings/domain/models/merchant_settings.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../domain/models/cart.dart';
 import '../../domain/models/sale_invoice.dart';
 import '../../domain/models/sale_item.dart';
 import '../../domain/models/sale_payment.dart';
 import '../../domain/repositories/sale_repository.dart';
+import '../../domain/services/barcode_scanner_service.dart';
 import 'pos_state.dart';
+
+class PendingChequePayment {
+  const PendingChequePayment({
+    required this.bankAccountId,
+    required this.chequeNumber,
+    required this.amount,
+  });
+
+  final String bankAccountId;
+  final String chequeNumber;
+  final Money amount;
+}
 
 typedef CheckoutApprovalPrompt = Future<String?> Function(
   CheckoutApprovalRequired review,
@@ -32,6 +48,9 @@ class PosCubit extends Cubit<PosState> {
   final PartyRepository _partyRepo;
   final ActivationRepository? _activationRepository;
   final StaffAuthService? _staffAuth;
+  final SettingsRepository? _settingsRepository;
+  final BarcodeScannerService _barcodeScanner;
+  MerchantSettingsModel? _settings;
   String? _merchantId;
   String? _branchId;
   String? _deviceId;
@@ -46,9 +65,12 @@ class PosCubit extends Cubit<PosState> {
     required PartyRepository partyRepository,
     this._activationRepository,
     this._staffAuth,
+    this._settingsRepository,
+    BarcodeScannerService? barcodeScanner,
   }) : _saleRepo = saleRepository,
        _productRepo = productRepository,
        _partyRepo = partyRepository,
+       _barcodeScanner = barcodeScanner ?? const UnavailableCameraBarcodeScanner(),
        super(PosState.initial());
 
   Future<void> init({String? merchantId, String? branchId}) async {
@@ -113,6 +135,19 @@ class PosCubit extends Cubit<PosState> {
       final defaultDrawer =
           drawers.where((a) => a.isDefault).firstOrNull ?? drawers.firstOrNull;
 
+      MerchantSettingsModel? settings;
+      if (_settingsRepository != null) {
+        try {
+          settings = await _settingsRepository.getSettings(
+            merchantId,
+            branchId: branchId,
+          );
+        } catch (_) {
+          settings = null;
+        }
+      }
+      _settings = settings;
+
       if (isClosed || version != _catalogVersion) return;
       _catalogCursor = products.nextCursor;
       emit(
@@ -123,6 +158,7 @@ class PosCubit extends Cubit<PosState> {
             customerName: walkIn.name,
           ),
           clearCustomer: true,
+          lastCustomerPrices: const {},
           products: products.products,
           hasMoreProducts: products.nextCursor != null,
           categories: categories,
@@ -244,14 +280,81 @@ class PosCubit extends Cubit<PosState> {
     int baseUnitMultiplier = 1,
   }) {
     final effectiveUnit = unit ?? product.baseUnit;
+    final defaultTaxRule = _settings?.defaultTaxRuleForProduct(
+      isTaxable: product.isTaxable,
+    );
     final updatedCart = state.cart.addItem(
       product: product,
       unit: effectiveUnit,
       quantity: quantity,
       customPrice: customPrice,
       baseUnitMultiplier: baseUnitMultiplier,
+      taxRule: defaultTaxRule,
     );
     emit(state.copyWith(cart: updatedCart));
+    final customer = state.selectedCustomer;
+    if (customer != null && !customer.isWalkIn) {
+      unawaited(
+        _lookupLastCustomerPrice(customer.id, product.id, effectiveUnit.id),
+      );
+    }
+  }
+
+  Future<BarcodeScanResult> scanCameraBarcode() async {
+    final result = await _barcodeScanner.scanCode();
+    if (result.hasCode) {
+      await scanBarcode(result.code!);
+    }
+    return result;
+  }
+
+  Future<void> _lookupLastCustomerPrice(
+    String customerId,
+    String productId,
+    String unitId,
+  ) async {
+    final merchantId = _merchantId;
+    final branchId = _branchId;
+    if (merchantId == null || branchId == null) return;
+    final scopeVersion = _scopeVersion;
+    try {
+      final last = await _saleRepo.getLastCustomerUnitPrice(
+        merchantId: merchantId,
+        branchId: branchId,
+        customerId: customerId,
+        productId: productId,
+        unitId: unitId,
+      );
+      if (isClosed ||
+          scopeVersion != _scopeVersion ||
+          state.selectedCustomer?.id != customerId ||
+          last == null) {
+        return;
+      }
+      final key = '$productId:$unitId';
+      final next = Map<String, CustomerLastPrice>.from(state.lastCustomerPrices)
+        ..[key] = last;
+      emit(state.copyWith(lastCustomerPrices: next));
+    } catch (_) {
+      // Price memory hints must never block POS checkout.
+    }
+  }
+
+  Future<void> _refreshLastCustomerPricesForCart(String customerId) async {
+    final seen = <String>{};
+    for (final item in state.cart.items) {
+      final key = '${item.product.id}:${item.unit.id}';
+      if (!seen.add(key)) continue;
+      await _lookupLastCustomerPrice(customerId, item.product.id, item.unit.id);
+    }
+  }
+
+  Future<void> applyLastCustomerPrice(String itemId) async {
+    final item = state.cart.items.where((i) => i.id == itemId).firstOrNull;
+    if (item == null) return;
+    final last = state.lastCustomerPrices['${item.product.id}:${item.unit.id}'];
+    if (last == null) return;
+    emit(state.copyWith(cart: state.cart.updateItemPrice(itemId, last.unitPrice)));
   }
 
   /// Handles barcode scanner inputs. Returns true if a product was found and added.
@@ -336,14 +439,29 @@ class PosCubit extends Cubit<PosState> {
         customerId: walkIn.id,
         customerName: walkIn.name,
       );
-      emit(state.copyWith(cart: updatedCart, clearCustomer: true));
+      emit(
+        state.copyWith(
+          cart: updatedCart,
+          clearCustomer: true,
+          lastCustomerPrices: const {},
+        ),
+      );
     } else {
       if (!state.customers.any((c) => c.id == customer.id)) return;
       final updatedCart = state.cart.copyWith(
         customerId: customer.id,
         customerName: customer.name,
       );
-      emit(state.copyWith(cart: updatedCart, selectedCustomer: customer));
+      emit(
+        state.copyWith(
+          cart: updatedCart,
+          selectedCustomer: customer,
+          lastCustomerPrices: const {},
+        ),
+      );
+      if (!customer.isWalkIn) {
+        unawaited(_refreshLastCustomerPricesForCart(customer.id));
+      }
     }
   }
 
@@ -354,6 +472,7 @@ class PosCubit extends Cubit<PosState> {
       state.copyWith(
         cart: Cart().copyWith(customerId: walkIn.id, customerName: walkIn.name),
         clearCustomer: true,
+        lastCustomerPrices: const {},
       ),
     );
   }
@@ -486,9 +605,10 @@ class PosCubit extends Cubit<PosState> {
     await _executeCheckout(sale, items, [], requestApproval: requestApproval);
   }
 
-  /// Multi-Payment & Split Checkout (e.g. Cash + InstaPay + Credit remainder)
+  /// Multi-Payment & Split Checkout (e.g. Cash + InstaPay + Credit remainder + pending cheque)
   Future<void> checkoutSplit({
     required List<SalePayment> payments,
+    PendingChequePayment? pendingCheque,
     String? merchantId,
     String? branchId,
     String? cashierId,
@@ -500,17 +620,63 @@ class PosCubit extends Cubit<PosState> {
       return;
     }
 
+    if (payments.any((p) => p.paymentMethod == PaymentMethod.cheque)) {
+      emit(
+        state.copyWith(
+          errorMessage:
+              'لا يمكن تسجيل الشيك كتحصيل نقدي فوري؛ استخدم خانة الشيك المعلق',
+        ),
+      );
+      return;
+    }
+
+    final hasPendingCheque =
+        pendingCheque != null && pendingCheque.amount.isPositive;
+    final selectedCustomerId = state.cart.customerId;
+    final isWalkIn = state.customers.any(
+      (c) => c.id == selectedCustomerId && c.isWalkIn,
+    );
+
     final totalPaid = payments.fold(Money.zero(), (sum, p) => sum + p.amount);
+    if (hasPendingCheque) {
+      if (isWalkIn) {
+        emit(
+          state.copyWith(
+            errorMessage: 'تسجيل شيك معلق يتطلب اختيار عميل مسجل أولاً',
+          ),
+        );
+        return;
+      }
+      if (pendingCheque.chequeNumber.trim().isEmpty) {
+        emit(state.copyWith(errorMessage: 'يرجى إدخال رقم الشيك'));
+        return;
+      }
+      final bankExists = state.moneyAccounts.any(
+        (a) =>
+            a.id == pendingCheque.bankAccountId &&
+            a.type == MoneyAccountType.bank,
+      );
+      if (!bankExists) {
+        emit(state.copyWith(errorMessage: 'يرجى اختيار حساب بنكي صالح للشيك'));
+        return;
+      }
+      if (totalPaid + pendingCheque.amount > state.cart.total) {
+        emit(
+          state.copyWith(
+            errorMessage: 'مجموع المدفوعات والشيك أكبر من إجمالي الفاتورة',
+          ),
+        );
+        return;
+      }
+    }
+
     if (totalPaid > state.cart.total) {
       emit(state.copyWith(errorMessage: 'مجموع المدفوعات أكبر من إجمالي الفاتورة'));
       return;
     }
 
     final remaining = state.cart.total - totalPaid;
-    if (remaining.isPositive &&
-        state.customers.any(
-          (c) => c.id == state.cart.customerId && c.isWalkIn,
-        )) {
+    if (remaining.isPositive && isWalkIn) {
       emit(state.copyWith(errorMessage: 'يوجد متبقي بالآجل. لا يمكن إبقاء متبقي للعميل النقدي العام.'));
       return;
     }
@@ -535,7 +701,7 @@ class PosCubit extends Cubit<PosState> {
       cashierId: cashierId ?? _activeCashierId,
       deviceId: _deviceId,
       invoiceNumber: '',
-      customerId: state.cart.customerId,
+      customerId: selectedCustomerId,
       customerName: state.cart.customerName,
       subtotal: state.cart.subtotal,
       discountAmount: state.cart.invoiceDiscount,
@@ -569,6 +735,38 @@ class PosCubit extends Cubit<PosState> {
         .toList();
 
     await _executeCheckout(sale, items, mappedPayments, requestApproval: requestApproval);
+    if (hasPendingCheque &&
+        !isClosed &&
+        state.status == PosStatus.checkoutSuccess &&
+        state.lastCheckoutSaleId != null) {
+      try {
+        await _partyRepo.registerCheque(
+          PartyTransaction(
+            id: _uuid.v4(),
+            merchantId: mId,
+            branchId: bId,
+            partyType: PartyType.customer,
+            partyId: selectedCustomerId,
+            transactionType: PartyTransactionType.paymentCollection,
+            amount: pendingCheque.amount,
+            direction: TransactionDirection.credit,
+            moneyAccountId: pendingCheque.bankAccountId,
+            referenceId: pendingCheque.chequeNumber.trim(),
+            notes: 'شيك معلق على فاتورة مبيعات #${state.lastCheckoutSaleId}',
+            createdAt: now,
+          ),
+        );
+      } catch (e) {
+        if (!isClosed) {
+          emit(
+            state.copyWith(
+              errorMessage:
+                  'تم حفظ الفاتورة على الآجل ولكن تعذر تسجيل الشيك المعلق تلقائياً؛ يرجى تسجيله من شاشة الشيكات: $e',
+            ),
+          );
+        }
+      }
+    }
   }
 
   void resetCheckoutSuccess() {
@@ -653,6 +851,7 @@ class PosCubit extends Cubit<PosState> {
             customerName: walkIn.name,
           ),
           clearCustomer: true,
+          lastCustomerPrices: const {},
           customers: updatedCustomers,
           moneyAccounts: updatedAccounts,
           lastCheckoutSaleId: saleId,

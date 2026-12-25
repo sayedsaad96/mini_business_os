@@ -39,6 +39,17 @@ void main() {
     final merchant = await actRepo.getActiveMerchant();
     final branch = await actRepo.getActiveBranch();
 
+    final owner = (await db.select(db.users).get()).singleWhere(
+      (user) => user.role == 'owner',
+    );
+    expect(
+      await getIt<StaffAuthService>().switchActiveUser(
+        userId: owner.id,
+        pin: '7416',
+      ),
+      isTrue,
+    );
+
     final partyRepo = getIt<PartyRepository>();
     await partyRepo.saveMoneyAccount(
       MoneyAccount(

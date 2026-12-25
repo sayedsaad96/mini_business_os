@@ -107,10 +107,20 @@ class FakeBackupRepository implements BackupRepository {
   }
 
   @override
-  Future<void> restoreFromPackage(BackupPackage package) async {
+  Future<void> restoreFromPackage(
+    BackupPackage package, {
+    bool? requireCloudReconciliation,
+  }) async {
     if (throwOnRestore) throw Exception('DB constraint error during restore');
     restoreCalled = true;
   }
+
+  @override
+  Future<bool> isRestoreReconciliationPending() async => false;
+
+  @override
+  Stream<bool> watchRestoreReconciliationPending() =>
+      Stream<bool>.value(false);
 }
 
 void main() {

@@ -55,18 +55,22 @@ class OwnerBranchesView extends StatelessWidget {
       itemBuilder: (context, index) {
         final branch = branches[index];
         final isOnline = branch.isOnline;
-        final freshness = branch.isLocalOnly
-            ? const DataFreshness.local()
-            : DataFreshness(
-                lastSyncedAt: branch.lastSyncAt,
-                isOnline: isOnline,
-              );
+        final freshness = branch.freshness;
 
-        final tone = branch.isLocalOnly
-            ? AppTone.neutral
-            : isOnline
-            ? AppTone.success
-            : AppTone.danger;
+        final tone = switch (freshness.state) {
+          DataFreshnessState.local => AppTone.neutral,
+          DataFreshnessState.offline => AppTone.danger,
+          DataFreshnessState.incomplete => AppTone.danger,
+          DataFreshnessState.stale => AppTone.warning,
+          DataFreshnessState.live => AppTone.success,
+        };
+        final statusLabel = switch (freshness.state) {
+          DataFreshnessState.local => 'حالة الاتصال غير معروفة',
+          DataFreshnessState.offline => 'غير متصل',
+          DataFreshnessState.incomplete => 'بيانات ناقصة',
+          DataFreshnessState.stale => 'متأخر',
+          DataFreshnessState.live => isOnline ? 'متصل' : 'غير متصل',
+        };
         final (statusColor, statusContainer) = tone.resolveColors(context);
         return Card(
           elevation: 0,
@@ -138,11 +142,7 @@ class OwnerBranchesView extends StatelessWidget {
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  branch.isLocalOnly
-                                      ? 'حالة الاتصال غير معروفة'
-                                      : isOnline
-                                      ? 'متصل'
-                                      : 'غير متصل',
+                                  statusLabel,
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
@@ -261,9 +261,26 @@ class OwnerBranchesView extends StatelessWidget {
                   ],
 
                   const SizedBox(height: 8),
-                  Text(
-                    freshness.label,
-                    style: TextStyle(fontSize: 11, color: semantic.textFaint),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '${freshness.label} • ${branch.businessTimeZone}',
+                          style: TextStyle(fontSize: 11, color: semantic.textFaint),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (branch.hasActiveShift)
+                        Text(
+                          'نقدية متوقعة: ${Money(branch.expectedDrawerCash).formatted}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: semantic.textSecondary,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),

@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../../core/posting/posting_context.dart';
+import '../../../owner/domain/services/owner_cloud_client.dart';
+import '../../domain/models/branch_watermark.dart';
 import '../../domain/models/device_sync_status.dart';
 import '../../domain/models/licence_refresh_result.dart';
+import '../../domain/models/operator_control_models.dart';
 import '../../domain/models/sync_delta.dart';
 import '../../domain/models/sync_event.dart';
 import '../../domain/models/sync_remote_update.dart';
@@ -66,7 +69,9 @@ class ServerCloudSyncClient
         LicenceRefreshingClient,
         DeviceStatusClient,
         RecoveryTransport,
-        PagedDeltaClient {
+        WatermarkClient,
+        PagedDeltaClient,
+        OwnerCloudClient {
   ServerCloudSyncClient({
     required String baseUrl,
     SyncTransport? transport,
@@ -81,6 +86,13 @@ class ServerCloudSyncClient
   bool _serverSupportsBundles = false;
   bool _serverSupportsDeviceStatus = false;
   bool _serverSupportsRecovery = false;
+  bool _serverSupportsRestoreReconcile = false;
+  bool _serverSupportsOwnerDecisions = false;
+  bool _serverSupportsOwnerPulse = false;
+  bool _serverSupportsMessages = false;
+  bool _serverSupportsErrors = false;
+  bool _serverSupportsFlags = false;
+  bool _serverSupportsTelemetry = false;
 
   /// Safety bound so a misbehaving server cannot loop a pull forever.
   final int _maxDeltaPages;
@@ -135,7 +147,250 @@ class ServerCloudSyncClient
         bearer &&
         capabilities is List &&
         capabilities.contains('recovery_intake_v1');
+    _serverSupportsRestoreReconcile =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('restore_reconcile_v1');
+    _serverSupportsOwnerDecisions =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('owner_decisions_v1');
+    _serverSupportsOwnerPulse =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('owner_pulse_v1');
+    _serverSupportsMessages =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('operator_messages_v1');
+    _serverSupportsErrors =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('error_reporting_v1');
+    _serverSupportsFlags =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('feature_flags_v1');
+    _serverSupportsTelemetry =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains('telemetry_v1');
     return connected;
+  }
+
+  bool get supportsOperatorMessages =>
+      _serverSupportsMessages && _hasBearer(_headers);
+
+  bool get supportsErrorReporting =>
+      _serverSupportsErrors && _hasBearer(_headers);
+
+  bool get supportsFeatureFlags =>
+      _serverSupportsFlags && _hasBearer(_headers);
+
+  bool get supportsTelemetry =>
+      _serverSupportsTelemetry && _hasBearer(_headers);
+
+  Future<List<OperatorMessage>> fetchOperatorMessages() async {
+    if (!supportsOperatorMessages) return const [];
+    final response = await _transport(
+      _endpoint('/sync/messages'),
+      headers: _headers,
+    );
+    final raw = response['data'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => OperatorMessage.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<bool> submitSanitizedError(SanitizedErrorReport report) async {
+    if (!supportsErrorReporting) return false;
+    final response = await _transport(
+      _endpoint('/sync/errors'),
+      method: 'POST',
+      headers: _headers,
+      body: report.toSanitizedJson(),
+    );
+    return response['ok'] == true;
+  }
+
+  Future<FeatureFlagSet> fetchFeatureFlags() async {
+    if (!supportsFeatureFlags) return const FeatureFlagSet({});
+    final response = await _transport(
+      _endpoint('/sync/feature-flags'),
+      headers: _headers,
+    );
+    final data = response['data'];
+    final map = <String, bool>{};
+    if (data is Map) {
+      for (final entry in data.entries) {
+        if (entry.value is bool) {
+          map[entry.key.toString()] = entry.value as bool;
+        }
+      }
+    }
+    return FeatureFlagSet(map, fetchedAt: DateTime.now().toUtc());
+  }
+
+  Future<bool> submitTelemetryEvent(TelemetryEvent event) async {
+    if (!supportsTelemetry) return false;
+    final response = await _transport(
+      _endpoint('/sync/telemetry'),
+      method: 'POST',
+      headers: _headers,
+      body: event.toSanitizedJson(),
+    );
+    return response['ok'] == true;
+  }
+
+  @override
+  bool get supportsOwnerDecisions =>
+      _serverSupportsOwnerDecisions && _hasBearer(_headers);
+
+  @override
+  bool get supportsOwnerPulse =>
+      _serverSupportsOwnerPulse && _hasBearer(_headers);
+
+  @override
+  Future<Map<String, dynamic>> createDecisionRequest({
+    required String requestedBy,
+    required String actionType,
+    String? targetEntityId,
+    String? targetDescription,
+    required int requestedValue,
+    required int policyLimit,
+    required String transactionId,
+    int revisionNumber = 1,
+    required String payloadHash,
+    required String policyVersion,
+    DateTime? expiresAt,
+  }) async {
+    if (!supportsOwnerDecisions) {
+      throw StateError('Owner decisions endpoint is unavailable');
+    }
+    final response = await _transport(
+      _endpoint('/sync/decisions'),
+      method: 'POST',
+      headers: _headers,
+      body: {
+        'requested_by': requestedBy,
+        'action_type': actionType,
+        'target_entity_id': targetEntityId,
+        'target_description': targetDescription,
+        'requested_value': requestedValue,
+        'policy_limit': policyLimit,
+        'transaction_id': transactionId,
+        'revision_number': revisionNumber,
+        'payload_hash': payloadHash,
+        'policy_version': policyVersion,
+        if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
+      },
+    );
+    return Map<String, dynamic>.from((response['data'] as Map?) ?? response);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchDecisions({
+    String? branchId,
+    String? status,
+    int limit = 50,
+  }) async {
+    if (!supportsOwnerDecisions) {
+      throw StateError('Owner decisions endpoint is unavailable');
+    }
+    final response = await _transport(
+      _endpoint('/owner/decisions', {
+        'branch_id': ?branchId,
+        'status': ?status,
+        'limit': '$limit',
+      }),
+      headers: _headers,
+    );
+    final raw = response['data'];
+    if (raw is! List) return const [];
+    return raw
+        .map((entry) => Map<String, dynamic>.from(entry as Map))
+        .toList();
+  }
+
+  @override
+  Future<Map<String, dynamic>> resolveDecision({
+    required String requestId,
+    required String decision,
+    required String reviewerId,
+    String? note,
+    bool emergencyOverride = false,
+  }) async {
+    if (!supportsOwnerDecisions) {
+      throw StateError('Owner decisions endpoint is unavailable');
+    }
+    final response = await _transport(
+      _endpoint('/owner/decisions/$requestId/resolve'),
+      method: 'POST',
+      headers: _headers,
+      body: {
+        'decision': decision,
+        'reviewer_id': reviewerId,
+        'note': ?note,
+        'emergency_override': emergencyOverride,
+      },
+    );
+    return Map<String, dynamic>.from((response['data'] as Map?) ?? response);
+  }
+
+  @override
+  Future<Map<String, dynamic>> consumeDecision({
+    required String requestId,
+    required String transactionId,
+    required String payloadHash,
+    required String policyVersion,
+  }) async {
+    if (!supportsOwnerDecisions) {
+      throw StateError('Owner decisions endpoint is unavailable');
+    }
+    final response = await _transport(
+      _endpoint('/sync/decisions/$requestId/consume'),
+      method: 'POST',
+      headers: _headers,
+      body: {
+        'transaction_id': transactionId,
+        'payload_hash': payloadHash,
+        'policy_version': policyVersion,
+      },
+    );
+    return Map<String, dynamic>.from((response['data'] as Map?) ?? response);
+  }
+
+  @override
+  Future<OwnerCloudPulse?> fetchOwnerPulse({String? branchId}) async {
+    if (!supportsOwnerPulse) return null;
+    final response = await _transport(
+      _endpoint('/owner/pulse', {'branch_id': ?branchId}),
+      headers: _headers,
+    );
+    final data = response['data'];
+    if (data is! Map) return null;
+    return OwnerCloudPulse.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  @override
+  Future<BranchWatermark?> fetchBranchWatermark() async {
+    if (!_serverSupportsRestoreReconcile || !_hasBearer(_headers)) return null;
+    final response = await _transport(
+      _endpoint('/sync/watermark'),
+      headers: _headers,
+    );
+    final deviceId = response['device_id'];
+    if (deviceId is! String || deviceId.isEmpty) return null;
+    return BranchWatermark.fromJson(response);
   }
 
   @override

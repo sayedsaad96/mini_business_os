@@ -6,6 +6,7 @@ import '../../../parties/domain/models/money_account.dart';
 import '../../../products/domain/models/category.dart';
 import '../../../products/domain/models/product.dart';
 import '../../domain/models/cart.dart';
+import '../../domain/repositories/sale_repository.dart';
 
 enum PosStatus { initial, loading, ready, checkingOut, checkoutSuccess, failure }
 
@@ -22,6 +23,7 @@ class PosState extends Equatable {
   final Customer? selectedCustomer;
   final List<MoneyAccount> moneyAccounts;
   final MoneyAccount? defaultCashDrawer;
+  final Map<String, CustomerLastPrice> lastCustomerPrices;
   final String? errorMessage;
   final String? lastCheckoutSaleId;
   final Money? lastChangeGiven;
@@ -39,6 +41,7 @@ class PosState extends Equatable {
     this.selectedCustomer,
     this.moneyAccounts = const [],
     this.defaultCashDrawer,
+    this.lastCustomerPrices = const {},
     this.errorMessage,
     this.lastCheckoutSaleId,
     this.lastChangeGiven,
@@ -80,6 +83,7 @@ class PosState extends Equatable {
     List<MoneyAccount>? moneyAccounts,
     MoneyAccount? defaultCashDrawer,
     bool clearDefaultCashDrawer = false,
+    Map<String, CustomerLastPrice>? lastCustomerPrices,
     String? errorMessage,
     String? lastCheckoutSaleId,
     Money? lastChangeGiven,
@@ -97,6 +101,7 @@ class PosState extends Equatable {
       selectedCustomer: clearCustomer ? null : (selectedCustomer ?? this.selectedCustomer),
       moneyAccounts: moneyAccounts ?? this.moneyAccounts,
       defaultCashDrawer: clearDefaultCashDrawer ? null : (defaultCashDrawer ?? this.defaultCashDrawer),
+      lastCustomerPrices: lastCustomerPrices ?? this.lastCustomerPrices,
       errorMessage: errorMessage,
       lastCheckoutSaleId: lastCheckoutSaleId ?? this.lastCheckoutSaleId,
       lastChangeGiven: lastChangeGiven ?? this.lastChangeGiven,
@@ -117,6 +122,7 @@ class PosState extends Equatable {
         selectedCustomer,
         moneyAccounts,
         defaultCashDrawer,
+        lastCustomerPrices,
         errorMessage,
         lastCheckoutSaleId,
         lastChangeGiven,
