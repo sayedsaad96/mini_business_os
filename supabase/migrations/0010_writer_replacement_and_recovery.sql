@@ -273,6 +273,10 @@ begin
   set replaced_by_writer_id = v_new_writer
   where id = v_old_device.writer_id and merchant_id = p_merchant;
 
+  update public.branches
+  set writer_epoch = v_next_epoch
+  where id = p_branch and merchant_id = p_merchant;
+
   insert into sync.writer_epochs (
     merchant_id, branch_id, device_id, epoch, status
   ) values (
@@ -316,11 +320,24 @@ create or replace function owner.replace_writer(
   p_new_platform text,
   p_emergency boolean default false
 ) returns jsonb
-language sql
+language plpgsql
 security definer
 set search_path = ''
 as $$
-  select sync.replace_branch_writer(
+declare
+  v_caller uuid;
+  v_result jsonb;
+begin
+  select d.merchant_id into v_caller
+    from public.devices d
+    where d.id = (nullif(pg_catalog.current_setting('request.jwt.claims', true)::jsonb ->> 'device_id', '')::uuid)
+      and d.status = 'active'
+      and d.role = 'owner';
+  if v_caller is null or v_caller <> p_merchant then
+    raise exception 'an active owner device is required';
+  end if;
+
+  v_result := sync.replace_branch_writer(
     p_merchant => p_merchant,
     p_branch => p_branch,
     p_old_device => p_old_device,
@@ -335,6 +352,24 @@ as $$
     p_actor => 'owner.replace_writer',
     p_expected_final_sequence => null
   );
+
+  update public.devices
+  set retired_reason = case
+    when p_emergency then 'owner_emergency_replacement'
+    else 'owner_replacement'
+  end
+  where id = p_old_device and merchant_id = p_merchant;
+
+  update public.writer_identities
+  set retired_reason = case
+    when p_emergency then 'owner_emergency_replacement'
+    else 'owner_replacement'
+  end
+  where replaced_by_writer_id = (v_result ->> 'writer_id')::uuid
+    and merchant_id = p_merchant;
+
+  return v_result;
+end;
 $$;
 
 -- Authoritative branch & device watermark for restore reconciliation.

@@ -359,10 +359,16 @@ begin
   select status, current_period_end, grace_days
     into v_sub_status, v_period_end, v_grace_days
     from public.subscriptions where merchant_id = v_device.merchant_id;
-  select max(epoch) into v_epoch
-    from sync.writer_epochs
-    where merchant_id = v_device.merchant_id and device_id = v_device.id
-      and status = 'active';
+  if v_device.role = 'writer' then
+    select max(epoch) into v_epoch
+      from sync.writer_epochs
+      where merchant_id = v_device.merchant_id
+        and device_id = v_device.id
+        and branch_id = v_device.branch_id
+        and status = 'active';
+  else
+    v_epoch := 0;
+  end if;
 
   if v_period_end is null then
     select expires_at into v_period_end
@@ -375,7 +381,7 @@ begin
       or coalesce(v_branch_status, '') <> 'active'
       or coalesce(v_merchant_status, '') <> 'active'
       or coalesce(v_sub_status, 'active') not in ('trial', 'active', 'grace')
-      or v_epoch is null
+      or (v_device.role = 'writer' and v_epoch is null)
     then 'suspended'
     else 'active'
   end;
@@ -392,6 +398,7 @@ begin
     'device_id', v_device.id,
     'writer_id', v_device.writer_id,
     'writer_epoch', coalesce(v_epoch, 0),
+    'device_role', v_device.role,
     'subscription_status', v_status,
     'raw_subscription_status', coalesce(v_sub_status, 'active'),
     'valid_until', v_valid_until,
