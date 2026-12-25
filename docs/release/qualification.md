@@ -419,11 +419,28 @@ operator console, and Flutter client/sanitizer/cache integration:
       **1/1 `All tests passed!`** (`local demo: activated owner, credit sale, collection and shift close`, build 144.0s, total 2m34s).
     - `flutter test -d windows --no-pub integration_test/recovery_journey_test.dart`:
       **1/1 `All tests passed!`** (`local encrypted backup rejects stale restore after offline post and reopen`, build 19.6s, total 32s).
-- Remaining external / E1–E2 items: live Supabase staging deploy & Storage
-  attachments, pgTAP (`0006`–`0008`) and Deno `contract_test.ts` execution in
-  CI (`docker-vmm`, `supabase`, and `deno` CLIs are unavailable locally),
-  physical Windows/Android/iOS device & printer/camera tests, signing keys, and
-  100k-invoice profile performance rerun.
+- CI verification (`Flutter CI` run `51779844432`, 25 December 2026, commit
+  `9d3efdb` on `master`,
+  https://github.com/sayedsaad96/mini_business_os/actions/runs/51779844432):
+  - `Supabase pgTAP and gateway contract` (`1m28s`, **success**): Deno type
+    check, Deno gateway contract tests (`contract_test.ts`), local Supabase
+    startup (`0001`–`0012`), pgTAP on a clean database (`0001`–`0008`), and the
+    previous-to-head upgrade path (`0011 → 0012`) plus pgTAP re-run all passed
+    (following the `9d3efdb` fixes preserving `device_role` / epoch `0` in
+    `public.get_device_licence`, explicit `branches.writer_epoch` update in
+    `sync.replace_branch_writer`, and active-owner check + `retired_reason` in
+    `owner.replace_writer`).
+  - `Analyze, test, and build Windows` (`11m16s`, **success**): locked
+    `flutter pub get --enforce-lockfile`, `flutter analyze`, full Flutter test
+    suite, Windows `merchant` and `recovery` qualification journeys, and Windows
+    release build all passed.
+  - `Build Android debug` (`4m46s`, **success**): debug APK build passed
+    (`Run Android qualification journeys` skipped because it runs only via
+    manual `workflow_dispatch`).
+- Remaining external / E1–E3 items: live Supabase staging deploy & Storage
+  attachments, physical Windows/Android/iOS device & printer/camera tests,
+  signing keys / signed candidate builds, and 100k-invoice profile performance
+  rerun.
 
 ## Local verification on 24 November 2026
 
