@@ -175,6 +175,256 @@ schema 34. A3 adds:
 Staging runs, signed packages, Android/iOS identity evidence, physical-device
 checks and owner/device journey qualification remain in E1–E2.
 
+## Writer replacement and cloud restore reconciliation A4 — 25 December 2026
+
+A4 adds forward-only migration `0010_writer_replacement_and_recovery.sql`
+(schema head `0010`), pgTAP suite `0006_writer_replacement_and_recovery.test.sql`
+(20 assertions), gateway routes, and Flutter restore reconciliation:
+
+- `sync.writer_replacement_events` and `sync.recovery_imports` track every
+  planned/emergency replacement and one-time approved quarantine import with
+  actor, reason, original transaction provenance, and RLS denying direct
+  `authenticated` access.
+- `sync.replace_branch_writer` (backing legacy `owner.replace_writer`) locks
+  the branch row, verifies closed shifts and acknowledged final sequence for
+  planned swaps, requires a reason for emergency swaps, retires old epochs,
+  devices and writer identities before creating replacements to satisfy `0008`
+  unique indexes, and allocates a monotonic branch-scoped `writer_epoch`.
+- `sync.get_branch_watermark`, `sync.list_recovery_bundles`, and
+  `sync.import_recovery_bundle` expose server watermarks and one-time
+  quarantine imports emitting `recovery_import` control events.
+- Gateway advertises `restore_reconcile_v1` on `/sync/health`, exposes
+  device-scoped `GET /sync/watermark`, returns `405` on `POST /sync/device-status`,
+  and adds operator routes for writer replacement and recovery bundle
+  listing/importing (syntax verified via Node `stripTypeScriptTypes`; Deno CLI
+  is not installed on this machine, and pgTAP runs in CI because Docker
+  `docker-vmm` is unavailable locally).
+- Flutter captures optional `deviceId`/`writerEpoch`/`lastDeviceSequence` on
+  `BackupManifest`, suspends sync during restore via
+  `SyncRepositoryImpl.runExclusive`, adds a native `file_selector` `.mbos`/`.json`
+  picker and read-only reconciliation banner on `BackupRecoveryScreen`, locks
+  cloud-linked restored branches via `restore_reconciliation_required` in
+  `LocalPostingAuthorizer`, and reconciles online via `WatermarkClient` +
+  `PagedDeltaClient` (deduplicating acknowledged bundles by `event_id` +
+  `payload_hash`, refusing unlock on hash conflicts or FK violations, advancing
+  monotonic `posting_device_sequences` and `document_counters`, and keeping
+  retired/revoked writers on quarantine recovery intake).
+- Local verification: `flutter analyze --no-pub` passed with **No issues found!**
+  (12.9s), and `flutter test --no-pub --reporter compact test/features/backup
+  test/features/sync` passed all **127 tests** (00:29), including wrong-branch,
+  wrong-passphrase, corrupt-file, offline read-only gate, online
+  reconciliation/dedup/advance/unlock, payload-hash conflict, `recovery_import`
+  control event, and retired-writer quarantine tests.
+- Windows debug integration journeys (`merchant_journey_test` and
+  `recovery_journey_test`) were initially blocked while user-started
+  `mini_business_os.exe` (PID 11572) held `sqlite3.dll`; after closing it on
+  25 December 2026, both passed locally on schema 37 (see C1–C3 verification
+  below).
+
+## Role capability matrix and merchant enforcement B1 — 25 December 2026
+
+B1 introduces explicit fail-closed authorization across merchant routes,
+repositories, exports, and home navigation (Drift schema 35):
+
+- `AppCapability` (29 capabilities) and `capabilitiesForRole(UserRole)` define
+  explicit allow-lists for `owner`, `manager`, `cashier`, `accountant`, and
+  `viewer` with zero implicit grants.
+- `StaffAccessAuthorizer` enforces active session, single active device,
+  non-disabled staff, completed temporary-PIN rotation (`must_change_pin`),
+  explicit `user_branch_memberships` (with fallback only to exact non-null
+  `users.branch_id` when zero membership rows exist), active branch, and role
+  capability.
+- Schema 35 adds `user_branch_memberships`, `staff_policy_overrides`,
+  `users.must_change_pin`, and `users.pin_updated_at`, backfilling memberships
+  only for valid non-null `users.branch_id` rows matching a branch in the same
+  merchant, with backup manifest/deserializer compatibility updated in lockstep.
+- `ProductRepositoryImpl`, `InventoryRepositoryImpl`, `PartyRepositoryImpl`,
+  and `ReportRepositoryImpl` enforce `requireCapability` on reads and writes
+  (provisioning seeders `seedDefaultsIfEmpty` and `seedDefaultPartiesIfEmpty`
+  remain exempt via internal helpers).
+- `app_router.dart`, `ReportsDashboardScreen`, and `MerchantHomeScreen` gate
+  every route, Profit & Loss tab (`viewProfitReports`), export action
+  (`exportReports`), pulse/attention queries (`viewReports`), and navigation
+  cards dynamically against `StaffAuthCubit`.
+- `role_capability_matrix_test.dart` verifies all 29 capabilities × 5 roles,
+  fail-closed repo/export denial, multi-branch membership grant & revocation,
+  temporary PIN rotation blocking capabilities and posting, per-employee policy
+  overrides, Solo Owner rule, and locked/viewer report gating.
+- Local verification: `flutter analyze --no-pub` passed with **No issues found!**
+  (8.5s); full suite reached **739 passed** with B1 tests passing 100% after
+  closing the `staff.pin_changed` audit assertion and schema `sync_meta` fixture.
+
+## Owner cloud identity, Decision Inbox v2, and Owner Pulse B2–B3 — 25 December 2026
+
+B2 and B3 implement forward-only Supabase migration
+`0011_owner_cloud_decisions_and_pulse.sql`, pgTAP suite
+`0007_owner_decisions_and_pulse.test.sql` (16 assertions; CI), gateway role
+boundaries, two-step owner pairing/local PIN enrollment, Drift schema 36, and
+real expected drawer cash + multi-branch freshness:
+
+- Migration `0011` extends `owner.decision_requests` with transaction, revision,
+  payload-hash, policy-version, expiry, reviewer device, emergency override, and
+  one-time consumption tracking, adds `owner.owner_branch_memberships`, and
+  exposes `service_role`-only RPCs (`create_decision_request`,
+  `resolve_decision_v2`, `consume_decision`, `list_decisions`,
+  `get_pulse_summary`, `assert_owner_branch_access`).
+- Gateway advertises `owner_decisions_v1` and `owner_pulse_v1` and adds
+  `/sync/decisions`, `/sync/decisions/:id/consume`, `/owner/decisions`,
+  `/owner/decisions/:id/resolve`, and `/owner/pulse` enforcing strict writer vs
+  owner vs admin boundaries (verified via Node `stripTypeScriptTypes`: `OK` on
+  `index.ts` and `contract_test.ts`; Deno CLI unavailable locally).
+- Activation supports a two-step server-first flow (`authorizeCode` →
+  `completeLocalEnrollment`) so `OWN-` pairing and production codes never send a
+  PIN to the server; local owner PIN is created only after server authorization.
+- Drift schema 36 adds the 9 cloud-decision binding columns to
+  `approval_requests` (backup manifest/deserializer updated in lockstep).
+  `OwnerRemoteRepositoryImpl` replaces legacy `approval_action` with
+  `decision_resolution`, enforces binding/expiry/one-time consumption (outside
+  rollback so expired state persists), merges server pulse freshness
+  (`live`/`stale`/`incomplete`/`offline`/`local`), and computes expected drawer
+  cash via `ShiftRepositoryImpl.calculateShiftSummary` (excluding pending bank
+  cheques).
+- UI updates render consumed/expired/cancelled/emergency-override badges with
+  reviewer metadata in `DecisionInboxView`, stale/incomplete branch warnings and
+  expected drawer cash in `OwnerPulseView`, and timezone + expected cash + real
+  freshness in `OwnerBranchesView` / `DataFreshnessBadge`.
+- Physical-device Android/iOS owner pairing and live staging run remain in
+  E1–E2; local verification of `flutter analyze --no-pub` passed with
+  **No issues found!** (13.0s) and targeted test confirmation runs immediately
+  after closing the 5 caught issues (`task-848`: 739/744 before those 5 fixes).
+
+## Merchant settings, tax defaults, POS memory, and real documents D1–D2 — 25 December 2026
+
+D1 and D2 add Drift schema 37 (`merchant_settings` and `products.is_taxable`),
+settings UI and authorization, tax defaults on new drafts, POS commercial
+memory, pending-cheque safety in checkout, and real PDF/thermal/QR documents:
+
+- Schema 37 creates `merchant_settings` and adds `products.is_taxable`
+  (default `true`), with backup manifest, validation, serializer, and
+  deserializer updated in lockstep plus `v36 -> v37` migration coverage.
+- `SettingsRepositoryImpl` enforces `AppCapability.manageSettings`, writes
+  `settings.updated` audit logs, and blocks currency changes after any posted
+  transaction. `MerchantSettingsScreen` is mounted at `/settings`.
+- `ProductFormScreen` exposes the `product-taxable-switch` toggle defaulted
+  from `SettingsRepository.defaultProductTaxable`. `PosCubit` and
+  `PurchaseFormCubit` apply `defaultTaxRuleForProduct` to new draft lines
+  without altering historical posted invoices or partial-return snapshots.
+- `SaleRepository.getLastCustomerUnitPrice` surfaces non-silent price hints in
+  `PosScreen` with explicit `"تطبيق"` action (`applyLastCustomerPrice`).
+  `BarcodeScannerService` (`UnavailableCameraBarcodeScanner` fallback) exposes
+  a camera scan button alongside the always-active keyboard wedge input.
+- `SaleRepositoryImpl._checkout` rejects `PaymentMethod.cheque` directly so
+  pending cheques cannot inflate collected cash/bank balances.
+  `SaleCheckoutDialog` maps bank accounts to `PaymentMethod.bankTransfer` and
+  accepts an optional pending cheque (non-walk-in customer + bank account +
+  cheque number), leaving the cheque amount in `remainingAmount` and
+  registering a `PaymentChequeStatus.pending` row via `PartyRepository.registerCheque`.
+- `PurchasePaymentTerms` adds `weekly`, `monthly`, and `openCredit` with
+  `defaultDueDateFrom` wired into `PurchaseFormCubit.setPaymentTerms`.
+- `BusinessDocumentService` builds real A4 and 80mm thermal PDFs (Arabic and
+  English) for sales, purchases, returns, and party statements with a non-PII
+  QR reference (`mbos:doc:v1:<branch>:<type>:<no>:<minorUnits>:<currency>`),
+  plus deterministic `EscPosReceiptBuilder` bytes and honest
+  `OfflineThermalPrinterService` disconnected status. `SaleDetailScreen`
+  replaces both placeholder print SnackBars with real PDF/share/ESC-POS
+  actions; `PurchaseDetailScreen` and `PartyDetailScreen` add real PDF export
+  and share via `ExportDestination`.
+- Local verification: `flutter analyze --no-pub` passed with **No issues found!**
+  (12.5s, `task-1058`); full suite ran 752/753 passing (`task-1058`), and the
+  single new test failure (cash return requiring an open drawer shift in
+  `settings_and_tax_test.dart`) passed 4/4 in `task-1072` after opening a
+  shift, including `schema_migration_test.dart`, `sync_outbox_table_test.dart`,
+  and `pos_commercial_memory_and_documents_test.dart`.
+- Open hardware checks (E2): physical Android camera plugin/scan testing and
+  physical Windows/Android thermal printer testing. Windows debug integration
+  journeys passed locally on 25 December 2026 (see C1–C3 verification below).
+
+## Operational reports, shared filters, navigation shell, and localization D3–D4 — 25 December 2026
+
+D3 and D4 add a shared SQL/export filter model, the Operations & Treasury
+report tab, actionable debt shortcuts, responsive mobile/desktop navigation
+including `/settings`, and persisted Arabic RTL / English LTR switching:
+
+- `ReportFilter` passes branch, staff, customer, supplier, product, category,
+  payment method, and money account filters from `ReportsDashboardScreen`
+  through `ReportsCubit` into `ReportRepositoryImpl` SQL queries and
+  `CsvExportService` headers (leaving the unfiltered 100k-invoice SQL path
+  untouched).
+- `OperationsActivityReport` and `OperationsReportView` cover stock movements,
+  stock counts, damaged/adjustment counts, money accounts, cheque statuses,
+  open/closed shifts + variance, and approval request counts with
+  capability-gated navigation shortcuts. `DebtsReportView` exposes quick open,
+  collect/pay, and PDF statement share actions gated by B1 capabilities.
+- `LocaleCubit` (persisted via `SecureLocaleStorage`) and `AppStrings` wire
+  Arabic RTL and English LTR across `MiniBusinessOSApp` and
+  `MerchantHomeScreen` (exact Arabic defaults preserved).
+- `MerchantHomeScreen` renders a mobile bottom navigation bar (`الرئيسية`,
+  `المبيعات`, `الحسابات`, `المزيد`) with `+ عملية` quick-action FAB below
+  800px, and a B1-filtered desktop sidebar (`Material` surface, short labels,
+  compact icon rail at narrow widths/large text, `/settings` included) at
+  800px+, while preserving `SyncCubit` reuse across layout resizes.
+- Local verification: `flutter analyze --no-pub` passed with **No issues found!**
+  (8.6s, `task-1200`); net **765/765** tests green (`task-1175`: 741 passed
+  outside home/sidebar tests, `task-1200`: 24/24 passed after switching the
+  sidebar surface to `Material`, short sidebar labels, scrollable overflow
+  sheet ordering, and `tester.pump()` in `navigation_and_localization_test`).
+- Still open in E2/follow-up: 100k-invoice profile performance rerun with
+  filters, field usability testing, and extracting strings for remaining
+  secondary screens.
+
+## Admin Control Plane v2 C1–C3 — 25 December 2026
+
+C1–C3 add forward-only Supabase migration `0012_admin_control_plane_v2.sql`,
+pgTAP suite `0008_admin_control_plane_v2.test.sql` (16 assertions; CI),
+gateway RBAC/AAL2/C1–C3 routes, the upgraded `supabase/admin/index.html`
+operator console, and Flutter client/sanitizer/cache integration:
+
+- Migration `0012` creates the `admin` schema (`operators` with 5 RBAC roles,
+  scoped time-limited `support_access_grants`, `operator_messages`,
+  `error_reports`, `support_tickets`, `feature_flags`, `telemetry_events`),
+  enforces append-only `admin_audit_logs` via `trg_admin_audit_append_only`
+  with `admin.redact_jsonb`, extends merchant/branch/subscription/device
+  metadata and archival, updates `get_device_licence`, and exposes
+  `service_role`-only RPCs (`update_merchant_v2`, `update_branch_v2`,
+  `transition_subscription`, `record_payment_idempotent`, `manage_device`,
+  `create_message`, `list_device_messages`, `report_error`, `create_ticket`,
+  `update_ticket`, `get_ticket_attachment`, `upsert_feature_flag`,
+  `resolve_feature_flags`, `record_telemetry_event`, `get_fleet_kpis`) with
+  deny-all RLS on every new table.
+- Gateway (`supabase/functions/gateway/index.ts`) rejects shared dev tokens and
+  AAL1 sessions in production, resolves active `admin.operators` rows, enforces
+  the 5-role permission matrix (including `audit:view_details`), adds all
+  C1–C3 operator routes plus device-authenticated `/sync/messages`,
+  `/sync/errors`, `/sync/feature-flags`, and `/sync/telemetry`, and advertises
+  `admin_control_v2`, `operator_messages_v1`, `error_reporting_v1`,
+  `feature_flags_v1`, and `telemetry_v1`.
+- `supabase/admin/index.html` replaces raw bearer-token paste with Supabase
+  Auth sign-in, session refresh, logout, TOTP MFA enrollment/verify (AAL2),
+  permission-gated controls, and tabs for Fleet KPIs, Merchants/Branches/
+  Subscriptions/Payments/Devices/Codes, Messages, Errors/Tickets/Grants,
+  Feature Flags, and Append-Only Audit Logs.
+- Flutter adds `operator_control_models.dart` (`PiiSanitizer`,
+  `TelemetryEventNames`, `OperatorMessage`, `SanitizedErrorReport`,
+  `FeatureFlagSet`, `TelemetryEvent`), `OperatorControlCache` (offline
+  `sync_meta` persistence with zero schema bump), `ServerCloudSyncClient`
+  endpoints, and `test/features/sync/control_plane_client_test.dart`.
+- Local verification:
+  - Node `stripTypeScriptTypes`: `TS OK` on `index.ts` and `contract_test.ts`.
+  - Node inline JS syntax parse: `HTML JS OK` on `supabase/admin/index.html`.
+  - `flutter analyze --no-pub`: **No issues found!** (3.0s).
+  - Full suite (`task-1264`): **760/760 `All tests passed!`** (01:16).
+  - Windows debug integration journeys (25 December 2026, Drift schema 37, after
+    closing user `mini_business_os.exe`):
+    - `flutter test -d windows --no-pub integration_test/merchant_journey_test.dart`:
+      **1/1 `All tests passed!`** (`local demo: activated owner, credit sale, collection and shift close`, build 144.0s, total 2m34s).
+    - `flutter test -d windows --no-pub integration_test/recovery_journey_test.dart`:
+      **1/1 `All tests passed!`** (`local encrypted backup rejects stale restore after offline post and reopen`, build 19.6s, total 32s).
+- Remaining external / E1–E2 items: live Supabase staging deploy & Storage
+  attachments, pgTAP (`0006`–`0008`) and Deno `contract_test.ts` execution in
+  CI (`docker-vmm`, `supabase`, and `deno` CLIs are unavailable locally),
+  physical Windows/Android/iOS device & printer/camera tests, signing keys, and
+  100k-invoice profile performance rerun.
+
 ## Local verification on 24 November 2026
 
 | Check | Evidence |
