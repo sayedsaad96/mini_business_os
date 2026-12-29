@@ -1,0 +1,80 @@
+{
+  "project": "ntmihfmuyhhizoyorxpb",
+  "gateway": "gateway",
+  "gatewayVersion": 1,
+  "serverEnvironment": "production",
+  "verifiedAt": "2026-12-26T16:04:50.861Z",
+  "migrations": [
+    "0001_activation_and_identities.sql",
+    "0002_sync_ingest_and_pull.sql",
+    "0003_owner_decisions_and_replacement.sql",
+    "0004_sync_pull_page_cursors.sql",
+    "0005_sync_exact_bundle_retries.sql",
+    "0006_subscriptions_licences_and_admin.sql",
+    "0007_sync_protocol_integrity.sql",
+    "0008_activation_hardening.sql",
+    "0009_control_plane_and_recovery.sql",
+    "0010_writer_replacement_and_recovery.sql",
+    "0011_owner_cloud_decisions_and_pulse.sql",
+    "0012_admin_control_plane_v2.sql",
+    "0013_owner_branch_totals.sql",
+    "0014_gateway_owner_access.sql"
+  ],
+  "flutter": "850 passed",
+  "deno": "38 passed",
+  "analyze": "No issues found",
+  "liveFlutter": [
+    "PASS w1 activation, idempotency, licence, status, operator controls",
+    "PASS w1 posting, duplicate ACK, watermark and cursor",
+    "PASS stale restore stayed locked, matching outbox restored and reconciled",
+    "PASS w2 activation, idempotency, licence, status, operator controls",
+    "PASS w2 posting, duplicate ACK, watermark and cursor",
+    "PASS o activation, idempotency, licence, status, operator controls",
+    "PASS paired owner reads precise totals from two branches",
+    "00:17 +1: All tests passed!"
+  ],
+  "observedHttpStatus": {
+    "sync/health": 200,
+    "sync/delta without device": 401,
+    "admin/me without auth": 401,
+    "sync/delta other branch": 403
+  },
+  "afterQA": {
+    "devices": 0,
+    "subscriptionsForQa": 0,
+    "activationCodes": 0,
+    "branches": 0,
+    "branchSnapshots": 0,
+    "postingBundles": 0,
+    "disabledQaMerchant": 1
+  },
+  "sources": {
+    "supabase/functions/gateway/index.ts": "c4f7bef061ab981a61fbfbde585b60fec6964552a71abce7a3c89840c112dcf0",
+    "lib/features/activation/domain/models/device_licence.dart": "140c5b1ad15a986779213098c087efdf051d02e8eb3f2404404d89d4c6040280",
+    "tool/live_cloud_test.dart": "c7c2a245937356122c43f9d32c653875d010a5af985143205107cdcccaf7ec01",
+    "config/production.json": "2e13ca0dcaad559e0448574506d8feaa6fee69e2ca04b449f1104598e1884d06"
+  },
+  "artifacts": [
+    {
+      "file": "MiniBusiness-Admin.html",
+      "bytes": 95017,
+      "sha256": "c322a671209f66ffbc7fcb90e5c37b8b0ed615b64395d644b709223bc5cdb574",
+      "updatedAt": "2026-12-26T16:19:28.372Z"
+    },
+    {
+      "file": "MiniBusiness-Android-debug.apk",
+      "bytes": 271691095,
+      "sha256": "0f04160fd82a17e98136eb2c4499a5458d6915e8e4cb7eb7283ad9be6e63a764"
+    },
+    {
+      "file": "MiniBusiness-Windows.zip",
+      "bytes": 17895093,
+      "sha256": "76d5b254c56b29987151e9bb262e143d90e9ce58a9af2ee0ea05b8c289823718"
+    }
+  ],
+  "previousAdminBuild": {
+    "file": "MiniBusiness-Admin.html",
+    "bytes": 93206,
+    "sha256": "d3d241dc54e8c1c987b5e4d0b70eda2e7fafb85eeb04a1de3f976cef54eb3507"
+  }
+}

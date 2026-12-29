@@ -1,0 +1,50 @@
+{
+  "runs": [
+    {
+      "target": "Target: project MiniBusiness (ntmihfmuyhhizoyorxpb) · production",
+      "fixture_count": 0,
+      "planned": 224,
+      "scenario": "clean",
+      "suites": 9,
+      "tap": "1.3",
+      "loggedAt": "2026-12-26T15:37:10.327Z"
+    },
+    {
+      "target": "Target: project MiniBusiness (ntmihfmuyhhizoyorxpb) · production",
+      "fixture_count": 201,
+      "planned": 224,
+      "scenario": "upgrade-201",
+      "suites": 9,
+      "tap": "1.3",
+      "loggedAt": "2026-12-26T15:36:52.105Z"
+    }
+  ],
+  "method": "Each pgTAP finish() diagnostic raises an exception. Returned summaries require all suites to finish. All fixtures rolled back.",
+  "migrationsSHA256": {
+    "0001_activation_and_identities.sql": "8f59ec515486092df6d2d847bf4a0803d9f6e0ada5491a96888b4f861a9f1119",
+    "0002_sync_ingest_and_pull.sql": "b5ade4f020eac1911a3cea9c3f986774c57c91f17403e228d5de931ac8c42672",
+    "0003_owner_decisions_and_replacement.sql": "7de29158f5a04ff7519059432de2563d0ce18332e5aec55aeb2884ec1a6e2c10",
+    "0004_sync_pull_page_cursors.sql": "d555433086ef5a20748ad154356b74c3bb606a941be12f6ae069ba5fa8af6f8e",
+    "0005_sync_exact_bundle_retries.sql": "5f635143c2b8791ee46e8540f9b866950153aa9710287138a1fd3f2ecf4bac51",
+    "0006_subscriptions_licences_and_admin.sql": "64a882d605653dcad29f4b774af5c89b2ed8098aad54f4a2cbfab9f27834720b",
+    "0007_sync_protocol_integrity.sql": "4084f60ed5a406386fb655b148dc55f30f39bb1d5a9bdcffd9543c9f66997797",
+    "0008_activation_hardening.sql": "c6d7a0993ae13f1d09cf1d5cdbf9111e410151f7d7e15d37ab33e06f04a8b93c",
+    "0009_control_plane_and_recovery.sql": "449f8ce93d5ce6f41261a2551af9fc6936215616f8cb41bd59d0c9911f23766c",
+    "0010_writer_replacement_and_recovery.sql": "6c845d91d1c913639c7604653b5dc11a052f2f04096149cb805e129cef7b8612",
+    "0011_owner_cloud_decisions_and_pulse.sql": "271a1bff73da5dabf5c9022ba847bb1895b274bd39d4c5455a9d7f0129427670",
+    "0012_admin_control_plane_v2.sql": "14a26de15c6ebf2dbda686c23632a33331a40a6541c83290dc7c6bbbc1c62af8",
+    "0013_owner_branch_totals.sql": "72c4c2fe020305bac850583ebc4d8bbfceb241b5fe159d1db56eb2c421dac04e",
+    "0014_gateway_owner_access.sql": "45d4ec2335e2adea0e2fbf1d15720657cbcd250d08204fdeebf4728a8b3747cf"
+  },
+  "testsSHA256": {
+    "0001_activation_rls.test.sql": "8989412be2a87d027869058d14996b4268a092211ea4ff31e62f0009011ad311",
+    "0002_sync_and_owner.test.sql": "1fd39a7fab7226bde2030d9270699650e529142c58da3a1b0f4a63d254e73742",
+    "0003_subscriptions_admin.test.sql": "4a08c37c220bc85bedb24ba72eb28713c12ec153a7b8532d1cde535cf48525bf",
+    "0004_activation_hardening.test.sql": "bb7cbc82b9b68ce08feaede59a4e7a2be4ac1b30383743287f56121b700df1ec",
+    "0005_control_and_recovery.test.sql": "86ea6e1b011d863dc83b81ef28c4977f0147e4234ad313b16e08788dcf4cb430",
+    "0006_writer_replacement_and_recovery.test.sql": "7e8f78f78bd2ada8cd177ee67909a709bc45620bd6cee84d2c49d4cd9862c7fb",
+    "0007_owner_decisions_and_pulse.test.sql": "d34ffbb5368d9248561b86438c1ebf1989e87c75a10ff667a688aa53b19c6007",
+    "0008_admin_control_plane_v2.test.sql": "c267cf304fa411294b1747d001d9bf2eee92062396eb6eb428e584778cce2954",
+    "0009_owner_branch_totals.test.sql": "817c5d521de8e68c205d39829bd39bbb2764db398978a50073944f5006a5f301"
+  }
+}
