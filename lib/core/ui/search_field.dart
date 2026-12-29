@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/app_strings.dart';
 import '../../app/app_theme.dart';
 import '../design/app_colors.dart';
 import '../design/app_icons.dart';
@@ -38,43 +39,59 @@ class _SearchFieldState extends State<SearchField> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final brightness = Theme.of(context).brightness;
+    final focusColor = brightness == Brightness.light
+        ? AppTheme.emeraldAction
+        : AppTheme.emeraldDark;
 
-    return TextField(
-      controller: _effectiveController,
-      onChanged: widget.onChanged,
-      decoration: InputDecoration(
-        hintText: widget.hintText,
-        prefixIcon: const Icon(AppIcons.search, size: 20),
-        isDense: true,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          borderSide: BorderSide(color: semantic.cardBorder),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          borderSide: BorderSide(color: semantic.cardBorder),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-          borderSide: BorderSide(
-            color: Theme.of(context).brightness == Brightness.light
-                ? AppTheme.emeraldAction
-                : AppTheme.emeraldDark,
-            width: 2,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.pill,
+        boxShadow: AppShadows.subtle(brightness),
+      ),
+      child: TextField(
+        controller: _effectiveController,
+        onChanged: widget.onChanged,
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: semantic.cardBackground,
+          hintText: widget.hintText,
+          prefixIcon: const Icon(AppIcons.search, size: 20),
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: 12,
           ),
-        ),
-        suffixIcon: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _effectiveController,
-          builder: (context, value, _) {
-            if (value.text.isEmpty) return const SizedBox.shrink();
-            return IconButton(
-              icon: Icon(AppIcons.close, size: 16, color: semantic.textFaint),
-              onPressed: () {
-                _effectiveController.clear();
-                widget.onChanged('');
-              },
-            );
-          },
+          border: OutlineInputBorder(
+            borderRadius: AppRadius.pill,
+            borderSide: BorderSide(color: semantic.cardBorder),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: AppRadius.pill,
+            borderSide: BorderSide(color: semantic.cardBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: AppRadius.pill,
+            borderSide: BorderSide(color: focusColor, width: 1.8),
+          ),
+          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _effectiveController,
+            builder: (context, value, _) {
+              if (value.text.isEmpty) return const SizedBox.shrink();
+              return IconButton(
+                tooltip: context.tr('مسح البحث', 'Clear search'),
+                icon: Icon(
+                  AppIcons.close,
+                  size: 16,
+                  color: semantic.textSecondary,
+                ),
+                onPressed: () {
+                  _effectiveController.clear();
+                  widget.onChanged('');
+                },
+              );
+            },
+          ),
         ),
       ),
     );

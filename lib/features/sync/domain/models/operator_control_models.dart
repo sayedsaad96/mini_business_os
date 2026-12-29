@@ -10,6 +10,28 @@ abstract final class TelemetryEventNames {
   static const backupExported = 'backup_exported';
   static const ownerDashboardViewed = 'owner_dashboard_viewed';
   static const adminMerchantSuspended = 'admin_merchant_suspended';
+
+  /// Every canonical name. The device never sends anything else.
+  static const all = {
+    merchantActivated,
+    saleCompleted,
+    purchaseReceived,
+    returnProcessed,
+    shiftClosed,
+    backupExported,
+    ownerDashboardViewed,
+    adminMerchantSuspended,
+  };
+
+  static bool isCanonical(String name) => all.contains(name);
+}
+
+/// Feature flags the device itself reads. Each one defaults to enabled: an
+/// operator turns it off for a merchant or branch to silence that channel.
+abstract final class FeatureFlagKeys {
+  static const operatorMessages = 'operator_messages';
+  static const errorReporting = 'error_reporting';
+  static const telemetry = 'telemetry';
 }
 
 /// Scrubs personal data, tokens, and PINs before error reports or telemetry
@@ -138,6 +160,17 @@ class SanitizedErrorReport extends Equatable {
       'stack_sanitized': PiiSanitizer.scrubText(stackTrace!),
   };
 
+  /// Rebuilds a queued report. Only sanitized text is ever stored.
+  factory SanitizedErrorReport.fromJson(Map<String, dynamic> json) =>
+      SanitizedErrorReport(
+        fingerprintHash: json['fingerprint_hash'] as String? ?? '',
+        appVersion: json['app_version'] as String? ?? 'unknown',
+        platform: json['platform'] as String? ?? 'unknown',
+        severity: json['severity'] as String? ?? 'medium',
+        message: json['message_sanitized'] as String? ?? '',
+        stackTrace: json['stack_sanitized'] as String?,
+      );
+
   @override
   List<Object?> get props => [
     fingerprintHash,
@@ -204,6 +237,19 @@ class TelemetryEvent extends Equatable {
         .toUtc()
         .toIso8601String(),
   };
+
+  /// Rebuilds a queued event. Metadata is scrubbed again on the way out.
+  factory TelemetryEvent.fromJson(Map<String, dynamic> json) {
+    final raw = json['metadata'];
+    return TelemetryEvent(
+      eventId: json['event_id'] as String? ?? '',
+      eventName: json['event_name'] as String? ?? '',
+      metadata: raw is Map ? Map<String, Object?>.from(raw) : const {},
+      occurredAt: DateTime.tryParse(
+        json['occurred_at'] as String? ?? '',
+      )?.toUtc(),
+    );
+  }
 
   @override
   List<Object?> get props => [eventId, eventName, metadata, occurredAt];

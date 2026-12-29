@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
@@ -46,7 +47,15 @@ class ReturnCubit extends Cubit<ReturnState> {
       final sale = await _saleRepo.getSaleById(saleId);
       if (sale == null || sale.merchantId != merchantId ||
           (branchId != null && sale.branchId != branchId)) {
-        emit(state.copyWith(isLoading: false, errorMessage: 'فاتورة المبيعات غير موجودة'));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            errorMessage: l10n(
+              'فاتورة المبيعات غير موجودة',
+              'Sale invoice not found',
+            ),
+          ),
+        );
         return;
       }
       final saleItems = await _saleRepo.getSaleItems(saleId);
@@ -90,14 +99,22 @@ class ReturnCubit extends Cubit<ReturnState> {
         sourceInvoiceId: sale.id,
         sourceInvoiceNumber: sale.invoiceNumber,
         partyId: sale.customerId,
-        partyName: sale.customerName ?? 'عميل نقدي',
+        partyName: sale.customerName ?? l10n('عميل نقدي', 'Walk-in Customer'),
         returnType: ReturnType.saleReturn,
         items: items,
         moneyAccounts: accounts,
         selectedMoneyAccountId: defaultAccount?.id,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'فشل تحميل بيانات الفاتورة: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n(
+            'فشل تحميل بيانات الفاتورة: $e',
+            'Failed to load invoice data: $e',
+          ),
+        ),
+      );
     }
   }
 
@@ -117,7 +134,15 @@ class ReturnCubit extends Cubit<ReturnState> {
       final purchase = await _purchaseRepo.getPurchaseById(purchaseId);
       if (purchase == null || purchase.merchantId != merchantId ||
           (branchId != null && purchase.branchId != branchId)) {
-        emit(state.copyWith(isLoading: false, errorMessage: 'فاتورة المشتريات غير موجودة'));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            errorMessage: l10n(
+              'فاتورة المشتريات غير موجودة',
+              'Purchase invoice not found',
+            ),
+          ),
+        );
         return;
       }
       final purchaseItems = await _purchaseRepo.getPurchaseItems(purchaseId);
@@ -161,7 +186,7 @@ class ReturnCubit extends Cubit<ReturnState> {
         sourceInvoiceId: purchase.id,
         sourceInvoiceNumber: purchase.invoiceNumber,
         partyId: purchase.supplierId,
-        partyName: purchase.supplierName ?? 'مورد',
+        partyName: purchase.supplierName ?? l10n('مورد', 'Supplier'),
         returnType: ReturnType.purchaseReturn,
         refundMethod: RefundMethod.customerBalance, // default for supplier return
         items: items,
@@ -169,7 +194,15 @@ class ReturnCubit extends Cubit<ReturnState> {
         selectedMoneyAccountId: defaultAccount?.id,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'فشل تحميل بيانات الفاتورة: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n(
+            'فشل تحميل بيانات الفاتورة: $e',
+            'Failed to load invoice data: $e',
+          ),
+        ),
+      );
     }
   }
 
@@ -194,8 +227,19 @@ class ReturnCubit extends Cubit<ReturnState> {
         selectedMoneyAccountId: defaultAccount?.id,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'فشل تحميل البيانات: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n('فشل تحميل البيانات: $e', 'Failed to load data: $e'),
+        ),
+      );
     }
+  }
+
+  Quantity? maxReturnableQuantityFor(int index) {
+    if (index < 0 || index >= state.items.length) return null;
+    return _sourcePricing[state.items[index].sourceInvoiceItemId]
+        ?.availableQuantity;
   }
 
   void updateItemQuantity(int index, Quantity newQty) {
@@ -203,9 +247,33 @@ class ReturnCubit extends Cubit<ReturnState> {
     if (index < 0 || index >= state.items.length) return;
     final updatedList = List<ReturnItemRecord>.from(state.items);
     final current = updatedList[index];
+    final option = _sourcePricing[current.sourceInvoiceItemId];
+    final maxQty = option?.availableQuantity;
+    if (!newQty.isPositive) {
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'كمية المرتجع يجب أن تكون أكبر من الصفر.',
+            'Return quantity must be greater than zero.',
+          ),
+        ),
+      );
+      return;
+    }
+    if (maxQty != null && newQty.rawValue > maxQty.rawValue) {
+      final remainingText = maxQty.toDisplayString();
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'الكمية المتاحة للمرتجع هي $remainingText فقط.',
+            'Only $remainingText remaining can be returned.',
+          ),
+        ),
+      );
+      return;
+    }
 
     try {
-      final option = _sourcePricing[current.sourceInvoiceItemId];
       final quote = option?.quote(newQty);
       final total = quote?.subtotal ?? Money((current.unitPrice.minorUnits * newQty.toDouble()).round());
       updatedList[index] = current.copyWith(
@@ -214,10 +282,30 @@ class ReturnCubit extends Cubit<ReturnState> {
         taxAmount: quote?.taxAmount,
       );
       emit(state.copyWith(items: updatedList));
-    } on ArgumentError catch (e) {
-      emit(state.copyWith(errorMessage: 'كمية المرتجع غير صالحة: $e'));
-    } on StateError catch (e) {
-      emit(state.copyWith(errorMessage: 'كمية المرتجع غير صالحة: $e'));
+    } on ArgumentError {
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'كمية المرتجع غير صالحة.',
+            'Invalid return quantity.',
+          ),
+        ),
+      );
+    } on StateError {
+      final remainingText = maxQty?.toDisplayString();
+      emit(
+        state.copyWith(
+          errorMessage: remainingText != null
+              ? l10n(
+                  'الكمية المتاحة للمرتجع هي $remainingText فقط.',
+                  'Only $remainingText remaining can be returned.',
+                )
+              : l10n(
+                  'كمية المرتجع تتجاوز المتاح.',
+                  'Return quantity exceeds the remaining available amount.',
+                ),
+        ),
+      );
     }
   }
 
@@ -265,17 +353,38 @@ class ReturnCubit extends Cubit<ReturnState> {
   }) async {
     if (state.isSubmitting || isClosed) return;
     if (state.items.isEmpty) {
-      emit(state.copyWith(errorMessage: 'يرجى اختيار صنف واحد على الأقل للإرجاع'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'يرجى اختيار صنف واحد على الأقل للإرجاع',
+            'Please select at least one item to return',
+          ),
+        ),
+      );
       return;
     }
     final total = state.totalAmount;
     if (total.isNegative || (total.isZero && _sourcePricing.isEmpty)) {
-      emit(state.copyWith(errorMessage: 'إجمالي المرتجع يجب أن يكون أكبر من الصفر'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'إجمالي المرتجع يجب أن يكون أكبر من الصفر',
+            'Return total must be greater than zero',
+          ),
+        ),
+      );
       return;
     }
     if (total.isPositive && state.refundMethod == RefundMethod.cash &&
         (state.selectedMoneyAccountId == null || state.selectedMoneyAccountId!.isEmpty)) {
-      emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة المسحوب منها'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'يرجى اختيار الخزينة المسحوب منها',
+            'Please select the cash account to refund from',
+          ),
+        ),
+      );
       return;
     }
 
@@ -341,7 +450,15 @@ class ReturnCubit extends Cubit<ReturnState> {
       ));
     } catch (e) {
       if (isClosed) return;
-      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل حفظ المرتجع: $e'));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          errorMessage: l10n(
+            'فشل حفظ المرتجع: $e',
+            'Failed to save return: $e',
+          ),
+        ),
+      );
     }
   }
 }

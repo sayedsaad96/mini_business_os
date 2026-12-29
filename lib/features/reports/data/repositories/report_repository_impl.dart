@@ -4,6 +4,7 @@ import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/database/tables/returns_table.dart';
 import '../../../../core/database/tables/sales_table.dart';
 import '../../../../core/money/money.dart';
@@ -673,7 +674,10 @@ class ReportRepositoryImpl implements ReportRepository {
     final catNameMap = {for (var c in allCategories) c.id: c.name};
 
     final salesByCategory = categorySalesMap.entries.map((e) {
-      final name = catNameMap[e.key] ?? (e.key == 'uncategorized' ? 'أصناف عامة' : 'تصنيف غير معروف');
+      final name = catNameMap[e.key] ??
+          (e.key == 'uncategorized'
+              ? l10n('أصناف عامة', 'General Items')
+              : l10n('تصنيف غير معروف', 'Unknown Category'));
       return CategorySalesItem(
         categoryId: e.key,
         categoryName: name,
@@ -690,7 +694,8 @@ class ReportRepositoryImpl implements ReportRepository {
     final userNameMap = {for (var u in usersList) u.id: u.name};
 
     final salesByStaff = salesByCashierMap.entries.map((e) {
-      final name = userNameMap[e.key] ?? (e.key == 'unknown' ? 'كاشير عام' : e.key);
+      final name = userNameMap[e.key] ??
+          (e.key == 'unknown' ? l10n('كاشير عام', 'General Cashier') : e.key);
       return StaffSalesPerformance(
         staffUserId: e.key,
         staffName: name,
@@ -828,7 +833,7 @@ class ReportRepositoryImpl implements ReportRepository {
           ? s.averageCost
           : p.purchaseCost;
 
-      final unitName = unitMap[p.baseUnitId] ?? 'قطعة';
+      final unitName = unitMap[p.baseUnitId] ?? l10n('قطعة', 'Piece');
       final currentQty = Quantity(qtyVal, scale: scale > 0 ? scale : 1);
       final defaultReorderLevel = Quantity(5, scale: scale > 0 ? scale : 1);
 
@@ -1273,7 +1278,7 @@ class ReportRepositoryImpl implements ReportRepository {
         .map(
           (e) => CategorySalesItem(
             categoryId: e.key,
-            categoryName: catNameMap[e.key] ?? 'أصناف عامة',
+            categoryName: catNameMap[e.key] ?? l10n('أصناف عامة', 'General Items'),
             totalRevenue: Money(e.value),
             itemsCount: categoryItemCountMap[e.key] ?? 0,
           ),
@@ -1289,7 +1294,8 @@ class ReportRepositoryImpl implements ReportRepository {
         .map(
           (e) => StaffSalesPerformance(
             staffUserId: e.key,
-            staffName: userNameMap[e.key] ?? (e.key == 'unknown' ? 'كاشير عام' : e.key),
+            staffName: userNameMap[e.key] ??
+                (e.key == 'unknown' ? l10n('كاشير عام', 'General Cashier') : e.key),
             invoicesCount: cashierInvoiceCountMap[e.key] ?? 0,
             totalRevenue: Money(e.value),
           ),

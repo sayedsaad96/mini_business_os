@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
+
 /// Shared filter model passed from the Reports UI down to SQL queries,
 /// CSV export, and PDF export so all surfaces remain consistent.
 class ReportFilter extends Equatable {
@@ -81,19 +83,30 @@ class ReportFilter extends Equatable {
   );
 
   /// Deterministic human-readable description used in UI chips and CSV/PDF headers.
-  List<String> describeActiveFilters({Map<String, String>? labels}) {
+  List<String> describeActiveFilters({
+    Map<String, String>? labels,
+    bool? isEnglish,
+  }) {
     final l = labels ?? const {};
+    final en = isEnglish ?? AppLocaleState.isEnglish;
+    String tr(String ar, String enText) => en ? enText : ar;
     return [
-      if (branchId != null) 'الفرع: ${l['branch:$branchId'] ?? branchId}',
-      if (staffId != null) 'الموظف: ${l['staff:$staffId'] ?? staffId}',
-      if (customerId != null) 'العميل: ${l['customer:$customerId'] ?? customerId}',
-      if (supplierId != null) 'المورد: ${l['supplier:$supplierId'] ?? supplierId}',
-      if (productId != null) 'الصنف: ${l['product:$productId'] ?? productId}',
-      if (categoryId != null) 'التصنيف: ${l['category:$categoryId'] ?? categoryId}',
+      if (branchId != null)
+        '${tr('الفرع', 'Branch')}: ${l['branch:$branchId'] ?? branchId}',
+      if (staffId != null)
+        '${tr('الموظف', 'Staff')}: ${l['staff:$staffId'] ?? staffId}',
+      if (customerId != null)
+        '${tr('العميل', 'Customer')}: ${l['customer:$customerId'] ?? customerId}',
+      if (supplierId != null)
+        '${tr('المورد', 'Supplier')}: ${l['supplier:$supplierId'] ?? supplierId}',
+      if (productId != null)
+        '${tr('الصنف', 'Product')}: ${l['product:$productId'] ?? productId}',
+      if (categoryId != null)
+        '${tr('التصنيف', 'Category')}: ${l['category:$categoryId'] ?? categoryId}',
       if (paymentMethod != null)
-        'طريقة الدفع: ${l['paymentMethod:$paymentMethod'] ?? paymentMethod}',
+        '${tr('طريقة الدفع', 'Payment Method')}: ${l['paymentMethod:$paymentMethod'] ?? paymentMethod}',
       if (moneyAccountId != null)
-        'الحساب: ${l['account:$moneyAccountId'] ?? moneyAccountId}',
+        '${tr('الحساب', 'Account')}: ${l['account:$moneyAccountId'] ?? moneyAccountId}',
     ];
   }
 

@@ -2,15 +2,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/config/activation_mode.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../auth/data/repositories/staff_repository_impl.dart';
 import '../../../auth/data/services/staff_pin_credentials.dart';
 import '../../../auth/domain/models/user_role.dart';
+import '../../../sync/domain/models/device_sync_status.dart';
 import '../../domain/models/activation_payload.dart';
 import '../../domain/models/activation_registration.dart';
 import '../../domain/models/activation_request.dart';
@@ -37,8 +40,12 @@ abstract class TwoStepActivationRepository {
   });
 }
 
+abstract class SubscriptionRestrictionRepository {
+  Future<bool> isSubscriptionRestricted();
+}
+
 class ActivationRepositoryImpl
-    implements ActivationRepository, TwoStepActivationRepository {
+    implements ActivationRepository, TwoStepActivationRepository, SubscriptionRestrictionRepository {
   final AppDatabase _db;
   final Uuid _uuid;
   final StaffPinCredentials? _credentials;
@@ -64,6 +71,8 @@ class ActivationRepositoryImpl
   /// refused outright.
   final DeviceLicenceVerifier? _licenceVerifier;
 
+  final _ActivationStatusNotifier _statusChanges = _ActivationStatusNotifier();
+
   ActivationRepositoryImpl(
     this._db, {
     Uuid? uuid,
@@ -78,8 +87,162 @@ class ActivationRepositoryImpl
   bool get _allowsDemo => buildActivationMode.allowsDemo && mode.allowsDemo;
 
   @override
+  Listenable get statusChanges => _statusChanges;
+
+  @override
+  void notifyStatusChanged() => _statusChanges.notify();
+
+  @override
   Future<bool> isDeviceActivated() async {
     return await getActiveDevice() != null;
+  }
+
+  @override
+  Future<bool> isSessionAuthorized() async {
+    // Let DatabaseMigrationException propagate so startup/router can render
+    // the database recovery flow instead of misrouting to activation.
+    final device = await getActiveDevice();
+    final merchant = await getActiveMerchant();
+    final branch = await getActiveBranch();
+    if (device == null || merchant == null || branch == null) {
+      return false;
+    }
+
+    final statusRow = await (_db.select(_db.syncMeta)
+          ..where((row) => row.key.equals('device_status')))
+        .getSingleOrNull();
+    if (statusRow != null) {
+      final DeviceSyncStatus status;
+      try {
+        status = DeviceSyncStatus.fromJson(
+          Map<String, dynamic>.from(jsonDecode(statusRow.value) as Map),
+        );
+      } catch (_) {
+        return false;
+      }
+      final matchesDevice = status.merchantId == device.merchantId &&
+          status.branchId == device.branchId &&
+          status.deviceId == device.id;
+      if (!matchesDevice ||
+          !status.isActiveWriter || !status.entitlementGraceOpen) {
+        return false;
+      }
+    }
+
+    final store = _licenceStore;
+    final verifier = _licenceVerifier;
+    final credentials = store != null ? (store.cached ?? await store.load()) : null;
+    final token = credentials?.licenceToken;
+    final pinned = store?.productionPinned == true || (credentials?.production ?? false);
+    final now = DateTime.now().toUtc();
+
+    if (verifier != null) {
+      if (token == null || token.isEmpty) {
+        return false;
+      }
+      final DeviceLicence licence;
+      try {
+        licence = verifier.verify(token);
+      } on FormatException {
+        return false;
+      }
+      if (licence.merchantId != device.merchantId ||
+          licence.branchId != device.branchId ||
+          licence.deviceId != device.id) {
+        return false;
+      }
+      if (licence.subscriptionStatus != 'active') {
+        return false;
+      }
+      if (now.isBefore(licence.issuedAt.toUtc().subtract(const Duration(minutes: 5)))) {
+        return false;
+      }
+      if (!now.isBefore(licence.offlineGraceUntil.toUtc())) {
+        return false;
+      }
+    } else {
+      if (token != null && token.isNotEmpty) {
+        return false;
+      }
+      if (pinned) {
+        return false;
+      }
+      final activationAudit = await (_db.select(_db.auditLogs)
+            ..where(
+              (log) =>
+                  log.action.equals('device_activated') &
+                  log.entityId.equals(device.id),
+            )
+            ..orderBy([(log) => OrderingTerm.desc(log.createdAt)])
+            ..limit(1))
+          .getSingleOrNull();
+      final detailsRaw = activationAudit?.detailsJson;
+      if (detailsRaw != null && detailsRaw.isNotEmpty) {
+        try {
+          final details = jsonDecode(detailsRaw);
+          if (details is Map) {
+            final expiresRaw = details['entitlement_expires_at'];
+            if (expiresRaw is String && expiresRaw.isNotEmpty) {
+              final expiresAt = DateTime.parse(expiresRaw).toUtc();
+              if (now.isAfter(expiresAt)) {
+                return false;
+              }
+            }
+          }
+        } catch (_) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  @override
+  Future<bool> isSubscriptionRestricted() async {
+    final device = await getActiveDevice();
+    final merchant = await getActiveMerchant();
+    final branch = await getActiveBranch();
+    final verifier = _licenceVerifier;
+    final store = _licenceStore;
+    if (device == null || merchant == null || branch == null || verifier == null || store == null) return false;
+    final credentials = store.cached ?? await store.load();
+    final token = credentials?.licenceToken;
+    if (token == null || token.isEmpty) return false;
+    final DeviceLicence licence;
+    try {
+      licence = verifier.verify(token);
+    } on FormatException {
+      return false;
+    }
+    final now = DateTime.now().toUtc();
+    if (licence.deviceId != device.id || licence.merchantId != device.merchantId ||
+        licence.branchId != device.branchId ||
+        now.isBefore(licence.issuedAt.toUtc().subtract(const Duration(minutes: 5)))) {
+      return false;
+    }
+    const allowed = {'active', 'suspended', 'expired'};
+    if (!allowed.contains(licence.subscriptionStatus)) return false;
+    var restricted = licence.subscriptionStatus != 'active' ||
+        !now.isBefore(licence.offlineGraceUntil.toUtc());
+    final row = await (_db.select(_db.syncMeta)
+          ..where((row) => row.key.equals('device_status'))).getSingleOrNull();
+    if (row != null) {
+      final DeviceSyncStatus status;
+      try {
+        status = DeviceSyncStatus.fromJson(Map<String, dynamic>.from(jsonDecode(row.value) as Map));
+      } catch (_) {
+        return false;
+      }
+      if (status.deviceId != device.id || status.merchantId != device.merchantId ||
+          status.branchId != device.branchId || !status.isActiveWriter ||
+          status.deviceRole != licence.role.wireValue || status.writerId != licence.writerId ||
+          status.writerEpoch != licence.writerEpoch || !allowed.contains(status.subscriptionStatus)) {
+        return false;
+      }
+      restricted = restricted || !status.entitlementGraceOpen;
+    }
+    return restricted;
   }
 
   @override
@@ -89,7 +252,11 @@ class ActivationRepositoryImpl
               ..where((d) => d.isActive.equals(true))
               ..limit(2))
             .get();
-    if (devices.length > 1) throw StateError('يوجد أكثر من جهاز نشط');
+    if (devices.length > 1) {
+      throw StateError(
+        l10n('يوجد أكثر من جهاز نشط', 'More than one active device found'),
+      );
+    }
     return devices.isEmpty ? null : devices.single;
   }
 
@@ -126,7 +293,9 @@ class ActivationRepositoryImpl
     final client = _client;
     if (client != null) {
       if (await getActiveDevice() != null) {
-        throw StateError('هذا الجهاز مفعّل بالفعل');
+        throw StateError(
+          l10n('هذا الجهاز مفعّل بالفعل', 'This device is already activated'),
+        );
       }
       await _activateFromServer(
         client,
@@ -152,7 +321,9 @@ class ActivationRepositoryImpl
     // Atomic transaction: all or nothing
     await _db.transaction(() async {
       if (await getActiveDevice() != null) {
-        throw StateError('هذا الجهاز مفعّل بالفعل');
+        throw StateError(
+          l10n('هذا الجهاز مفعّل بالفعل', 'This device is already activated'),
+        );
       }
       // 1. Insert Merchant
       await _db
@@ -206,7 +377,7 @@ class ActivationRepositoryImpl
           ).createStaffMember(
             merchantId: merchantId,
             branchId: branchId,
-            name: 'المالك الأساسي',
+            name: l10n('المالك الأساسي', 'Primary Owner'),
             role: UserRole.owner,
             pin: ownerPin,
           );
@@ -246,7 +417,9 @@ class ActivationRepositoryImpl
       throw StateError(productionActivationUnavailableMessage);
     }
     if (await getActiveDevice() != null) {
-      throw StateError('هذا الجهاز مفعّل بالفعل');
+      throw StateError(
+        l10n('هذا الجهاز مفعّل بالفعل', 'This device is already activated'),
+      );
     }
     final fingerprint = await _resolveDeviceFingerprint();
     final registration = await client.redeem(
@@ -307,7 +480,9 @@ class ActivationRepositoryImpl
     try {
       await _db.transaction(() async {
         if (await getActiveDevice() != null) {
-          throw StateError('هذا الجهاز مفعّل بالفعل');
+          throw StateError(
+        l10n('هذا الجهاز مفعّل بالفعل', 'This device is already activated'),
+      );
         }
         await _db
             .into(_db.merchants)
@@ -358,7 +533,7 @@ class ActivationRepositoryImpl
             ).createStaffMember(
               merchantId: registration.merchantId,
               branchId: registration.branchId,
-              name: 'المالك الأساسي',
+              name: l10n('المالك الأساسي', 'Primary Owner'),
               role: UserRole.owner,
               pin: ownerPin,
             );
@@ -477,4 +652,8 @@ class ActivationRepositoryImpl
       return 'unknown';
     }
   }
+}
+
+class _ActivationStatusNotifier extends ChangeNotifier {
+  void notify() => notifyListeners();
 }

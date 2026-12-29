@@ -1,5 +1,6 @@
 import '../quantity/stock_valuation.dart';
 import 'invoice_line_amounts.dart';
+import '../l10n/app_locale_state.dart';
 import 'money.dart';
 
 enum InvoiceTaxMode { exempt, exclusive, inclusive }
@@ -44,7 +45,12 @@ class InvoiceTaxLine {
         unitPrice < 0 ||
         discountShare < 0 ||
         discountShare > quotedSubtotal) {
-      throw ArgumentError('إعداد الضريبة أو الخصم للبند غير صالح');
+      throw ArgumentError(
+        l10n(
+          'إعداد الضريبة أو الخصم للبند غير صالح',
+          'Invalid line tax or discount configuration',
+        ),
+      );
     }
     final discounted = quotedSubtotal - discountShare;
     final inclusive = taxRule.mode == InvoiceTaxMode.inclusive;
@@ -141,6 +147,13 @@ Money limitInvoiceDiscount(Money discount, Iterable<Money> quotedAmounts) {
 }
 
 int _minor(BigInt amount) {
-  if (!amount.isValidInt) throw RangeError('قيمة الفاتورة تتجاوز الحد المسموح');
+  if (!amount.isValidInt) {
+    throw RangeError(
+      l10n(
+        'قيمة الفاتورة تتجاوز الحد المسموح',
+        'Invoice amount exceeds the supported limit',
+      ),
+    );
+  }
   return amount.toInt();
 }

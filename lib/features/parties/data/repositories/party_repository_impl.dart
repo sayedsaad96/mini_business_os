@@ -3,11 +3,16 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/posting/posting_context.dart';
+import '../../../../core/posting/canonical_json.dart';
+import '../../../../core/posting/posting_gateway.dart';
 import '../../../auth/domain/models/app_capability.dart';
 import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../domain/models/customer.dart';
@@ -23,9 +28,52 @@ import '../services/payment_allocator.dart';
 class PartyRepositoryImpl implements PartyRepository {
   final AppDatabase _db;
   final StaffAccessAuthorizer? _authorizer;
+
+  /// Carries money transfers through the protected posting path: session,
+  /// branch membership, role matrix, device licence and restore lock.
+  final PostingGateway? _postingGateway;
   static const _uuid = Uuid();
 
-  PartyRepositoryImpl(this._db, {this._authorizer});
+  PartyRepositoryImpl(this._db, {this._authorizer, this._postingGateway});
+
+  Future<void> _postOpening(
+    PostingGateway gateway, {
+    required String merchantId,
+    required String branchId,
+    required String type,
+    required String id,
+    required String name,
+    required String openingId,
+    required int signedAmount,
+    required DateTime createdAt,
+    required Future<void> Function(String actorId) insertParty,
+  }) async {
+    final identity = {
+      'party_type': type,
+      'party_id': id,
+      'name': name,
+      'opening_balance': signedAmount,
+    };
+    await gateway.post(
+      PostingRequest(
+        merchantId: merchantId,
+        branchId: branchId,
+        action: partyTransactionAction,
+        transactionId: 'opening:$type:$id',
+        payloadHash: contentHash(identity),
+      ),
+      (context) async {
+        await insertParty(context.actorId);
+        final row = await (_db.select(
+          _db.partyTransactions,
+        )..where((r) => r.id.equals(openingId))).getSingle();
+        return PostingCommit(
+          effectiveAt: createdAt,
+          effects: {...identity, 'party_transaction': row.toJson()},
+        );
+      },
+    );
+  }
 
   // ==========================================
   // CUSTOMER OPERATIONS
@@ -69,8 +117,10 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<Customer?> getCustomerById(
-    String id, {String? merchantId, String? branchId}
-  ) async {
+    String id, {
+    String? merchantId,
+    String? branchId,
+  }) async {
     await _authorizer?.requireCapability(
       AppCapability.viewParties,
       merchantId: merchantId,
@@ -98,15 +148,27 @@ class PartyRepositoryImpl implements PartyRepository {
     await _db.transaction(() async {
       final ownerBranch = _ownerBranch(branchId, customer.branchId);
       await BranchParties(_db).requireBranch(customer.merchantId, ownerBranch);
-      final existing = await (_db.select(_db.customers)..where((c) => c.id.equals(customer.id))).getSingleOrNull();
-      if (customer.isWalkIn || customer.id == 'cust-general-cash' || existing?.isWalkIn == true ||
-          (existing != null && (existing.merchantId != customer.merchantId ||
-              existing.branchId != ownerBranch))) {
-        throw StateError('العميل غير متاح للتعديل في هذا الفرع');
+      final existing = await (_db.select(
+        _db.customers,
+      )..where((c) => c.id.equals(customer.id))).getSingleOrNull();
+      if (customer.isWalkIn ||
+          customer.id == 'cust-general-cash' ||
+          existing?.isWalkIn == true ||
+          (existing != null &&
+              (existing.merchantId != customer.merchantId ||
+                  existing.branchId != ownerBranch))) {
+        throw StateError(
+          l10n(
+            'العميل غير متاح للتعديل في هذا الفرع',
+            'Customer is not available for editing in this branch',
+          ),
+        );
       }
 
       if (existing != null) {
-        await (_db.update(_db.customers)..where((c) => c.id.equals(customer.id))).write(
+        await (_db.update(
+          _db.customers,
+        )..where((c) => c.id.equals(customer.id))).write(
           CustomersCompanion(
             name: Value(customer.name),
             phone: Value(customer.phone),
@@ -118,7 +180,9 @@ class PartyRepositoryImpl implements PartyRepository {
           ),
         );
 
-        await _db.into(_db.syncOutbox).insert(
+        await _db
+            .into(_db.syncOutbox)
+            .insert(
               SyncOutboxCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: customer.merchantId,
@@ -126,8 +190,12 @@ class PartyRepositoryImpl implements PartyRepository {
                 entityType: 'customer',
                 entityId: customer.id,
                 operation: 'update',
-                payload: jsonEncode({'id': customer.id, 'branchId': ownerBranch,
-                  'name': customer.name, 'phone': customer.phone ?? ''}),
+                payload: jsonEncode({
+                  'id': customer.id,
+                  'branchId': ownerBranch,
+                  'name': customer.name,
+                  'phone': customer.phone ?? '',
+                }),
                 createdAt: DateTime.now(),
               ),
             );
@@ -135,59 +203,99 @@ class PartyRepositoryImpl implements PartyRepository {
         var signedOpening = customer.openingBalance.minorUnits;
         if (initialBalance != null && initialBalance > Money.zero()) {
           final isCredit = initialDirection == TransactionDirection.credit;
-          signedOpening = isCredit ? -initialBalance.minorUnits : initialBalance.minorUnits;
+          signedOpening = isCredit
+              ? -initialBalance.minorUnits
+              : initialBalance.minorUnits;
         }
 
-        await _db.into(_db.customers).insert(
-              CustomersCompanion.insert(
-                id: customer.id,
-                merchantId: customer.merchantId,
-                branchId: Value(ownerBranch),
-                name: customer.name,
-                phone: Value(customer.phone),
-                address: Value(customer.address),
-                notes: Value(customer.notes),
-                creditLimit: Value(customer.creditLimit?.minorUnits),
-                openingBalance: Value(signedOpening),
-                currentBalance: Value(signedOpening),
-                isActive: Value(customer.isActive),
-                createdAt: Value(customer.createdAt),
-                updatedAt: Value(customer.updatedAt),
-              ),
-            );
+        final openingId = _uuid.v4();
+        Future<void> insertParty(String actorId) async {
+          await _db
+              .into(_db.customers)
+              .insert(
+                CustomersCompanion.insert(
+                  id: customer.id,
+                  merchantId: customer.merchantId,
+                  branchId: Value(ownerBranch),
+                  name: customer.name,
+                  phone: Value(customer.phone),
+                  address: Value(customer.address),
+                  notes: Value(customer.notes),
+                  creditLimit: Value(customer.creditLimit?.minorUnits),
+                  openingBalance: Value(signedOpening),
+                  currentBalance: Value(signedOpening),
+                  isActive: Value(customer.isActive),
+                  createdAt: Value(customer.createdAt),
+                  updatedAt: Value(customer.updatedAt),
+                ),
+              );
 
-        if (signedOpening != 0) {
-          final isDebit = signedOpening > 0;
-          await _db.into(_db.partyTransactions).insert(
-                PartyTransactionsCompanion.insert(
+          if (signedOpening != 0) {
+            final isDebit = signedOpening > 0;
+            await _db
+                .into(_db.partyTransactions)
+                .insert(
+                  PartyTransactionsCompanion.insert(
+                    id: openingId,
+                    merchantId: customer.merchantId,
+                    branchId: ownerBranch,
+                    partyType: 'customer',
+                    partyId: customer.id,
+                    transactionType: 'opening_balance',
+                    amount: signedOpening.abs(),
+                    direction: isDebit ? 'debit' : 'credit',
+                    notes: Value(
+                      l10n(
+                        'رصيد افتتاحي أولي للعميل',
+                        'Initial opening balance for customer',
+                      ),
+                    ),
+                    createdAt: Value(customer.createdAt),
+                  ),
+                );
+          }
+
+          await _db
+              .into(_db.auditLogs)
+              .insert(
+                AuditLogsCompanion.insert(
                   id: _uuid.v4(),
                   merchantId: customer.merchantId,
-                  branchId: ownerBranch,
-                  partyType: 'customer',
-                  partyId: customer.id,
-                  transactionType: 'opening_balance',
-                  amount: signedOpening.abs(),
-                  direction: isDebit ? 'debit' : 'credit',
-                  notes: const Value('رصيد افتتاحي أولي للعميل'),
-                  createdAt: Value(customer.createdAt),
+                  branchId: Value(ownerBranch),
+                  userId: Value(actorId),
+                  action: 'customer_created',
+                  entityType: 'customer',
+                  entityId: customer.id,
+                  detailsJson: Value(
+                    jsonEncode({
+                      'name': customer.name,
+                      'balance': signedOpening,
+                    }),
+                  ),
                 ),
               );
         }
 
-        await _db.into(_db.auditLogs).insert(
-              AuditLogsCompanion.insert(
-                id: _uuid.v4(),
-                merchantId: customer.merchantId,
-                branchId: Value(ownerBranch),
-                userId: const Value('system'),
-                action: 'customer_created',
-                entityType: 'customer',
-                entityId: customer.id,
-                detailsJson: Value(jsonEncode({'name': customer.name, 'balance': signedOpening})),
-              ),
-            );
-
-        await _db.into(_db.syncOutbox).insert(
+        final gateway = _postingGateway;
+        if (signedOpening != 0 && gateway != null) {
+          await _postOpening(
+            gateway,
+            merchantId: customer.merchantId,
+            branchId: ownerBranch,
+            type: 'customer',
+            id: customer.id,
+            name: customer.name,
+            openingId: openingId,
+            signedAmount: signedOpening,
+            createdAt: customer.createdAt,
+            insertParty: insertParty,
+          );
+          return;
+        }
+        await insertParty('system');
+        await _db
+            .into(_db.syncOutbox)
+            .insert(
               SyncOutboxCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: customer.merchantId,
@@ -195,8 +303,12 @@ class PartyRepositoryImpl implements PartyRepository {
                 entityType: 'customer',
                 entityId: customer.id,
                 operation: 'insert',
-                payload: jsonEncode({'id': customer.id, 'branchId': ownerBranch,
-                  'name': customer.name, 'phone': customer.phone ?? ''}),
+                payload: jsonEncode({
+                  'id': customer.id,
+                  'branchId': ownerBranch,
+                  'name': customer.name,
+                  'phone': customer.phone ?? '',
+                }),
                 createdAt: customer.createdAt,
               ),
             );
@@ -206,25 +318,40 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<void> deleteCustomer(
-    String id, {String? merchantId, String? branchId}
-  ) async {
+    String id, {
+    String? merchantId,
+    String? branchId,
+  }) async {
     await _authorizer?.requireCapability(
       AppCapability.manageParties,
       merchantId: merchantId,
       branchId: branchId,
     );
     return _db.transaction(() async {
-    if (merchantId == null || branchId == null) {
-      throw StateError('حدّد فرع العميل قبل إيقافه');
-    }
-    final customer = await BranchParties(_db).customer(merchantId, branchId, id);
-    if (customer.isWalkIn) throw StateError('العميل النقدي العام لا يمكن إيقافه');
-    await (_db.update(_db.customers)..where((c) => c.id.equals(id))).write(
-      CustomersCompanion(
-        isActive: const Value(false),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
+      if (merchantId == null || branchId == null) {
+        throw StateError(
+          l10n(
+            'حدّد فرع العميل قبل إيقافه',
+            'Specify the customer branch before deactivating',
+          ),
+        );
+      }
+      final customer = await BranchParties(_db)
+          .customer(merchantId, branchId, id);
+      if (customer.isWalkIn) {
+        throw StateError(
+          l10n(
+            'العميل النقدي العام لا يمكن إيقافه',
+            'The default walk-in customer cannot be deactivated',
+          ),
+        );
+      }
+      await (_db.update(_db.customers)..where((c) => c.id.equals(id))).write(
+        CustomersCompanion(
+          isActive: const Value(false),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
     });
   }
 
@@ -255,7 +382,13 @@ class PartyRepositoryImpl implements PartyRepository {
 
     if (searchQuery != null && searchQuery.trim().isNotEmpty) {
       final q = '%${searchQuery.trim().toLowerCase()}%';
-      query = query..where((s) => s.name.lower().like(q) | s.phone.like(q) | s.contactPerson.like(q));
+      query = query
+        ..where(
+          (s) =>
+              s.name.lower().like(q) |
+              s.phone.like(q) |
+              s.contactPerson.like(q),
+        );
     }
 
     if (onlyWithBalance == true) {
@@ -270,8 +403,10 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<Supplier?> getSupplierById(
-    String id, {String? merchantId, String? branchId}
-  ) async {
+    String id, {
+    String? merchantId,
+    String? branchId,
+  }) async {
     await _authorizer?.requireCapability(
       AppCapability.viewParties,
       merchantId: merchantId,
@@ -299,14 +434,24 @@ class PartyRepositoryImpl implements PartyRepository {
     await _db.transaction(() async {
       final ownerBranch = _ownerBranch(branchId, supplier.branchId);
       await BranchParties(_db).requireBranch(supplier.merchantId, ownerBranch);
-      final existing = await (_db.select(_db.suppliers)..where((s) => s.id.equals(supplier.id))).getSingleOrNull();
-      if (existing != null && (existing.merchantId != supplier.merchantId ||
-          existing.branchId != ownerBranch)) {
-        throw StateError('المورد غير متاح للتعديل في هذا الفرع');
+      final existing = await (_db.select(
+        _db.suppliers,
+      )..where((s) => s.id.equals(supplier.id))).getSingleOrNull();
+      if (existing != null &&
+          (existing.merchantId != supplier.merchantId ||
+              existing.branchId != ownerBranch)) {
+        throw StateError(
+          l10n(
+            'المورد غير متاح للتعديل في هذا الفرع',
+            'Supplier is not available for editing in this branch',
+          ),
+        );
       }
 
       if (existing != null) {
-        await (_db.update(_db.suppliers)..where((s) => s.id.equals(supplier.id))).write(
+        await (_db.update(
+          _db.suppliers,
+        )..where((s) => s.id.equals(supplier.id))).write(
           SuppliersCompanion(
             name: Value(supplier.name),
             phone: Value(supplier.phone),
@@ -318,7 +463,9 @@ class PartyRepositoryImpl implements PartyRepository {
           ),
         );
 
-        await _db.into(_db.syncOutbox).insert(
+        await _db
+            .into(_db.syncOutbox)
+            .insert(
               SyncOutboxCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: supplier.merchantId,
@@ -326,8 +473,12 @@ class PartyRepositoryImpl implements PartyRepository {
                 entityType: 'supplier',
                 entityId: supplier.id,
                 operation: 'update',
-                payload: jsonEncode({'id': supplier.id, 'branchId': ownerBranch,
-                  'name': supplier.name, 'phone': supplier.phone ?? ''}),
+                payload: jsonEncode({
+                  'id': supplier.id,
+                  'branchId': ownerBranch,
+                  'name': supplier.name,
+                  'phone': supplier.phone ?? '',
+                }),
                 createdAt: DateTime.now(),
               ),
             );
@@ -336,59 +487,99 @@ class PartyRepositoryImpl implements PartyRepository {
         if (initialBalance != null && initialBalance > Money.zero()) {
           // For supplier, default credit is payable (we owe supplier). Debit is advance credit (supplier owes us).
           final isDebit = initialDirection == TransactionDirection.debit;
-          signedOpening = isDebit ? -initialBalance.minorUnits : initialBalance.minorUnits;
+          signedOpening = isDebit
+              ? -initialBalance.minorUnits
+              : initialBalance.minorUnits;
         }
 
-        await _db.into(_db.suppliers).insert(
-              SuppliersCompanion.insert(
-                id: supplier.id,
-                merchantId: supplier.merchantId,
-                branchId: Value(ownerBranch),
-                name: supplier.name,
-                phone: Value(supplier.phone),
-                address: Value(supplier.address),
-                contactPerson: Value(supplier.contactPerson),
-                notes: Value(supplier.notes),
-                openingBalance: Value(signedOpening),
-                currentBalance: Value(signedOpening),
-                isActive: Value(supplier.isActive),
-                createdAt: Value(supplier.createdAt),
-                updatedAt: Value(supplier.updatedAt),
-              ),
-            );
+        final openingId = _uuid.v4();
+        Future<void> insertParty(String actorId) async {
+          await _db
+              .into(_db.suppliers)
+              .insert(
+                SuppliersCompanion.insert(
+                  id: supplier.id,
+                  merchantId: supplier.merchantId,
+                  branchId: Value(ownerBranch),
+                  name: supplier.name,
+                  phone: Value(supplier.phone),
+                  address: Value(supplier.address),
+                  contactPerson: Value(supplier.contactPerson),
+                  notes: Value(supplier.notes),
+                  openingBalance: Value(signedOpening),
+                  currentBalance: Value(signedOpening),
+                  isActive: Value(supplier.isActive),
+                  createdAt: Value(supplier.createdAt),
+                  updatedAt: Value(supplier.updatedAt),
+                ),
+              );
 
-        if (signedOpening != 0) {
-          final isDebit = signedOpening < 0;
-          await _db.into(_db.partyTransactions).insert(
-                PartyTransactionsCompanion.insert(
+          if (signedOpening != 0) {
+            final isDebit = signedOpening < 0;
+            await _db
+                .into(_db.partyTransactions)
+                .insert(
+                  PartyTransactionsCompanion.insert(
+                    id: openingId,
+                    merchantId: supplier.merchantId,
+                    branchId: ownerBranch,
+                    partyType: 'supplier',
+                    partyId: supplier.id,
+                    transactionType: 'opening_balance',
+                    amount: signedOpening.abs(),
+                    direction: isDebit ? 'debit' : 'credit',
+                    notes: Value(
+                      l10n(
+                        'رصيد افتتاحي أولي للمورد',
+                        'Initial opening balance for supplier',
+                      ),
+                    ),
+                    createdAt: Value(supplier.createdAt),
+                  ),
+                );
+          }
+
+          await _db
+              .into(_db.auditLogs)
+              .insert(
+                AuditLogsCompanion.insert(
                   id: _uuid.v4(),
                   merchantId: supplier.merchantId,
-                  branchId: ownerBranch,
-                  partyType: 'supplier',
-                  partyId: supplier.id,
-                  transactionType: 'opening_balance',
-                  amount: signedOpening.abs(),
-                  direction: isDebit ? 'debit' : 'credit',
-                  notes: const Value('رصيد افتتاحي أولي للمورد'),
-                  createdAt: Value(supplier.createdAt),
+                  branchId: Value(ownerBranch),
+                  userId: Value(actorId),
+                  action: 'supplier_created',
+                  entityType: 'supplier',
+                  entityId: supplier.id,
+                  detailsJson: Value(
+                    jsonEncode({
+                      'name': supplier.name,
+                      'balance': signedOpening,
+                    }),
+                  ),
                 ),
               );
         }
 
-        await _db.into(_db.auditLogs).insert(
-              AuditLogsCompanion.insert(
-                id: _uuid.v4(),
-                merchantId: supplier.merchantId,
-                branchId: Value(ownerBranch),
-                userId: const Value('system'),
-                action: 'supplier_created',
-                entityType: 'supplier',
-                entityId: supplier.id,
-                detailsJson: Value(jsonEncode({'name': supplier.name, 'balance': signedOpening})),
-              ),
-            );
-
-        await _db.into(_db.syncOutbox).insert(
+        final gateway = _postingGateway;
+        if (signedOpening != 0 && gateway != null) {
+          await _postOpening(
+            gateway,
+            merchantId: supplier.merchantId,
+            branchId: ownerBranch,
+            type: 'supplier',
+            id: supplier.id,
+            name: supplier.name,
+            openingId: openingId,
+            signedAmount: signedOpening,
+            createdAt: supplier.createdAt,
+            insertParty: insertParty,
+          );
+          return;
+        }
+        await insertParty('system');
+        await _db
+            .into(_db.syncOutbox)
+            .insert(
               SyncOutboxCompanion.insert(
                 id: _uuid.v4(),
                 merchantId: supplier.merchantId,
@@ -396,8 +587,12 @@ class PartyRepositoryImpl implements PartyRepository {
                 entityType: 'supplier',
                 entityId: supplier.id,
                 operation: 'insert',
-                payload: jsonEncode({'id': supplier.id, 'branchId': ownerBranch,
-                  'name': supplier.name, 'phone': supplier.phone ?? ''}),
+                payload: jsonEncode({
+                  'id': supplier.id,
+                  'branchId': ownerBranch,
+                  'name': supplier.name,
+                  'phone': supplier.phone ?? '',
+                }),
                 createdAt: supplier.createdAt,
               ),
             );
@@ -407,31 +602,44 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<void> deleteSupplier(
-    String id, {String? merchantId, String? branchId}
-  ) async {
+    String id, {
+    String? merchantId,
+    String? branchId,
+  }) async {
     await _authorizer?.requireCapability(
       AppCapability.manageParties,
       merchantId: merchantId,
       branchId: branchId,
     );
     return _db.transaction(() async {
-    if (merchantId == null || branchId == null) {
-      throw StateError('حدّد فرع المورد قبل إيقافه');
-    }
-    await BranchParties(_db).supplier(merchantId, branchId, id);
-    await (_db.update(_db.suppliers)..where((s) => s.id.equals(id))).write(
-      SuppliersCompanion(
-        isActive: const Value(false),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
+      if (merchantId == null || branchId == null) {
+        throw StateError(
+          l10n(
+            'حدّد فرع المورد قبل إيقافه',
+            'Specify the supplier branch before deactivating',
+          ),
+        );
+      }
+      await BranchParties(_db).supplier(merchantId, branchId, id);
+      await (_db.update(_db.suppliers)..where((s) => s.id.equals(id))).write(
+        SuppliersCompanion(
+          isActive: const Value(false),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
     });
   }
 
   String _ownerBranch(String? requested, String? storedInProfile) {
     final branch = requested ?? storedInProfile;
-    if (branch == null || (storedInProfile != null && storedInProfile != branch)) {
-      throw StateError('حدّد فرعًا واحدًا صحيحًا للطرف');
+    if (branch == null ||
+        (storedInProfile != null && storedInProfile != branch)) {
+      throw StateError(
+        l10n(
+          'حدّد فرعًا واحدًا صحيحًا للطرف',
+          'Specify a single valid branch for the party',
+        ),
+      );
     }
     return branch;
   }
@@ -441,7 +649,10 @@ class PartyRepositoryImpl implements PartyRepository {
   // ==========================================
 
   @override
-  Future<List<MoneyAccount>> getMoneyAccounts({String? merchantId, String? branchId}) async {
+  Future<List<MoneyAccount>> getMoneyAccounts({
+    String? merchantId,
+    String? branchId,
+  }) async {
     await _authorizer?.requireCapability(
       AppCapability.viewParties,
       merchantId: merchantId,
@@ -469,7 +680,9 @@ class PartyRepositoryImpl implements PartyRepository {
     final session = await _authorizer?.requireCapability(
       AppCapability.viewParties,
     );
-    final entry = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(id))).getSingleOrNull();
+    final entry = await (_db.select(
+      _db.moneyAccounts,
+    )..where((m) => m.id.equals(id))).getSingleOrNull();
     if (entry != null &&
         session != null &&
         (entry.merchantId != session.merchantId ||
@@ -486,55 +699,124 @@ class PartyRepositoryImpl implements PartyRepository {
       merchantId: account.merchantId,
       branchId: account.branchId,
     );
-    return _saveMoneyAccountInternal(account);
+    final gateway = _postingGateway;
+    final existing = await (_db.select(
+      _db.moneyAccounts,
+    )..where((row) => row.id.equals(account.id))).getSingleOrNull();
+    // Only a funded new account moves money and becomes a posting; metadata
+    // edits and unfunded accounts stay plain writes.
+    if (gateway == null ||
+        existing != null ||
+        account.openingBalance.minorUnits == 0) {
+      await _saveMoneyAccountInternal(account);
+      return;
+    }
+    await gateway.post(
+      PostingRequest(
+        transactionId: account.id,
+        action: moneyAccountOpenAction,
+        payloadHash: contentHash([
+          account.id,
+          account.openingBalance.minorUnits,
+          account.openingBalance.currency.code,
+        ]),
+        merchantId: account.merchantId,
+        branchId: account.branchId,
+      ),
+      (_) async {
+        await _saveMoneyAccountInternal(account);
+        final movement =
+            await (_db.select(_db.moneyAccountMovements)..where(
+                  (row) =>
+                      row.accountId.equals(account.id) &
+                      row.kind.equals('opening'),
+                ))
+                .getSingle();
+        return PostingCommit(
+          effectiveAt: account.createdAt,
+          effects: {
+            'money_account_opening': {
+              'account_id': account.id,
+              'merchant_id': account.merchantId,
+              'branch_id': account.branchId,
+              'opening_balance': account.openingBalance.minorUnits,
+              'currency': account.openingBalance.currency.code,
+            },
+            'money_account_movements': [movement.toJson()],
+          },
+        );
+      },
+    );
   }
 
-  Future<void> _saveMoneyAccountInternal(MoneyAccount account) => _db.transaction(() async {
-    final existing = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(account.id))).getSingleOrNull();
+  Future<void> _saveMoneyAccountInternal(MoneyAccount account) =>
+      _db.transaction(() async {
+        final existing = await (_db.select(
+          _db.moneyAccounts,
+        )..where((m) => m.id.equals(account.id))).getSingleOrNull();
 
-    if (existing != null) {
-      if (existing.merchantId != account.merchantId ||
-          existing.branchId != account.branchId ||
-          existing.openingBalance != account.openingBalance.minorUnits) {
-        throw StateError('ملكية الحساب ورصيده الافتتاحي ثابتان بعد الإنشاء');
-      }
-      await (_db.update(_db.moneyAccounts)..where((m) => m.id.equals(account.id))).write(
-        MoneyAccountsCompanion(
-          name: Value(account.name),
-          type: Value(account.type.toDbString()),
-          isDefault: Value(account.isDefault),
-          isActive: Value(account.isActive),
-          updatedAt: Value(DateTime.now()),
-        ),
-      );
-    } else {
-      final branchId = account.branchId;
-      if (branchId == null || account.openingBalance != account.currentBalance) {
-        throw ArgumentError('الحساب الجديد يحتاج فرعًا ورصيدًا افتتاحيًا واضحًا');
-      }
-      await _db.into(_db.moneyAccounts).insert(
-            MoneyAccountsCompanion.insert(
-              id: account.id,
-              merchantId: account.merchantId,
-              branchId: Value(account.branchId),
-              name: account.name,
-              type: account.type.toDbString(),
-              openingBalance: Value(account.openingBalance.minorUnits),
-              currentBalance: const Value(0),
+        if (existing != null) {
+          if (existing.merchantId != account.merchantId ||
+              existing.branchId != account.branchId ||
+              existing.openingBalance != account.openingBalance.minorUnits) {
+            throw StateError(
+              l10n(
+                'ملكية الحساب ورصيده الافتتاحي ثابتان بعد الإنشاء',
+                'Account ownership and opening balance cannot be changed after creation',
+              ),
+            );
+          }
+          await (_db.update(
+            _db.moneyAccounts,
+          )..where((m) => m.id.equals(account.id))).write(
+            MoneyAccountsCompanion(
+              name: Value(account.name),
+              type: Value(account.type.toDbString()),
               isDefault: Value(account.isDefault),
               isActive: Value(account.isActive),
-              createdAt: Value(account.createdAt),
-              updatedAt: Value(account.updatedAt),
+              updatedAt: Value(DateTime.now()),
             ),
           );
-      await MoneyAccountLedger(_db).post(
-        merchantId: account.merchantId, branchId: branchId, accountId: account.id,
-        transactionId: account.id, kind: 'opening',
-        signedAmount: account.openingBalance.minorUnits,
-        currency: account.openingBalance.currency.code, effectiveAt: account.createdAt,
-      );
-    }
-  });
+        } else {
+          final branchId = account.branchId;
+          if (branchId == null ||
+              account.openingBalance != account.currentBalance) {
+            throw ArgumentError(
+              l10n(
+                'الحساب الجديد يحتاج فرعًا ورصيدًا افتتاحيًا واضحًا',
+                'A new account requires a branch and a clear opening balance',
+              ),
+            );
+          }
+          await _db
+              .into(_db.moneyAccounts)
+              .insert(
+                MoneyAccountsCompanion.insert(
+                  id: account.id,
+                  merchantId: account.merchantId,
+                  branchId: Value(account.branchId),
+                  name: account.name,
+                  type: account.type.toDbString(),
+                  openingBalance: Value(account.openingBalance.minorUnits),
+                  currentBalance: const Value(0),
+                  isDefault: Value(account.isDefault),
+                  isActive: Value(account.isActive),
+                  createdAt: Value(account.createdAt),
+                  updatedAt: Value(account.updatedAt),
+                ),
+              );
+          await MoneyAccountLedger(_db).post(
+            merchantId: account.merchantId,
+            branchId: branchId,
+            accountId: account.id,
+            transactionId: account.id,
+            kind: 'opening',
+            signedAmount: account.openingBalance.minorUnits,
+            currency: account.openingBalance.currency.code,
+            effectiveAt: account.createdAt,
+          );
+        }
+      });
 
   // ==========================================
   // STATEMENT OF ACCOUNT / LEDGER OPERATIONS
@@ -550,12 +832,40 @@ class PartyRepositoryImpl implements PartyRepository {
       merchantId: transaction.merchantId,
       branchId: transaction.branchId,
     );
-    return _recordPartyTransaction(transaction, allocations: allocations);
+    final gateway = _postingGateway;
+    if (gateway == null) {
+      // Unwired (unit tests without a posting session): pre-gateway behaviour.
+      await _recordPartyTransaction(transaction, allocations: allocations);
+      return;
+    }
+    // The voucher reference plus its full content is the posting identity:
+    // a retry after a lost response replays the receipt, and a different
+    // voucher under the same reference is refused before anything is written.
+    await gateway.post(
+      PostingRequest(
+        transactionId: transaction.id,
+        action: _isCustomerReceipt(transaction)
+            ? customerReceiptAction
+            : _isSupplierPayment(transaction)
+            ? supplierPaymentAction
+            : partyTransactionAction,
+        payloadHash: _paymentRequestHash(transaction, allocations),
+        merchantId: transaction.merchantId,
+        branchId: transaction.branchId,
+      ),
+      (context) => _recordPartyTransaction(
+        transaction,
+        allocations: allocations,
+        context: context,
+      ),
+    );
   }
 
   AppCapability _capabilityForVoucher(PartyTransaction transaction) {
     if (_isCustomerReceipt(transaction)) return AppCapability.recordReceipt;
-    if (_isSupplierPayment(transaction)) return AppCapability.recordDisbursement;
+    if (_isSupplierPayment(transaction)) {
+      return AppCapability.recordDisbursement;
+    }
     return AppCapability.manageParties;
   }
 
@@ -569,17 +879,32 @@ class PartyRepositoryImpl implements PartyRepository {
       transaction.transactionType == PartyTransactionType.paymentSettlement &&
       transaction.direction == TransactionDirection.debit;
 
-  Future<void> _recordPartyTransaction(
+  /// The staff member behind a posting, or null outside a posting session.
+  String? _actor(PostingContext? context) =>
+      context != null && context.actorId.isNotEmpty ? context.actorId : null;
+
+  Future<PostingCommit> _recordPartyTransaction(
     PartyTransaction transaction, {
     List<PaymentAllocationRequest>? allocations,
     bool clearingCheque = false,
+    PostingContext? context,
   }) async {
     if (!transaction.amount.isPositive) {
-      throw ArgumentError('مبلغ السند يجب أن يكون موجبًا');
+      throw ArgumentError(
+        l10n(
+          'مبلغ السند يجب أن يكون موجبًا',
+          'Voucher amount must be positive',
+        ),
+      );
     }
     final type = transaction.transactionType;
     if (type == PartyTransactionType.chequeReversal) {
-      throw ArgumentError('عكس الشيك يتم من سجل الشيكات');
+      throw ArgumentError(
+        l10n(
+          'عكس الشيك يتم من سجل الشيكات',
+          'Cheque reversal must be done from the cheques log',
+        ),
+      );
     }
     final voucher =
         type == PartyTransactionType.paymentCollection ||
@@ -591,7 +916,12 @@ class PartyRepositoryImpl implements PartyRepository {
             allocations != null) &&
         !receipt &&
         !payment) {
-      throw ArgumentError('اتجاه السند ونوعه لا يناسبان حركة الدفع');
+      throw ArgumentError(
+        l10n(
+          'اتجاه السند ونوعه لا يناسبان حركة الدفع',
+          'Voucher direction and type do not match this payment movement',
+        ),
+      );
     }
     final requested = allocations == null
         ? null
@@ -602,20 +932,35 @@ class PartyRepositoryImpl implements PartyRepository {
     await _db.transaction(() async {
       final allocator = PaymentAllocator(_db);
       if (!clearingCheque && await _findCheque(transaction.id) != null) {
-        throw StateError('مرجع السند محجوز لشيك مسجّل');
+        throw StateError(
+          l10n(
+            'مرجع السند محجوز لشيك مسجّل',
+            'Voucher reference is reserved for a registered cheque',
+          ),
+        );
       }
       if (requestHash != null) {
         if (transaction.id.trim().isEmpty ||
             transaction.amount.currency !=
                 await allocator.currencyFor(transaction.merchantId)) {
-          throw StateError('مرجع السند أو عملته غير صالحين للنشاط');
+          throw StateError(
+            l10n(
+              'مرجع السند أو عملته غير صالحين للنشاط',
+              'Voucher reference or currency is invalid for this business',
+            ),
+          );
         }
         final existing = await (_db.select(
           _db.partyTransactions,
         )..where((row) => row.id.equals(transaction.id))).getSingleOrNull();
         if (existing != null) {
           if (existing.paymentRequestHash == requestHash) return;
-          throw StateError('مرجع السند سبق استخدامه لعملية مختلفة');
+          throw StateError(
+            l10n(
+              'مرجع السند سبق استخدامه لعملية مختلفة',
+              'Voucher reference was already used for a different operation',
+            ),
+          );
         }
       }
       await _insertPartyTransaction(transaction, requestHash: requestHash);
@@ -637,6 +982,9 @@ class PartyRepositoryImpl implements PartyRepository {
           signedAmount: receipt ? deltaUnits : -deltaUnits,
           currency: transaction.amount.currency.code,
           effectiveAt: transaction.createdAt,
+          actorId: _actor(context),
+          deviceId: context?.deviceId,
+          sessionId: context?.sessionId,
         );
       }
       if (voucher) {
@@ -660,7 +1008,7 @@ class PartyRepositoryImpl implements PartyRepository {
               id: _uuid.v4(),
               merchantId: transaction.merchantId,
               branchId: Value(transaction.branchId),
-              userId: const Value('system'),
+              userId: Value(_actor(context) ?? 'system'),
               action: 'party_transaction_recorded',
               entityType: transaction.partyType.toDbString(),
               entityId: transaction.partyId,
@@ -670,6 +1018,29 @@ class PartyRepositoryImpl implements PartyRepository {
             ),
           );
     });
+    return PostingCommit(
+      effectiveAt: transaction.createdAt,
+      effects: await _partyLedgerEffects(transaction.id),
+    );
+  }
+
+  /// The ledger rows one party entry produced: the entry, its account
+  /// movements and the invoice allocations it settled.
+  Future<Map<String, Object?>> _partyLedgerEffects(String transactionId) async {
+    final entry = await (_db.select(
+      _db.partyTransactions,
+    )..where((row) => row.id.equals(transactionId))).getSingle();
+    final movements = await (_db.select(
+      _db.moneyAccountMovements,
+    )..where((row) => row.transactionId.equals(transactionId))).get();
+    final allocations = await (_db.select(
+      _db.paymentAllocations,
+    )..where((row) => row.paymentId.equals(transactionId))).get();
+    return {
+      'party_transaction': entry.toJson(),
+      'money_account_movements': [for (final row in movements) row.toJson()],
+      'payment_allocations': [for (final row in allocations) row.toJson()],
+    };
   }
 
   Future<int> _insertPartyTransaction(
@@ -719,7 +1090,12 @@ class PartyRepositoryImpl implements PartyRepository {
         activeOnly: activeOnly,
       );
       if (customer.isWalkIn) {
-        throw StateError('العميل النقدي العام لا يقبل حركة على حسابه');
+        throw StateError(
+          l10n(
+            'العميل النقدي العام لا يقبل حركة على حسابه',
+            'The walk-in cash customer cannot have ledger transactions',
+          ),
+        );
       }
       await (_db.update(
         _db.customers,
@@ -790,7 +1166,94 @@ class PartyRepositoryImpl implements PartyRepository {
       merchantId: voucher.merchantId,
       branchId: voucher.branchId,
     );
-    return _db.transaction(() async {
+    final gateway = _postingGateway;
+    if (gateway == null) {
+      // Unwired (unit tests without a posting session): pre-gateway behaviour.
+      await _registerCheque(voucher);
+      return;
+    }
+    await gateway.post(
+      PostingRequest(
+        transactionId: '${voucher.id}:register',
+        action: chequePostingAction(
+          'register',
+          customer: _isCustomerReceipt(voucher),
+        ),
+        payloadHash: _paymentRequestHash(voucher, null),
+        merchantId: voucher.merchantId,
+        branchId: voucher.branchId,
+      ),
+      (_) async {
+        await _registerCheque(voucher);
+        return PostingCommit(
+          effectiveAt: voucher.createdAt,
+          effects: {
+            'payment_cheque': (await _findCheque(voucher.id))!.toJson(),
+          },
+        );
+      },
+    );
+  }
+
+  /// Runs [work] as one cheque posting. Each lifecycle step keeps its own
+  /// posting identity, so a retry after a lost response replays that step's
+  /// receipt and never clears or reverses a cheque twice.
+  Future<void> _postCheque(
+    String verb, {
+    required String merchantId,
+    required String branchId,
+    required String chequeId,
+    required Future<PostingCommit> Function(
+      PaymentChequeEntry cheque,
+      PostingContext? context,
+    )
+    work,
+  }) async {
+    final gateway = _postingGateway;
+    if (gateway == null) {
+      // The read and the step share one transaction so concurrent steps on
+      // the same cheque are serialized, exactly as before the gateway.
+      await _db.transaction(() async {
+        final cheque = await _requireCheque(merchantId, branchId, chequeId);
+        await work(cheque, null);
+      });
+      return;
+    }
+    final cheque = await (_db.select(
+      _db.paymentCheques,
+    )..where((row) => row.id.equals(chequeId))).getSingleOrNull();
+    if (cheque == null) {
+      // Reports the unavailable cheque with the regular message.
+      await _requireCheque(merchantId, branchId, chequeId);
+      return;
+    }
+    await gateway.post(
+      PostingRequest(
+        transactionId: '$chequeId:$verb',
+        action: chequePostingAction(
+          verb,
+          customer: cheque.partyType == 'customer',
+        ),
+        // Immutable cheque facts only: the step must hash the same before
+        // and after it changed the cheque status.
+        payloadHash: contentHash([
+          cheque.id,
+          verb,
+          cheque.amount,
+          cheque.currency,
+        ]),
+        merchantId: merchantId,
+        branchId: branchId,
+      ),
+      (context) async {
+        final locked = await _requireCheque(merchantId, branchId, chequeId);
+        return work(locked, context);
+      },
+    );
+  }
+
+  Future<void> _registerCheque(PartyTransaction voucher) =>
+      _db.transaction(() async {
         final number = voucher.referenceId?.trim();
         final account = voucher.moneyAccountId;
         final receipt = _isCustomerReceipt(voucher);
@@ -801,7 +1264,10 @@ class PartyRepositoryImpl implements PartyRepository {
             !voucher.amount.isPositive ||
             (!receipt && !_isSupplierPayment(voucher))) {
           throw ArgumentError(
-            'الشيك يحتاج رقمًا وحسابًا بنكيًا وسندًا بمبلغ موجب',
+            l10n(
+              'الشيك يحتاج رقمًا وحسابًا بنكيًا وسندًا بمبلغ موجب',
+              'A cheque requires a number, bank account, and a positive voucher amount',
+            ),
           );
         }
         final parties = BranchParties(_db);
@@ -814,17 +1280,32 @@ class PartyRepositoryImpl implements PartyRepository {
               existing.branchId == voucher.branchId) {
             return;
           }
-          throw StateError('مرجع الشيك سبق استخدامه لبيانات مختلفة');
+          throw StateError(
+            l10n(
+              'مرجع الشيك سبق استخدامه لبيانات مختلفة',
+              'Cheque reference was already used with different details',
+            ),
+          );
         }
         final previousVoucher = await (_db.select(
           _db.partyTransactions,
         )..where((entry) => entry.id.equals(voucher.id))).getSingleOrNull();
         if (previousVoucher != null) {
-          throw StateError('مرجع الشيك سبق استخدامه لسند مرحّل');
+          throw StateError(
+            l10n(
+              'مرجع الشيك سبق استخدامه لسند مرحّل',
+              'Cheque reference was already used for a posted voucher',
+            ),
+          );
         }
         if (voucher.amount.currency !=
             await getPaymentCurrency(voucher.merchantId)) {
-          throw StateError('عملة الشيك لا تطابق عملة النشاط');
+          throw StateError(
+            l10n(
+              'عملة الشيك لا تطابق عملة النشاط',
+              'Cheque currency does not match business currency',
+            ),
+          );
         }
         if (receipt) {
           final customer = await parties.customer(
@@ -832,7 +1313,14 @@ class PartyRepositoryImpl implements PartyRepository {
             voucher.branchId,
             voucher.partyId,
           );
-          if (customer.isWalkIn) throw StateError('الشيك يحتاج عميلًا مسجّلًا');
+          if (customer.isWalkIn) {
+            throw StateError(
+              l10n(
+                'الشيك يحتاج عميلًا مسجّلًا',
+                'A cheque requires a registered customer',
+              ),
+            );
+          }
         } else {
           await parties.supplier(
             voucher.merchantId,
@@ -867,7 +1355,6 @@ class PartyRepositoryImpl implements PartyRepository {
           PaymentChequeStatus.pending,
         );
       });
-  }
 
   @override
   Future<List<PaymentCheque>> getCheques({
@@ -880,70 +1367,72 @@ class PartyRepositoryImpl implements PartyRepository {
       branchId: branchId,
     );
     return _db.transaction(() async {
-    await BranchParties(_db).requireBranch(merchantId, branchId);
-    final cheques = _db.paymentCheques;
-    final customers = _db.customers;
-    final suppliers = _db.suppliers;
-    final accounts = _db.moneyAccounts;
-    final rows =
-        await (_db.select(cheques).join([
-                leftOuterJoin(
-                  customers,
-                  cheques.partyType.equals('customer') &
-                      customers.id.equalsExp(cheques.partyId) &
-                      customers.merchantId.equals(merchantId) &
-                      customers.branchId.equals(branchId),
-                ),
-                leftOuterJoin(
-                  suppliers,
-                  cheques.partyType.equals('supplier') &
-                      suppliers.id.equalsExp(cheques.partyId) &
-                      suppliers.merchantId.equals(merchantId) &
-                      suppliers.branchId.equals(branchId),
-                ),
-                leftOuterJoin(
-                  accounts,
-                  accounts.id.equalsExp(cheques.accountId) &
-                      accounts.merchantId.equals(merchantId) &
-                      accounts.branchId.equals(branchId),
-                ),
-              ])
-              ..where(
-                cheques.merchantId.equals(merchantId) &
-                    cheques.branchId.equals(branchId),
-              )
-              ..orderBy([
-                OrderingTerm.desc(cheques.registeredAt),
-                OrderingTerm.desc(cheques.id),
-              ]))
-            .get();
-    if (rows.isEmpty) return [];
-    final currency = await getPaymentCurrency(merchantId);
-    return rows.map((row) {
-      final cheque = row.readTable(cheques);
-      return PaymentCheque(
-        id: cheque.id,
-        merchantId: cheque.merchantId,
-        branchId: cheque.branchId,
-        partyType: PartyType.fromString(cheque.partyType),
-        partyId: cheque.partyId,
-        partyName:
-            row.readTableOrNull(customers)?.name ??
-            row.readTableOrNull(suppliers)?.name ??
-            'طرف غير متاح',
-        accountId: cheque.accountId,
-        accountName: row.readTableOrNull(accounts)?.name ?? 'حساب غير متاح',
-        amount: Money(cheque.amount, currency: currency),
-        chequeNumber: cheque.chequeNumber,
-        notes: cheque.notes,
-        status: PaymentChequeStatus.values.byName(cheque.status),
-        registeredAt: cheque.registeredAt,
-        clearedAt: cheque.clearedAt,
-        reversedAt: cheque.reversedAt,
-        cancelledAt: cheque.cancelledAt,
-      );
-    }).toList();
-  });
+      await BranchParties(_db).requireBranch(merchantId, branchId);
+      final cheques = _db.paymentCheques;
+      final customers = _db.customers;
+      final suppliers = _db.suppliers;
+      final accounts = _db.moneyAccounts;
+      final rows =
+          await (_db.select(cheques).join([
+                  leftOuterJoin(
+                    customers,
+                    cheques.partyType.equals('customer') &
+                        customers.id.equalsExp(cheques.partyId) &
+                        customers.merchantId.equals(merchantId) &
+                        customers.branchId.equals(branchId),
+                  ),
+                  leftOuterJoin(
+                    suppliers,
+                    cheques.partyType.equals('supplier') &
+                        suppliers.id.equalsExp(cheques.partyId) &
+                        suppliers.merchantId.equals(merchantId) &
+                        suppliers.branchId.equals(branchId),
+                  ),
+                  leftOuterJoin(
+                    accounts,
+                    accounts.id.equalsExp(cheques.accountId) &
+                        accounts.merchantId.equals(merchantId) &
+                        accounts.branchId.equals(branchId),
+                  ),
+                ])
+                ..where(
+                  cheques.merchantId.equals(merchantId) &
+                      cheques.branchId.equals(branchId),
+                )
+                ..orderBy([
+                  OrderingTerm.desc(cheques.registeredAt),
+                  OrderingTerm.desc(cheques.id),
+                ]))
+              .get();
+      if (rows.isEmpty) return [];
+      final currency = await getPaymentCurrency(merchantId);
+      return rows.map((row) {
+        final cheque = row.readTable(cheques);
+        return PaymentCheque(
+          id: cheque.id,
+          merchantId: cheque.merchantId,
+          branchId: cheque.branchId,
+          partyType: PartyType.fromString(cheque.partyType),
+          partyId: cheque.partyId,
+          partyName:
+              row.readTableOrNull(customers)?.name ??
+              row.readTableOrNull(suppliers)?.name ??
+              l10n('طرف غير متاح', 'Unavailable party'),
+          accountId: cheque.accountId,
+          accountName:
+              row.readTableOrNull(accounts)?.name ??
+              l10n('حساب غير متاح', 'Unavailable account'),
+          amount: Money(cheque.amount, currency: currency),
+          chequeNumber: cheque.chequeNumber,
+          notes: cheque.notes,
+          status: PaymentChequeStatus.values.byName(cheque.status),
+          registeredAt: cheque.registeredAt,
+          clearedAt: cheque.clearedAt,
+          reversedAt: cheque.reversedAt,
+          cancelledAt: cheque.cancelledAt,
+        );
+      }).toList();
+    });
   }
 
   @override
@@ -957,27 +1446,62 @@ class PartyRepositoryImpl implements PartyRepository {
       merchantId: merchantId,
       branchId: branchId,
     );
-    return _db.transaction(() async {
-    final cheque = await _requireCheque(merchantId, branchId, chequeId);
-    if (cheque.status == PaymentChequeStatus.cleared.name) return;
-    if (cheque.status != PaymentChequeStatus.pending.name) {
-      throw StateError('الشيك غير متاح للتصفية');
-    }
-    await _requireChequeBank(merchantId, branchId, cheque.accountId);
-    final now = DateTime.now();
-    final voucher = await _chequeTransaction(cheque, now);
-    await _recordPartyTransaction(voucher, clearingCheque: true);
-    await _updateCheque(
-      cheque,
-      PaymentChequeStatus.cleared,
-      PaymentChequesCompanion(
-        status: Value(PaymentChequeStatus.cleared.name),
-        clearedAt: Value(now),
-        clearingPaymentId: Value(voucher.id),
-      ),
+    await _postCheque(
+      'clearance',
+      merchantId: merchantId,
+      branchId: branchId,
+      chequeId: chequeId,
+      work: (cheque, context) async {
+        if (cheque.status == PaymentChequeStatus.cleared.name) {
+          return PostingCommit(
+            effectiveAt: cheque.clearedAt ?? DateTime.now(),
+            effects: await _chequeEffects(cheque.id, cheque.clearingPaymentId),
+          );
+        }
+        if (cheque.status != PaymentChequeStatus.pending.name) {
+          throw StateError(
+            l10n(
+              'الشيك غير متاح للتصفية',
+              'Cheque is not available for clearance',
+            ),
+          );
+        }
+        await _requireChequeBank(merchantId, branchId, cheque.accountId);
+        final now = DateTime.now();
+        final voucher = await _chequeTransaction(cheque, now);
+        final settled = await _recordPartyTransaction(
+          voucher,
+          clearingCheque: true,
+          context: context,
+        );
+        await _updateCheque(
+          cheque,
+          PaymentChequeStatus.cleared,
+          PaymentChequesCompanion(
+            status: Value(PaymentChequeStatus.cleared.name),
+            clearedAt: Value(now),
+            clearingPaymentId: Value(voucher.id),
+          ),
+        );
+        return PostingCommit(
+          effectiveAt: now,
+          effects: {
+            ...settled.effects,
+            'payment_cheque': (await _findCheque(cheque.id))!.toJson(),
+          },
+        );
+      },
     );
-  });
   }
+
+  /// The cheque row together with the party ledger entry a step produced.
+  Future<Map<String, Object?>> _chequeEffects(
+    String chequeId,
+    String? paymentId,
+  ) async => {
+    'payment_cheque': (await _findCheque(chequeId))!.toJson(),
+    if (paymentId != null) ...await _partyLedgerEffects(paymentId),
+  };
 
   @override
   Future<void> reverseCheque({
@@ -990,51 +1514,73 @@ class PartyRepositoryImpl implements PartyRepository {
       merchantId: merchantId,
       branchId: branchId,
     );
-    return _db.transaction(() async {
-    final cheque = await _requireCheque(merchantId, branchId, chequeId);
-    if (cheque.status == PaymentChequeStatus.reversed.name) return;
-    final clearingPaymentId = cheque.clearingPaymentId;
-    if (cheque.status != PaymentChequeStatus.cleared.name ||
-        clearingPaymentId == null) {
-      throw StateError('يمكن عكس الشيك بعد تصفيته');
-    }
-    final now = DateTime.now();
-    final reversal = await _chequeTransaction(cheque, now, reverse: true);
-    await _insertPartyTransaction(reversal);
-    await _applyPartyBalance(reversal, activeOnly: false);
-    await MoneyAccountLedger(_db).post(
+    await _postCheque(
+      'reversal',
       merchantId: merchantId,
       branchId: branchId,
-      accountId: cheque.accountId,
-      transactionId: reversal.id,
-      kind: MoneyAccountLedger.chequeReversal,
-      signedAmount: reversal.partyType == PartyType.customer
-          ? -cheque.amount
-          : cheque.amount,
-      currency: cheque.currency,
-      effectiveAt: now,
-      reversesChequePaymentId: clearingPaymentId,
+      chequeId: chequeId,
+      work: (cheque, context) async {
+        if (cheque.status == PaymentChequeStatus.reversed.name) {
+          return PostingCommit(
+            effectiveAt: cheque.reversedAt ?? DateTime.now(),
+            effects: await _chequeEffects(cheque.id, cheque.reversalPaymentId),
+          );
+        }
+        final clearingPaymentId = cheque.clearingPaymentId;
+        if (cheque.status != PaymentChequeStatus.cleared.name ||
+            clearingPaymentId == null) {
+          throw StateError(
+            l10n(
+              'يمكن عكس الشيك بعد تصفيته',
+              'A cheque can only be reversed after clearance',
+            ),
+          );
+        }
+        final now = DateTime.now();
+        final reversal = await _chequeTransaction(cheque, now, reverse: true);
+        await _insertPartyTransaction(reversal);
+        await _applyPartyBalance(reversal, activeOnly: false);
+        await MoneyAccountLedger(_db).post(
+          merchantId: merchantId,
+          branchId: branchId,
+          accountId: cheque.accountId,
+          transactionId: reversal.id,
+          kind: MoneyAccountLedger.chequeReversal,
+          signedAmount: reversal.partyType == PartyType.customer
+              ? -cheque.amount
+              : cheque.amount,
+          currency: cheque.currency,
+          effectiveAt: now,
+          reversesChequePaymentId: clearingPaymentId,
+          actorId: _actor(context),
+          deviceId: context?.deviceId,
+          sessionId: context?.sessionId,
+        );
+        await PaymentAllocator(_db).reversePayment(
+          (
+            merchantId: merchantId,
+            branchId: branchId,
+            partyType: reversal.partyType,
+            partyId: reversal.partyId,
+          ),
+          clearingPaymentId,
+          reversal,
+        );
+        await _updateCheque(
+          cheque,
+          PaymentChequeStatus.reversed,
+          PaymentChequesCompanion(
+            status: Value(PaymentChequeStatus.reversed.name),
+            reversedAt: Value(now),
+            reversalPaymentId: Value(reversal.id),
+          ),
+        );
+        return PostingCommit(
+          effectiveAt: now,
+          effects: await _chequeEffects(cheque.id, reversal.id),
+        );
+      },
     );
-    await PaymentAllocator(_db).reversePayment(
-      (
-        merchantId: merchantId,
-        branchId: branchId,
-        partyType: reversal.partyType,
-        partyId: reversal.partyId,
-      ),
-      clearingPaymentId,
-      reversal,
-    );
-    await _updateCheque(
-      cheque,
-      PaymentChequeStatus.reversed,
-      PaymentChequesCompanion(
-        status: Value(PaymentChequeStatus.reversed.name),
-        reversedAt: Value(now),
-        reversalPaymentId: Value(reversal.id),
-      ),
-    );
-  });
   }
 
   @override
@@ -1048,21 +1594,36 @@ class PartyRepositoryImpl implements PartyRepository {
       merchantId: merchantId,
       branchId: branchId,
     );
-    return _db.transaction(() async {
-    final cheque = await _requireCheque(merchantId, branchId, chequeId);
-    if (cheque.status == PaymentChequeStatus.cancelled.name) return;
-    if (cheque.status != PaymentChequeStatus.pending.name) {
-      throw StateError('يمكن إلغاء الشيك أثناء التعليق فقط');
-    }
-    await _updateCheque(
-      cheque,
-      PaymentChequeStatus.cancelled,
-      PaymentChequesCompanion(
-        status: Value(PaymentChequeStatus.cancelled.name),
-        cancelledAt: Value(DateTime.now()),
-      ),
+    await _postCheque(
+      'cancel',
+      merchantId: merchantId,
+      branchId: branchId,
+      chequeId: chequeId,
+      work: (cheque, _) async {
+        if (cheque.status != PaymentChequeStatus.cancelled.name) {
+          if (cheque.status != PaymentChequeStatus.pending.name) {
+            throw StateError(
+              l10n(
+                'يمكن إلغاء الشيك أثناء التعليق فقط',
+                'A cheque can only be cancelled while pending',
+              ),
+            );
+          }
+          await _updateCheque(
+            cheque,
+            PaymentChequeStatus.cancelled,
+            PaymentChequesCompanion(
+              status: Value(PaymentChequeStatus.cancelled.name),
+              cancelledAt: Value(DateTime.now()),
+            ),
+          );
+        }
+        return PostingCommit(
+          effectiveAt: cheque.cancelledAt ?? DateTime.now(),
+          effects: {'payment_cheque': (await _findCheque(cheque.id))!.toJson()},
+        );
+      },
     );
-  });
   }
 
   Future<PaymentChequeEntry?> _findCheque(String chequeId) => (_db.select(
@@ -1079,7 +1640,12 @@ class PartyRepositoryImpl implements PartyRepository {
     if (cheque == null ||
         cheque.merchantId != merchantId ||
         cheque.branchId != branchId) {
-      throw StateError('الشيك غير متاح لهذا الفرع');
+      throw StateError(
+        l10n(
+          'الشيك غير متاح لهذا الفرع',
+          'Cheque is not available for this branch',
+        ),
+      );
     }
     await _authorizer?.requireCapability(
       cheque.partyType == 'customer'
@@ -1107,7 +1673,12 @@ class PartyRepositoryImpl implements PartyRepository {
             ))
             .getSingleOrNull();
     if (bank == null) {
-      throw StateError('الشيك يحتاج حسابًا بنكيًا نشطًا من هذا الفرع');
+      throw StateError(
+        l10n(
+          'الشيك يحتاج حسابًا بنكيًا نشطًا من هذا الفرع',
+          'A cheque requires an active bank account in this branch',
+        ),
+      );
     }
   }
 
@@ -1118,7 +1689,12 @@ class PartyRepositoryImpl implements PartyRepository {
   }) async {
     final currency = await getPaymentCurrency(cheque.merchantId);
     if (currency.code != cheque.currency) {
-      throw StateError('عملة الشيك لا تطابق عملة النشاط');
+      throw StateError(
+        l10n(
+          'عملة الشيك لا تطابق عملة النشاط',
+          'Cheque currency does not match business currency',
+        ),
+      );
     }
     final partyType = PartyType.fromString(cheque.partyType);
     final receipt = partyType == PartyType.customer;
@@ -1139,7 +1715,12 @@ class PartyRepositoryImpl implements PartyRepository {
       amount: Money(cheque.amount, currency: currency),
       moneyAccountId: cheque.accountId,
       referenceId: reverse ? cheque.id : cheque.chequeNumber,
-      notes: reverse ? 'عكس تصفية الشيك ${cheque.chequeNumber}' : cheque.notes,
+      notes: reverse
+          ? l10n(
+              'عكس تصفية الشيك ${cheque.chequeNumber}',
+              'Reversal of cheque #${cheque.chequeNumber} clearance',
+            )
+          : cheque.notes,
       createdAt: date,
     );
   }
@@ -1158,7 +1739,14 @@ class PartyRepositoryImpl implements PartyRepository {
                   row.status.equals(cheque.status),
             ))
             .write(values);
-    if (updated != 1) throw StateError('تغيّرت حالة الشيك أثناء العملية');
+    if (updated != 1) {
+      throw StateError(
+        l10n(
+          'تغيّرت حالة الشيك أثناء العملية',
+          'Cheque status changed during the operation',
+        ),
+      );
+    }
     await _auditCheque(cheque.merchantId, cheque.branchId, cheque.id, status);
   }
 
@@ -1184,14 +1772,22 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<List<PaymentTarget>> getPaymentTargets({
-    required String merchantId, required String branchId, required PartyType partyType, required String partyId,
+    required String merchantId,
+    required String branchId,
+    required PartyType partyType,
+    required String partyId,
   }) async {
     await _authorizer?.requireCapability(
       AppCapability.viewParties,
       merchantId: merchantId,
       branchId: branchId,
     );
-    return PaymentAllocator(_db).targets((merchantId: merchantId, branchId: branchId, partyType: partyType, partyId: partyId));
+    return PaymentAllocator(_db).targets((
+      merchantId: merchantId,
+      branchId: branchId,
+      partyType: partyType,
+      partyId: partyId,
+    ));
   }
 
   @override
@@ -1205,8 +1801,12 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<void> createPaymentSchedule({
-    required String merchantId, required String branchId, required PartyType partyType, required String partyId,
-    required String invoiceId, required List<PaymentInstallmentDraft> installments,
+    required String merchantId,
+    required String branchId,
+    required PartyType partyType,
+    required String partyId,
+    required String invoiceId,
+    required List<PaymentInstallmentDraft> installments,
   }) async {
     await _authorizer?.requireCapability(
       AppCapability.manageParties,
@@ -1214,14 +1814,22 @@ class PartyRepositoryImpl implements PartyRepository {
       branchId: branchId,
     );
     return PaymentAllocator(_db).createSchedule(
-    (merchantId: merchantId, branchId: branchId, partyType: partyType, partyId: partyId), invoiceId,
-    List<PaymentInstallmentDraft>.of(installments, growable: false),
-  );
+      (
+        merchantId: merchantId,
+        branchId: branchId,
+        partyType: partyType,
+        partyId: partyId,
+      ),
+      invoiceId,
+      List<PaymentInstallmentDraft>.of(installments, growable: false),
+    );
   }
 
   @override
-  Future<PaymentAllocationSummary?> getPaymentAllocationSummary(String paymentId, {
-    required String merchantId, required String branchId,
+  Future<PaymentAllocationSummary?> getPaymentAllocationSummary(
+    String paymentId, {
+    required String merchantId,
+    required String branchId,
   }) async {
     await _authorizer?.requireCapability(
       AppCapability.viewParties,
@@ -1233,15 +1841,22 @@ class PartyRepositoryImpl implements PartyRepository {
 
   @override
   Future<List<PartyTransaction>> getPartyTransactions(
-    String partyId, PartyType partyType, {String? merchantId, String? branchId}
-  ) async {
+    String partyId,
+    PartyType partyType, {
+    String? merchantId,
+    String? branchId,
+  }) async {
     await _authorizer?.requireCapability(
       AppCapability.viewParties,
       merchantId: merchantId,
       branchId: branchId,
     );
     final query = _db.select(_db.partyTransactions)
-      ..where((t) => t.partyId.equals(partyId) & t.partyType.equals(partyType.toDbString()))
+      ..where(
+        (t) =>
+            t.partyId.equals(partyId) &
+            t.partyType.equals(partyType.toDbString()),
+      )
       ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
     if (merchantId != null) query.where((t) => t.merchantId.equals(merchantId));
     if (branchId != null) query.where((t) => t.branchId.equals(branchId));
@@ -1253,7 +1868,9 @@ class PartyRepositoryImpl implements PartyRepository {
     for (final entry in entries) {
       String? accountName;
       if (entry.moneyAccountId != null) {
-        final acc = await (_db.select(_db.moneyAccounts)..where((m) => m.id.equals(entry.moneyAccountId!))).getSingleOrNull();
+        final acc = await (_db.select(
+          _db.moneyAccounts,
+        )..where((m) => m.id.equals(entry.moneyAccountId!))).getSingleOrNull();
         accountName = acc?.name;
       }
 
@@ -1264,7 +1881,9 @@ class PartyRepositoryImpl implements PartyRepository {
           branchId: entry.branchId,
           partyType: PartyType.fromString(entry.partyType),
           partyId: entry.partyId,
-          transactionType: PartyTransactionType.fromString(entry.transactionType),
+          transactionType: PartyTransactionType.fromString(
+            entry.transactionType,
+          ),
           amount: Money(entry.amount),
           direction: TransactionDirection.fromString(entry.direction),
           moneyAccountId: entry.moneyAccountId,
@@ -1280,13 +1899,19 @@ class PartyRepositoryImpl implements PartyRepository {
   }
 
   @override
-  Future<Money> getTotalReceivables({String? merchantId, String? branchId}) async {
+  Future<Money> getTotalReceivables({
+    String? merchantId,
+    String? branchId,
+  }) async {
     await _authorizer?.requireCapability(
       AppCapability.viewParties,
       merchantId: merchantId,
       branchId: branchId,
     );
-    var query = _db.select(_db.customers)..where((c) => c.isActive.equals(true) & c.currentBalance.isBiggerThanValue(0));
+    var query = _db.select(_db.customers)
+      ..where(
+        (c) => c.isActive.equals(true) & c.currentBalance.isBiggerThanValue(0),
+      );
     if (merchantId != null) {
       query = query..where((c) => c.merchantId.equals(merchantId));
     }
@@ -1303,7 +1928,10 @@ class PartyRepositoryImpl implements PartyRepository {
       merchantId: merchantId,
       branchId: branchId,
     );
-    var query = _db.select(_db.suppliers)..where((s) => s.isActive.equals(true) & s.currentBalance.isBiggerThanValue(0));
+    var query = _db.select(_db.suppliers)
+      ..where(
+        (s) => s.isActive.equals(true) & s.currentBalance.isBiggerThanValue(0),
+      );
     if (merchantId != null) {
       query = query..where((s) => s.merchantId.equals(merchantId));
     }
@@ -1317,35 +1945,64 @@ class PartyRepositoryImpl implements PartyRepository {
   Future<void> seedDefaultPartiesIfEmpty(String merchantId, String branchId) =>
       _db.transaction(() async {
         await BranchParties(_db).requireBranch(merchantId, branchId);
-        final walkInCustomer = await (_db.select(_db.customers)
-              ..where((c) => c.merchantId.equals(merchantId) &
-                  c.branchId.equals(branchId) & c.isWalkIn.equals(true)))
-            .getSingleOrNull();
+        final walkInCustomer =
+            await (_db.select(_db.customers)..where(
+                  (c) =>
+                      c.merchantId.equals(merchantId) &
+                      c.branchId.equals(branchId) &
+                      c.isWalkIn.equals(true),
+                ))
+                .getSingleOrNull();
         if (walkInCustomer == null) {
-          await _db.into(_db.customers).insert(CustomersCompanion.insert(
-            id: _uuid.v4(),
-            merchantId: merchantId,
-            branchId: Value(branchId),
-            isWalkIn: const Value(true),
-            name: 'عميل نقدي عام',
-            phone: const Value(''),
-            notes: const Value('العميل الافتراضي للمبيعات النقدية السريعة'),
-          ));
+          await _db
+              .into(_db.customers)
+              .insert(
+                CustomersCompanion.insert(
+                  id: _uuid.v4(),
+                  merchantId: merchantId,
+                  branchId: Value(branchId),
+                  isWalkIn: const Value(true),
+                  name: l10n('عميل نقدي عام', 'Walk-in Cash Customer'),
+                  phone: const Value(''),
+                  notes: Value(
+                    l10n(
+                      'العميل الافتراضي للمبيعات النقدية السريعة',
+                      'Default customer for quick cash sales',
+                    ),
+                  ),
+                ),
+              );
         }
 
-        final account = await (_db.select(_db.moneyAccounts)
-              ..where((m) => m.merchantId.equals(merchantId) & m.branchId.equals(branchId))
-              ..limit(1))
-            .getSingleOrNull();
+        final account =
+            await (_db.select(_db.moneyAccounts)
+                  ..where(
+                    (m) =>
+                        m.merchantId.equals(merchantId) &
+                        m.branchId.equals(branchId),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
         if (account == null) {
-          await _saveMoneyAccountInternal(MoneyAccount(
-            id: _uuid.v4(), merchantId: merchantId, branchId: branchId,
-            name: 'درج الكاشير الرئيسي', type: MoneyAccountType.cash, isDefault: true,
-          ));
-          await _saveMoneyAccountInternal(MoneyAccount(
-            id: _uuid.v4(), merchantId: merchantId, branchId: branchId,
-            name: 'محفظة إنستاباي / كاش', type: MoneyAccountType.wallet,
-          ));
+          await _saveMoneyAccountInternal(
+            MoneyAccount(
+              id: _uuid.v4(),
+              merchantId: merchantId,
+              branchId: branchId,
+              name: l10n('درج الكاشير الرئيسي', 'Main Cash Drawer'),
+              type: MoneyAccountType.cash,
+              isDefault: true,
+            ),
+          );
+          await _saveMoneyAccountInternal(
+            MoneyAccount(
+              id: _uuid.v4(),
+              merchantId: merchantId,
+              branchId: branchId,
+              name: l10n('محفظة إنستاباي / كاش', 'InstaPay / Cash Wallet'),
+              type: MoneyAccountType.wallet,
+            ),
+          );
         }
       });
 
@@ -1373,77 +2030,219 @@ class PartyRepositoryImpl implements PartyRepository {
       merchantId: merchantId,
       branchId: branchId,
     );
-    if (!amount.isPositive || fromAccountId == toAccountId ||
+    if (!amount.isPositive ||
+        fromAccountId == toAccountId ||
         transactionId?.trim().isEmpty == true) {
-      throw ArgumentError('التحويل يحتاج مبلغًا موجبًا وحسابين مختلفين');
+      throw ArgumentError(
+        l10n(
+          'التحويل يحتاج مبلغًا موجبًا وحسابين مختلفين',
+          'Transfer requires a positive amount and two different accounts',
+        ),
+      );
     }
     final transferId = transactionId ?? _uuid.v4();
-    await _db.transaction(() async {
-      final existing = await (_db.select(_db.moneyTransfers)
-            ..where((row) => row.id.equals(transferId))).getSingleOrNull();
-      if (existing != null) {
-        final legs = await (_db.select(_db.moneyAccountMovements)
-              ..where((row) => row.transactionId.equals(transferId) &
-                  row.merchantId.equals(merchantId) & row.branchId.equals(branchId) &
-                  row.kind.equals('transfer')))
-            .get();
-        if (existing.merchantId == merchantId && existing.branchId == branchId &&
-            existing.fromAccountId == fromAccountId && existing.toAccountId == toAccountId &&
-            existing.amount == amount.minorUnits && existing.referenceNumber == referenceNumber &&
-            existing.notes == notes && legs.length == 2 &&
-            legs.every((leg) => leg.currency == amount.currency.code) &&
-            legs.any((leg) => leg.accountId == fromAccountId && leg.signedAmount == -amount.minorUnits) &&
-            legs.any((leg) => leg.accountId == toAccountId && leg.signedAmount == amount.minorUnits)) {
-          return;
-        }
-        throw StateError('معرّف التحويل مستخدم لعملية مختلفة');
-      }
-
-      final now = DateTime.now();
-      final ledger = MoneyAccountLedger(_db);
-      await ledger.post(
-        merchantId: merchantId, branchId: branchId, accountId: fromAccountId,
-        transactionId: transferId, kind: 'transfer', signedAmount: -amount.minorUnits,
-        currency: amount.currency.code, effectiveAt: now,
+    final gateway = _postingGateway;
+    if (gateway == null) {
+      // Unwired (unit tests without a posting session): pre-gateway behaviour.
+      await _applyTransfer(
+        transferId: transferId,
+        merchantId: merchantId,
+        branchId: branchId,
+        fromAccountId: fromAccountId,
+        toAccountId: toAccountId,
+        amount: amount,
+        referenceNumber: referenceNumber,
+        notes: notes,
       );
-      await ledger.post(
-        merchantId: merchantId, branchId: branchId, accountId: toAccountId,
-        transactionId: transferId, kind: 'transfer', signedAmount: amount.minorUnits,
-        currency: amount.currency.code, effectiveAt: now,
-      );
-
-      // 3. Record transfer entry
-      await _db.into(_db.moneyTransfers).insert(
-            MoneyTransfersCompanion.insert(
-              id: transferId,
-              merchantId: merchantId,
-              branchId: branchId,
-              fromAccountId: fromAccountId,
-              toAccountId: toAccountId,
-              amount: amount.minorUnits,
-              referenceNumber: Value(referenceNumber),
-              notes: Value(notes),
-              createdAt: Value(now),
-            ),
-          );
-
-      // 4. Audit log
-      await _db.into(_db.auditLogs).insert(
-            AuditLogsCompanion.insert(
-              id: _uuid.v4(),
-              merchantId: merchantId,
-              branchId: Value(branchId),
-              userId: const Value('system'),
-              action: 'money_transferred',
-              entityType: 'money_transfer',
-              entityId: transferId,
-              detailsJson: Value(
-                '{"from":"$fromAccountId","to":"$toAccountId","amount":${amount.minorUnits}}',
-              ),
-            ),
-          );
-    });
+      return;
+    }
+    // A transfer retried after a lost response carries the same identity and
+    // content, so the gateway replays its durable receipt instead of posting
+    // the two legs again; edited content under the same id is refused.
+    final payloadHash = sha256
+        .convert(
+          utf8.encode(
+            jsonEncode([
+              fromAccountId,
+              toAccountId,
+              amount.minorUnits,
+              amount.currency.code,
+              referenceNumber,
+              notes,
+            ]),
+          ),
+        )
+        .toString();
+    await gateway.post(
+      PostingRequest(
+        transactionId: transferId,
+        action: moneyTransferAction,
+        payloadHash: payloadHash,
+        merchantId: merchantId,
+        branchId: branchId,
+      ),
+      (context) => _applyTransfer(
+        transferId: transferId,
+        merchantId: merchantId,
+        branchId: branchId,
+        fromAccountId: fromAccountId,
+        toAccountId: toAccountId,
+        amount: amount,
+        referenceNumber: referenceNumber,
+        notes: notes,
+        actorId: context.actorId,
+        deviceId: context.deviceId,
+        sessionId: context.sessionId,
+      ),
+    );
   }
+
+  Future<PostingCommit> _applyTransfer({
+    required String transferId,
+    required String merchantId,
+    required String branchId,
+    required String fromAccountId,
+    required String toAccountId,
+    required Money amount,
+    String? referenceNumber,
+    String? notes,
+    String? actorId,
+    String? deviceId,
+    String? sessionId,
+  }) => _db.transaction(() async {
+    final existing = await (_db.select(
+      _db.moneyTransfers,
+    )..where((row) => row.id.equals(transferId))).getSingleOrNull();
+    if (existing != null) {
+      final legs =
+          await (_db.select(_db.moneyAccountMovements)..where(
+                (row) =>
+                    row.transactionId.equals(transferId) &
+                    row.merchantId.equals(merchantId) &
+                    row.branchId.equals(branchId) &
+                    row.kind.equals('transfer'),
+              ))
+              .get();
+      if (existing.merchantId == merchantId &&
+          existing.branchId == branchId &&
+          existing.fromAccountId == fromAccountId &&
+          existing.toAccountId == toAccountId &&
+          existing.amount == amount.minorUnits &&
+          existing.referenceNumber == referenceNumber &&
+          existing.notes == notes &&
+          legs.length == 2 &&
+          legs.every((leg) => leg.currency == amount.currency.code) &&
+          legs.any(
+            (leg) =>
+                leg.accountId == fromAccountId &&
+                leg.signedAmount == -amount.minorUnits,
+          ) &&
+          legs.any(
+            (leg) =>
+                leg.accountId == toAccountId &&
+                leg.signedAmount == amount.minorUnits,
+          )) {
+        return const PostingCommit(effects: {});
+      }
+      throw StateError(
+        l10n(
+          'معرّف التحويل مستخدم لعملية مختلفة',
+          'Transfer ID is already used for a different operation',
+        ),
+      );
+    }
+
+    final now = DateTime.now();
+    final ledger = MoneyAccountLedger(_db);
+    await ledger.post(
+      merchantId: merchantId,
+      branchId: branchId,
+      accountId: fromAccountId,
+      transactionId: transferId,
+      kind: 'transfer',
+      signedAmount: -amount.minorUnits,
+      currency: amount.currency.code,
+      effectiveAt: now,
+      actorId: actorId,
+      deviceId: deviceId,
+      sessionId: sessionId,
+    );
+    await ledger.post(
+      merchantId: merchantId,
+      branchId: branchId,
+      accountId: toAccountId,
+      transactionId: transferId,
+      kind: 'transfer',
+      signedAmount: amount.minorUnits,
+      currency: amount.currency.code,
+      effectiveAt: now,
+      actorId: actorId,
+      deviceId: deviceId,
+      sessionId: sessionId,
+    );
+
+    // 3. Record transfer entry
+    await _db
+        .into(_db.moneyTransfers)
+        .insert(
+          MoneyTransfersCompanion.insert(
+            id: transferId,
+            merchantId: merchantId,
+            branchId: branchId,
+            fromAccountId: fromAccountId,
+            toAccountId: toAccountId,
+            amount: amount.minorUnits,
+            referenceNumber: Value(referenceNumber),
+            notes: Value(notes),
+            createdAt: Value(now),
+          ),
+        );
+
+    // 4. Audit log, attributed to the staff member who posted the transfer.
+    await _db
+        .into(_db.auditLogs)
+        .insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: merchantId,
+            branchId: Value(branchId),
+            userId: Value(actorId ?? 'system'),
+            action: 'money_transferred',
+            entityType: 'money_transfer',
+            entityId: transferId,
+            detailsJson: Value(
+              '{"from":"$fromAccountId","to":"$toAccountId","amount":${amount.minorUnits}}',
+            ),
+          ),
+        );
+    final postedLegs =
+        await (_db.select(_db.moneyAccountMovements)..where(
+              (row) =>
+                  row.transactionId.equals(transferId) &
+                  row.merchantId.equals(merchantId) &
+                  row.branchId.equals(branchId) &
+                  row.kind.equals('transfer'),
+            ))
+            .get();
+    return PostingCommit(
+      effectiveAt: now,
+      effects: {
+        'money_transfer': {
+          'id': transferId,
+          'merchant_id': merchantId,
+          'branch_id': branchId,
+          'from_account_id': fromAccountId,
+          'to_account_id': toAccountId,
+          'amount': amount.minorUnits,
+          'currency': amount.currency.code,
+          'reference_number': referenceNumber,
+          'notes': notes,
+          'created_at': now.toUtc().toIso8601String(),
+        },
+        'money_account_movements': [for (final leg in postedLegs) leg.toJson()],
+      },
+    );
+  });
 
   @override
   Future<List<MoneyTransfer>> getMoneyTransfers({
@@ -1459,7 +2258,10 @@ class PartyRepositoryImpl implements PartyRepository {
     final toAcc = _db.alias(_db.moneyAccounts, 'to_acc');
 
     final query = _db.select(_db.moneyTransfers).join([
-      leftOuterJoin(fromAcc, fromAcc.id.equalsExp(_db.moneyTransfers.fromAccountId)),
+      leftOuterJoin(
+        fromAcc,
+        fromAcc.id.equalsExp(_db.moneyTransfers.fromAccountId),
+      ),
       leftOuterJoin(toAcc, toAcc.id.equalsExp(_db.moneyTransfers.toAccountId)),
     ]);
 

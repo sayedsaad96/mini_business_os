@@ -5,7 +5,10 @@ import '../../../../core/quantity/quantity.dart';
 import '../../../products/domain/models/product.dart';
 import '../../../products/domain/models/unit.dart';
 
+import '../../../inventory/domain/models/roll.dart';
+
 class CartItem {
+  final RollSelection? rollSelection;
   final String id;
   final Product product;
   final Unit unit;
@@ -18,6 +21,7 @@ class CartItem {
 
   const CartItem({
     required this.id,
+    this.rollSelection,
     required this.product,
     required this.unit,
     required this.quantity,
@@ -45,6 +49,7 @@ class CartItem {
   }
 
   CartItem copyWith({
+    RollSelection? rollSelection,
     String? id,
     Product? product,
     Unit? unit,
@@ -58,6 +63,10 @@ class CartItem {
   }) {
     return CartItem(
       id: id ?? this.id,
+      rollSelection: quantity != null || product != null || unit != null ||
+              baseUnitMultiplier != null
+          ? null
+          : rollSelection ?? this.rollSelection,
       product: product ?? this.product,
       unit: unit ?? this.unit,
       quantity: quantity ?? this.quantity,
@@ -92,6 +101,12 @@ class Cart {
   bool get isEmpty => items.isEmpty;
   bool get isNotEmpty => items.isNotEmpty;
   int get itemCount => items.length;
+
+  bool get isWalkInCustomer =>
+      customerId == 'cust-general-cash' || customerName == 'عميل نقدي عام';
+
+  String localizedCustomerName(bool isEnglish) =>
+      isEnglish && isWalkInCustomer ? 'Walk-in Customer' : customerName;
 
   bool get usesLineTax => _taxQuote != null;
 
@@ -131,7 +146,7 @@ class Cart {
 
     // Check if matching item exists in cart (same product, unit, price, and multiplier)
     final existingIndex = items.indexWhere(
-      (i) => i.product.id == product.id && i.unit.id == unit.id && i.unitPrice == price && i.baseUnitMultiplier == baseUnitMultiplier,
+      (i) => i.rollSelection == null && i.product.id == product.id && i.unit.id == unit.id && i.unitPrice == price && i.baseUnitMultiplier == baseUnitMultiplier,
     );
 
     if (existingIndex >= 0) {

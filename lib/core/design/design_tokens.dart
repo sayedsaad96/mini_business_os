@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Central design tokens: spacing, radii, motion durations and curves.
-/// Presentation code should reference these instead of hand-typed numbers
-/// so light/dark and future theme tweaks stay in one place.
+/// Central design tokens: spacing, radii, shadows, typography, motion durations
+/// and curves. Presentation code should reference these instead of hand-typed
+/// numbers so light/dark and future theme tweaks stay in one place.
 class AppSpacing {
   const AppSpacing._();
 
@@ -29,10 +29,70 @@ class AppRadius {
   /// Dialogs and bottom sheets.
   static const double xl = 20;
 
-  static const BorderRadius cardBorder = BorderRadius.all(Radius.circular(md));
-  static const BorderRadius heroBorder = BorderRadius.all(Radius.circular(lg));
-  static const BorderRadius dialogBorder = BorderRadius.all(Radius.circular(xl));
+  /// Featured shells, auth cards, large modals.
+  static const double xxl = 24;
+
+  static const BorderRadius cardBorder = BorderRadius.all(Radius.circular(lg));
+  static const BorderRadius heroBorder = BorderRadius.all(Radius.circular(xl));
+  static const BorderRadius dialogBorder = BorderRadius.all(Radius.circular(xxl));
   static const BorderRadius pill = BorderRadius.all(Radius.circular(999));
+}
+
+/// Soft ambient shadow presets calibrated for calm fintech light & dark surfaces.
+class AppShadows {
+  const AppShadows._();
+
+  static List<BoxShadow> subtle(Brightness brightness) {
+    if (brightness == Brightness.dark) {
+      return const [
+        BoxShadow(
+          color: Color(0x33000000),
+          blurRadius: 12,
+          offset: Offset(0, 4),
+        ),
+      ];
+    }
+    return const [
+      BoxShadow(
+        color: Color(0x0A14171A),
+        blurRadius: 12,
+        offset: Offset(0, 3),
+      ),
+    ];
+  }
+
+  static List<BoxShadow> elevated(Brightness brightness) {
+    if (brightness == Brightness.dark) {
+      return const [
+        BoxShadow(
+          color: Color(0x4D000000),
+          blurRadius: 24,
+          offset: Offset(0, 8),
+        ),
+      ];
+    }
+    return const [
+      BoxShadow(
+        color: Color(0x0D14171A),
+        blurRadius: 24,
+        offset: Offset(0, 8),
+      ),
+      BoxShadow(
+        color: Color(0x0614171A),
+        blurRadius: 6,
+        offset: Offset(0, 2),
+      ),
+    ];
+  }
+}
+
+/// Typography feature helpers shared across money, quantities, and KPI displays.
+class AppTypography {
+  const AppTypography._();
+
+  static const List<FontFeature> tabularFigures = [
+    FontFeature.tabularFigures(),
+  ];
 }
 
 /// Motion tokens. Every UI animation stays at or below [slow] (300ms budget).

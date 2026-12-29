@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../app/app_strings.dart';
 import '../../../../app/widgets/line_tax_button.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
@@ -11,6 +14,7 @@ import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/models/supplier.dart';
@@ -75,8 +79,13 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             final semantic = AppSemanticColors.of(context);
+            final currencySymbol = (selectedProduct?.purchaseCost.currency ?? Money.zero().currency)
+                .localizedSymbol(context.isEnglish);
             return AlertDialog(
-              title: const Text('إضافة صنف للفاتورة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              title: Text(
+                context.tr('إضافة صنف للفاتورة', 'Add Item to Invoice'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -85,7 +94,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                     DropdownButtonFormField<Product>(
                       initialValue: selectedProduct,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'الصنف / المنتج', isDense: true),
+                      decoration: InputDecoration(
+                        labelText: context.tr('الصنف أو المنتج', 'Product / Item'),
+                        isDense: true,
+                      ),
                       items: products.map((p) {
                         return DropdownMenuItem(
                           value: p,
@@ -110,11 +122,17 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                       DropdownButtonFormField<dynamic>(
                         initialValue: selectedUnit,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'وحدة الشراء', isDense: true),
+                        decoration: InputDecoration(
+                          labelText: context.tr('وحدة الشراء', 'Purchase Unit'),
+                          isDense: true,
+                        ),
                         items: [
                           DropdownMenuItem(
                             value: selectedProduct!.baseUnit,
-                            child: Text('${selectedProduct!.baseUnit.name} (أساسية)', overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              '${selectedProduct!.baseUnit.name} (${context.tr('أساسية', 'Base')})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           ...selectedProduct!.packagingUnits.map((pkg) {
                             return DropdownMenuItem(
@@ -149,7 +167,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                           child: TextField(
                             controller: qtyController,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'الكمية', isDense: true),
+                            decoration: InputDecoration(
+                              labelText: context.tr('الكمية', 'Quantity'),
+                              isDense: true,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -157,7 +178,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                           child: TextField(
                             controller: costController,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'سعر الوحدة (ج.م)', isDense: true),
+                            decoration: InputDecoration(
+                              labelText: context.tr('سعر الوحدة ($currencySymbol)', 'Unit Cost ($currencySymbol)'),
+                              isDense: true,
+                            ),
                           ),
                         ),
                       ],
@@ -166,7 +190,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                     TextField(
                       controller: discountController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'خصم الصنف (ج.م)', isDense: true),
+                      decoration: InputDecoration(
+                        labelText: context.tr('خصم الصنف ($currencySymbol)', 'Line Discount ($currencySymbol)'),
+                        isDense: true,
+                      ),
                     ),
                     if (inputError != null)
                       Text(inputError!, style: TextStyle(color: semantic.danger)),
@@ -176,7 +203,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogCtx),
-                  child: const Text('إلغاء'),
+                  child: Text(context.tr('إلغاء', 'Cancel')),
                 ),
                 FilledButton(
                   onPressed: () {
@@ -201,7 +228,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                         throw ArgumentError('Invalid purchase line');
                       }
                     } on ArgumentError {
-                      setDialogState(() => inputError = 'أدخل كمية صالحة وسعرًا وخصمًا متوافقين');
+                      setDialogState(() => inputError = context.tr('أدخل كمية صالحة وسعراً وخصماً متوافقين', 'Enter a valid quantity, cost, and matching discount'));
                       return;
                     }
 
@@ -220,7 +247,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
 
                     Navigator.pop(dialogCtx);
                   },
-                  child: const Text('إضافة'),
+                  child: Text(context.tr('إضافة', 'Add')),
                 ),
               ],
             );
@@ -240,10 +267,25 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
         if (state.status == PurchaseFormStatus.success) {
           showAppSnackBar(
             context,
-            'تم حفظ وتوريد فاتورة المشتريات بنجاح وتحديث المخزون',
+            context.tr(
+              'تم حفظ وتوريد فاتورة المشتريات بنجاح وتحديث المخزون',
+              'Purchase invoice saved and inventory updated successfully',
+            ),
             type: AppSnackBarType.success,
           );
-          context.go('/purchases');
+          final matches = GoRouter.of(
+            context,
+          ).routerDelegate.currentConfiguration.matches;
+          final cameFromPurchasesList =
+              matches.length >= 2 &&
+              matches[matches.length - 2].matchedLocation == '/purchases';
+          if (cameFromPurchasesList) {
+            context.pop(true);
+          } else if (context.canPop()) {
+            context.pushReplacement('/purchases');
+          } else {
+            context.go('/purchases');
+          }
         } else if (state.status == PurchaseFormStatus.failure && state.errorMessage != null) {
           showAppSnackBar(context, state.errorMessage!, type: AppSnackBarType.error);
         }
@@ -253,11 +295,15 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('فاتورة مشتريات وتوريد بضاعة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            title: AppBarTitle(
+              icon: AppIcons.purchases,
+              title: context.tr('فاتورة مشتريات وتوريد بضاعة', 'Purchase & Supply Invoice'),
+              tone: AppTone.info,
+            ),
             actions: [
               TextButton.icon(
                 icon: Icon(AppIcons.close, color: AppSemanticColors.of(context).danger),
-                label: Text('تفريغ', style: TextStyle(color: AppSemanticColors.of(context).danger)),
+                label: Text(context.tr('تفريغ', 'Clear'), style: TextStyle(color: AppSemanticColors.of(context).danger)),
                 onPressed: state.cart.isEmpty ? null : () => context.read<PurchaseFormCubit>().clearCart(),
               ),
             ],
@@ -268,8 +314,11 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                 : KeyedSubtree(
                     key: const ValueKey('purchase-form-content'),
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: isWide ? _buildWideLayout(context, state) : _buildMobileLayout(context, state),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: PageContainer(
+                        maxWidth: 960,
+                        child: isWide ? _buildWideLayout(context, state) : _buildMobileLayout(context, state),
+                      ),
                     ),
                   ),
           ),
@@ -336,30 +385,50 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                const Text('بيانات المورد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                Text(context.tr('بيانات المورد', 'Supplier Details'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 TextButton.icon(
                   icon: const Icon(AppIcons.person, size: 18),
-                  label: const Text('مورد جديد'),
-                  onPressed: () => context.push('/parties/suppliers/new'),
+                  label: Text(context.tr('مورد جديد', 'New Supplier')),
+                  onPressed: () async {
+                    final createdId = await context.push<String>(
+                      '/parties/suppliers/new',
+                    );
+                    if (!context.mounted) return;
+                    await context.read<PurchaseFormCubit>().reloadSuppliers(
+                      selectSupplierId: createdId,
+                    );
+                  },
                 ),
               ],
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<Supplier>(
+              key: ValueKey(
+                '${state.selectedSupplier?.id}:${state.suppliers.length}',
+              ),
               initialValue: state.selectedSupplier,
               isExpanded: true,
               decoration: InputDecoration(
-                labelText: 'اختر المورد *',
+                labelText: context.tr('اختر المورد *', 'Select Supplier *'),
                 prefixIcon: Icon(AppIcons.purchases, color: semantic.textSecondary),
                 isDense: true,
               ),
               items: state.suppliers.map((s) {
                 return DropdownMenuItem(
                   value: s,
-                  child: Text('${s.name} (رصيده: ${s.currentBalance.formatted})', overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    context.tr(
+                      '${s.name} (رصيده: ${context.formatMoney(s.currentBalance)})',
+                      '${s.name} (Balance: ${context.formatMoney(s.currentBalance)})',
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 );
               }).toList(),
               onChanged: (s) => context.read<PurchaseFormCubit>().setSupplier(s),
@@ -378,45 +447,57 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('بيانات الفاتورة وشروط السداد', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            Text(context.tr('بيانات الفاتورة وشروط السداد', 'Invoice Details & Payment Terms'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _supplierInvoiceController,
-                    decoration: InputDecoration(
-                      labelText: 'رقم فاتورة المورد (ورقية/إلكترونية)',
-                      prefixIcon: Icon(AppIcons.tag, color: semantic.textSecondary),
-                      isDense: true,
-                    ),
-                    onChanged: (val) => context.read<PurchaseFormCubit>().setSupplierInvoiceNumber(val),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final invoiceField = TextField(
+                  controller: _supplierInvoiceController,
+                  decoration: InputDecoration(
+                    labelText: context.tr('رقم فاتورة المورد (ورقية أو إلكترونية)', 'Supplier invoice number'),
+                    prefixIcon: Icon(AppIcons.tag, color: semantic.textSecondary),
+                    isDense: true,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DropdownButtonFormField<PurchasePaymentTerms>(
-                    initialValue: state.cart.paymentTerms,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'شروط السداد',
-                      prefixIcon: Icon(AppIcons.shifts, color: semantic.textSecondary),
-                      isDense: true,
-                    ),
-                    items: PurchasePaymentTerms.values.map((term) {
-                      return DropdownMenuItem(
-                        value: term,
-                        child: Text(term.arabicName, overflow: TextOverflow.ellipsis),
-                      );
-                    }).toList(),
-                    onChanged: (t) {
-                      if (t != null) {
-                        context.read<PurchaseFormCubit>().setPaymentTerms(t);
-                      }
-                    },
+                  onChanged: (val) => context.read<PurchaseFormCubit>().setSupplierInvoiceNumber(val),
+                );
+                final termsField = DropdownButtonFormField<PurchasePaymentTerms>(
+                  initialValue: state.cart.paymentTerms,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: context.tr('شروط السداد', 'Payment Terms'),
+                    prefixIcon: Icon(AppIcons.shifts, color: semantic.textSecondary),
+                    isDense: true,
                   ),
-                ),
-              ],
+                  items: PurchasePaymentTerms.values.map((term) {
+                    return DropdownMenuItem(
+                      value: term,
+                      child: Text(term.localizedName(context.isEnglish), overflow: TextOverflow.ellipsis),
+                    );
+                  }).toList(),
+                  onChanged: (t) {
+                    if (t != null) {
+                      context.read<PurchaseFormCubit>().setPaymentTerms(t);
+                    }
+                  },
+                );
+                if (constraints.maxWidth < 380) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      invoiceField,
+                      const SizedBox(height: 10),
+                      termsField,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: invoiceField),
+                    const SizedBox(width: 8),
+                    Expanded(child: termsField),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -432,27 +513,39 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                Text('أصناف الفاتورة (${state.cart.items.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                Text(
+                  context.tr(
+                    'أصناف الفاتورة (${state.cart.items.length})',
+                    'Invoice Items (${state.cart.items.length})',
+                  ),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                   icon: const Icon(AppIcons.add, size: 18),
-                  label: const Text('إضافة صنف'),
+                  label: Text(context.tr('إضافة صنف', 'Add Item')),
                   onPressed: () => _showAddItemDialog(context, state.products),
                 ),
               ],
             ),
             const SizedBox(height: 12),
             if (state.cart.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
                 child: EmptyStateView(
                   icon: AppIcons.products,
-                  title: 'لم يتم إضافة أي أصناف بعد. اضغط "إضافة صنف" للبدء.',
+                  title: context.tr(
+                    'لم يتم إضافة أي أصناف بعد. اضغط "إضافة صنف" للبدء.',
+                    'No items added yet. Tap "Add Item" to begin.',
+                  ),
                 ),
               )
             else
@@ -475,7 +568,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                               Text(item.product.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
                               const SizedBox(height: 2),
                               Text(
-                                '${item.unit.name} • تكلفة الوحدة: ${item.unitCost.formatted}',
+                                context.tr(
+                                  '${item.unit.name} • تكلفة الوحدة: ${context.formatMoney(item.unitCost)}',
+                                  '${item.unit.name} • Unit cost: ${context.formatMoney(item.unitCost)}',
+                                ),
                                 style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                               ),
                               LineTaxButton(
@@ -515,7 +611,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                           ],
                         ),
                         const SizedBox(width: 8),
-                        Text(item.netTotal.formatted, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
+                        Text(context.formatMoney(item.netTotal), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
                         IconButton(
                           icon: Icon(AppIcons.delete, color: semantic.danger, size: 20),
                           onPressed: () => context.read<PurchaseFormCubit>().removeItem(item.id),
@@ -532,15 +628,20 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
   }
 
   Widget _buildFinancialSummaryCard(BuildContext context, PurchaseFormState state) {
+    final currencySymbol =
+        state.cart.subtotal.currency.localizedSymbol(context.isEnglish);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('الملخص المالي للفاتورة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            Text(context.tr('الملخص المالي للفاتورة', 'Invoice Financial Summary'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             const SizedBox(height: 12),
-            _buildSummaryRow('إجمالي الأصناف (قبل الخصم والضريبة):', state.cart.subtotal.formatted),
+            _buildSummaryRow(
+              context.tr('إجمالي الأصناف (قبل الخصم والضريبة):', 'Items subtotal (before discount & tax):'),
+              context.formatMoney(state.cart.subtotal),
+            ),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -548,7 +649,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                   child: TextField(
                     controller: _discountController,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'خصم عام (ج.م)', isDense: true),
+                    decoration: InputDecoration(
+                      labelText: context.tr('خصم عام ($currencySymbol)', 'General Discount ($currencySymbol)'),
+                      isDense: true,
+                    ),
                     onChanged: (val) {
                       final disc = double.tryParse(val) ?? 0.0;
                       context.read<PurchaseFormCubit>().applyInvoiceDiscount(Money((disc * 100).round()));
@@ -560,7 +664,10 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                   child: TextField(
                     controller: _taxController,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'ضريبة (ج.م)', isDense: true),
+                    decoration: InputDecoration(
+                      labelText: context.tr('ضريبة ($currencySymbol)', 'Tax ($currencySymbol)'),
+                      isDense: true,
+                    ),
                     onChanged: (val) {
                       final tax = double.tryParse(val) ?? 0.0;
                       context.read<PurchaseFormCubit>().setTaxAmount(Money((tax * 100).round()));
@@ -571,12 +678,12 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
             ),
             if (state.cart.usesLineTax) ...[
               const SizedBox(height: 8),
-              _buildSummaryRow('ضريبة البنود المحسوبة:', state.cart.taxAmount.formatted),
+              _buildSummaryRow(context.tr('ضريبة البنود المحسوبة:', 'Calculated line tax:'), context.formatMoney(state.cart.taxAmount)),
             ],
             const Divider(height: 24),
             _buildSummaryRow(
-              'الصافي المطلوب للمورد:',
-              state.cart.total.formatted,
+              context.tr('الصافي المطلوب للمورد:', 'Net Due to Supplier:'),
+              context.formatMoney(state.cart.total),
               isBold: true,
               valueColor: AppSemanticColors.of(context).info,
             ),
@@ -588,22 +695,24 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
 
   Widget _buildPaymentModeCard(BuildContext context, PurchaseFormState state) {
     final semantic = AppSemanticColors.of(context);
+    final currencySymbol =
+        state.cart.total.currency.localizedSymbol(context.isEnglish);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('طريقة السداد وتوزيع المبلغ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            Text(context.tr('طريقة السداد وتوزيع المبلغ', 'Payment Method & Allocation'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             const SizedBox(height: 8),
             // Payment Mode selector
             SizedBox(
               width: double.infinity,
               child: SegmentedButton<PurchasePaymentMode>(
-                segments: const [
-                  ButtonSegment(value: PurchasePaymentMode.cash, label: Text('كاش فوري')),
-                  ButtonSegment(value: PurchasePaymentMode.credit, label: Text('آجل / شكك')),
-                  ButtonSegment(value: PurchasePaymentMode.split, label: Text('دفعة ومتبقي')),
+                segments: [
+                  ButtonSegment(value: PurchasePaymentMode.cash, label: Text(context.tr('كاش فوري', 'Cash'))),
+                  ButtonSegment(value: PurchasePaymentMode.credit, label: Text(context.tr('آجل / شكك', 'Credit'))),
+                  ButtonSegment(value: PurchasePaymentMode.split, label: Text(context.tr('دفعة ومتبقي', 'Partial'))),
                 ],
                 selected: {state.paymentMode},
                 onSelectionChanged: (newSelection) {
@@ -616,8 +725,8 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
               TextField(
                 controller: _splitPaidController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'المبلغ المدفوع كاش الآن (ج.م)',
+                decoration: InputDecoration(
+                  labelText: context.tr('المبلغ المدفوع كاش الآن ($currencySymbol)', 'Cash Paid Now ($currencySymbol)'),
                   isDense: true,
                 ),
                 onChanged: (val) {
@@ -632,14 +741,20 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                 initialValue: state.selectedMoneyAccount,
                 isExpanded: true,
                 decoration: InputDecoration(
-                  labelText: 'الخزينة / الحساب المسدد منه',
+                  labelText: context.tr('الخزينة أو الحساب المسدد منه', 'Paid From Account'),
                   prefixIcon: Icon(AppIcons.wallet, color: semantic.textSecondary),
                   isDense: true,
                 ),
                 items: state.moneyAccounts.map((acc) {
                   return DropdownMenuItem(
                     value: acc,
-                    child: Text('${acc.name} (رصيد: ${acc.currentBalance.formatted})', overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      context.tr(
+                        '${acc.name} (رصيد: ${context.formatMoney(acc.currentBalance)})',
+                        '${acc.name} (Balance: ${context.formatMoney(acc.currentBalance)})',
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   );
                 }).toList(),
                 onChanged: (acc) {
@@ -650,11 +765,11 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
               ),
               const SizedBox(height: 8),
             ],
-            _buildSummaryRow('المدفوع حالياً:', state.effectivePaidAmount.formatted, valueColor: semantic.success),
+            _buildSummaryRow(context.tr('المدفوع حالياً:', 'Paid Now:'), context.formatMoney(state.effectivePaidAmount), valueColor: semantic.success),
             const SizedBox(height: 4),
             _buildSummaryRow(
-              'المتبقي آجل على النشاط:',
-              state.remainingAmount.formatted,
+              context.tr('المتبقي آجل على النشاط:', 'Remaining Supplier Balance:'),
+              context.formatMoney(state.remainingAmount),
               valueColor: state.remainingAmount > Money.zero() ? semantic.danger : semantic.textSecondary,
             ),
           ],
@@ -682,8 +797,9 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
         Text(
           value,
           style: TextStyle(
-            fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
+            fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
             fontSize: isBold ? 16 : 14,
+            fontFeatures: AppTypography.tabularFigures,
             color: valueColor ?? semantic.textPrimary,
           ),
         ),
@@ -697,7 +813,8 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: semantic.cardBackground,
-        border: Border(top: BorderSide(color: semantic.cardBorder)),
+        border: Border(top: BorderSide(color: semantic.gridDivider)),
+        boxShadow: AppShadows.subtle(Theme.of(context).brightness),
       ),
       child: Row(
         children: [
@@ -706,8 +823,16 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('إجمالي الفاتورة', style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
-                Text(state.cart.total.formatted, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: semantic.info)),
+                Text(context.tr('إجمالي الفاتورة', 'Invoice Total'), style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
+                Text(
+                  context.formatMoney(state.cart.total),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 19,
+                    fontFeatures: AppTypography.tabularFigures,
+                    color: semantic.info,
+                  ),
+                ),
               ],
             ),
           ),
@@ -723,7 +848,9 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                   )
                 : const Icon(AppIcons.success),
             label: Text(
-              state.status == PurchaseFormStatus.submitting ? 'جارٍ الحفظ والتوريد...' : 'حفظ وتوريد الفاتورة',
+              state.status == PurchaseFormStatus.submitting
+                  ? context.tr('جارٍ الحفظ والتوريد...', 'Saving & Receiving...')
+                  : context.tr('حفظ وتوريد الفاتورة', 'Save & Receive Invoice'),
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
             onPressed: state.status == PurchaseFormStatus.submitting || state.cart.isEmpty

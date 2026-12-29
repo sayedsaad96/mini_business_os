@@ -6,12 +6,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/config/activation_mode.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import '../../domain/models/backup_validation_result.dart';
 import '../../domain/repositories/backup_repository.dart';
 import '../services/backup_deserializer.dart';
 import '../services/backup_file_codec.dart';
+import '../services/backup_local_access.dart';
 import '../services/backup_package_validation.dart';
 import '../services/backup_serializer.dart';
 
@@ -19,6 +21,7 @@ class BackupRepositoryImpl implements BackupRepository {
   final BackupSerializer _serializer;
   final BackupDeserializer _deserializer;
   final AppDatabase? _db;
+  final Directory? _backupDirectory;
   final Future<T> Function<T>(Future<T> Function() action)?
   _runWithSyncSuspended;
   final _authenticated = Expando<bool>();
@@ -28,12 +31,14 @@ class BackupRepositoryImpl implements BackupRepository {
     this._serializer,
     this._deserializer, {
     this._db,
+    this._backupDirectory,
     this._runWithSyncSuspended,
   });
 
   Future<Directory> _getBackupsDirectory([String? customDirectory]) async {
     final directory =
         customDirectory ??
+        _backupDirectory?.path ??
         p.join(
           (await getApplicationSupportDirectory()).path,
           buildActivationMode.backupsDirectory,
@@ -62,7 +67,12 @@ class BackupRepositoryImpl implements BackupRepository {
       await temporary.writeAsString(sealed.content, flush: true);
       final path = p.join(directory.path, 'backup_${sealed.id}.mbos');
       if (await File(path).exists()) {
-        throw StateError('تعذّر حجز اسم جديد للنسخة الاحتياطية.');
+        throw StateError(
+          l10n(
+            'تعذّر حجز اسم جديد للنسخة الاحتياطية.',
+            'Could not reserve a new backup file name.',
+          ),
+        );
       }
       return (await temporary.rename(path)).path;
     } finally {
@@ -83,15 +93,17 @@ class BackupRepositoryImpl implements BackupRepository {
       final encrypted = json['format'] == BackupFileCodec.format;
       if (encrypted && (passphrase == null || passphrase.isEmpty)) {
         return BackupValidationResult.failure(
-          'أدخل عبارة استرداد النسخة المشفّرة.',
+          l10n(
+            'أدخل عبارة استرداد النسخة المشفّرة.',
+            'Enter the encrypted backup passphrase.',
+          ),
         );
       }
       final package = encrypted
           ? await _codec.open(json, passphrase!)
           : BackupPackage.fromJson(json);
       final manifest = package.manifest;
-      final isCurrent =
-          manifest.schemaVersion == BackupManifest.currentSchemaVersion;
+      final isCurrent = manifest.hasRestorableSchema;
       final schemaSupported =
           manifest.format == 'mbos_backup' &&
           manifest.version == 1 &&
@@ -110,6 +122,13 @@ class BackupRepositoryImpl implements BackupRepository {
                   manifest.branchId == currentBranchId) &&
               (deviceBranch == null || deviceBranch == currentBranchId));
       final merchantMatch = manifest.merchantId == currentMerchantId;
+      final db = _db;
+      final accessDiffers =
+          db != null &&
+          encrypted &&
+          merchantMatch &&
+          isCurrent &&
+          await hasLocalAccessDifferences(db, package);
       final result = BackupValidationResult.success(
         package: package,
         isMerchantMatch: merchantMatch,
@@ -117,16 +136,36 @@ class BackupRepositoryImpl implements BackupRepository {
         isBranchMatch: branchMatch,
         isRestoreSupported: encrypted && isCurrent,
         warnings: [
-          if (!merchantMatch) 'النسخة تتبع نشاطًا تجاريًا مختلفًا.',
-          if (!branchMatch) 'النسخة تتبع فرعًا مختلفًا.',
-          if (!encrypted || !isCurrent) 'هذه الصيغة متاحة للمعاينة. الاستعادة تتطلب نسخة مشفّرة بالصيغة الحالية.',
+          if (!merchantMatch)
+            l10n(
+              'النسخة تتبع نشاطًا تجاريًا مختلفًا.',
+              'This backup belongs to a different business.',
+            ),
+          if (!branchMatch)
+            l10n(
+              'النسخة تتبع فرعًا مختلفًا.',
+              'This backup belongs to a different branch.',
+            ),
+          if (!encrypted || !isCurrent)
+            l10n(
+              'هذه الصيغة متاحة للمعاينة. الاستعادة تتطلب نسخة مشفّرة بالصيغة الحالية.',
+              'This format is preview-only. Restoring requires an encrypted backup in the current format.',
+            ),
+          if (accessDiffers)
+            l10n(
+              'تختلف صلاحيات الموظفين أو قيود الفروع المحلية عن هذه النسخة. سيتم الاحتفاظ بالقيود المحلية الحالية عند الاستعادة.',
+              'Local staff permissions or branch restrictions differ from this snapshot. Current local access restrictions will be preserved on restore.',
+            ),
         ],
       );
       if (result.canRestore) _authenticated[package] = true;
       return result;
     } catch (_) {
       return BackupValidationResult.failure(
-        'تعذّر فتح النسخة. تحقّق من عبارة الاسترداد وسلامة الملف.',
+        l10n(
+          'تعذّر فتح النسخة. تحقّق من عبارة الاسترداد وسلامة الملف.',
+          'Could not open the backup. Check the passphrase and file integrity.',
+        ),
       );
     }
   }
@@ -146,7 +185,12 @@ class BackupRepositoryImpl implements BackupRepository {
     bool? requireCloudReconciliation,
   }) async {
     if (_authenticated[package] != true) {
-      throw StateError('يجب فحص نسخة مشفّرة مطابقة قبل الاستعادة.');
+      throw StateError(
+        l10n(
+          'يجب فحص نسخة مشفّرة مطابقة قبل الاستعادة.',
+          'A matching encrypted backup must be inspected before restoring.',
+        ),
+      );
     }
     Future<void> performRestore() => _deserializer.restore(
       package,
@@ -198,14 +242,24 @@ class BackupRepositoryImpl implements BackupRepository {
 
   Map<String, dynamic> _parse(String content) {
     if (content.length > BackupRepository.maxFileBytes) {
-      throw const FormatException('حجم ملف النسخة يتجاوز الحد المدعوم.');
+      throw FormatException(
+        l10n(
+          'حجم ملف النسخة يتجاوز الحد المدعوم.',
+          'Backup file size exceeds the supported limit.',
+        ),
+      );
     }
     return jsonDecode(content) as Map<String, dynamic>;
   }
 
   Future<String> _readFile(File file) async {
     if (await file.length() > BackupRepository.maxFileBytes) {
-      throw const FormatException('حجم ملف النسخة يتجاوز الحد المدعوم.');
+      throw FormatException(
+        l10n(
+          'حجم ملف النسخة يتجاوز الحد المدعوم.',
+          'Backup file size exceeds the supported limit.',
+        ),
+      );
     }
     return file.readAsString();
   }

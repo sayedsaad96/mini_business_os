@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/money_account.dart';
@@ -25,7 +26,7 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
     emit(state.copyWith(isLoading: true, errorMessage: null));
 
     try {
-      if (branchId == null) throw StateError('لم يتم تحديد فرع نشط');
+      if (branchId == null) throw StateError(l10n('لم يتم تحديد فرع نشط', 'No active branch selected'));
       final customers = (await _partyRepo.getCustomers(merchantId: merchantId, branchId: branchId)).where((c) => !c.isWalkIn).toList();
       final accounts = await _partyRepo.getMoneyAccounts(merchantId: merchantId, branchId: branchId);
 
@@ -54,7 +55,7 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
         amount: defaultAmount,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'تعذر تحميل البيانات: $e'));
+      emit(state.copyWith(isLoading: false, errorMessage: l10n('تعذر تحميل البيانات: $e', 'Failed to load data: $e')));
     }
   }
 
@@ -101,23 +102,23 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
     final draft = state;
     if (draft.isSubmitting) return false;
     if (draft.selectedCustomer == null) {
-      emit(state.copyWith(errorMessage: 'يرجى اختيار العميل أولاً'));
+      emit(state.copyWith(errorMessage: l10n('يرجى اختيار العميل أولاً', 'Please select a customer first')));
       return false;
     }
     if (draft.selectedAccount == null) {
-      emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة أو طريقة الدفع'));
+      emit(state.copyWith(errorMessage: l10n('يرجى اختيار الخزينة أو طريقة الدفع', 'Please select a cash account or payment method')));
       return false;
     }
     if (draft.paymentMethod == 'cheque' && draft.selectedAccount!.type != MoneyAccountType.bank) {
-      emit(state.copyWith(errorMessage: 'يرجى اختيار حساب بنكي للشيك'));
+      emit(state.copyWith(errorMessage: l10n('يرجى اختيار حساب بنكي للشيك', 'Please select a bank account for the cheque')));
       return false;
     }
     if (draft.paymentMethod == 'cheque' && draft.referenceNumber.trim().isEmpty) {
-      emit(state.copyWith(errorMessage: 'يرجى إدخال رقم الشيك'));
+      emit(state.copyWith(errorMessage: l10n('يرجى إدخال رقم الشيك', 'Please enter the cheque number')));
       return false;
     }
     if (!draft.amount.isPositive) {
-      emit(state.copyWith(errorMessage: 'يرجى إدخال مبلغ صحيح أكبر من الصفر'));
+      emit(state.copyWith(errorMessage: l10n('يرجى إدخال مبلغ صحيح أكبر من الصفر', 'Please enter a valid amount greater than zero')));
       return false;
     }
 
@@ -137,7 +138,7 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
         moneyAccountId: draft.selectedAccount!.id,
         moneyAccountName: draft.selectedAccount!.name,
         referenceId: draft.referenceNumber.isEmpty ? null : draft.referenceNumber,
-        notes: draft.notes.isEmpty ? 'سند قبض نقدية وتحصيل' : draft.notes,
+        notes: draft.notes.isEmpty ? l10n('سند قبض نقدية وتحصيل', 'Cash receipt voucher') : draft.notes,
         createdAt: DateTime.now(),
       );
 
@@ -150,7 +151,7 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
       emit(state.copyWith(isSubmitting: false, isSuccess: true));
       return true;
     } catch (e) {
-      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل تسجيل سند القبض: $e'));
+      emit(state.copyWith(isSubmitting: false, errorMessage: l10n('فشل تسجيل سند القبض: $e', 'Failed to record receipt voucher: $e')));
       return false;
     }
   }

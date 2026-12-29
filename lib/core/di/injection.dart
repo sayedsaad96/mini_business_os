@@ -1,13 +1,20 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:get_it/get_it.dart';
 
 import '../../app/locale_cubit.dart';
+import '../../features/auth/domain/models/app_capability.dart';
+import '../../features/commercial/domain/feature_access.dart';
+import '../../features/sales/domain/services/missed_demand.dart';
 import '../../app/theme_cubit.dart';
 import '../config/licence_config.dart';
 import '../config/server_config.dart';
 import '../database/app_database.dart';
 import '../documents/business_document_service.dart';
+import '../documents/tcp_receipt_printer_service.dart';
 import '../files/export_destination.dart';
 import '../../features/activation/data/services/device_licence_store_impl.dart';
+import '../../features/activation/data/services/commercial_client.dart';
+import '../../features/settings/data/services/profile_sync.dart';
 import '../../features/activation/data/services/http_activation_client.dart';
 import '../../features/activation/domain/models/device_licence.dart';
 import '../../features/activation/domain/services/device_licence_store.dart';
@@ -84,13 +91,16 @@ import '../../features/backup/domain/repositories/backup_repository.dart';
 import '../../features/backup/data/repositories/backup_repository_impl.dart';
 import '../../features/backup/presentation/cubit/backup_cubit.dart';
 import '../../features/sync/data/services/connectivity_service.dart';
+import '../../features/sync/data/services/operator_control_service_impl.dart';
 import '../../features/sync/data/services/server_cloud_sync_client.dart';
+import '../../features/sync/domain/services/operator_control_service.dart';
 import '../../features/sync/domain/repositories/sync_repository.dart';
 import '../../features/sync/data/repositories/sync_repository_impl.dart';
 import '../../features/sync/presentation/cubit/sync_cubit.dart';
 import '../../features/settings/domain/repositories/settings_repository.dart';
 import '../../features/settings/data/repositories/settings_repository_impl.dart';
 import '../../features/owner/domain/repositories/owner_remote_repository.dart';
+import '../../features/owner/data/branch_totals.dart';
 import '../../features/owner/domain/services/owner_cloud_client.dart';
 import '../../features/owner/data/repositories/owner_remote_repository_impl.dart';
 import '../../features/owner/presentation/cubit/owner_pulse_cubit.dart';
@@ -136,6 +146,9 @@ Future<void> setupInjection({
   }
   if (getIt.isRegistered<OwnerCloudClient>()) {
     await getIt.unregister<OwnerCloudClient>();
+  }
+  if (getIt.isRegistered<OperatorControlService>()) {
+    await getIt.unregister<OperatorControlService>();
   }
   if (getIt.isRegistered<SyncCubit>()) {
     await getIt.unregister<SyncCubit>();
@@ -316,6 +329,13 @@ Future<void> setupInjection({
           defaultKeyId: configuredLicenceDefaultKeyId(),
         );
 
+  if (getIt.isRegistered<CommercialClient>()) {
+    await getIt.unregister<CommercialClient>();
+  }
+  if (isServerConfigured) {
+    getIt.registerSingleton(CommercialClient(serverBaseUrl, licenceStore, licenceVerifier));
+  }
+
   // App appearance (theme mode and language persisted on device)
   getIt.registerLazySingleton<ThemeCubit>(
     () => ThemeCubit(storage: SecureThemeModeStorage()),
@@ -340,7 +360,15 @@ Future<void> setupInjection({
     ),
   );
   getIt.registerLazySingleton<PostingGateway>(
-    () => PostingGateway(getIt<AppDatabase>(), getIt<LocalPostingAuthorizer>()),
+    () => PostingGateway(
+      getIt<AppDatabase>(),
+      getIt<LocalPostingAuthorizer>(),
+      // Milestone telemetry follows the committed event, never a replay.
+      onPosted:
+          isServerConfigured && getIt.isRegistered<OperatorControlService>()
+          ? (action) => getIt<OperatorControlService>().trackPosting(action)
+          : null,
+    ),
   );
   getIt.registerLazySingleton<InvoiceRevisionRepository>(
     () => InvoiceRevisionRepositoryImpl(
@@ -370,7 +398,14 @@ Future<void> setupInjection({
     ),
   );
   getIt.registerFactory<ActivationCubit>(
-    () => ActivationCubit(getIt<ActivationRepository>()),
+    () => ActivationCubit(
+      getIt<ActivationRepository>(),
+      staffRepository: getIt<StaffRepository>(),
+      staffAuthService: getIt<StaffAuthService>(),
+      telemetry: getIt.isRegistered<OperatorControlService>()
+          ? getIt<OperatorControlService>()
+          : null,
+    ),
   );
 
   // Feature: Products
@@ -389,6 +424,7 @@ Future<void> setupInjection({
     () => InventoryRepositoryImpl(
       getIt<AppDatabase>(),
       authorizer: getIt<StaffAccessAuthorizer>(),
+      postingGateway: getIt<PostingGateway>(),
     ),
   );
   getIt.registerLazySingleton<StockCountRepository>(
@@ -408,6 +444,7 @@ Future<void> setupInjection({
     () => PartyRepositoryImpl(
       getIt<AppDatabase>(),
       authorizer: getIt<StaffAccessAuthorizer>(),
+      postingGateway: getIt<PostingGateway>(),
     ),
   );
   getIt.registerFactory<PartiesCubit>(
@@ -437,7 +474,17 @@ Future<void> setupInjection({
 
   // Feature: Purchases & Supplier Invoicing
   getIt.registerLazySingleton<PurchaseRepository>(
-    () => PurchaseRepositoryImpl(getIt<AppDatabase>(), getIt<PostingGateway>()),
+    () => PurchaseRepositoryImpl(getIt<AppDatabase>(), getIt<PostingGateway>(),
+      onReceipt: (purchase, products) async {
+        final scope = await CommercialScope.current(
+          ValueFeature.lostSales, AppCapability.createPurchase,
+        );
+        if (scope != null && scope.merchantId == purchase.merchantId &&
+            scope.branchId == purchase.branchId) {
+          await MissedDemandService(scope).markAvailable(products);
+        }
+      },
+    ),
   );
   getIt.registerFactory<PurchaseFormCubit>(
     () => PurchaseFormCubit(
@@ -520,7 +567,10 @@ Future<void> setupInjection({
     ),
   );
   getIt.registerLazySingleton<PolicyRepository>(
-    () => PolicyRepositoryImpl(getIt<AppDatabase>()),
+    () => PolicyRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
   );
   getIt.registerLazySingleton<ApprovalRepository>(
     () => ApprovalRepositoryImpl(getIt<AppDatabase>()),
@@ -533,10 +583,8 @@ Future<void> setupInjection({
     ),
   );
   getIt.registerLazySingleton<StaffAccessAuthorizer>(
-    () => StaffAccessAuthorizer(
-      getIt<AppDatabase>(),
-      getIt<StaffAuthService>(),
-    ),
+    () =>
+        StaffAccessAuthorizer(getIt<AppDatabase>(), getIt<StaffAuthService>()),
   );
   getIt.registerLazySingleton<ApprovalService>(
     () => ApprovalServiceImpl(getIt<PolicyRepository>()),
@@ -576,7 +624,10 @@ Future<void> setupInjection({
 
   // Feature: Backup, Recovery & Data Portability
   getIt.registerLazySingleton<BackupSerializer>(
-    () => BackupSerializer(getIt<AppDatabase>()),
+    () => BackupSerializer(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
   );
   getIt.registerLazySingleton<BackupDeserializer>(
     () => BackupDeserializer(
@@ -598,7 +649,12 @@ Future<void> setupInjection({
     ),
   );
   getIt.registerFactory<BackupCubit>(
-    () => BackupCubit(getIt<BackupRepository>()),
+    () => BackupCubit(
+      getIt<BackupRepository>(),
+      telemetry: getIt.isRegistered<OperatorControlService>()
+          ? getIt<OperatorControlService>()
+          : null,
+    ),
   );
 
   // Feature: Cloud Sync & Outbox Pattern
@@ -620,6 +676,13 @@ Future<void> setupInjection({
   if (cloudSyncClient != null) {
     getIt.registerSingleton<OwnerCloudClient>(cloudSyncClient);
   }
+  getIt.registerLazySingleton<OperatorControlService>(
+    () => OperatorControlServiceImpl(
+      getIt<AppDatabase>(),
+      client: cloudSyncClient,
+      platform: defaultTargetPlatform.name,
+    ),
+  );
   getIt.registerLazySingleton<SyncRepository>(
     () => SyncRepositoryImpl(
       getIt<AppDatabase>(),
@@ -629,6 +692,16 @@ Future<void> setupInjection({
       getIt<ConnectivityService>(),
       licenceStore: licenceStore,
       licenceVerifier: licenceVerifier,
+      operatorControl: getIt<OperatorControlService>(),
+      onDeviceStatusChanged: () => getIt<ActivationRepository>().notifyStatusChanged(),
+      refreshProfile: cloudSyncClient == null ? null : (merchantId) =>
+        ProfileSync(getIt<AppDatabase>()).refresh(merchantId,
+          (change) => getIt<CommercialClient>().deviceRequest('profile',change)),
+      branchTotals: (status) => buildBranchTotals(
+        getIt<AppDatabase>(),
+        getIt<ShiftRepository>(),
+        status,
+      ),
       onEmployeeDisabled: (userId) {
         final auth = getIt<StaffAuthService>();
         if (!auth.isLocked && auth.activeSession?.userId == userId) {
@@ -651,7 +724,7 @@ Future<void> setupInjection({
     () => const BusinessDocumentService(),
   );
   getIt.registerLazySingleton<ReceiptPrinterService>(
-    () => const OfflineThermalPrinterService(),
+    () => const TcpReceiptPrinterService(),
   );
   getIt.registerLazySingleton<BarcodeScannerService>(
     () => const UnavailableCameraBarcodeScanner(),
@@ -674,6 +747,11 @@ Future<void> setupInjection({
       syncRepo: getIt<SyncRepository>(),
       reports: getIt<ReportRepository>(),
       cloudClient: cloudSyncClient,
+      usesOwnerDevice: () {
+        final token = licenceStore.cached?.licenceToken;
+        if (token == null || licenceVerifier == null) return false;
+        return !licenceVerifier.verify(token).isWriter;
+      },
       shiftRepo: getIt<ShiftRepository>(),
     ),
   );

@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+
+import '../../../../core/l10n/app_locale_state.dart';
+
 import 'dart:io';
 
 import '../../../../core/posting/posting_context.dart';
@@ -14,6 +17,7 @@ import '../../domain/models/sync_remote_update.dart';
 import '../../domain/models/sync_result.dart';
 import '../../domain/models/sync_scope.dart';
 import '../../domain/services/cloud_sync_client.dart';
+import '../../domain/services/operator_control_client.dart';
 
 /// Injectable transport so contract tests can drive the server boundary
 /// without sockets. The default transport issues one HTTP request per call.
@@ -66,11 +70,13 @@ class ServerCloudSyncClient
     implements
         CloudSyncClient,
         PostingBundleTransport,
+        BranchTotalsTransport,
         LicenceRefreshingClient,
         DeviceStatusClient,
         RecoveryTransport,
         WatermarkClient,
         PagedDeltaClient,
+        OperatorControlClient,
         OwnerCloudClient {
   ServerCloudSyncClient({
     required String baseUrl,
@@ -89,6 +95,7 @@ class ServerCloudSyncClient
   bool _serverSupportsRestoreReconcile = false;
   bool _serverSupportsOwnerDecisions = false;
   bool _serverSupportsOwnerPulse = false;
+  bool _branchTotals = false;
   bool _serverSupportsMessages = false;
   bool _serverSupportsErrors = false;
   bool _serverSupportsFlags = false;
@@ -162,6 +169,11 @@ class ServerCloudSyncClient
         bearer &&
         capabilities is List &&
         capabilities.contains('owner_pulse_v1');
+    _branchTotals =
+        connected &&
+        bearer &&
+        capabilities is List &&
+        capabilities.contains("owner_branch_totals_v1");
     _serverSupportsMessages =
         connected &&
         bearer &&
@@ -185,18 +197,22 @@ class ServerCloudSyncClient
     return connected;
   }
 
+  @override
   bool get supportsOperatorMessages =>
       _serverSupportsMessages && _hasBearer(_headers);
 
+  @override
   bool get supportsErrorReporting =>
       _serverSupportsErrors && _hasBearer(_headers);
 
-  bool get supportsFeatureFlags =>
-      _serverSupportsFlags && _hasBearer(_headers);
+  @override
+  bool get supportsFeatureFlags => _serverSupportsFlags && _hasBearer(_headers);
 
+  @override
   bool get supportsTelemetry =>
       _serverSupportsTelemetry && _hasBearer(_headers);
 
+  @override
   Future<List<OperatorMessage>> fetchOperatorMessages() async {
     if (!supportsOperatorMessages) return const [];
     final response = await _transport(
@@ -211,6 +227,7 @@ class ServerCloudSyncClient
         .toList();
   }
 
+  @override
   Future<bool> submitSanitizedError(SanitizedErrorReport report) async {
     if (!supportsErrorReporting) return false;
     final response = await _transport(
@@ -222,6 +239,7 @@ class ServerCloudSyncClient
     return response['ok'] == true;
   }
 
+  @override
   Future<FeatureFlagSet> fetchFeatureFlags() async {
     if (!supportsFeatureFlags) return const FeatureFlagSet({});
     final response = await _transport(
@@ -240,6 +258,7 @@ class ServerCloudSyncClient
     return FeatureFlagSet(map, fetchedAt: DateTime.now().toUtc());
   }
 
+  @override
   Future<bool> submitTelemetryEvent(TelemetryEvent event) async {
     if (!supportsTelemetry) return false;
     final response = await _transport(
@@ -291,7 +310,8 @@ class ServerCloudSyncClient
         'revision_number': revisionNumber,
         'payload_hash': payloadHash,
         'policy_version': policyVersion,
-        if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
+        if (expiresAt != null)
+          'expires_at': expiresAt.toUtc().toIso8601String(),
       },
     );
     return Map<String, dynamic>.from((response['data'] as Map?) ?? response);
@@ -316,9 +336,7 @@ class ServerCloudSyncClient
     );
     final raw = response['data'];
     if (raw is! List) return const [];
-    return raw
-        .map((entry) => Map<String, dynamic>.from(entry as Map))
-        .toList();
+    return raw.map((entry) => Map<String, dynamic>.from(entry as Map)).toList();
   }
 
   @override
@@ -370,7 +388,24 @@ class ServerCloudSyncClient
   }
 
   @override
+  bool get supportsBranchTotals => _branchTotals && _hasBearer(_headers);
+
+  @override
+  Future<void> publishBranchTotals(Map<String, dynamic> snapshot) async {
+    final response = await _transport(
+      _endpoint('/sync/branch-totals'),
+      method: 'POST',
+      headers: _headers,
+      body: snapshot,
+    );
+    if (response['ok'] != true) {
+      throw StateError('Branch snapshot was not acknowledged');
+    }
+  }
+
+  @override
   Future<OwnerCloudPulse?> fetchOwnerPulse({String? branchId}) async {
+    if (!supportsOwnerPulse) await checkConnection();
     if (!supportsOwnerPulse) return null;
     final response = await _transport(
       _endpoint('/owner/pulse', {'branch_id': ?branchId}),
@@ -417,7 +452,9 @@ class ServerCloudSyncClient
     return LicenceRefreshResult(
       licenceToken: token,
       deviceToken: response['device_token'] as String?,
-      serverTime: rawServerTime is String ? DateTime.tryParse(rawServerTime)?.toUtc() : null,
+      serverTime: rawServerTime is String
+          ? DateTime.tryParse(rawServerTime)?.toUtc()
+          : null,
     );
   }
 
@@ -525,7 +562,10 @@ class ServerCloudSyncClient
         final code = entry['error_code'];
         final message = error is String && error.isNotEmpty
             ? error
-            : 'لم يؤكد الخادم استلام هذه العملية.';
+            : l10n(
+                'لم يؤكد الخادم استلام هذه العملية.',
+                'Server did not confirm receipt of this event.',
+              );
         failed[id] = code is String && code.isNotEmpty
             ? '$code: $message'
             : message;

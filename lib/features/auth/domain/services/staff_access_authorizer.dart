@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../models/app_capability.dart';
 import '../models/staff_session.dart';
 import '../models/user_role.dart';
@@ -20,6 +21,22 @@ class StaffAccessAuthorizer {
       'يلزم تغيير رمز PIN المؤقت قبل متابعة العمل';
   static const accessDeniedMessage = 'ليس لديك صلاحية تنفيذ هذا الإجراء';
   static const signInRequiredMessage = 'سجّل الدخول بحساب موظف مخوّل أولًا';
+
+  static String localizedRevokedStaffMessage(bool isEnglish) => isEnglish
+      ? 'This user has been deactivated. Previous operations are preserved, and no new actions are allowed.'
+      : revokedStaffMessage;
+
+  static String localizedMustChangePinMessage(bool isEnglish) => isEnglish
+      ? 'You must change your temporary PIN before continuing'
+      : mustChangePinMessage;
+
+  static String localizedAccessDeniedMessage(bool isEnglish) => isEnglish
+      ? 'You do not have permission to perform this action'
+      : accessDeniedMessage;
+
+  static String localizedSignInRequiredMessage(bool isEnglish) => isEnglish
+      ? 'Sign in with an authorized staff account first'
+      : signInRequiredMessage;
 
   /// Synchronous check for UI routing and navigation filtering.
   bool canAccess(AppCapability capability, {String? branchId}) {
@@ -50,79 +67,82 @@ class StaffAccessAuthorizer {
     final session = _auth.activeSession;
     final activeUser = _auth.activeUser;
     if (_auth.isLocked || session == null || activeUser == null) {
-      throw StateError(signInRequiredMessage);
+      throw StateError(
+        localizedSignInRequiredMessage(AppLocaleState.isEnglish),
+      );
     }
     if (merchantId != null && session.merchantId != merchantId) {
-      throw StateError(accessDeniedMessage);
+      throw StateError(localizedAccessDeniedMessage(AppLocaleState.isEnglish));
     }
     final targetBranchId = branchId ?? session.branchId;
     if (branchId != null && session.branchId != branchId) {
-      throw StateError(accessDeniedMessage);
+      throw StateError(localizedAccessDeniedMessage(AppLocaleState.isEnglish));
     }
 
-    final devices = await (_db.select(_db.devices)
-          ..where((row) => row.isActive.equals(true))
-          ..limit(2))
-        .get();
+    final devices =
+        await (_db.select(_db.devices)
+              ..where((row) => row.isActive.equals(true))
+              ..limit(2))
+            .get();
     if (devices.length != 1) {
-      throw StateError(accessDeniedMessage);
+      throw StateError(localizedAccessDeniedMessage(AppLocaleState.isEnglish));
     }
     final device = devices.single;
     if (device.id != session.deviceId ||
         device.merchantId != session.merchantId ||
         device.branchId == null ||
         device.branchId != session.branchId) {
-      throw StateError(accessDeniedMessage);
+      throw StateError(localizedAccessDeniedMessage(AppLocaleState.isEnglish));
     }
 
-    final userRow = await (_db.select(_db.users)
-          ..where(
-            (row) =>
-                row.id.equals(session.userId) &
-                row.merchantId.equals(session.merchantId),
-          ))
-        .getSingleOrNull();
+    final userRow =
+        await (_db.select(_db.users)..where(
+              (row) =>
+                  row.id.equals(session.userId) &
+                  row.merchantId.equals(session.merchantId),
+            ))
+            .getSingleOrNull();
     if (userRow == null) {
-      throw StateError(accessDeniedMessage);
+      throw StateError(localizedAccessDeniedMessage(AppLocaleState.isEnglish));
     }
     if (!userRow.isActive || userRow.disabledAt != null) {
-      throw StateError(revokedStaffMessage);
+      throw StateError(localizedRevokedStaffMessage(AppLocaleState.isEnglish));
     }
     if (userRow.mustChangePin) {
-      throw StateError(mustChangePinMessage);
+      throw StateError(localizedMustChangePinMessage(AppLocaleState.isEnglish));
     }
 
-    final memberships = await (_db.select(_db.userBranchMemberships)
-          ..where(
-            (row) =>
-                row.userId.equals(userRow.id) &
-                row.merchantId.equals(session.merchantId),
-          ))
-        .get();
+    final memberships =
+        await (_db.select(_db.userBranchMemberships)..where(
+              (row) =>
+                  row.userId.equals(userRow.id) &
+                  row.merchantId.equals(session.merchantId),
+            ))
+            .get();
     final hasBranchAccess = memberships.isNotEmpty
         ? memberships.any((row) => row.branchId == targetBranchId)
         : (userRow.branchId != null &&
-            userRow.branchId!.isNotEmpty &&
-            userRow.branchId == targetBranchId);
+              userRow.branchId!.isNotEmpty &&
+              userRow.branchId == targetBranchId);
     if (!hasBranchAccess) {
-      throw StateError(accessDeniedMessage);
+      throw StateError(localizedAccessDeniedMessage(AppLocaleState.isEnglish));
     }
 
-    final branch = await (_db.select(_db.branches)
-          ..where(
-            (row) =>
-                row.id.equals(targetBranchId) &
-                row.merchantId.equals(session.merchantId) &
-                row.status.equals('active'),
-          ))
-        .getSingleOrNull();
+    final branch =
+        await (_db.select(_db.branches)..where(
+              (row) =>
+                  row.id.equals(targetBranchId) &
+                  row.merchantId.equals(session.merchantId) &
+                  row.status.equals('active'),
+            ))
+            .getSingleOrNull();
     if (branch == null) {
-      throw StateError(accessDeniedMessage);
+      throw StateError(localizedAccessDeniedMessage(AppLocaleState.isEnglish));
     }
 
     final role = UserRole.fromString(userRow.role);
     if (!capabilitiesForRole(role).contains(capability)) {
-      throw StateError(accessDeniedMessage);
+      throw StateError(localizedAccessDeniedMessage(AppLocaleState.isEnglish));
     }
     return session;
   }

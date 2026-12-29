@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../app/app_strings.dart';
 import '../../../../../core/design/app_colors.dart';
 import '../../../../../core/design/app_icons.dart';
 import '../../../../../core/money/money.dart';
@@ -66,7 +67,9 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => error = 'تعذر تحميل الفواتير: $e');
+      if (mounted) {
+        setState(() => error = context.tr('تعذر تحميل الفواتير: $e', 'Failed to load invoices: $e'));
+      }
     }
   }
 
@@ -95,11 +98,11 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
           currency: currency,
         );
       } on ArgumentError {
-        setState(() => error = 'مبلغ القسط غير صحيح');
+        setState(() => error = context.tr('مبلغ القسط غير صحيح', 'Invalid installment amount'));
         return;
       }
       if (!amount.isPositive) {
-        setState(() => error = 'يجب أن يكون مبلغ كل قسط أكبر من صفر');
+        setState(() => error = context.tr('يجب أن يكون مبلغ كل قسط أكبر من صفر', 'Each installment amount must be greater than zero'));
         return;
       }
       total += BigInt.from(amount.minorUnits);
@@ -110,7 +113,7 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
       ));
     }
     if (total != BigInt.from(target.outstanding.minorUnits)) {
-      setState(() => error = 'يجب أن يساوي مجموع الأقساط المبلغ المستحق');
+      setState(() => error = context.tr('يجب أن يساوي مجموع الأقساط المبلغ المستحق', 'Total installments must equal the remaining balance'));
       return;
     }
     setState(() {
@@ -128,7 +131,9 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) setState(() => error = 'تعذر حفظ الأقساط: $e');
+      if (mounted) {
+        setState(() => error = context.tr('تعذر حفظ الأقساط: $e', 'Failed to save installments: $e'));
+      }
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -137,8 +142,9 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     return AlertDialog(
-      title: const Text('إعداد أقساط الفاتورة'),
+      title: Text(strings.tr('إعداد أقساط الفاتورة', 'Set Up Invoice Installments')),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -148,22 +154,25 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
               if (targets == null && error == null)
                 const CircularProgressIndicator(),
               if (targets != null && targets!.isEmpty)
-                const Text('لا توجد فواتير متاحة لإعداد الأقساط'),
+                Text(strings.tr('لا توجد فواتير متاحة لإعداد الأقساط', 'No invoices available for installment scheduling')),
               if (_hasReview)
-                const Text(
-                  'بعض الفواتير تحتاج مراجعة سندات قديمة قبل الجدولة.',
+                Text(
+                  strings.tr(
+                    'بعض الفواتير تحتاج مراجعة سندات قديمة قبل الجدولة.',
+                    'Some invoices require review of legacy vouchers before scheduling.',
+                  ),
                 ),
               if (targets != null && targets!.isNotEmpty) ...[
                 DropdownButtonFormField<PaymentTarget>(
                   initialValue: selected,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'الفاتورة'),
+                  decoration: InputDecoration(labelText: strings.tr('الفاتورة', 'Invoice')),
                   items: targets!
                       .map(
                         (t) => DropdownMenuItem(
                           value: t,
                           child: Text(
-                            '${t.invoiceNumber} - ${t.outstanding.formatArabic()}',
+                            '${t.invoiceNumber} - ${strings.formatMoney(t.outstanding)}',
                           ),
                         ),
                       )
@@ -181,8 +190,8 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          decoration: const InputDecoration(
-                            labelText: 'مبلغ القسط',
+                          decoration: InputDecoration(
+                            labelText: strings.tr('مبلغ القسط', 'Installment Amount'),
                           ),
                         ),
                       ),
@@ -200,9 +209,7 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
                                   setState(() => row.date = date);
                                 }
                               },
-                        child: Text(
-                          '${row.date.year}/${row.date.month}/${row.date.day}',
-                        ),
+                        child: Text(strings.formatDate(row.date)),
                       ),
                       if (rows.length > 1)
                         IconButton(
@@ -221,7 +228,7 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
                       ? null
                       : () => setState(() => rows.add(_ScheduleRow())),
                   icon: const Icon(AppIcons.add),
-                  label: const Text('إضافة قسط'),
+                  label: Text(strings.tr('إضافة قسط', 'Add Installment')),
                 ),
               ],
               if (error != null)
@@ -229,7 +236,7 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
               if (targets == null && error != null)
                 TextButton(
                   onPressed: _load,
-                  child: const Text('إعادة المحاولة'),
+                  child: Text(strings.retry),
                 ),
             ],
           ),
@@ -238,11 +245,11 @@ class _PaymentScheduleDialogState extends State<PaymentScheduleDialog> {
       actions: [
         TextButton(
           onPressed: saving ? null : () => Navigator.pop(context),
-          child: const Text('إلغاء'),
+          child: Text(strings.cancel),
         ),
         FilledButton(
           onPressed: saving || selected == null ? null : _save,
-          child: const Text('حفظ الأقساط'),
+          child: Text(strings.tr('حفظ الأقساط', 'Save Installments')),
         ),
       ],
     );

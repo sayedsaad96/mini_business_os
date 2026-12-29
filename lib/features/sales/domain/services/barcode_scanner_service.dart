@@ -1,3 +1,5 @@
+import '../../../../core/l10n/app_locale_state.dart';
+
 enum BarcodeScanStatus { scanned, permissionDenied, unavailable, cancelled }
 
 class BarcodeScanResult {
@@ -31,12 +33,18 @@ class UnavailableCameraBarcodeScanner implements BarcodeScannerService {
 
   @override
   Future<BarcodeScanResult> scanCode() async => permissionDenied
-      ? const BarcodeScanResult(
+      ? BarcodeScanResult(
           status: BarcodeScanStatus.permissionDenied,
-          message: 'تم رفض إذن الكاميرا. يمكنك إدخال الباركود يدوياً.',
+          message: l10n(
+            'تم رفض إذن الكاميرا. يمكنك إدخال الباركود يدوياً.',
+            'Camera permission denied. You can enter the barcode manually.',
+          ),
         )
-      : const BarcodeScanResult(
+      : BarcodeScanResult(
           status: BarcodeScanStatus.unavailable,
-          message: 'كاميرا الباركود غير متاحة على هذا الجهاز. أدخل الباركود يدوياً.',
+          message: l10n(
+            'كاميرا الباركود غير متاحة على هذا الجهاز. أدخل الباركود يدوياً.',
+            'Barcode camera is unavailable on this device. Enter the barcode manually.',
+          ),
         );
 }

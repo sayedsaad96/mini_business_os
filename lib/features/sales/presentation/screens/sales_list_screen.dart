@@ -1,8 +1,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -12,6 +12,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/search_field.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../../core/ui/status_pill.dart';
@@ -76,10 +77,14 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سجل المبيعات والفواتير'),
+        title: AppBarTitle(
+          icon: AppIcons.sales,
+          title: context.tr('سجل المبيعات والفواتير', 'Sales Log & Invoices'),
+          tone: AppTone.success,
+        ),
         actions: [
           IconButton(
-            tooltip: 'تحديث',
+            tooltip: context.tr('تحديث', 'Refresh'),
             icon: const Icon(AppIcons.refresh),
             onPressed: () => context.read<SalesCubit>().loadSales(),
           ),
@@ -87,25 +92,28 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(AppIcons.cart),
-        label: const Text('بيع جديد (POS)'),
+        label: Text(context.tr('بيع جديد', 'New Sale')),
         onPressed: () => context.push('/pos'),
       ),
-      body: BlocBuilder<SalesCubit, SalesState>(
-        builder: (context, state) {
-          Widget content;
-          if (state.status == SalesStatus.loading && state.sales.isEmpty) {
-            content = const KeyedSubtree(
-              key: ValueKey('loading'),
-              child: LoadingView(items: 6),
-            );
-          } else {
-            content = KeyedSubtree(
-              key: const ValueKey('content'),
-              child: _buildContent(context, state),
-            );
-          }
-          return AppSwitcher(child: content);
-        },
+      body: PageContainer(
+        maxWidth: 1080,
+        child: BlocBuilder<SalesCubit, SalesState>(
+          builder: (context, state) {
+            Widget content;
+            if (state.status == SalesStatus.loading && state.sales.isEmpty) {
+              content = const KeyedSubtree(
+                key: ValueKey('loading'),
+                child: LoadingView(items: 6),
+              );
+            } else {
+              content = KeyedSubtree(
+                key: const ValueKey('content'),
+                child: _buildContent(context, state),
+              );
+            }
+            return AppSwitcher(child: content);
+          },
+        ),
       ),
     );
   }
@@ -125,7 +133,7 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
             children: [
               SearchField(
                 controller: _searchController,
-                hintText: 'بحث برقم الفاتورة أو اسم العميل...',
+                hintText: context.tr('بحث برقم الفاتورة أو اسم العميل...', 'Search by invoice number or customer...'),
                 onChanged: (q) => context.read<SalesCubit>().search(q),
               ),
               const SizedBox(height: 8),
@@ -133,10 +141,10 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _buildFilterChip('الكل', 0),
-                    _buildFilterChip('اليوم', 1),
-                    _buildFilterChip('هذا الأسبوع', 2),
-                    _buildFilterChip('هذا الشهر', 3),
+                    _buildFilterChip(context.tr('الكل', 'All'), 0),
+                    _buildFilterChip(context.tr('اليوم', 'Today'), 1),
+                    _buildFilterChip(context.tr('هذا الأسبوع', 'This Week'), 2),
+                    _buildFilterChip(context.tr('هذا الشهر', 'This Month'), 3),
                   ],
                 ),
               ),
@@ -146,74 +154,90 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
 
         // Revenue Summary Metrics Card
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: AppCard(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                Column(
-                  children: [
-                    Text('إجمالي المبيعات', style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
-                    const SizedBox(height: 4),
-                    Text(
-                      totalSalesRevenue.formatArabic(),
-                      style: TextStyle(
-                        color: semantic.success,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                Flexible(
+                  child: Column(
+                    children: [
+                      Text(context.tr('إجمالي المبيعات', 'Total Sales'), style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          context.formatMoney(totalSalesRevenue),
+                          style: TextStyle(
+                            color: semantic.success,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
+                            fontFeatures: AppTypography.tabularFigures,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                Container(height: 30, width: 1, color: semantic.gridDivider),
-                Column(
-                  children: [
-                    Text('المحصل نقداً وبنكياً',
-                        style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
-                    const SizedBox(height: 4),
-                    Text(
-                      totalPaidRevenue.formatArabic(),
-                      style: TextStyle(
-                        color: semantic.textPrimary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                Container(height: 32, width: 1, color: semantic.gridDivider),
+                Flexible(
+                  child: Column(
+                    children: [
+                      Text(context.tr('المحصل نقداً وبنكياً', 'Collected'),
+                          style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          context.formatMoney(totalPaidRevenue),
+                          style: TextStyle(
+                            color: semantic.textPrimary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
+                            fontFeatures: AppTypography.tabularFigures,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                Container(height: 30, width: 1, color: semantic.gridDivider),
-                Column(
-                  children: [
-                    Text('عدد الفواتير', style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${state.sales.length}',
-                      style: TextStyle(
-                        color: semantic.textPrimary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                Container(height: 32, width: 1, color: semantic.gridDivider),
+                Flexible(
+                  child: Column(
+                    children: [
+                      Text(context.tr('عدد الفواتير', 'Invoices'), style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${state.sales.length}',
+                        style: TextStyle(
+                          color: semantic.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          fontFeatures: AppTypography.tabularFigures,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
         ),
+        const SizedBox(height: 10),
 
         // Invoices List
         Expanded(
           child: state.sales.isEmpty
-              ? const EmptyStateView(
+              ? EmptyStateView(
                   icon: AppIcons.sales,
-                  title: 'لا توجد فواتير مبيعات مسجلة',
-                  hint: 'سجّل أول فاتورة بيع من نقطة البيع (POS)',
+                  title: context.tr('لا توجد فواتير مبيعات مسجلة', 'No sales invoices recorded'),
+                  hint: context.tr('سجّل أول فاتورة بيع من نقطة البيع', 'Record your first sale from Point of Sale'),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 4),
                   itemCount: state.sales.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final sale = state.sales[index];
                     return StaggeredEntrance(
@@ -242,60 +266,73 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
   Widget _buildInvoiceCard(BuildContext context, SaleInvoice sale) {
     final semantic = AppSemanticColors.of(context);
     final (accent, container) = AppTone.success.resolveColors(context);
-    final dateStr = DateFormat('yyyy/MM/dd - hh:mm a').format(sale.createdAt);
+    final dateStr = context.l10n.formatDateTime(sale.createdAt);
 
     return AppCard(
       onTap: () => context.push('/sales/${sale.id}'),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: container,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: container,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: Icon(AppIcons.cheques, color: accent, size: 20),
                     ),
-                    child: Icon(AppIcons.cheques, color: accent, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        sale.invoiceNumber,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          color: semantic.textPrimary,
-                        ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sale.invoiceNumber,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                              color: semantic.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            sale.customerIsWalkIn && context.isEnglish
+                                ? 'Walk-in Customer'
+                                : (sale.customerName ??
+                                      context.tr('عميل نقدي عام', 'Walk-in Customer')),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                          ),
+                        ],
                       ),
-                      Text(
-                        sale.customerName ?? 'عميل نقدي عام',
-                        style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    sale.totalAmount.formatArabic(),
+                    context.formatMoney(sale.totalAmount),
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w800,
                       fontSize: 16,
+                      fontFeatures: AppTypography.tabularFigures,
                       color: semantic.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  _buildPaymentBadge(sale),
+                  _buildPaymentBadge(context, sale),
                 ],
               ),
             ],
@@ -304,21 +341,30 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(AppIcons.shifts, size: 14, color: semantic.textSecondary),
-                  const SizedBox(width: 4),
-                  Text(dateStr, style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
-                ],
+              Flexible(
+                child: Row(
+                  children: [
+                    Icon(AppIcons.shifts, size: 14, color: semantic.textSecondary),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        dateStr,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'عرض التفاصيل',
+                    context.tr('عرض التفاصيل', 'View Details'),
                     style: TextStyle(
                       fontSize: 12,
                       color: semantic.success,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(width: 2),
@@ -332,16 +378,20 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
     );
   }
 
-  Widget _buildPaymentBadge(SaleInvoice sale) {
+  Widget _buildPaymentBadge(BuildContext context, SaleInvoice sale) {
     if (sale.isFullyPaid) {
-      return const StatusPill(label: 'مدفوع', tone: AppTone.success);
+      return StatusPill(label: context.tr('مدفوع', 'Paid'), tone: AppTone.success, showDot: true);
     } else if (sale.isCreditSale) {
       return StatusPill(
-        label: 'آجل (${sale.remainingAmount.formatArabic()})',
+        label: context.tr(
+          'آجل (${context.formatMoney(sale.remainingAmount)})',
+          'Credit (${context.formatMoney(sale.remainingAmount)})',
+        ),
         tone: AppTone.danger,
+        showDot: true,
       );
     } else {
-      return const StatusPill(label: 'مدفوع جزئياً', tone: AppTone.warning);
+      return StatusPill(label: context.tr('مدفوع جزئياً', 'Partially Paid'), tone: AppTone.warning, showDot: true);
     }
   }
 }

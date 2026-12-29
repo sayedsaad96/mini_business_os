@@ -17,4 +17,17 @@ extension AppToneColors on AppTone {
       AppTone.neutral => (s.textSecondary, s.innerTile),
     };
   }
+
+  /// High-contrast foreground color intended for text/icons placed directly on
+  /// top of the tone's filled container color.
+  Color resolveOnContainer(BuildContext context) {
+    final s = AppSemanticColors.of(context);
+    return switch (this) {
+      AppTone.success => s.successOnContainer,
+      AppTone.warning => s.warningOnContainer,
+      AppTone.danger => s.dangerOnContainer,
+      AppTone.info => s.infoOnContainer,
+      AppTone.neutral => s.textPrimary,
+    };
+  }
 }

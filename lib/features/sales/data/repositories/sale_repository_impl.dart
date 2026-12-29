@@ -5,6 +5,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/posting/posting_gateway.dart';
+import '../../../commercial/domain/feature_access.dart';
+import '../../../inventory/domain/services/roll_allocation.dart';
 import '../../../parties/data/services/invoice_party_ledger.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../../parties/domain/models/party_transaction.dart';
@@ -14,6 +16,7 @@ import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
@@ -35,7 +38,12 @@ class SaleRepositoryImpl implements SaleRepository {
   /// repositories that run without a posting gateway.
   final PostingGateway? _postingGateway;
 
-  SaleRepositoryImpl(this._db, this._authorization, [this._postingGateway]);
+  final CommercialScope? _rollScope;
+
+  SaleRepositoryImpl(this._db, this._authorization, [
+    this._postingGateway,
+    this._rollScope,
+  ]);
 
   @override
   Future<String> checkoutSale({
@@ -161,7 +169,12 @@ class SaleRepositoryImpl implements SaleRepository {
       if (!sale.remainingAmount.isZero ||
           BigInt.from(sale.paidAmount.minorUnits) + exchangeCredit < total ||
           postedPayments + exchangeCredit < total) {
-        throw StateError('العميل النقدي العام لا يقبل البيع الآجل');
+        throw StateError(
+          l10n(
+            'العميل النقدي العام لا يقبل البيع الآجل',
+            'Walk-in customer cannot purchase on credit',
+          ),
+        );
       }
     }
     // 1. Generate or verify invoice number
@@ -210,15 +223,23 @@ class SaleRepositoryImpl implements SaleRepository {
         item.unitId,
         item.baseUnitMultiplier,
       );
+      final baseQuantity = stock.product.trackStock
+          ? stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier)
+          : item.quantity;
+      await RollPosting(_db, _rollScope).cut(
+        stock: stock,
+        merchant: sale.merchantId,
+        branch: sale.branchId,
+        actor: posting.actorId,
+        saleId: sale.id,
+        itemId: item.id,
+        selected: item.rollSelection,
+        length: baseQuantity,
+        netMinor: tax?.netAmount ??
+            (item.totalPrice.minorUnits - lineAmounts![index].discountShare),
+      );
       final stockRow = stock.level;
-      final issue = stock.product.trackStock
-          ? stock.issue(
-              stock.normalize(
-                item.quantity,
-                multiplier: item.baseUnitMultiplier,
-              ),
-            )
-          : null;
+      final issue = stock.product.trackStock ? stock.issue(baseQuantity) : null;
       final valueDelta = issue?.valueDelta;
 
       final effectiveCost =
@@ -300,7 +321,12 @@ class SaleRepositoryImpl implements SaleRepository {
                 inventoryValueDelta: Value(valueDelta),
                 referenceType: const Value('sale_invoice'),
                 referenceId: Value(sale.id),
-                notes: Value('فاتورة مبيعات #$invoiceNum'),
+                notes: Value(
+                  l10n(
+                    'فاتورة مبيعات #$invoiceNum',
+                    'Sale invoice #$invoiceNum',
+                  ),
+                ),
                 createdAt: Value(sale.createdAt),
                 createdByUserId: Value(posting.actorId),
               ),
@@ -311,7 +337,10 @@ class SaleRepositoryImpl implements SaleRepository {
     // 4. Process payments & update drawer (money accounts)
     if (checkoutPayments.any((p) => p.paymentMethod == PaymentMethod.cheque)) {
       throw ArgumentError(
-        'لا يمكن تسجيل الشيك كتحصيل نقدي فوري؛ سجّله كشيك معلق حتى تحصيله',
+        l10n(
+          'لا يمكن تسجيل الشيك كتحصيل نقدي فوري؛ سجّله كشيك معلق حتى تحصيله',
+          'A cheque cannot be recorded as an immediate cash collection; record it as a pending cheque until cleared',
+        ),
       );
     }
     for (final payment in checkoutPayments) {

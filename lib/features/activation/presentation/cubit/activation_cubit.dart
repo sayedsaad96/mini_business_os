@@ -1,4 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
+import '../../../auth/domain/repositories/staff_repository.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../sync/domain/models/operator_control_models.dart';
+import '../../../sync/domain/services/operator_control_service.dart';
 import '../../data/repositories/activation_repository_impl.dart';
 import '../../domain/models/activation_registration.dart';
 import '../../domain/models/business_preset.dart';
@@ -7,14 +13,48 @@ import 'activation_state.dart';
 
 class ActivationCubit extends Cubit<ActivationState> {
   final ActivationRepository _repository;
+  final StaffRepository? _staffRepository;
+  final StaffAuthService? _staffAuthService;
 
-  ActivationCubit(this._repository) : super(const ActivationInitial());
+  /// Receives the activation milestone; absent in tests that never sync.
+  final OperatorControlService? _telemetry;
+
+  ActivationCubit(
+    this._repository, {
+    this._staffRepository,
+    this._staffAuthService,
+    this._telemetry,
+  }) : super(const ActivationInitial());
+
+  Future<void> _signInOwnerAfterActivation(
+    Merchant merchant,
+    Branch branch,
+    String ownerPin,
+  ) async {
+    final staffRepository = _staffRepository;
+    final staffAuthService = _staffAuthService;
+    if (staffRepository == null || staffAuthService == null) return;
+    try {
+      final staff = await staffRepository.getStaffMembers(
+        merchantId: merchant.id,
+        branchId: branch.id,
+      );
+      final owner = staff.where((u) => u.isOwner).firstOrNull;
+      if (owner != null) {
+        await staffAuthService.switchActiveUser(
+          userId: owner.id,
+          pin: ownerPin,
+        );
+      }
+    } catch (_) {
+      // Keep activation successful even if automatic sign-in cannot run.
+    }
+  }
 
   /// Checks whether this device is already activated.
   Future<void> checkStatus() async {
     try {
-      final isActivated = await _repository.isDeviceActivated();
-      if (isActivated) {
+      if (await _repository.isSessionAuthorized()) {
         final merchant = await _repository.getActiveMerchant();
         final branch = await _repository.getActiveBranch();
         final device = await _repository.getActiveDevice();
@@ -26,7 +66,14 @@ class ActivationCubit extends Cubit<ActivationState> {
       }
       emit(const ActivationInitial());
     } catch (_) {
-      emit(const ActivationFailure('تعذر فحص حالة تفعيل الجهاز'));
+      emit(
+        ActivationFailure(
+          l10n(
+            'تعذر فحص حالة تفعيل الجهاز',
+            'Unable to check device activation status',
+          ),
+        ),
+      );
     }
   }
 
@@ -45,10 +92,24 @@ class ActivationCubit extends Cubit<ActivationState> {
   }) async {
     final repo = _repository;
     if (repo is! TwoStepActivationRepository) {
-      emit(const ActivationFailure('التحقق المسبق غير متاح لهذا البناء'));
+      emit(
+        ActivationFailure(
+          l10n(
+            'التحقق المسبق غير متاح لهذا البناء',
+            'Pre-authorization is not available in this build',
+          ),
+        ),
+      );
       return;
     }
-    emit(const ActivationLoading(message: 'جاري التحقق من الرمز لدى الخادم...'));
+    emit(
+      ActivationLoading(
+        message: l10n(
+          'جاري التحقق من الرمز لدى الخادم...',
+          'Verifying code with server...',
+        ),
+      ),
+    );
     try {
       final registration = await (repo as TwoStepActivationRepository)
           .authorizeCode(activationCode: code, deviceName: deviceName);
@@ -61,7 +122,14 @@ class ActivationCubit extends Cubit<ActivationState> {
     } on FormatException catch (e) {
       emit(ActivationFailure(e.message));
     } catch (_) {
-      emit(const ActivationFailure('تعذر التحقق من رمز التفعيل'));
+      emit(
+        ActivationFailure(
+          l10n(
+            'تعذر التحقق من رمز التفعيل',
+            'Unable to verify activation code',
+          ),
+        ),
+      );
     }
   }
 
@@ -74,10 +142,24 @@ class ActivationCubit extends Cubit<ActivationState> {
   }) async {
     final repo = _repository;
     if (repo is! TwoStepActivationRepository) {
-      emit(const ActivationFailure('إتمام التفعيل المحلي غير متاح'));
+      emit(
+        ActivationFailure(
+          l10n(
+            'إتمام التفعيل المحلي غير متاح',
+            'Local activation completion is unavailable',
+          ),
+        ),
+      );
       return;
     }
-    emit(const ActivationLoading(message: 'جاري حفظ رمز PIN وإتمام التفعيل...'));
+    emit(
+      ActivationLoading(
+        message: l10n(
+          'جاري حفظ رمز PIN وإتمام التفعيل...',
+          'Saving PIN and completing activation...',
+        ),
+      ),
+    );
     try {
       await (repo as TwoStepActivationRepository).completeLocalEnrollment(
         registration: registration,
@@ -88,9 +170,18 @@ class ActivationCubit extends Cubit<ActivationState> {
       final branch = await _repository.getActiveBranch();
       final device = await _repository.getActiveDevice();
       if (merchant == null || branch == null || device == null) {
-        emit(const ActivationFailure('فشل استرجاع بيانات النشاط بعد الحفظ'));
+        emit(
+          ActivationFailure(
+            l10n(
+              'فشل استرجاع بيانات النشاط بعد الحفظ',
+              'Failed to load business data after saving',
+            ),
+          ),
+        );
         return;
       }
+      await _signInOwnerAfterActivation(merchant, branch, ownerPin);
+      _repository.notifyStatusChanged();
       emit(
         ActivationSuccess(
           merchant: merchant,
@@ -99,9 +190,20 @@ class ActivationCubit extends Cubit<ActivationState> {
         ),
       );
     } on ArgumentError {
-      emit(const ActivationFailure('تحقق من رمز PIN للمالك'));
+      emit(
+        ActivationFailure(
+          l10n('تحقق من رمز PIN للمالك', 'Check the owner PIN'),
+        ),
+      );
     } catch (_) {
-      emit(const ActivationFailure('تعذر إتمام التفعيل المحلي'));
+      emit(
+        ActivationFailure(
+          l10n(
+            'تعذر إتمام التفعيل المحلي',
+            'Unable to complete local activation',
+          ),
+        ),
+      );
     }
   }
 
@@ -127,19 +229,43 @@ class ActivationCubit extends Cubit<ActivationState> {
       final device = await _repository.getActiveDevice();
 
       if (merchant == null || branch == null || device == null) {
-        emit(const ActivationFailure('فشل استرجاع بيانات النشاط بعد الحفظ'));
+        emit(
+          ActivationFailure(
+            l10n(
+              'فشل استرجاع بيانات النشاط بعد الحفظ',
+              'Failed to load business data after saving',
+            ),
+          ),
+        );
         return;
       }
 
+      await _signInOwnerAfterActivation(merchant, branch, ownerPin);
+      // The business preset is a category, never a name: safe to send.
+      _telemetry?.track(TelemetryEventNames.merchantActivated, {
+        'preset': merchant.businessPreset,
+      });
+      _repository.notifyStatusChanged();
       emit(ActivationSuccess(
         merchant: merchant,
         branch: branch,
         device: device,
       ));
     } on ArgumentError {
-      emit(const ActivationFailure('تحقق من رمز العرض ورقم PIN للمالك'));
+      emit(
+        ActivationFailure(
+          l10n(
+            'تحقق من رمز العرض ورقم PIN للمالك',
+            'Check the demo code and owner PIN',
+          ),
+        ),
+      );
     } catch (_) {
-      emit(const ActivationFailure('تعذر تفعيل الجهاز'));
+      emit(
+        ActivationFailure(
+          l10n('تعذر تفعيل الجهاز', 'Unable to activate device'),
+        ),
+      );
     }
   }
 }

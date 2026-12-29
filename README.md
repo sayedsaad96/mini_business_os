@@ -5,7 +5,7 @@ and Android. It stores operational data locally in SQLite through Drift.
 
 ## Local development
 
-Install Flutter 3.47.9 with Dart 3.13.7 from the
+Install Flutter 3.50.1 with Dart 3.14.0 from the
 [Flutter SDK archive](https://docs.flutter.dev/install/archive). For Windows
 builds, install Visual Studio 2022 with the Desktop development with C++
 workload and the C++ ATL component required by secure storage. For Android
@@ -39,13 +39,54 @@ activity uses `mini_business_os_demo.sqlite` and a separate backup directory and
 staff credential key. The original `mini_business_os.sqlite` stays at its
 existing path.
 
+Run `flutter run -d windows` and sign in as the demo owner to access all four
+commercial feature groups from Home. Staff permissions still apply. To test
+the local demo without the tools, pass `--dart-define=MBOS_VALUE_PILOT=false`.
+Server-connected builds, production activation, profile and release builds
+require a signed licence with the relevant plan grants.
+
 Use `flutter run --dart-define=MBOS_ENABLE_DEMO=false` to exercise the
 production activation screen in a debug build. Profile and release builds use
-that screen by default. Operational screens require server-verified activation,
-which is currently unconfigured.
+that screen by default. For server-verified activation, configure
+`MBOS_SERVER_URL` and the verification key (`MBOS_LICENCE_PUBLIC_KEY` or
+`MBOS_LICENCE_PUBLIC_KEYRING`) with Dart defines. Keep signing keys on the server.
 
-Cloud sync also requires a configured backend. The app keeps outgoing changes
-in its local queue and reports that the service is unavailable.
+Without a configured backend, outgoing changes stay in the local queue.
+Apply migrations through `0017_trial_profile.sql` in staging before testing
+the updated gateway. The standalone Windows operator app includes its QR
+generator. See the [commercial rollout and verification record](docs/release/commercial-implementation-2026-12-27-ar.md).
+Self-service onboarding is disabled by default. Enable `MBOS_ENABLE_TRIAL`
+on both the gateway and the merchant build only after configuring SMS.
+
+### Register hardware
+
+On Android, grant camera access to scan an activation QR code or a product
+barcode. Manual entry remains available. Configure a network receipt printer
+from the sale details menu using its host and port. Use a trusted network
+because the ESC/POS connection uses plain TCP. The raster layout targets
+80 mm paper at 576 dots. Successful transfer does not confirm paper output.
+
+### Linked builds
+
+The public configuration in `config/production.json` selects the MiniBusiness
+gateway and verification key and disables the built-in demos. Use these commands
+only for devices intended to connect to that hosted project.
+
+```powershell
+flutter build windows --release --dart-define-from-file=config/production.json
+flutter build apk --debug --dart-define-from-file=config/production.json
+```
+
+For the separate Windows x64 operator application, see the
+[Mini Business Admin guide](admin/windows/README.md). With the matching
+public `MBOS_PUBLISHABLE_KEY` set, run `./tool/release/build-admin-windows.ps1`.
+Only the operator needs this application. Its UI is embedded locally.
+
+For the standalone operator page, set `MBOS_PUBLISHABLE_KEY` to the matching
+Supabase browser publishable key and run `node tool/release/build-admin.mjs`.
+It writes `build/MiniBusiness-Admin.html`. Access requires an active operator
+with a verified Auth session and MFA. Use the signed candidate workflow for
+distribution. The debug APK is for internal qualification only.
 
 See the [project documentation](docs/00_README.md) for the product scope and
 [business integrity contract](docs/18_BUSINESS_INTEGRITY_CONTRACT.md) for release

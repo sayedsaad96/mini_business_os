@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
+import 'package:mini_business_os/app/app_strings.dart';
 import 'package:mini_business_os/core/design/app_colors.dart';
 import 'package:mini_business_os/core/design/app_icons.dart';
 import 'package:mini_business_os/core/money/money.dart';
@@ -29,6 +30,7 @@ class MoneyTransferDialog extends StatefulWidget {
 
 class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
   final _formKey = GlobalKey<FormState>();
+  final _amountFieldKey = GlobalKey();
   final _amountController = TextEditingController();
   final _referenceController = TextEditingController();
   final _notesController = TextEditingController();
@@ -59,11 +61,26 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
 
   Future<void> _submit() async {
     if (_isSaving) return;
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _amountFieldKey.currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 200),
+            alignment: 0.4,
+          );
+        }
+      });
+      return;
+    }
     if (_fromAccount == null || _toAccount == null) {
       showAppSnackBar(
         context,
-        'يرجى اختيار الحساب المحول منه والمحول إليه',
+        context.tr(
+          'يرجى اختيار الحساب المحول منه والمحول إليه',
+          'Please select both source and destination accounts',
+        ),
         type: AppSnackBarType.warning,
       );
       return;
@@ -71,7 +88,10 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
     if (_fromAccount!.id == _toAccount!.id) {
       showAppSnackBar(
         context,
-        'لا يمكن التحويل لنفس الحساب',
+        context.tr(
+          'لا يمكن التحويل لنفس الحساب',
+          'Cannot transfer to the same account',
+        ),
         type: AppSnackBarType.warning,
       );
       return;
@@ -82,6 +102,7 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
 
     setState(() => _isSaving = true);
 
+    final strings = context.l10n;
     try {
       await widget.partyRepository.transferMoney(
         merchantId: widget.merchantId,
@@ -91,14 +112,19 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
         amount: amount,
         transactionId: _transactionId,
         referenceNumber: _referenceController.text.trim().isEmpty ? null : _referenceController.text.trim(),
-        notes: _notesController.text.trim().isEmpty ? 'تحويل نقدية بين الحسابات' : _notesController.text.trim(),
+        notes: _notesController.text.trim().isEmpty
+            ? strings.tr('تحويل نقدية بين الحسابات', 'Internal cash transfer between accounts')
+            : _notesController.text.trim(),
       );
 
       if (mounted) {
         Navigator.pop(context, true);
         showAppSnackBar(
           context,
-          'تم تحويل النقدية بين الحسابات بنجاح',
+          context.tr(
+            'تم تحويل النقدية بين الحسابات بنجاح',
+            'Funds transferred between accounts successfully',
+          ),
           type: AppSnackBarType.success,
         );
       }
@@ -107,7 +133,7 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
         setState(() => _isSaving = false);
         showAppSnackBar(
           context,
-          'فشل التحويل: $e',
+          context.tr('فشل التحويل: $e', 'Transfer failed: $e'),
           type: AppSnackBarType.error,
         );
       }
@@ -127,110 +153,149 @@ class _MoneyTransferDialogState extends State<MoneyTransferDialog> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
+    final currencySymbol = (_fromAccount?.currentBalance.currency ?? Money.zero().currency)
+        .localizedSymbol(strings.isEnglish);
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       title: Row(
         children: [
           Icon(AppIcons.exchange, color: semantic.textPrimary),
           const SizedBox(width: 8),
-          const Text('تحويل بين الخزائن والحسابات', style: TextStyle(fontSize: 16)),
+          Expanded(
+            child: Text(
+              strings.tr('تحويل بين الخزائن والحسابات', 'Transfer Between Accounts'),
+              style: const TextStyle(fontSize: 16),
+            ),
+          ),
         ],
       ),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // From Account
-              DropdownButtonFormField<MoneyAccount>(
-                initialValue: _fromAccount,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: 'من خزينة / حساب *',
-                  prefixIcon: Icon(AppIcons.moneyOut, color: semantic.danger),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // From Account
+                DropdownButtonFormField<MoneyAccount>(
+                  initialValue: _fromAccount,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: strings.tr('من خزينة / حساب *', 'From Account *'),
+                    prefixIcon: Icon(AppIcons.moneyOut, color: semantic.danger),
+                    errorMaxLines: 3,
+                  ),
+                  items: widget.moneyAccounts.map((acc) {
+                    return DropdownMenuItem(
+                      value: acc,
+                      child: Text(
+                        '${acc.name} (${strings.formatMoney(acc.currentBalance)})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (acc) => setState(() => _fromAccount = acc),
+                  validator: (val) => val == null
+                      ? strings.tr('يرجى اختيار الحساب المحول منه', 'Please select source account')
+                      : null,
                 ),
-                items: widget.moneyAccounts.map((acc) {
-                  return DropdownMenuItem(
-                    value: acc,
-                    child: Text('${acc.name} (${acc.currentBalance.formatArabic()})', overflow: TextOverflow.ellipsis),
-                  );
-                }).toList(),
-                onChanged: (acc) => setState(() => _fromAccount = acc),
-                validator: (val) => val == null ? 'يرجى اختيار الحساب المحول منه' : null,
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              // To Account
-              DropdownButtonFormField<MoneyAccount>(
-                initialValue: _toAccount,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: 'إلى خزينة / حساب *',
-                  prefixIcon: Icon(AppIcons.moneyIn, color: semantic.success),
+                // To Account
+                DropdownButtonFormField<MoneyAccount>(
+                  initialValue: _toAccount,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: strings.tr('إلى خزينة / حساب *', 'To Account *'),
+                    prefixIcon: Icon(AppIcons.moneyIn, color: semantic.success),
+                    errorMaxLines: 3,
+                  ),
+                  items: widget.moneyAccounts.map((acc) {
+                    return DropdownMenuItem(
+                      value: acc,
+                      child: Text(
+                        '${acc.name} (${strings.formatMoney(acc.currentBalance)})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (acc) => setState(() => _toAccount = acc),
+                  validator: (val) {
+                    if (val == null) {
+                      return strings.tr('يرجى اختيار الحساب المحول إليه', 'Please select destination account');
+                    }
+                    if (val.id == _fromAccount?.id) {
+                      return strings.tr('يجب اختيار حسابين مختلفين', 'Please select two different accounts');
+                    }
+                    return null;
+                  },
                 ),
-                items: widget.moneyAccounts.map((acc) {
-                  return DropdownMenuItem(
-                    value: acc,
-                    child: Text('${acc.name} (${acc.currentBalance.formatArabic()})', overflow: TextOverflow.ellipsis),
-                  );
-                }).toList(),
-                onChanged: (acc) => setState(() => _toAccount = acc),
-                validator: (val) {
-                  if (val == null) return 'يرجى اختيار الحساب المحول إليه';
-                  if (val.id == _fromAccount?.id) return 'يجب اختيار حسابين مختلفين';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              // Amount
-              TextFormField(
-                controller: _amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'المبلغ المحول (ج.م) *',
-                  prefixIcon: Icon(AppIcons.credit),
+                // Amount
+                TextFormField(
+                  key: _amountFieldKey,
+                  controller: _amountController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: strings.tr(
+                      'المبلغ المحول ($currencySymbol) *',
+                      'Transfer Amount ($currencySymbol) *',
+                    ),
+                    prefixIcon: const Icon(AppIcons.credit),
+                    errorMaxLines: 3,
+                  ),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  validator: (val) => _parseAmount(val ?? '') == null
+                      ? strings.tr(
+                          'أدخل مبلغًا موجبًا بدقة العملة',
+                          'Enter a positive amount matching currency precision',
+                        )
+                      : null,
                 ),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-                validator: (val) => _parseAmount(val ?? '') == null
-                    ? 'أدخل مبلغًا موجبًا بدقة العملة'
-                    : null,
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              // Reference
-              TextFormField(
-                controller: _referenceController,
-                decoration: const InputDecoration(
-                  labelText: 'رقم الإيصال أو المرجع (اختياري)',
-                  prefixIcon: Icon(AppIcons.tag),
+                // Reference
+                TextFormField(
+                  controller: _referenceController,
+                  decoration: InputDecoration(
+                    labelText: strings.tr(
+                      'رقم الإيصال أو المرجع (اختياري)',
+                      'Receipt or Reference # (Optional)',
+                    ),
+                    prefixIcon: const Icon(AppIcons.tag),
+                    errorMaxLines: 3,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              // Notes
-              TextFormField(
-                controller: _notesController,
-                decoration: const InputDecoration(
-                  labelText: 'ملاحظات (اختياري)',
-                  prefixIcon: Icon(AppIcons.note),
+                // Notes
+                TextFormField(
+                  controller: _notesController,
+                  decoration: InputDecoration(
+                    labelText: strings.tr('ملاحظات (اختياري)', 'Notes (Optional)'),
+                    prefixIcon: const Icon(AppIcons.note),
+                    errorMaxLines: 3,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
       actions: [
         TextButton(
           onPressed: _isSaving ? null : () => Navigator.pop(context),
-          child: const Text('إلغاء'),
+          child: Text(strings.cancel),
         ),
         FilledButton(
           onPressed: _isSaving ? null : _submit,
           child: _isSaving
               ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: semantic.cardBackground))
-              : const Text('تأكيد التحويل'),
+              : Text(strings.tr('تأكيد التحويل', 'Confirm Transfer')),
         ),
       ],
     );

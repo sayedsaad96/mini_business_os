@@ -4,6 +4,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/posting_accounts.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../parties/domain/models/party_transaction.dart';
@@ -41,11 +42,21 @@ class InvoicePriceRefund {
             ))
             .getSingleOrNull();
     if (account == null) {
-      throw StateError('اختر خزينة أو حسابًا بنكيًا نشطًا من هذا الفرع');
+      throw StateError(
+        l10n(
+          'اختر خزينة أو حسابًا بنكيًا نشطًا من هذا الفرع',
+          'Select an active cash drawer or bank account in this branch',
+        ),
+      );
     }
     if (partyType == PartyType.customer &&
         account.currentBalance < amount.minorUnits) {
-      throw StateError('رصيد الحساب لا يكفي لرد فرق السعر');
+      throw StateError(
+        l10n(
+          'رصيد الحساب لا يكفي لرد فرق السعر',
+          'Account balance is insufficient to refund the price difference',
+        ),
+      );
     }
     final allocations = db.paymentAllocations;
     final cheques = db.paymentCheques;
@@ -74,7 +85,10 @@ class InvoicePriceRefund {
     );
     if (chequeAmount > BigInt.zero) {
       throw StateError(
-        'الفاتورة لها دفعة مخصصة بشيك. اختر إضافة الفرق إلى حساب ${partyType == PartyType.supplier ? 'المورد' : 'العميل'}',
+        l10n(
+          'الفاتورة لها دفعة مخصصة بشيك. اختر إضافة الفرق إلى حساب ${partyType == PartyType.supplier ? 'المورد' : 'العميل'}',
+          'This invoice has a cleared cheque payment. Choose to credit the difference to the ${partyType == PartyType.supplier ? 'supplier' : 'customer'} balance',
+        ),
       );
     }
     final shiftId = await PostingAccounts(db)
@@ -113,8 +127,14 @@ class InvoicePriceRefund {
             moneyAccountId: Value(account.id),
             notes: Value(
               supplier
-                  ? 'استرداد فرق سعر فاتورة شراء'
-                  : 'ردّ فرق سعر فاتورة بيع',
+                  ? l10n(
+                      'استرداد فرق سعر فاتورة شراء',
+                      'Purchase invoice price difference refund',
+                    )
+                  : l10n(
+                      'ردّ فرق سعر فاتورة بيع',
+                      'Sale invoice price difference refund',
+                    ),
             ),
             createdAt: Value(effectiveAt),
           ),
@@ -142,7 +162,12 @@ class InvoicePriceRefund {
     if (movement.shiftId != shiftId ||
         movement.actorId != context.actorId ||
         movement.deviceId != context.deviceId) {
-      throw StateError('تعذّر ربط رد السعر بالموظف أو الوردية الحالية');
+      throw StateError(
+        l10n(
+          'تعذّر ربط رد السعر بالموظف أو الوردية الحالية',
+          'Could not link the price refund to the current staff member or shift',
+        ),
+      );
     }
     return {
       supplier ? 'party_credit' : 'party_debit': counterEntry.toJson(),

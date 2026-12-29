@@ -20,8 +20,12 @@ class ExportDestination {
     required String name,
     required String mimeType,
     required Uint8List bytes,
+    Future<void> Function()? beforeRelease,
   }) async {
-    if (_handler case final handler?) return handler(name, mimeType, bytes);
+    if (_handler case final handler?) {
+      await beforeRelease?.call();
+      return handler(name, mimeType, bytes);
+    }
     if (!kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux ||
@@ -33,7 +37,10 @@ class ExportDestination {
           XTypeGroup(label: extension.toUpperCase(), extensions: [extension]),
         ],
       );
-      if (location == null) return ExportResult.cancelled;
+      if (location == null) {
+        return ExportResult.cancelled;
+      }
+      await beforeRelease?.call();
       await XFile.fromData(
         bytes,
         mimeType: mimeType,
@@ -41,6 +48,7 @@ class ExportDestination {
       ).saveTo(location.path);
       return ExportResult.saved;
     }
+    await beforeRelease?.call();
     final result = await share.SharePlus.instance.share(
       share.ShareParams(
         files: [share.XFile.fromData(bytes, mimeType: mimeType, name: name)],

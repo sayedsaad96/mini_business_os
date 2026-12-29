@@ -3,21 +3,24 @@ import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 
 enum StockMovementType {
-  opening('رصيد افتتاحي'),
-  purchase('توريد مشتريات'),
-  purchasePriceRevaluation('تعديل قيمة مخزون مشتريات'),
-  saleReturnPriceRevaluation('تسوية قيمة مرتجع بعد تصحيح سعر الشراء'),
-  sale('صرف مبيعات'),
-  saleReturn('مرتجع مبيعات'),
-  purchaseReturn('مرتجع مشتريات'),
-  damage('هالك / تالف'),
-  loss('عجز / مفقود'),
-  adjustmentIn('تسوية بالزيادة'),
-  adjustmentOut('تسوية بالعجز'),
-  transfer('تحويل بين الفروع');
+  opening('رصيد افتتاحي', 'Opening Balance'),
+  purchase('توريد مشتريات', 'Purchase Receipt'),
+  purchasePriceRevaluation('تعديل قيمة مخزون مشتريات', 'Purchase Cost Revaluation'),
+  saleReturnPriceRevaluation('تسوية قيمة مرتجع بعد تصحيح سعر الشراء', 'Return Value Revaluation'),
+  sale('صرف مبيعات', 'Sales Issue'),
+  saleReturn('مرتجع مبيعات', 'Sales Return'),
+  purchaseReturn('مرتجع مشتريات', 'Purchase Return'),
+  damage('هالك / تالف', 'Damaged'),
+  loss('عجز / مفقود', 'Loss / Shortage'),
+  adjustmentIn('تسوية بالزيادة', 'Adjustment (+)'),
+  adjustmentOut('تسوية بالعجز', 'Adjustment (-)'),
+  transfer('تحويل بين الفروع', 'Branch Transfer');
 
   final String arabicName;
-  const StockMovementType(this.arabicName);
+  final String englishName;
+  const StockMovementType(this.arabicName, this.englishName);
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   bool get isIncrement =>
       this == opening ||
@@ -99,6 +102,7 @@ class StockMovement extends Equatable {
   final String merchantId;
   final String branchId;
   final String productId;
+  final String? productName;
   final StockMovementType movementType;
   final Quantity quantity;
   final Money costPrice;
@@ -114,6 +118,7 @@ class StockMovement extends Equatable {
     required this.merchantId,
     required this.branchId,
     required this.productId,
+    this.productName,
     required this.movementType,
     required this.quantity,
     required this.costPrice,
@@ -131,6 +136,7 @@ class StockMovement extends Equatable {
         merchantId,
         branchId,
         productId,
+        productName,
         movementType,
         quantity,
         costPrice,

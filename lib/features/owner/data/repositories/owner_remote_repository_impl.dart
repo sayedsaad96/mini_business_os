@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/time/business_time_zone.dart';
 import '../../../auth/domain/models/staff_session.dart';
 import '../../../auth/domain/models/user_role.dart';
@@ -11,6 +12,7 @@ import '../../../reports/domain/repositories/report_repository.dart';
 import '../../../shifts/data/repositories/shift_repository_impl.dart';
 import '../../../shifts/domain/repositories/shift_repository.dart';
 import '../../../sync/domain/repositories/sync_repository.dart';
+import '../digest_metrics.dart';
 import '../../domain/models/branch_pulse_summary.dart';
 import '../../domain/models/data_freshness.dart';
 import '../../domain/models/decision_item.dart';
@@ -24,9 +26,11 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
   final SyncRepository syncRepo;
   final ReportRepository reports;
   final OwnerCloudClient? cloudClient;
+  final bool Function()? usesOwnerDevice;
   final ShiftRepository? shiftRepo;
   static const _uuid = Uuid();
   static const _staleThreshold = Duration(minutes: 15);
+  final _pendingPulses = <String, Future<OwnerCloudPulse?>>{};
 
   AppDatabase get _db => db;
   StaffAuthService get _staffAuth => staffAuth;
@@ -38,6 +42,7 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     required this.syncRepo,
     required this.reports,
     this.cloudClient,
+    this.usesOwnerDevice,
     this.shiftRepo,
   });
 
@@ -46,14 +51,27 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     String merchantId, {
     String? branchId,
   }) async {
-    OwnerCloudPulse? cloudPulse;
     final cloud = cloudClient;
-    if (cloud != null && cloud.supportsOwnerPulse) {
-      try {
-        cloudPulse = await cloud.fetchOwnerPulse(branchId: branchId);
-      } catch (_) {
-        cloudPulse = null;
+    if (cloud != null && (usesOwnerDevice?.call() ?? true)) {
+      final session = _ownerSession(merchantId);
+      // The screen and its subscription can request the same pulse together.
+      final pulse = await _pendingPulses.putIfAbsent(
+        session.id,
+        () => cloud.fetchOwnerPulse().whenComplete(() {
+          _pendingPulses.remove(session.id);
+        }),
+      );
+      if (pulse == null ||
+          pulse.merchantId != merchantId ||
+          _ownerSession(merchantId).id != session.id ||
+          pulse.branches.isEmpty ||
+          pulse.branches.map((b) => b.branchId).toSet().length !=
+              pulse.branches.length ||
+          (branchId != null &&
+              !pulse.branches.any((b) => b.branchId == branchId))) {
+        throw StateError('Owner totals are unavailable for this scope');
       }
+      return _remoteMetrics(pulse, branchId);
     }
     return _db.transaction(() async {
       final now = DateTime.now();
@@ -77,10 +95,6 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         final summary = await shiftsCalculator.calculateShiftSummary(shift.id);
         expectedByShiftId[shift.id] = summary.expectedCash.minorUnits;
       }
-      final cloudByBranch = {
-        for (final entry in cloudPulse?.branches ?? const <OwnerCloudBranchFreshness>[])
-          entry.branchId: entry,
-      };
       final daily = <DailyClosingSummary>[];
       final branchSummaries = <BranchPulseSummary>[];
       for (final branch in branches) {
@@ -95,15 +109,17 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
             .firstOrNull;
         final drawerCash = shifts
             .where((shift) => shift.branchId == branch.id)
-            .fold(0, (sum, shift) => sum + (expectedByShiftId[shift.id] ?? shift.openingCash));
+            .fold(
+              0,
+              (sum, shift) =>
+                  sum + (expectedByShiftId[shift.id] ?? shift.openingCash),
+            );
         branchSummaries.add(
           await _branchPulse(
             branch,
             summary,
             branchShift,
             expectedDrawerCash: drawerCash,
-            cloudBranch: cloudByBranch[branch.id],
-            cloudConfigured: cloud != null,
           ),
         );
       }
@@ -111,15 +127,6 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         merchantId: merchantId,
         branchId: branchId,
       );
-      final includedBranches = branchId == null
-          ? branchSummaries
-          : branchSummaries.where((b) => b.branchId == branchId).toList();
-      final overallFreshness = _aggregateFreshness(
-        includedBranches,
-        cloudConfigured: cloud != null,
-        cloudLoaded: cloudPulse != null,
-      );
-
       return OwnerPulseMetrics(
         totalSalesToday: daily.fold(
           0,
@@ -144,18 +151,71 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
                   sum + (expectedByShiftId[shift.id] ?? shift.openingCash),
             ),
         branchSummaries: branchSummaries,
-        freshness: overallFreshness,
+        freshness: const DataFreshness.local(),
       );
     });
   }
 
-  DataFreshness _aggregateFreshness(
-    List<BranchPulseSummary> branches, {
-    required bool cloudConfigured,
-    required bool cloudLoaded,
-  }) {
-    if (!cloudConfigured) return const DataFreshness.local();
-    if (!cloudLoaded || branches.isEmpty) return DataFreshness.offline();
+  OwnerPulseMetrics _remoteMetrics(OwnerCloudPulse pulse, String? selectedId) {
+    final summaries = <BranchPulseSummary>[];
+    final totals = <String, int>{};
+    for (final branch in pulse.branches) {
+      final values = branch.totals;
+      final at = branch.publishedAt;
+      final missing =
+          values == null || at == null || at.isAfter(pulse.serverTime);
+      final freshness = missing
+          ? DataFreshness.incomplete(lastSyncedAt: branch.lastAckAt)
+          : pulse.serverTime.difference(at) >= _staleThreshold
+          ? DataFreshness.stale(lastSyncedAt: at)
+          : DataFreshness(lastSyncedAt: at, state: DataFreshnessState.live);
+      if (!missing && (selectedId == null || selectedId == branch.branchId)) {
+        for (final entry in values.entries) {
+          totals[entry.key] = (totals[entry.key] ?? 0) + entry.value;
+        }
+      }
+      summaries.add(
+        BranchPulseSummary(
+          branchId: branch.branchId,
+          branchName: branch.branchName,
+          businessTimeZone: branch.businessTimeZone,
+          salesToday: missing ? 0 : values['sales']!,
+          businessDate: branch.businessDate,
+          collectionsToday: missing ? null : values['collections'],
+          expensesToday: missing ? null : values['expenses'],
+          cashVarianceToday: missing ? null : values['digest_variance'],
+          profitToday: missing ? null : values['digest_profit'],
+          salesCountToday: missing ? 0 : values['count']!,
+          expectedDrawerCash: missing ? 0 : values['cash']!,
+          demandRequests: missing ? null : values['demand_requests'],
+          demandAvailable: missing ? null : values['demand_available'],
+          demandRecoveredMinor: missing
+              ? null
+              : values['demand_recovered_minor'],
+          hasActiveShift: !missing && values['shifts']! > 0,
+          pendingApprovalsCount: branch.pendingApprovalsCount,
+          lastSyncAt: freshness.lastSyncedAt,
+          freshness: freshness,
+        ),
+      );
+    }
+    final included = summaries
+        .where((b) => selectedId == null || selectedId == b.branchId)
+        .toList();
+    return OwnerPulseMetrics(
+      totalSalesToday: totals['sales'] ?? 0,
+      salesCountToday: totals['count'] ?? 0,
+      totalCollectionsToday: totals['collections'] ?? 0,
+      totalExpensesToday: totals['expenses'] ?? 0,
+      totalReceivables: totals['receivables'] ?? 0,
+      totalPayables: totals['payables'] ?? 0,
+      totalCashInDrawers: totals['cash'] ?? 0,
+      branchSummaries: summaries,
+      freshness: _aggregateFreshness(included),
+    );
+  }
+
+  DataFreshness _aggregateFreshness(List<BranchPulseSummary> branches) {
     final staleCount = branches.where((b) => b.isStale).length;
     final incompleteCount = branches.where((b) => b.isIncomplete).length;
     final ackDates = branches.map((b) => b.lastSyncAt).nonNulls.toList()
@@ -186,8 +246,6 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     DailyClosingSummary summary,
     CashShiftEntry? shift, {
     required int expectedDrawerCash,
-    OwnerCloudBranchFreshness? cloudBranch,
-    required bool cloudConfigured,
   }) async {
     final cashierId = shift?.userId;
     final cashier = cashierId == null
@@ -211,54 +269,36 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
               ))
             .getSingle();
 
-    final DataFreshness freshness;
-    final bool isOnline;
-    final bool isLocalOnly;
-    final DateTime? lastSyncAt;
-    if (cloudBranch != null) {
-      lastSyncAt = cloudBranch.lastAckAt;
-      isLocalOnly = false;
-      isOnline = true;
-      if (cloudBranch.lastAckAt == null || cloudBranch.lastSequence <= 0) {
-        freshness = DataFreshness.incomplete(lastSyncedAt: cloudBranch.lastAckAt);
-      } else if (cloudBranch.serverTime.difference(cloudBranch.lastAckAt!) >=
-          _staleThreshold) {
-        freshness = DataFreshness.stale(lastSyncedAt: cloudBranch.lastAckAt);
-      } else {
-        freshness = DataFreshness(
-          lastSyncedAt: cloudBranch.lastAckAt,
-          isOnline: true,
-          state: DataFreshnessState.live,
-        );
-      }
-    } else if (cloudConfigured) {
-      lastSyncAt = null;
-      isLocalOnly = false;
-      isOnline = false;
-      freshness = DataFreshness.offline();
-    } else {
-      lastSyncAt = null;
-      isLocalOnly = true;
-      isOnline = false;
-      freshness = const DataFreshness.local();
-    }
-
     return BranchPulseSummary(
       branchId: branch.id,
       branchName: branch.name,
       salesToday: summary.netSales.minorUnits,
+      collectionsToday: summary.netCollections.minorUnits,
+      expensesToday: summary.totalExpenses.minorUnits,
+      businessDate: summary.date,
+      cashVarianceToday: await settledVariance(
+        _db,
+        branch.merchantId,
+        branch.id,
+        summary.date,
+        branch.businessTimeZone,
+      ),
+      profitToday: supportedProfit(summary),
       salesCountToday: summary.salesCount,
       expectedDrawerCash: expectedDrawerCash,
       businessTimeZone: branch.businessTimeZone,
       activeCashierName: cashier?.name,
       hasActiveShift: shift != null,
-      pendingApprovalsCount:
-          cloudBranch?.pendingApprovalsCount ?? (pending.read(count) ?? 0),
-      lastSyncAt: lastSyncAt,
-      isOnline: isOnline,
-      isLocalOnly: isLocalOnly,
-      freshness: freshness,
+      pendingApprovalsCount: pending.read(count) ?? 0,
+      isOnline: false,
+      isLocalOnly: true,
+      freshness: const DataFreshness.local(),
     );
+  }
+
+  Stream<int> _remoteTicks() async* {
+    yield 0;
+    yield* Stream.periodic(const Duration(minutes: 1), (i) => i + 1);
   }
 
   @override
@@ -266,6 +306,12 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     String merchantId, {
     String? branchId,
   }) {
+    if (cloudClient != null && (usesOwnerDevice?.call() ?? true)) {
+      // A paired owner has no local sale writes to trigger a Drift refresh.
+      return _remoteTicks().asyncMap(
+        (_) => getPulseMetrics(merchantId, branchId: branchId),
+      );
+    }
     return _db
         .customSelect(
           'SELECT 1',
@@ -370,7 +416,12 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         );
     if (needsPin) {
       if (pin == null || pin.isEmpty) {
-        throw StateError('يتطلب هذا الإجراء إدخال رمز PIN المالك');
+        throw StateError(
+          l10n(
+            'يتطلب هذا الإجراء إدخال رمز PIN المالك',
+            'This action requires the owner PIN',
+          ),
+        );
       }
       // Failed PIN attempts must survive an unsuccessful decision transaction.
       final reviewer = await _staffAuth.verifyOverridePin(
@@ -379,7 +430,12 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         minimumRole: UserRole.owner,
       );
       if (reviewer?.id != session.userId) {
-        throw StateError('رمز PIN غير صحيح، تعذر إتمام الموافقة');
+        throw StateError(
+          l10n(
+            'رمز PIN غير صحيح، تعذر إتمام الموافقة',
+            'Incorrect PIN. Unable to complete approval',
+          ),
+        );
       }
     }
     await _recordDecision(
@@ -397,7 +453,14 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     required String reason,
   }) async {
     final note = reason.trim();
-    if (note.isEmpty) throw StateError('اذكر سبب رفض الطلب');
+    if (note.isEmpty) {
+      throw StateError(
+        l10n(
+          'اذكر سبب رفض الطلب',
+          'Provide a reason for rejecting the request',
+        ),
+      );
+    }
     final session = _ownerSession(merchantId);
     await _recordDecision(
       session,
@@ -409,10 +472,16 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
 
   StaffSession _ownerSession(String merchantId) {
     final session = _staffAuth.activeSession;
-    if (session == null ||
+    if (_staffAuth.isLocked ||
+        session == null ||
         session.merchantId != merchantId ||
         _staffAuth.activeUser?.role != UserRole.owner) {
-      throw StateError('يلزم تسجيل الدخول بحساب مالك الفرع');
+      throw StateError(
+        l10n(
+          'يلزم تسجيل الدخول بحساب مالك الفرع',
+          'You must sign in as the branch owner',
+        ),
+      );
     }
     return session;
   }
@@ -434,7 +503,14 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     final request = await (_db.select(
       _db.approvalRequests,
     )..where((row) => _pendingDecision(row, session, id))).getSingleOrNull();
-    if (request == null) throw StateError('الطلب غير متاح في هذا الفرع');
+    if (request == null) {
+      throw StateError(
+        l10n(
+          'الطلب غير متاح في هذا الفرع',
+          'Request is unavailable in this branch',
+        ),
+      );
+    }
     return request;
   }
 
@@ -466,7 +542,9 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
             ))
             .getSingleOrNull();
     if (scope == null || _staffAuth.activeSession != session) {
-      throw StateError('تغيّرت صلاحية جلسة المالك');
+      throw StateError(
+        l10n('تغيّرت صلاحية جلسة المالك', 'Owner session authority changed'),
+      );
     }
   }
 
@@ -489,19 +567,25 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     if (session == null ||
         session.merchantId != merchantId ||
         session.branchId != branchId) {
-      throw StateError('يلزم تسجيل الدخول بحساب الفرع لإنشاء طلب موافقة');
+      throw StateError(
+        l10n(
+          'يلزم تسجيل الدخول بحساب الفرع لإنشاء طلب موافقة',
+          'Sign in to a branch account to create an approval request',
+        ),
+      );
     }
-    final existing = await (_db.select(_db.approvalRequests)
-          ..where(
-            (row) =>
-                row.merchantId.equals(merchantId) &
-                row.branchId.equals(branchId) &
-                row.transactionId.equals(transactionId) &
-                row.payloadHash.equals(payloadHash) &
-                row.status.equals('pending'),
-          )
-          ..limit(1))
-        .getSingleOrNull();
+    final existing =
+        await (_db.select(_db.approvalRequests)
+              ..where(
+                (row) =>
+                    row.merchantId.equals(merchantId) &
+                    row.branchId.equals(branchId) &
+                    row.transactionId.equals(transactionId) &
+                    row.payloadHash.equals(payloadHash) &
+                    row.status.equals('pending'),
+              )
+              ..limit(1))
+            .getSingleOrNull();
     if (existing != null) {
       return (await _mapRowsToDecisions(merchantId, [existing])).single;
     }
@@ -527,7 +611,9 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     }
 
     final now = DateTime.now();
-    await _db.into(_db.approvalRequests).insertOnConflictUpdate(
+    await _db
+        .into(_db.approvalRequests)
+        .insertOnConflictUpdate(
           ApprovalRequestsCompanion.insert(
             id: id,
             merchantId: merchantId,
@@ -547,9 +633,9 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
             createdAt: Value(now),
           ),
         );
-    final row = await (_db.select(_db.approvalRequests)
-          ..where((r) => r.id.equals(id)))
-        .getSingle();
+    final row = await (_db.select(
+      _db.approvalRequests,
+    )..where((r) => r.id.equals(id))).getSingle();
     return (await _mapRowsToDecisions(merchantId, [row])).single;
   }
 
@@ -567,15 +653,25 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
       if (session == null ||
           session.merchantId != merchantId ||
           session.branchId != branchId) {
-        throw StateError('جلسة الفرع غير صالحة لاستهلاك الموافقة');
+        throw StateError(
+          l10n(
+            'جلسة الفرع غير صالحة لاستهلاك الموافقة',
+            'Branch session is invalid to consume approval',
+          ),
+        );
       }
-      final row = await (_db.select(_db.approvalRequests)
-            ..where((r) => r.id.equals(decisionId)))
-          .getSingleOrNull();
+      final row = await (_db.select(
+        _db.approvalRequests,
+      )..where((r) => r.id.equals(decisionId))).getSingleOrNull();
       if (row == null ||
           row.merchantId != merchantId ||
           row.branchId != branchId) {
-        throw StateError('طلب الموافقة غير متاح في هذا الفرع');
+        throw StateError(
+          l10n(
+            'طلب الموافقة غير متاح في هذا الفرع',
+            'Approval request is unavailable in this branch',
+          ),
+        );
       }
       final now = DateTime.now();
       if (row.expiresAt != null && !row.expiresAt!.isAfter(now)) {
@@ -587,12 +683,22 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         return true;
       }
       if (row.status != 'approved') {
-        throw StateError('طلب الموافقة غير معتمد أو تم استهلاكه بالفعل');
+        throw StateError(
+          l10n(
+            'طلب الموافقة غير معتمد أو تم استهلاكه بالفعل',
+            'Approval request is not approved or already consumed',
+          ),
+        );
       }
       if ((row.transactionId != null && row.transactionId != transactionId) ||
           (row.payloadHash != null && row.payloadHash != payloadHash) ||
           (row.policyVersion != null && row.policyVersion != policyVersion)) {
-        throw StateError('تغيّرت بيانات العملية أو السياسة بعد صدور الموافقة');
+        throw StateError(
+          l10n(
+            'تغيّرت بيانات العملية أو السياسة بعد صدور الموافقة',
+            'Operation data or policy changed after approval',
+          ),
+        );
       }
       final cloud = cloudClient;
       if (cloud != null && cloud.supportsOwnerDecisions) {
@@ -603,28 +709,35 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
           policyVersion: policyVersion,
         );
       }
-      final updated = await (_db.update(_db.approvalRequests)
-            ..where(
-              (r) =>
-                  r.id.equals(decisionId) &
-                  r.merchantId.equals(merchantId) &
-                  r.branchId.equals(branchId) &
-                  r.status.equals('approved'),
-            ))
-          .write(
-            ApprovalRequestsCompanion(
-              status: const Value('consumed'),
-              consumedAt: Value(now),
-              consumedTransactionId: Value(transactionId),
-            ),
-          );
+      final updated =
+          await (_db.update(_db.approvalRequests)..where(
+                (r) =>
+                    r.id.equals(decisionId) &
+                    r.merchantId.equals(merchantId) &
+                    r.branchId.equals(branchId) &
+                    r.status.equals('approved'),
+              ))
+              .write(
+                ApprovalRequestsCompanion(
+                  status: const Value('consumed'),
+                  consumedAt: Value(now),
+                  consumedTransactionId: Value(transactionId),
+                ),
+              );
       if (updated != 1) {
-        throw StateError('تم استهلاك هذه الموافقة بالفعل');
+        throw StateError(
+          l10n(
+            'تم استهلاك هذه الموافقة بالفعل',
+            'This approval has already been consumed',
+          ),
+        );
       }
       return false;
     });
     if (expired) {
-      throw StateError('انتهت صلاحية طلب الموافقة');
+      throw StateError(
+        l10n('انتهت صلاحية طلب الموافقة', 'Approval request has expired'),
+      );
     }
   }
 
@@ -638,18 +751,23 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
       await _verifyOwnerScope(session);
       final current = await _loadPendingDecision(session, original.id);
       if (original != current || _staffAuth.activeSession != session) {
-        throw StateError('تغيّر الطلب أو انتهت جلسة المالك');
+        throw StateError(
+          l10n(
+            'تغيّر الطلب أو انتهت جلسة المالك',
+            'Request changed or owner session ended',
+          ),
+        );
       }
       final now = DateTime.now();
       if (current.expiresAt != null && !current.expiresAt!.isAfter(now)) {
-        await (_db.update(_db.approvalRequests)
-              ..where((row) => _pendingDecision(row, session, original.id)))
-            .write(
-              ApprovalRequestsCompanion(
-                status: const Value('expired'),
-                resolvedAt: Value(now),
-              ),
-            );
+        await (_db.update(
+          _db.approvalRequests,
+        )..where((row) => _pendingDecision(row, session, original.id))).write(
+          ApprovalRequestsCompanion(
+            status: const Value('expired'),
+            resolvedAt: Value(now),
+          ),
+        );
         return true;
       }
       final cloud = cloudClient;
@@ -684,7 +802,14 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
               resolvedAt: Value(resolvedAt),
             ),
           );
-      if (written != 1) throw StateError('سبق البت في هذا الطلب');
+      if (written != 1) {
+        throw StateError(
+          l10n(
+            'سبق البت في هذا الطلب',
+            'This request has already been resolved',
+          ),
+        );
+      }
 
       if (cloud == null || !cloud.supportsOwnerDecisions) {
         await _syncRepo.enqueueEvent(
@@ -710,12 +835,16 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         );
       }
       if (_staffAuth.activeSession != session) {
-        throw StateError('تغيّرت صلاحية جلسة المالك');
+        throw StateError(
+          l10n('تغيّرت صلاحية جلسة المالك', 'Owner session authority changed'),
+        );
       }
       return false;
     });
     if (expired) {
-      throw StateError('انتهت صلاحية هذا الطلب');
+      throw StateError(
+        l10n('انتهت صلاحية هذا الطلب', 'This request has expired'),
+      );
     }
   }
 
@@ -756,9 +885,9 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
       return DecisionItem(
         id: r.id,
         branchId: r.branchId,
-        branchName: branchMap[r.branchId] ?? 'الفرع',
+        branchName: branchMap[r.branchId] ?? l10n('الفرع', 'Branch'),
         requesterId: r.requestedByUserId,
-        requesterName: userMap[r.requestedByUserId] ?? 'موظف',
+        requesterName: userMap[r.requestedByUserId] ?? l10n('موظف', 'Staff'),
         category: category,
         title: _buildDecisionTitle(category, r.targetEntityDescription),
         description: r.targetEntityDescription,
@@ -804,15 +933,15 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
   String _buildDecisionTitle(DecisionCategory cat, String desc) {
     switch (cat) {
       case DecisionCategory.discountOverride:
-        return 'طلب خصم إضافي';
+        return l10n('طلب خصم إضافي', 'Extra Discount Request');
       case DecisionCategory.creditLimitOverride:
-        return 'تجاوز حد الائتمان';
+        return l10n('تجاوز حد الائتمان', 'Credit Limit Override');
       case DecisionCategory.largeExpense:
-        return 'طلب صرف مصروف';
+        return l10n('طلب صرف مصروف', 'Expense Approval Request');
       case DecisionCategory.unusualReturn:
-        return 'مرتجع استثنائي';
+        return l10n('مرتجع استثنائي', 'Unusual Return');
       case DecisionCategory.shiftVariance:
-        return 'فرق إغلاق وردية';
+        return l10n('فرق إغلاق وردية', 'Shift Close Variance');
     }
   }
 }

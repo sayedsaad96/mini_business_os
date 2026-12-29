@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../domain/models/profit_loss_report.dart';
 import 'report_kpi_card.dart';
 
@@ -17,29 +19,24 @@ class ProfitLossView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
     final isNetProfitable = !report.netProfit.isNegative && !report.netProfit.isZero;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: PageContainer(
+        maxWidth: 1120,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           // 1. Profit Summary KPIs
-          GridView.count(
-            crossAxisCount: isDesktop ? 4 : 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: AppSpacing.md,
-            mainAxisSpacing: AppSpacing.md,
-            childAspectRatio: isDesktop ? 2.2 : 1.5,
+          ReportKpiGrid(
             children: [
               StaggeredEntrance(
                 index: 0,
                 child: ReportKpiCard(
-                  title: 'صافي إيراد المبيعات',
-                  value: report.netSalesRevenue.formatted,
-                  subtitle: 'بعد الخصومات والمرتجعات، دون الضريبة',
+                  title: context.tr('صافي إيراد المبيعات', 'Net Sales Revenue'),
+                  value: context.formatMoney(report.netSalesRevenue),
+                  subtitle: context.tr('بعد الخصومات والمرتجعات، دون الضريبة', 'After discounts & returns, excl. tax'),
                   icon: AppIcons.pointOfSale,
                   accentColor: semantic.textPrimary,
                 ),
@@ -47,11 +44,11 @@ class ProfitLossView extends StatelessWidget {
               StaggeredEntrance(
                 index: 1,
                 child: ReportKpiCard(
-                  title: 'تكلفة البضاعة المباعة (COGS)',
-                  value: report.costOfGoodsSold.formatted,
+                  title: context.tr('تكلفة البضاعة المباعة', 'Cost of Goods Sold'),
+                  value: context.formatMoney(report.costOfGoodsSold),
                   subtitle: report.hasEstimatedCosts
-                      ? 'تتضمن تقديرًا لقيود قديمة'
-                      : 'من تكلفة المخزون المسجّلة',
+                      ? context.tr('تتضمن تقديرًا لقيود قديمة', 'Includes estimates for legacy entries')
+                      : context.tr('من تكلفة المخزون المسجّلة', 'From recorded inventory cost'),
                   icon: AppIcons.cart,
                   accentColor: semantic.info,
                 ),
@@ -59,9 +56,12 @@ class ProfitLossView extends StatelessWidget {
               StaggeredEntrance(
                 index: 2,
                 child: ReportKpiCard(
-                  title: 'مجمل الربح الهامشي',
-                  value: report.grossProfit.formatted,
-                  subtitle: 'هامش: ${report.grossMarginPercent.toStringAsFixed(1)}%',
+                  title: context.tr('مجمل الربح الهامشي', 'Gross Profit'),
+                  value: context.formatMoney(report.grossProfit),
+                  subtitle: context.tr(
+                    'هامش: ${report.grossMarginPercent.toStringAsFixed(1)}%',
+                    'Margin: ${report.grossMarginPercent.toStringAsFixed(1)}%',
+                  ),
                   icon: AppIcons.profit,
                   accentColor: semantic.success,
                 ),
@@ -69,9 +69,12 @@ class ProfitLossView extends StatelessWidget {
               StaggeredEntrance(
                 index: 3,
                 child: ReportKpiCard(
-                  title: 'صافي الربح النهائي',
-                  value: report.netProfit.formatted,
-                  subtitle: 'هامش صافي: ${report.netMarginPercent.toStringAsFixed(1)}%',
+                  title: context.tr('صافي الربح النهائي', 'Net Profit'),
+                  value: context.formatMoney(report.netProfit),
+                  subtitle: context.tr(
+                    'هامش صافي: ${report.netMarginPercent.toStringAsFixed(1)}%',
+                    'Net margin: ${report.netMarginPercent.toStringAsFixed(1)}%',
+                  ),
                   icon: isNetProfitable ? AppIcons.sentimentHappy : AppIcons.sentimentSad,
                   accentColor: isNetProfitable ? semantic.success : semantic.danger,
                 ),
@@ -89,9 +92,9 @@ class ProfitLossView extends StatelessWidget {
                   children: [
                     Icon(AppIcons.sales, color: semantic.textPrimary, size: 20),
                     const SizedBox(width: AppSpacing.sm),
-                    const Text(
-                      'قائمة الدخل المبسطة (الأرباح والخسائر)',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    Text(
+                      context.tr('قائمة الدخل المبسطة (الأرباح والخسائر)', 'Simplified Income Statement (P&L)'),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                   ],
                 ),
@@ -99,31 +102,36 @@ class ProfitLossView extends StatelessWidget {
 
                 _buildWaterfallRow(
                   context,
-                  label: '(+) صافي إيراد المبيعات',
+                  label: context.tr('(+) صافي إيراد المبيعات', '(+) Net Sales Revenue'),
                   amount: report.netSalesRevenue,
                   isPositive: true,
                   isBold: true,
                 ),
-                Text('صافي ضريبة المبيعات ${report.netTax.formatted}'),
+                Text(
+                  context.tr(
+                    'صافي ضريبة المبيعات ${context.formatMoney(report.netTax)}',
+                    'Net sales tax ${context.formatMoney(report.netTax)}',
+                  ),
+                ),
                 const Divider(height: 16),
 
                 _buildWaterfallRow(
                   context,
-                  label: '(-) تكلفة البضاعة المباعة (سعر شراء السلع)',
+                  label: context.tr('(-) تكلفة البضاعة المباعة (سعر شراء السلع)', '(-) Cost of Goods Sold'),
                   amount: report.costOfGoodsSold,
                   isPositive: false,
                 ),
                 if (report.purchasePriceCostCredit.isPositive)
                   _buildWaterfallRow(
                     context,
-                    label: '(+) تخفيض تكلفة البضاعة المباعة',
+                    label: context.tr('(+) تخفيض تكلفة البضاعة المباعة', '(+) Cost of Goods Sold Reduction'),
                     amount: report.purchasePriceCostCredit,
                     isPositive: true,
                   ),
                 if (report.returnedPurchasePriceCostCredit.isPositive)
                   _buildWaterfallRow(
                     context,
-                    label: '(-) تسوية تخفيض التكلفة للبضاعة المرتجعة',
+                    label: context.tr('(-) تسوية تخفيض التكلفة للبضاعة المرتجعة', '(-) Returned Goods Cost Credit Adjustment'),
                     amount: report.returnedPurchasePriceCostCredit,
                     isPositive: false,
                   ),
@@ -131,7 +139,7 @@ class ProfitLossView extends StatelessWidget {
 
                 _buildWaterfallRow(
                   context,
-                  label: '(=) مجمل الربح (Gross Profit)',
+                  label: context.tr('(=) مجمل الربح', '(=) Gross Profit'),
                   amount: report.grossProfit,
                   isPositive: !report.grossProfit.isNegative,
                   isHighlighted: true,
@@ -141,7 +149,7 @@ class ProfitLossView extends StatelessWidget {
 
                 _buildWaterfallRow(
                   context,
-                  label: '(-) إجمالي المصروفات التشغيلية والنثرية',
+                  label: context.tr('(-) إجمالي المصروفات التشغيلية والنثرية', '(-) Total Operating Expenses'),
                   amount: report.operatingExpenses,
                   isPositive: false,
                 ),
@@ -170,7 +178,7 @@ class ProfitLossView extends StatelessWidget {
                           ),
                           const SizedBox(width: AppSpacing.sm),
                           Text(
-                            '(=) صافي الربح / الخسارة الفعلي',
+                            context.tr('(=) صافي الربح / الخسارة الفعلي', '(=) Actual Net Profit / Loss'),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
@@ -180,10 +188,11 @@ class ProfitLossView extends StatelessWidget {
                         ],
                       ),
                       Text(
-                        report.netProfit.formatted,
+                        context.formatMoney(report.netProfit),
                         style: TextStyle(
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
                           fontSize: 16,
+                          fontFeatures: AppTypography.tabularFigures,
                           color: isNetProfitable ? semantic.successOnContainer : semantic.dangerOnContainer,
                         ),
                       ),
@@ -194,6 +203,7 @@ class ProfitLossView extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -219,10 +229,11 @@ class ProfitLossView extends StatelessWidget {
           ),
         ),
         Text(
-          amount.formatted,
+          context.formatMoney(amount),
           style: TextStyle(
             fontSize: isHighlighted ? 14 : 13,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w800,
+            fontFeatures: AppTypography.tabularFigures,
             color: isHighlighted
                 ? (isPositive ? semantic.success : semantic.danger)
                 : semantic.textPrimary,

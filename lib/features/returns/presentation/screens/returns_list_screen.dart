@@ -1,8 +1,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -12,6 +12,7 @@ import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../../core/ui/status_pill.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
@@ -97,6 +98,7 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) {
+        final strings = ctx.l10n;
         return Container(
           height: MediaQuery.of(ctx).size.height * 0.7,
           padding: const EdgeInsets.all(20),
@@ -108,7 +110,10 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                 children: [
                   Expanded(
                     child: Text(
-                      'تفاصيل المرتجع #${record.returnNumber}',
+                      strings.tr(
+                        'تفاصيل المرتجع #${record.returnNumber}',
+                        'Return Details #${record.returnNumber}',
+                      ),
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
@@ -124,16 +129,25 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
               ),
               const SizedBox(height: 8),
               Text(
-                'التاريخ: ${DateFormat('yyyy/MM/dd - hh:mm a').format(record.createdAt)}',
+                strings.tr(
+                  'التاريخ: ${strings.formatDateTime(record.createdAt)}',
+                  'Date: ${strings.formatDateTime(record.createdAt)}',
+                ),
                 style: TextStyle(fontSize: 12, color: semantic.textSecondary),
               ),
               Text(
-                'الطرف: ${record.partyName ?? (record.returnType == ReturnType.saleReturn ? 'عميل نقدي' : 'مورد عام')}',
+                strings.tr(
+                  'الطرف: ${record.partyName ?? (record.returnType == ReturnType.saleReturn ? 'عميل نقدي' : 'مورد عام')}',
+                  'Party: ${record.partyName ?? (record.returnType == ReturnType.saleReturn ? 'Walk-in Customer' : 'General Supplier')}',
+                ),
                 style: TextStyle(fontSize: 12, color: semantic.textSecondary),
               ),
               if (record.sourceInvoiceNumber != null)
                 Text(
-                  'رقم الفاتورة الأصلية: ${record.sourceInvoiceNumber}',
+                  strings.tr(
+                    'رقم الفاتورة الأصلية: ${record.sourceInvoiceNumber}',
+                    'Original Invoice #: ${record.sourceInvoiceNumber}',
+                  ),
                   style: TextStyle(
                     fontSize: 12,
                     color: semantic.info,
@@ -144,13 +158,16 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    'ملاحظات / سبب الإرجاع: ${record.notes}',
+                    strings.tr(
+                      'ملاحظات / سبب الإرجاع: ${record.notes}',
+                      'Notes / Return Reason: ${record.notes}',
+                    ),
                     style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                   ),
                 ),
               const Divider(height: 24),
               Text(
-                'الأصناف المرتجعة:',
+                strings.tr('الأصناف المرتجعة:', 'Returned Items:'),
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
@@ -162,7 +179,10 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                 child: items.isEmpty
                     ? Center(
                         child: Text(
-                          'لا توجد تفاصيل أصناف',
+                          strings.tr(
+                            'لا توجد تفاصيل أصناف',
+                            'No item details available',
+                          ),
                           style: TextStyle(color: semantic.textSecondary),
                         ),
                       )
@@ -189,7 +209,7 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                                       ),
                                     ),
                                     Text(
-                                      '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
+                                      '${item.quantity.toDisplayString()} ${item.unitName} × ${strings.formatMoney(item.unitPrice)}',
                                       style: TextStyle(
                                         fontSize: 11,
                                         color: semantic.textSecondary,
@@ -198,7 +218,7 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                                     Container(
                                       margin: const EdgeInsets.only(top: 2),
                                       child: StatusPill(
-                                        label: isDamaged ? 'تالف / هالك' : 'صالح للبيع',
+                                        label: item.condition.localizedName(strings.isEnglish),
                                         tone: isDamaged ? AppTone.danger : AppTone.success,
                                       ),
                                     ),
@@ -218,13 +238,19 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                                           if (done == true && ctx.mounted) {
                                             showAppSnackBar(
                                               ctx,
-                                              'تم تسجيل تسوية تكلفة المرتجع',
+                                              strings.tr(
+                                                'تم تسجيل تسوية تكلفة المرتجع',
+                                                'Return cost reconciliation recorded',
+                                              ),
                                               type: AppSnackBarType.success,
                                             );
                                           }
                                         },
-                                        child: const Text(
-                                          'معاينة تسوية التكلفة',
+                                        child: Text(
+                                          strings.tr(
+                                            'معاينة تسوية التكلفة',
+                                            'Preview Cost Reconciliation',
+                                          ),
                                         ),
                                       ),
                                   ],
@@ -232,7 +258,7 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                item.totalAmount.formatted,
+                                strings.formatMoney(item.totalAmount),
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
@@ -249,7 +275,7 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'الإجمالي المسترد:',
+                    strings.tr('الإجمالي المسترد:', 'Total Refunded:'),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
@@ -257,7 +283,7 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                     ),
                   ),
                   Text(
-                    record.totalAmount.formatted,
+                    strings.formatMoney(record.totalAmount),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 18,
@@ -281,22 +307,32 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سجل المرتجعات والاستبدال'),
+        title: AppBarTitle(
+          icon: AppIcons.returns,
+          title: context.tr(
+            'سجل المرتجعات والاستبدال',
+            'Returns & Exchanges Log',
+          ),
+          tone: AppTone.danger,
+        ),
         actions: [
           IconButton(
             icon: const Icon(AppIcons.refresh),
-            tooltip: 'تحديث',
+            tooltip: context.tr('تحديث', 'Refresh'),
             onPressed: () => _fetchReturns(_selectedFilter),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(AppIcons.add),
-        label: const Text('مرتجع / استبدال جديد'),
+        label: Text(
+          context.tr('مرتجع / استبدال جديد', 'New Return / Exchange'),
+        ),
         onPressed: () {
           showModalBottomSheet(
             context: context,
             builder: (sheetCtx) {
+              final strings = sheetCtx.l10n;
               return SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
@@ -314,14 +350,20 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                           child: Icon(AppIcons.returns, color: infoAccent, size: 22),
                         ),
                         title: Text(
-                          'تسجيل مرتجع مبيعات أو مشتريات',
+                          strings.tr(
+                            'تسجيل مرتجع مبيعات أو مشتريات',
+                            'Record Sale or Purchase Return',
+                          ),
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: semantic.textPrimary,
                           ),
                         ),
                         subtitle: Text(
-                          'إرجاع كامل أو جزئي من فاتورة سابقة أو إرجاع مباشر',
+                          strings.tr(
+                            'إرجاع كامل أو جزئي من فاتورة سابقة أو إرجاع مباشر',
+                            'Full or partial return from an invoice or direct return',
+                          ),
                           style: TextStyle(color: semantic.textSecondary),
                         ),
                         onTap: () {
@@ -341,14 +383,20 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                           child: Icon(AppIcons.exchange, color: warningAccent, size: 22),
                         ),
                         title: Text(
-                          'تسجيل عملية استبدال أصناف',
+                          strings.tr(
+                            'تسجيل عملية استبدال أصناف',
+                            'Record Item Exchange',
+                          ),
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: semantic.textPrimary,
                           ),
                         ),
                         subtitle: Text(
-                          'استبدال صنف بآخر مع احتساب وتسوية الفارق المالي',
+                          strings.tr(
+                            'استبدال صنف بآخر مع احتساب وتسوية الفارق المالي',
+                            'Swap items and calculate and settle the difference',
+                          ),
                           style: TextStyle(color: semantic.textSecondary),
                         ),
                         onTap: () {
@@ -364,57 +412,66 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
           );
         },
       ),
-      body: Column(
-        children: [
-          _buildFilterBar(),
-          Expanded(
-            child: BlocBuilder<ReturnsListCubit, ReturnsListState>(
-              builder: (context, state) {
-                Widget content;
-                if (state.isLoading) {
-                  content = const KeyedSubtree(
-                    key: ValueKey('loading'),
-                    child: LoadingView(items: 6),
-                  );
-                } else if (state.errorMessage != null) {
-                  content = KeyedSubtree(
-                    key: const ValueKey('error'),
-                    child: ErrorStateView(
-                      message: state.errorMessage!,
-                      onRetry: () => _fetchReturns(_selectedFilter),
-                    ),
-                  );
-                } else if (state.returns.isEmpty) {
-                  content = const KeyedSubtree(
-                    key: ValueKey('empty'),
-                    child: EmptyStateView(
-                      icon: AppIcons.returns,
-                      title: 'لا توجد عمليات إرجاع أو استبدال مسجلة',
-                      hint: 'يمكنك تسجيل مرتجع جديد أو بدء استبدال من خلال الزر بالأسفل',
-                    ),
-                  );
-                } else {
-                  content = KeyedSubtree(
-                    key: const ValueKey('content'),
-                    child: ListView.separated(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      itemCount: state.returns.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) {
-                        final r = state.returns[index];
-                        return StaggeredEntrance(
-                          index: index,
-                          child: _buildReturnCard(context, r),
-                        );
-                      },
-                    ),
-                  );
-                }
-                return AppSwitcher(child: content);
-              },
+      body: PageContainer(
+        maxWidth: 1040,
+        child: Column(
+          children: [
+            _buildFilterBar(),
+            Expanded(
+              child: BlocBuilder<ReturnsListCubit, ReturnsListState>(
+                builder: (context, state) {
+                  Widget content;
+                  if (state.isLoading) {
+                    content = const KeyedSubtree(
+                      key: ValueKey('loading'),
+                      child: LoadingView(items: 6),
+                    );
+                  } else if (state.errorMessage != null) {
+                    content = KeyedSubtree(
+                      key: const ValueKey('error'),
+                      child: ErrorStateView(
+                        message: state.errorMessage!,
+                        onRetry: () => _fetchReturns(_selectedFilter),
+                      ),
+                    );
+                  } else if (state.returns.isEmpty) {
+                    content = KeyedSubtree(
+                      key: const ValueKey('empty'),
+                      child: EmptyStateView(
+                        icon: AppIcons.returns,
+                        title: context.tr(
+                          'لا توجد عمليات إرجاع أو استبدال مسجلة',
+                          'No returns or exchanges recorded',
+                        ),
+                        hint: context.tr(
+                          'يمكنك تسجيل مرتجع جديد أو بدء استبدال من خلال الزر بالأسفل',
+                          'Use the button below to record a return or start an exchange',
+                        ),
+                      ),
+                    );
+                  } else {
+                    content = KeyedSubtree(
+                      key: const ValueKey('content'),
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        itemCount: state.returns.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final r = state.returns[index];
+                          return StaggeredEntrance(
+                            index: index,
+                            child: _buildReturnCard(context, r),
+                          );
+                        },
+                      ),
+                    );
+                  }
+                  return AppSwitcher(child: content);
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -427,19 +484,19 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
         child: Row(
           children: [
             FilterChip(
-              label: const Text('الكل'),
+              label: Text(context.tr('الكل', 'All')),
               selected: _selectedFilter == null,
               onSelected: (_) => _onFilterChanged(null),
             ),
             const SizedBox(width: 8),
             FilterChip(
-              label: const Text('مرتجعات مبيعات'),
+              label: Text(context.tr('مرتجعات مبيعات', 'Sales Returns')),
               selected: _selectedFilter == ReturnType.saleReturn,
               onSelected: (_) => _onFilterChanged(ReturnType.saleReturn),
             ),
             const SizedBox(width: 8),
             FilterChip(
-              label: const Text('مرتجعات مشتريات'),
+              label: Text(context.tr('مرتجعات مشتريات', 'Purchase Returns')),
               selected: _selectedFilter == ReturnType.purchaseReturn,
               onSelected: (_) => _onFilterChanged(ReturnType.purchaseReturn),
             ),
@@ -453,20 +510,20 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
     final semantic = AppSemanticColors.of(context);
     final isSale = record.returnType == ReturnType.saleReturn;
     final isExchange = record.refundMethod == RefundMethod.exchange;
-    final dateStr = DateFormat('yyyy/MM/dd - hh:mm a').format(record.createdAt);
+    final dateStr = context.l10n.formatDateTime(record.createdAt);
 
     final AppTone badgeTone;
     final String badgeText;
 
     if (isExchange) {
       badgeTone = AppTone.warning;
-      badgeText = 'استبدال';
+      badgeText = context.tr('استبدال', 'Exchange');
     } else if (isSale) {
       badgeTone = AppTone.success;
-      badgeText = 'مرتجع مبيعات';
+      badgeText = ReturnType.saleReturn.localizedName(context.isEnglish);
     } else {
       badgeTone = AppTone.info;
-      badgeText = 'مرتجع مشتريات';
+      badgeText = ReturnType.purchaseReturn.localizedName(context.isEnglish);
     }
 
     return AppCard(
@@ -492,14 +549,16 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
                   StatusPill(
                     label: badgeText,
                     tone: badgeTone,
+                    showDot: true,
                   ),
                 ],
               ),
               Text(
-                record.totalAmount.formatted,
+                context.formatMoney(record.totalAmount),
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w800,
                   fontSize: 16,
+                  fontFeatures: AppTypography.tabularFigures,
                   color: semantic.success,
                 ),
               ),
@@ -511,7 +570,10 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
             children: [
               Expanded(
                 child: Text(
-                  'الطرف: ${record.partyName ?? (isSale ? 'عميل نقدي' : 'مورد عام')}',
+                  context.tr(
+                    'الطرف: ${record.partyName ?? (isSale ? 'عميل نقدي' : 'مورد عام')}',
+                    'Party: ${record.partyName ?? (isSale ? 'Walk-in Customer' : 'General Supplier')}',
+                  ),
                   style: TextStyle(fontSize: 13, color: semantic.textPrimary),
                 ),
               ),
@@ -524,14 +586,20 @@ class _ReturnsListScreenViewState extends State<_ReturnsListScreenView> {
           if (record.sourceInvoiceNumber != null) ...[
             const SizedBox(height: 4),
             Text(
-              'فاتورة أصلية: ${record.sourceInvoiceNumber}',
+              context.tr(
+                'فاتورة أصلية: ${record.sourceInvoiceNumber}',
+                'Original Invoice: ${record.sourceInvoiceNumber}',
+              ),
               style: TextStyle(fontSize: 12, color: semantic.info),
             ),
           ],
           if (record.notes != null && record.notes!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
-              'ملاحظات: ${record.notes}',
+              context.tr(
+                'ملاحظات: ${record.notes}',
+                'Notes: ${record.notes}',
+              ),
               style: TextStyle(fontSize: 12, color: semantic.textSecondary),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

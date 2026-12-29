@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:intl/intl.dart';
 
+import '../../../../app/app_strings.dart';
+import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
-
+import '../../../../core/design/design_tokens.dart';
 import '../../domain/models/backup_validation_result.dart';
 
 class BackupInspectDialog extends StatelessWidget {
@@ -20,38 +21,43 @@ class BackupInspectDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final manifest = validation.manifest;
-    final theme = Theme.of(context);
-    final dateFormatter = DateFormat('yyyy/MM/dd - hh:mm a');
+    final semantic = AppSemanticColors.of(context);
 
     return AlertDialog(
-      titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
-      contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
       title: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: theme.colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(8),
+              color: semantic.infoContainer,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
             ),
             child: Icon(
               AppIcons.search,
-              color: theme.colorScheme.onPrimaryContainer,
+              color: semantic.infoOnContainer,
               size: 24,
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Text(
-              'معاينة وفحص النسخة الاحتياطية',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              context.tr('معاينة وفحص النسخة الاحتياطية', 'Inspect Backup'),
+              style: TextStyle(
+                fontSize: 17.5,
+                fontWeight: FontWeight.bold,
+                color: semantic.textPrimary,
+              ),
             ),
           ),
         ],
       ),
-      content: SizedBox(
-        width: 520,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -62,82 +68,136 @@ class BackupInspectDialog extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
                     validation.errorMessage ??
-                        'هذه النسخة متاحة للمعاينة فقط ولا يمكن استعادتها.',
+                        context.tr(
+                          'هذه النسخة متاحة للمعاينة فقط ولا يمكن استعادتها.',
+                          'This backup is preview-only and cannot be restored.',
+                        ),
+                    style: TextStyle(color: semantic.textSecondary),
                   ),
                 ),
               if (manifest == null)
-                const Text('لا توجد بيانات وصفية متاحة لهذه النسخة.')
+                Text(
+                  context.tr(
+                    'لا توجد بيانات وصفية متاحة لهذه النسخة.',
+                    'No metadata available for this backup.',
+                  ),
+                  style: TextStyle(color: semantic.textSecondary),
+                )
               else ...[
                 // Business Info Card
-                Card(
-                  elevation: 0,
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.4,
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: semantic.innerTile,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: semantic.cardBorder),
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: theme.colorScheme.outlineVariant.withValues(
-                        alpha: 0.5,
-                      ),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(AppIcons.store, size: 18),
-                            const SizedBox(width: 8),
-                            Text(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            AppIcons.store,
+                            size: 18,
+                            color: semantic.textPrimary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
                               manifest.merchantName,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
+                                color: semantic.textPrimary,
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            const Icon(AppIcons.location, size: 16),
-                            const SizedBox(width: 8),
-                            Text(
-                              manifest.branchName ?? 'الفرع الرئيسي',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                            const Spacer(),
-                            Text(
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                AppIcons.location,
+                                size: 16,
+                                color: semantic.textSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  manifest.branchName ??
+                                      context.tr(
+                                        'الفرع الرئيسي',
+                                        'Main Branch',
+                                      ),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: semantic.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            context.tr(
                               'كود: ${manifest.merchantId}',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.outline,
-                              ),
+                              'Code: ${manifest.merchantId}',
                             ),
-                          ],
-                        ),
-                        const Divider(height: 16),
-                        Row(
-                          children: [
-                            const Icon(AppIcons.shifts, size: 16),
-                            const SizedBox(width: 8),
-                            Text(
-                              dateFormatter.format(
-                                manifest.createdAt.toLocal(),
-                              ),
-                              style: theme.textTheme.bodySmall,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: semantic.textSecondary,
                             ),
-                            const Spacer(),
-                            Text(
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 16),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                AppIcons.shifts,
+                                size: 16,
+                                color: semantic.textSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  context.l10n.formatDateTime(
+                                    manifest.createdAt.toLocal(),
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: semantic.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            context.tr(
                               'إصدار المخطط: ${manifest.schemaVersion}',
-                              style: theme.textTheme.labelSmall,
+                              'Schema v${manifest.schemaVersion}',
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: semantic.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -150,13 +210,13 @@ class BackupInspectDialog extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: validation.isChecksumValid
-                        ? Colors.green.shade50
-                        : Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(8),
+                        ? semantic.successContainer
+                        : semantic.dangerContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                     border: Border.all(
                       color: validation.isChecksumValid
-                          ? Colors.green.shade300
-                          : Colors.red.shade300,
+                          ? semantic.success
+                          : semantic.danger,
                     ),
                   ),
                   child: Row(
@@ -166,22 +226,28 @@ class BackupInspectDialog extends StatelessWidget {
                             ? AppIcons.roles
                             : AppIcons.blocked,
                         color: validation.isChecksumValid
-                            ? Colors.green.shade700
-                            : Colors.red.shade700,
+                            ? semantic.success
+                            : semantic.danger,
                         size: 20,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           validation.isChecksumValid
-                              ? 'البصمة الرقمية (SHA-256) سليمة وموثوقة'
-                              : 'تنبيه: البصمة الرقمية تالفة أو تم التلاعب بها!',
+                              ? context.tr(
+                                  'البصمة الرقمية سليمة وموثوقة',
+                                  'Checksum is valid and trusted',
+                                )
+                              : context.tr(
+                                  'تنبيه: البصمة الرقمية تالفة أو تم التلاعب بها!',
+                                  'Warning: Checksum is invalid or tampered with!',
+                                ),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: validation.isChecksumValid
-                                ? Colors.green.shade900
-                                : Colors.red.shade900,
+                                ? semantic.successOnContainer
+                                : semantic.dangerOnContainer,
                           ),
                         ),
                       ),
@@ -198,25 +264,28 @@ class BackupInspectDialog extends StatelessWidget {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.amber.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.amber.shade400),
+                      color: semantic.warningContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(color: semantic.warning),
                     ),
                     child: Row(
                       children: [
                         Icon(
                           AppIcons.warning,
-                          color: Colors.amber.shade900,
+                          color: semantic.warning,
                           size: 20,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'تنبيه: النسخة تتبع متجراً آخر (${manifest.merchantName})',
+                            context.tr(
+                              'تنبيه: النسخة تتبع متجراً آخر (${manifest.merchantName})',
+                              'Warning: This backup belongs to another store (${manifest.merchantName})',
+                            ),
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: Colors.amber.shade900,
+                              color: semantic.warningOnContainer,
                             ),
                           ),
                         ),
@@ -227,31 +296,39 @@ class BackupInspectDialog extends StatelessWidget {
                 const SizedBox(height: 14),
 
                 // Table Breakdown
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text(
-                      'محتويات البيانات',
+                    Text(
+                      context.tr('محتويات البيانات', 'Data Contents'),
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
+                        color: semantic.textPrimary,
                       ),
                     ),
-                    const Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
-                        vertical: 2,
+                        vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
+                        color: semantic.infoContainer,
+                        borderRadius: AppRadius.pill,
                       ),
                       child: Text(
-                        'إجمالي السجلات: ${manifest.totalEntities}',
+                        context.tr(
+                          'إجمالي السجلات: ${manifest.totalEntities}',
+                          'Total records: ${manifest.totalEntities}',
+                        ),
                         style: TextStyle(
                           fontSize: 12,
-                          color: theme.colorScheme.primary,
+                          color: semantic.infoOnContainer,
                           fontWeight: FontWeight.w600,
+                          fontFeatures: AppTypography.tabularFigures,
                         ),
                       ),
                     ),
@@ -264,42 +341,50 @@ class BackupInspectDialog extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     _buildEntityChip(
-                      'المنتجات',
+                      semantic,
+                      context.tr('المنتجات', 'Products'),
                       manifest.entityCounts['products'] ?? 0,
                       AppIcons.products,
                     ),
                     _buildEntityChip(
-                      'العملاء',
+                      semantic,
+                      context.tr('العملاء', 'Customers'),
                       manifest.entityCounts['customers'] ?? 0,
                       AppIcons.customers,
                     ),
                     _buildEntityChip(
-                      'الموردين',
+                      semantic,
+                      context.tr('الموردين', 'Suppliers'),
                       manifest.entityCounts['suppliers'] ?? 0,
                       AppIcons.purchases,
                     ),
                     _buildEntityChip(
-                      'المبيعات',
+                      semantic,
+                      context.tr('المبيعات', 'Sales'),
                       manifest.entityCounts['sales'] ?? 0,
                       AppIcons.pointOfSale,
                     ),
                     _buildEntityChip(
-                      'المشتريات',
+                      semantic,
+                      context.tr('المشتريات', 'Purchases'),
                       manifest.entityCounts['purchases'] ?? 0,
                       AppIcons.cart,
                     ),
                     _buildEntityChip(
-                      'المصروفات',
+                      semantic,
+                      context.tr('المصروفات', 'Expenses'),
                       manifest.entityCounts['expenses'] ?? 0,
                       AppIcons.sales,
                     ),
                     _buildEntityChip(
-                      'الحسابات',
+                      semantic,
+                      context.tr('الحسابات', 'Accounts'),
                       manifest.entityCounts['money_accounts'] ?? 0,
                       AppIcons.wallet,
                     ),
                     _buildEntityChip(
-                      'حركات المخزن',
+                      semantic,
+                      context.tr('حركات المخزن', 'Stock Movements'),
                       manifest.entityCounts['stock_movements'] ?? 0,
                       AppIcons.exchange,
                     ),
@@ -316,7 +401,7 @@ class BackupInspectDialog extends StatelessWidget {
             Navigator.of(context).pop();
             onCancel?.call();
           },
-          child: const Text('إلغاء'),
+          child: Text(context.l10n.cancel),
         ),
         FilledButton.icon(
           onPressed: validation.canRestore && validation.isMerchantMatch
@@ -326,28 +411,38 @@ class BackupInspectDialog extends StatelessWidget {
                 }
               : null,
           icon: const Icon(AppIcons.arrowForward, size: 18),
-          label: const Text('متابعة للاستعادة'),
+          label: Text(context.tr('متابعة للاستعادة', 'Proceed to Restore')),
         ),
       ],
     );
   }
 
-  Widget _buildEntityChip(String label, int count, IconData icon) {
+  Widget _buildEntityChip(
+    AppSemanticColors semantic,
+    String label,
+    int count,
+    IconData icon,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300),
+        color: semantic.innerTile,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: semantic.cardBorder),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: Colors.grey.shade700),
+          Icon(icon, size: 14, color: semantic.textSecondary),
           const SizedBox(width: 6),
           Text(
             '$label: $count',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              fontFeatures: AppTypography.tabularFigures,
+              color: semantic.textPrimary,
+            ),
           ),
         ],
       ),

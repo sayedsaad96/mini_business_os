@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
@@ -33,7 +34,12 @@ class SalePostingRequest {
     );
     final terms = await _terms(sale, items, taxQuote);
     if (taxQuote != null && !terms.amountsValid) {
-      throw StateError('إجمالي البيع أو ضريبته لا يطابق حساب البنود');
+      throw StateError(
+        l10n(
+          'إجمالي البيع أو ضريبته لا يطابق حساب البنود',
+          'Sale total or tax does not match line item calculations',
+        ),
+      );
     }
     final request = PostingRequest(
       transactionId: sale.id,
@@ -224,6 +230,7 @@ class SalePostingRequest {
         _money(item.costPriceSnapshot),
         _money(item.discountAmount),
         _money(item.totalPrice),
+        if (item.rollSelection != null) item.rollSelection!.toJson(),
         if (taxQuote != null) _taxFields(taxQuote.lines[index]),
       ],
     [

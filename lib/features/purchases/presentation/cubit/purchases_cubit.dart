@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/repositories/purchase_repository.dart';
 import 'purchases_state.dart';
 
@@ -38,7 +39,10 @@ class PurchasesCubit extends Cubit<PurchasesState> {
     } catch (e) {
       emit(state.copyWith(
         status: PurchasesStatus.error,
-        errorMessage: 'فشل تحميل سجل المشتريات: $e',
+        errorMessage: l10n(
+          'فشل تحميل سجل المشتريات: $e',
+          'Failed to load purchases log: $e',
+        ),
       ));
     }
   }
@@ -89,7 +93,10 @@ class PurchasesCubit extends Cubit<PurchasesState> {
     } catch (e) {
       emit(state.copyWith(
         status: PurchasesStatus.error,
-        errorMessage: 'فشل تحميل تفاصيل فاتورة الشراء: $e',
+        errorMessage: l10n(
+          'فشل تحميل تفاصيل فاتورة الشراء: $e',
+          'Failed to load purchase invoice details: $e',
+        ),
       ));
     }
   }

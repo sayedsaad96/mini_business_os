@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -13,6 +13,7 @@ import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../settings/domain/repositories/settings_repository.dart';
@@ -137,7 +138,11 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       ),
     );
     if (result == true && mounted) {
-      showAppSnackBar(context, 'تم حفظ الأقساط', type: AppSnackBarType.success);
+      showAppSnackBar(
+        context,
+        context.tr('تم حفظ الأقساط', 'Installments saved'),
+        type: AppSnackBarType.success,
+      );
       await _loadData();
     }
   }
@@ -160,6 +165,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     final txs = cubitState is PartiesLoaded
         ? cubitState.selectedPartyTransactions
         : const <PartyTransaction>[];
+    final isEnglish = context.isEnglish;
     try {
       var businessName = 'Mini Business OS';
       if (getIt.isRegistered<SettingsRepository>()) {
@@ -186,6 +192,9 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
         partyId: widget.partyId,
         currentBalance: balance,
         transactions: txs,
+        language: isEnglish
+            ? DocumentLanguage.english
+            : DocumentLanguage.arabic,
       );
       final result = await destination.deliver(
         name: 'statement-${widget.partyId}.pdf',
@@ -196,15 +205,24 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       showAppSnackBar(
         context,
         result == ExportResult.saved
-            ? 'تم حفظ كشف الحساب PDF بنجاح'
-            : 'تم تجهيز كشف الحساب للمشاركة',
+            ? context.tr(
+                'تم حفظ كشف الحساب PDF بنجاح',
+                'Statement PDF saved successfully',
+              )
+            : context.tr(
+                'تم تجهيز كشف الحساب للمشاركة',
+                'Statement PDF is ready to share',
+              ),
         type: AppSnackBarType.success,
       );
     } catch (e) {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        'تعذر تصدير كشف الحساب: $e',
+        context.tr(
+          'تعذر تصدير كشف الحساب: $e',
+          'Failed to export statement: $e',
+        ),
         type: AppSnackBarType.error,
       );
     }
@@ -212,6 +230,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
     final isCustomer = widget.partyType == PartyType.customer;
     final partyName = isCustomer
         ? (_customer?.name ?? '')
@@ -221,22 +240,30 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       value: _partiesCubit,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            isCustomer
-                ? 'كشف حساب عميل: $partyName'
-                : 'كشف حساب مورد: $partyName',
+          title: AppBarTitle(
+            icon: isCustomer ? AppIcons.person : AppIcons.store,
+            title: isCustomer
+                ? strings.tr(
+                    'كشف حساب عميل: $partyName',
+                    'Customer Statement: $partyName',
+                  )
+                : strings.tr(
+                    'كشف حساب مورد: $partyName',
+                    'Supplier Statement: $partyName',
+                  ),
+            tone: isCustomer ? AppTone.success : AppTone.warning,
           ),
           actions: [
             if (_customer != null || _supplier != null)
               IconButton(
                 key: const Key('party-export-statement-button'),
                 icon: const Icon(AppIcons.share),
-                tooltip: 'تصدير كشف الحساب PDF',
+                tooltip: strings.tr('تصدير كشف الحساب PDF', 'Export Statement PDF'),
                 onPressed: _exportStatementPdf,
               ),
             IconButton(
               icon: const Icon(AppIcons.refresh),
-              tooltip: 'تحديث كشف الحساب',
+              tooltip: strings.tr('تحديث كشف الحساب', 'Refresh Statement'),
               onPressed: _loadData,
             ),
           ],
@@ -245,26 +272,32 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
           child: _isLoading
               ? const LoadingView(items: 6, key: ValueKey('party-detail-loading'))
               : (_customer == null && _supplier == null)
-                  ? const KeyedSubtree(
-                      key: ValueKey('party-detail-missing'),
+                  ? KeyedSubtree(
+                      key: const ValueKey('party-detail-missing'),
                       child: EmptyStateView(
                         icon: AppIcons.person,
-                        title: 'الطرف غير متاح في هذا الفرع',
+                        title: strings.tr(
+                          'الطرف غير متاح في هذا الفرع',
+                          'Party is not available in this branch',
+                        ),
                       ),
                     )
                   : KeyedSubtree(
                       key: const ValueKey('party-detail-content'),
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            StaggeredEntrance(index: 0, child: _buildCommercialMemoryHeader(isCustomer)),
-                            const SizedBox(height: 24),
-                            _buildStatementOfAccountHeader(),
-                            const SizedBox(height: 12),
-                            StaggeredEntrance(index: 1, child: _buildTransactionList()),
-                          ],
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: PageContainer(
+                          maxWidth: 960,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              StaggeredEntrance(index: 0, child: _buildCommercialMemoryHeader(isCustomer)),
+                              const SizedBox(height: 24),
+                              _buildStatementOfAccountHeader(),
+                              const SizedBox(height: 12),
+                              StaggeredEntrance(index: 1, child: _buildTransactionList()),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -275,6 +308,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
 
   Widget _buildCommercialMemoryHeader(bool isCustomer) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     final balance = isCustomer
         ? _customer!.currentBalance
         : _supplier!.currentBalance;
@@ -289,24 +323,24 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     if (isCustomer) {
       if (balance.isPositive) {
         statusTone = AppTone.danger;
-        statusLabel = 'مستحق عليه للمحل (مدين)';
+        statusLabel = strings.tr('مستحق عليه للمحل (مدين)', 'Owes the store (Debit)');
       } else if (balance.isNegative) {
         statusTone = AppTone.success;
-        statusLabel = 'له رصيد مقدم (دائن)';
+        statusLabel = strings.tr('له رصيد مقدم (دائن)', 'Has advance credit (Credit)');
       } else {
         statusTone = AppTone.neutral;
-        statusLabel = 'الحساب خالص (صفر)';
+        statusLabel = strings.tr('الحساب خالص (صفر)', 'Account settled (Zero)');
       }
     } else {
       if (balance.isPositive) {
         statusTone = AppTone.warning;
-        statusLabel = 'مديونية مستحقة للمورد علينا';
+        statusLabel = strings.tr('مديونية مستحقة للمورد علينا', 'Payable owed to supplier');
       } else if (balance.isNegative) {
         statusTone = AppTone.success;
-        statusLabel = 'رصيد مقدم لنا عند المورد';
+        statusLabel = strings.tr('رصيد مقدم لنا عند المورد', 'Advance credit with supplier');
       } else {
         statusTone = AppTone.neutral;
-        statusLabel = 'الحساب خالص (صفر)';
+        statusLabel = strings.tr('الحساب خالص (صفر)', 'Account settled (Zero)');
       }
     }
 
@@ -350,7 +384,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                     if (contactPerson != null && contactPerson.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
-                        'مسؤول التواصل: $contactPerson',
+                        strings.tr('مسؤول التواصل: $contactPerson', 'Contact: $contactPerson'),
                         style: TextStyle(
                           fontSize: 13,
                           color: semantic.textSecondary,
@@ -424,7 +458,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      balance.formatArabic(),
+                      strings.formatMoney(balance),
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -441,7 +475,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
             Divider(color: semantic.gridDivider),
             const SizedBox(height: 8),
             Text(
-              'ملاحظات: $notes',
+              strings.tr('ملاحظات: $notes', 'Notes: $notes'),
               style: TextStyle(
                 fontSize: 12,
                 color: semantic.textSecondary,
@@ -459,8 +493,8 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
               ),
               label: Text(
                 isCustomer
-                    ? 'سجل تحصيل / قبض من العميل'
-                    : 'سجل سداد / دفع للمورد',
+                    ? strings.tr('سجل تحصيل / قبض من العميل', 'Record Customer Receipt')
+                    : strings.tr('سجل سداد / دفع للمورد', 'Record Supplier Payment'),
               ),
               style: FilledButton.styleFrom(
                 backgroundColor: isCustomer ? semantic.success : semantic.warning,
@@ -472,7 +506,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
             TextButton.icon(
               onPressed: _openScheduleDialog,
               icon: const Icon(AppIcons.calendar),
-              label: const Text('إعداد أقساط فاتورة'),
+              label: Text(strings.tr('إعداد أقساط فاتورة', 'Set Up Invoice Installments')),
             ),
         ],
       ),
@@ -481,6 +515,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
 
   Widget _buildStatementOfAccountHeader() {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     return Row(
       children: [
         Icon(
@@ -490,7 +525,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
         ),
         const SizedBox(width: 8),
         Text(
-          'كشف الحساب وسجل الحركات (Statement of Account)',
+          strings.tr('كشف الحساب وسجل الحركات', 'Statement of Account'),
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.bold,
@@ -502,6 +537,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
   }
 
   Widget _buildTransactionList() {
+    final strings = context.l10n;
     return BlocBuilder<PartiesCubit, PartiesState>(
       builder: (context, state) {
         if (state is! PartiesLoaded) {
@@ -510,14 +546,16 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
 
         final txs = state.selectedPartyTransactions;
         if (txs.isEmpty) {
-          return const EmptyStateView(
+          return EmptyStateView(
             icon: AppIcons.inbox,
-            title: 'لا توجد حركات مسجلة في كشف الحساب حتى الآن',
+            title: strings.tr(
+              'لا توجد حركات مسجلة في كشف الحساب حتى الآن',
+              'No transactions recorded in this statement yet',
+            ),
           );
         }
 
         final semantic = AppSemanticColors.of(context);
-        final df = DateFormat('yyyy/MM/dd - hh:mm a');
 
         return ListView.separated(
           shrinkWrap: true,
@@ -554,7 +592,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                         Row(
                           children: [
                             Text(
-                              tx.transactionType.arabicName,
+                              tx.transactionType.localizedName(strings.isEnglish),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
@@ -585,7 +623,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          df.format(tx.createdAt),
+                          strings.formatDateTime(tx.createdAt),
                           style: TextStyle(
                             fontSize: 11,
                             color: semantic.textSecondary,
@@ -608,7 +646,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        '${isCredit ? '-' : '+'}${tx.amount.formatArabic()}',
+                        '${isCredit ? '-' : '+'}${strings.formatMoney(tx.amount)}',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -616,7 +654,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                         ),
                       ),
                       Text(
-                        tx.direction.arabicName,
+                        tx.direction.localizedName(strings.isEnglish),
                         style: TextStyle(
                           fontSize: 11,
                           color: semantic.textSecondary,

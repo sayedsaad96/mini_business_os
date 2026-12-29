@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 
+import '../l10n/app_locale_state.dart';
+
 import '../quantity/stock_valuation.dart';
 import 'app_database.dart';
 import 'invoice_price_revision.dart';
@@ -485,5 +487,9 @@ BigInt soldPriceCreditForIssue({
   return total;
 }
 
-StateError _creditNeedsReview() =>
-    StateError('تعذّر مطابقة تخفيض تكلفة البضاعة المرتجعة مع تصحيح سعر الشراء');
+StateError _creditNeedsReview() => StateError(
+  l10n(
+    'تعذّر مطابقة تخفيض تكلفة البضاعة المرتجعة مع تصحيح سعر الشراء',
+    'Could not reconcile returned goods cost reduction with the purchase price correction',
+  ),
+);

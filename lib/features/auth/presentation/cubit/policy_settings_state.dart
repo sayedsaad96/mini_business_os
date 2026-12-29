@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+
 import '../../domain/models/policy_limit.dart';
 import '../../domain/models/user_role.dart';
 

@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/posting_accounts.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/expense.dart';
@@ -24,7 +25,12 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
   Future<void> recordExpense(Expense expense, {String? approvalId}) async {
     final sessionId = _authority.captureSession();
     if (!expense.amount.isPositive) {
-      throw ArgumentError('يجب أن يكون مبلغ المصروف أكبر من الصفر');
+      throw ArgumentError(
+        l10n(
+          'يجب أن يكون مبلغ المصروف أكبر من الصفر',
+          'Expense amount must be greater than zero',
+        ),
+      );
     }
     final hash = _expenseHash(expense);
     PostingRequest request([String? shiftId]) => PostingRequest(
@@ -154,7 +160,14 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
                   row.entityId.equals(request.transactionId),
             ))
             .getSingleOrNull();
-    if (audit == null) throw StateError('معرّف المصروف مرتبط بعملية سابقة');
+    if (audit == null) {
+      throw StateError(
+        l10n(
+          'معرّف المصروف مرتبط بعملية سابقة',
+          'Expense ID is already linked to a previous operation',
+        ),
+      );
+    }
     Object? details;
     try {
       details = jsonDecode(audit.detailsJson ?? 'null');
@@ -167,7 +180,12 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
         details['deviceId'] != posting.deviceId ||
         details['sessionId'] != posting.sessionId ||
         details['approvalId'] != request.approvalId) {
-      throw StateError('معرّف المصروف مرتبط بعملية مختلفة');
+      throw StateError(
+        l10n(
+          'معرّف المصروف مرتبط بعملية مختلفة',
+          'Expense ID is already linked to a different operation',
+        ),
+      );
     }
     return true;
   }

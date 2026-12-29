@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/money_account.dart';
@@ -82,9 +86,17 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سند قبض نقدية وتحصيل (قبضت)'),
+        title: AppBarTitle(
+          icon: AppIcons.moneyIn,
+          title: strings.tr(
+            'سند قبض نقدية وتحصيل (قبضت)',
+            'Cash Receipt Voucher (Collected)',
+          ),
+          tone: AppTone.success,
+        ),
       ),
       body: BlocConsumer<ReceiptVoucherCubit, ReceiptVoucherState>(
         listener: (context, state) {
@@ -94,7 +106,12 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
           if (state.isSuccess) {
             showAppSnackBar(
               context,
-              state.paymentMethod == 'cheque' ? 'تم تسجيل الشيك بحالة معلق' : 'تم تسجيل سند القبض بنجاح وتحديث الرصيد',
+              state.paymentMethod == 'cheque'
+                  ? strings.tr('تم تسجيل الشيك بحالة معلق', 'Cheque registered as pending')
+                  : strings.tr(
+                      'تم تسجيل سند القبض بنجاح وتحديث الرصيد',
+                      'Receipt voucher recorded and balance updated',
+                    ),
               type: AppSnackBarType.success,
             );
             context.pop(true);
@@ -102,6 +119,7 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
         },
         builder: (context, state) {
           final semantic = AppSemanticColors.of(context);
+          final currencySymbol = state.amount.currency.localizedSymbol(strings.isEnglish);
           if (state.isLoading) {
             return const LoadingView(items: 6);
           }
@@ -112,15 +130,16 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
           }
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Customer selection card
-                  Card(
-                    child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: PageContainer(
+              maxWidth: 800,
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Customer selection card
+                    AppCard(
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,9 +156,14 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                                 child: Icon(AppIcons.person, color: semantic.success, size: 20),
                               ),
                               const SizedBox(width: 8),
-                              const Text(
-                                'العميل المستلم منه (الطرف المدين)',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              Expanded(
+                                child: Text(
+                                  strings.tr(
+                                    'العميل المستلم منه (الطرف المدين)',
+                                    'Payer Customer (Debtor)',
+                                  ),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                ),
                               ),
                             ],
                           ),
@@ -147,9 +171,9 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                           DropdownButtonFormField<Customer>(
                             initialValue: state.selectedCustomer,
                             isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'اختر العميل',
-                              prefixIcon: Icon(AppIcons.customers),
+                            decoration: InputDecoration(
+                              labelText: strings.tr('اختر العميل', 'Select Customer'),
+                              prefixIcon: const Icon(AppIcons.customers),
                             ),
                             items: state.customers.map((c) {
                               return DropdownMenuItem<Customer>(
@@ -157,17 +181,32 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(c.name, overflow: TextOverflow.ellipsis),
-                                    Text(
+                                  Expanded(
+                                    child: Text(c.name, overflow: TextOverflow.ellipsis),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
                                       c.isDebtor
-                                          ? 'عليه: ${c.currentBalance.formatArabic()}'
-                                          : (c.isCreditor ? 'له: ${c.currentBalance.formatArabic()}' : 'خالص'),
+                                          ? strings.tr(
+                                              'عليه: ${strings.formatMoney(c.currentBalance)}',
+                                              'Owes: ${strings.formatMoney(c.currentBalance)}',
+                                            )
+                                          : (c.isCreditor
+                                              ? strings.tr(
+                                                  'له: ${strings.formatMoney(c.currentBalance)}',
+                                                  'Credit: ${strings.formatMoney(c.currentBalance)}',
+                                                )
+                                              : strings.tr('خالص', 'Settled')),
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 12,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: AppTypography.tabularFigures,
                                         color: c.isDebtor ? semantic.warning : semantic.success,
                                       ),
                                     ),
+                                  ),
                                   ],
                                 ),
                               );
@@ -178,7 +217,9 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                                 _amountController.text = c.currentBalance.majorUnits.toStringAsFixed(2);
                               }
                             },
-                            validator: (val) => val == null ? 'يرجى اختيار العميل' : null,
+                            validator: (val) => val == null
+                                ? strings.tr('يرجى اختيار العميل', 'Please select a customer')
+                                : null,
                           ),
                           if (state.selectedCustomer != null) ...[
                             const SizedBox(height: 12),
@@ -190,20 +231,35 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                                     : semantic.innerTile,
                                 borderRadius: BorderRadius.circular(AppRadius.sm),
                               ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 6,
                                 children: [
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'رصيد الحساب الحالي: ${state.selectedCustomer!.currentBalance.formatArabic()}',
-                                        style: const TextStyle(fontWeight: FontWeight.bold),
+                                        strings.tr(
+                                          'رصيد الحساب الحالي: ${strings.formatMoney(state.selectedCustomer!.currentBalance)}',
+                                          'Current Account Balance: ${strings.formatMoney(state.selectedCustomer!.currentBalance)}',
+                                        ),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: AppTypography.tabularFigures,
+                                        ),
                                       ),
                                       Text(
                                         state.selectedCustomer!.isDebtor
-                                            ? 'مستحق عليه ديون سابقة'
-                                            : 'لا توجد ديون مستحقة عليه',
+                                            ? strings.tr(
+                                                'مستحق عليه ديون سابقة',
+                                                'Has previous outstanding balance',
+                                              )
+                                            : strings.tr(
+                                                'لا توجد ديون مستحقة عليه',
+                                                'No outstanding balance due',
+                                              ),
                                         style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                                       ),
                                     ],
@@ -216,7 +272,7 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                                         context.read<ReceiptVoucherCubit>().setAmount(fullDebt);
                                       },
                                       icon: const Icon(AppIcons.doneAll, size: 16),
-                                      label: const Text('كامل المستحق'),
+                                      label: Text(strings.tr('كامل المستحق', 'Full Balance')),
                                       style: TextButton.styleFrom(foregroundColor: semantic.success),
                                     ),
                                 ],
@@ -226,14 +282,12 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                         ],
                       ),
                     ),
-                  ),
                   const SizedBox(height: 16),
 
                   // Payment details card
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
+                  AppCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -248,9 +302,14 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                                 child: Icon(AppIcons.wallet, color: semantic.success, size: 20),
                               ),
                               const SizedBox(width: 8),
-                              const Text(
-                                'تفاصيل التحصيل والمبلغ',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              Expanded(
+                                child: Text(
+                                  strings.tr(
+                                    'تفاصيل التحصيل والمبلغ',
+                                    'Collection & Amount Details',
+                                  ),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                ),
                               ),
                             ],
                           ),
@@ -260,9 +319,12 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                           TextFormField(
                             controller: _amountController,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(
-                              labelText: 'المبلغ المقبوض (ج.م) *',
-                              prefixIcon: Icon(AppIcons.price),
+                            decoration: InputDecoration(
+                              labelText: strings.tr(
+                                'المبلغ المقبوض ($currencySymbol) *',
+                                'Received Amount ($currencySymbol) *',
+                              ),
+                              prefixIcon: const Icon(AppIcons.price),
                             ),
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             onChanged: (val) {
@@ -271,7 +333,12 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                             },
                             validator: (val) {
                               final d = double.tryParse(val ?? '') ?? 0.0;
-                              if (d <= 0) return 'يرجى إدخال مبلغ صحيح أكبر من الصفر';
+                              if (d <= 0) {
+                                return strings.tr(
+                                  'يرجى إدخال مبلغ صحيح أكبر من الصفر',
+                                  'Please enter a valid amount greater than zero',
+                                );
+                              }
                               return null;
                             },
                           ),
@@ -282,32 +349,40 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                             key: ValueKey(state.paymentMethod == 'cheque'),
                             initialValue: state.selectedAccount,
                             isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'جهة استلام النقدية (الخزينة / الحساب) *',
-                              prefixIcon: Icon(AppIcons.treasury),
+                            decoration: InputDecoration(
+                              labelText: strings.tr(
+                                'جهة استلام النقدية (الخزينة / الحساب) *',
+                                'Receiving Account (Cash Drawer / Account) *',
+                              ),
+                              prefixIcon: const Icon(AppIcons.treasury),
                             ),
                             items: state.moneyAccounts.where((acc) => state.paymentMethod != 'cheque' || acc.type == MoneyAccountType.bank).map((acc) {
                               return DropdownMenuItem(
                                 value: acc,
-                                child: Text('${acc.name} (${acc.currentBalance.formatArabic()})'),
+                                child: Text('${acc.name} (${strings.formatMoney(acc.currentBalance)})'),
                               );
                             }).toList(),
                             onChanged: (acc) => context.read<ReceiptVoucherCubit>().selectAccount(acc),
-                            validator: (val) => val == null ? 'يرجى اختيار الخزينة' : null,
+                            validator: (val) => val == null
+                                ? strings.tr('يرجى اختيار الخزينة', 'Please select a receiving account')
+                                : null,
                           ),
                           const SizedBox(height: 16),
 
                           // Payment method chips
-                          Text('طريقة القبض / التحصيل:', style: TextStyle(fontSize: 13, color: semantic.textSecondary)),
+                          Text(
+                            strings.tr('طريقة القبض / التحصيل:', 'Collection Method:'),
+                            style: TextStyle(fontSize: 13, color: semantic.textSecondary),
+                          ),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
                             children: [
-                              _buildMethodChip(context, state, 'cash', 'كاش (نقدي)', AppIcons.moneyIn),
-                              _buildMethodChip(context, state, 'instapay', 'إنستاباي', AppIcons.bolt),
-                              _buildMethodChip(context, state, 'wallet', 'محفظة (فودافون كاش)', AppIcons.wallet),
-                              _buildMethodChip(context, state, 'bank_transfer', 'تحويل بنكي', AppIcons.treasury),
-                              _buildMethodChip(context, state, 'cheque', 'شيك', AppIcons.cheques),
+                              _buildMethodChip(context, state, 'cash', strings.tr('كاش (نقدي)', 'Cash'), AppIcons.moneyIn),
+                              _buildMethodChip(context, state, 'instapay', strings.tr('إنستاباي', 'InstaPay'), AppIcons.bolt),
+                              _buildMethodChip(context, state, 'wallet', strings.tr('محفظة (فودافون كاش)', 'E-Wallet (Vodafone Cash)'), AppIcons.wallet),
+                              _buildMethodChip(context, state, 'bank_transfer', strings.tr('تحويل بنكي', 'Bank Transfer'), AppIcons.treasury),
+                              _buildMethodChip(context, state, 'cheque', strings.tr('شيك', 'Cheque'), AppIcons.cheques),
                             ],
                           ),
                           const SizedBox(height: 16),
@@ -316,18 +391,28 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                           TextFormField(
                             controller: _refController,
                             decoration: InputDecoration(
-                              labelText: state.paymentMethod == 'cheque' ? 'رقم الشيك *' : 'رقم الإيصال / الحوالة / العملية (اختياري)',
+                              labelText: state.paymentMethod == 'cheque'
+                                  ? strings.tr('رقم الشيك *', 'Cheque Number *')
+                                  : strings.tr(
+                                      'رقم الإيصال / الحوالة / العملية (اختياري)',
+                                      'Receipt / Transfer / Reference # (Optional)',
+                                    ),
                               prefixIcon: const Icon(AppIcons.tag),
                             ),
                             onChanged: (val) => context.read<ReceiptVoucherCubit>().setReference(val.trim()),
-                            validator: (val) => state.paymentMethod == 'cheque' && (val == null || val.trim().isEmpty) ? 'يرجى إدخال رقم الشيك' : null,
+                            validator: (val) => state.paymentMethod == 'cheque' && (val == null || val.trim().isEmpty)
+                                ? strings.tr('يرجى إدخال رقم الشيك', 'Please enter the cheque number')
+                                : null,
                           ),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _notesController,
-                            decoration: const InputDecoration(
-                              labelText: 'ملاحظات وتفاصيل إضافية (اختياري)',
-                              prefixIcon: Icon(AppIcons.note),
+                            decoration: InputDecoration(
+                              labelText: strings.tr(
+                                'ملاحظات وتفاصيل إضافية (اختياري)',
+                                'Additional Notes & Details (Optional)',
+                              ),
+                              prefixIcon: const Icon(AppIcons.note),
                             ),
                             maxLines: 2,
                             onChanged: (val) => context.read<ReceiptVoucherCubit>().setNotes(val.trim()),
@@ -335,7 +420,6 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                         ],
                       ),
                     ),
-                  ),
                   const SizedBox(height: 24),
 
                   // Submit button
@@ -356,10 +440,14 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                     icon: state.isSubmitting
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(AppIcons.success),
-                    label: const Text('تسجيل سند القبض', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    label: Text(
+                      strings.tr('تسجيل سند القبض', 'Record Receipt Voucher'),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ],
               ),
+            ),
             ),
           );
         },

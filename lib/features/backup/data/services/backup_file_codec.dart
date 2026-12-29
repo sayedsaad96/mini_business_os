@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:pointycastle/export.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 
@@ -28,21 +29,28 @@ class BackupFileCodec {
     final manifest = package.manifest;
     final merchant = manifest.merchantId;
     final createdAt = manifest.createdAt.toUtc().toIso8601String();
+    final isEnglish = AppLocaleState.isEnglish;
     return Isolate.run(() {
       if (passphrase.runes.length < 12 || passphrase.trim().isEmpty) {
-        throw const FormatException(
-          'عبارة الاسترداد تحتاج إلى 12 حرفًا على الأقل.',
+        throw FormatException(
+          isEnglish
+              ? 'Passphrase must be at least 12 characters long.'
+              : 'عبارة الاسترداد تحتاج إلى 12 حرفًا على الأقل.',
         );
       }
       final cleartext = Uint8List.fromList(utf8.encode(package.serialize()));
       if (cleartext.length > _maxPayloadBytes) {
-        throw const FormatException('حجم النسخة يتجاوز الحد المدعوم للتشفير.');
+        throw FormatException(
+          isEnglish
+              ? 'Backup size exceeds the supported encryption limit.'
+              : 'حجم النسخة يتجاوز الحد المدعوم للتشفير.',
+        );
       }
       final random = Random.secure();
       final salt = _randomBytes(random, _saltSize);
       final nonce = _randomBytes(random, _nonceSize);
       final header = _header(id, merchant, createdAt, salt, nonce);
-      final password = _passwordBytes(passphrase);
+      final password = _passwordBytes(passphrase, isEnglish);
       try {
         final encrypted = _cipher(
           true,
@@ -70,21 +78,30 @@ class BackupFileCodec {
     final id = manifest.storageId!;
     final createdAt = json['createdAt'] as String;
     final merchant = manifest.merchantId;
+    final isEnglish = AppLocaleState.isEnglish;
     return Isolate.run(() {
-      final salt = _readFixedBytes(json['salt'], _saltSize);
-      final nonce = _readFixedBytes(json['nonce'], _nonceSize);
+      final salt = _readFixedBytes(json['salt'], _saltSize, isEnglish);
+      final nonce = _readFixedBytes(json['nonce'], _nonceSize, isEnglish);
       final encoded = json['ciphertext'];
       if (encoded is! String ||
           encoded.length > ((_maxPayloadBytes + _tagSize + 2) ~/ 3) * 4) {
-        throw const FormatException('حجم النسخة يتجاوز الحد المدعوم.');
+        throw FormatException(
+          isEnglish
+              ? 'Backup size exceeds the supported limit.'
+              : 'حجم النسخة يتجاوز الحد المدعوم.',
+        );
       }
       final encrypted = base64Decode(encoded);
       if (encrypted.length <= _tagSize ||
           encrypted.length > _maxPayloadBytes + _tagSize) {
-        throw const FormatException('محتوى النسخة المشفّرة غير صالح.');
+        throw FormatException(
+          isEnglish
+              ? 'Encrypted backup content is invalid.'
+              : 'محتوى النسخة المشفّرة غير صالح.',
+        );
       }
       final header = _header(id, merchant, createdAt, salt, nonce);
-      final password = _passwordBytes(passphrase);
+      final password = _passwordBytes(passphrase, isEnglish);
       Uint8List? cleartext;
       try {
         cleartext = _cipher(
@@ -99,7 +116,11 @@ class BackupFileCodec {
         );
         if (package.manifest.merchantId != merchant ||
             package.manifest.createdAt.toUtc() != manifest.createdAt) {
-          throw const FormatException('بيانات تعريف النسخة غير متطابقة.');
+          throw FormatException(
+            isEnglish
+                ? 'Backup metadata does not match.'
+                : 'بيانات تعريف النسخة غير متطابقة.',
+          );
         }
         return package;
       } finally {
@@ -123,7 +144,12 @@ class BackupFileCodec {
         merchant.length > 256 ||
         date == null ||
         !date.isUtc) {
-      throw const FormatException('تعريف النسخة المشفرة غير صالح.');
+      throw FormatException(
+        l10n(
+          'تعريف النسخة المشفرة غير صالح.',
+          'Encrypted backup header is invalid.',
+        ),
+      );
     }
     return BackupManifest(
       storageId: id,
@@ -187,9 +213,11 @@ class BackupFileCodec {
     }
   }
 
-  static Uint8List _passwordBytes(String passphrase) {
+  static Uint8List _passwordBytes(String passphrase, bool isEnglish) {
     if (passphrase.isEmpty || passphrase.length > 1024) {
-      throw const FormatException('عبارة الاسترداد غير صالحة.');
+      throw FormatException(
+        isEnglish ? 'Passphrase is invalid.' : 'عبارة الاسترداد غير صالحة.',
+      );
     }
     return Uint8List.fromList(utf8.encode(passphrase));
   }
@@ -197,13 +225,21 @@ class BackupFileCodec {
   static Uint8List _randomBytes(Random random, int length) =>
       Uint8List.fromList(List.generate(length, (_) => random.nextInt(256)));
 
-  static Uint8List _readFixedBytes(Object? value, int length) {
+  static Uint8List _readFixedBytes(Object? value, int length, bool isEnglish) {
     if (value is! String || value.length != ((length + 2) ~/ 3) * 4) {
-      throw const FormatException('تعريف النسخة المشفرة غير صالح.');
+      throw FormatException(
+        isEnglish
+            ? 'Encrypted backup header is invalid.'
+            : 'تعريف النسخة المشفرة غير صالح.',
+      );
     }
     final bytes = base64Decode(value);
     if (bytes.length != length) {
-      throw const FormatException('تعريف النسخة المشفرة غير صالح.');
+      throw FormatException(
+        isEnglish
+            ? 'Encrypted backup header is invalid.'
+            : 'تعريف النسخة المشفرة غير صالح.',
+      );
     }
     return bytes;
   }

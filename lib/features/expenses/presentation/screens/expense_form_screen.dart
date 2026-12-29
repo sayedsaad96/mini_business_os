@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
@@ -92,11 +96,18 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('تسجيل مصروف تشغيلي (صرفت)'),
+        title: AppBarTitle(
+          icon: AppIcons.expenses,
+          title: context.tr(
+            'تسجيل مصروف تشغيلي (صرفت)',
+            'Record Operating Expense (Spent)',
+          ),
+          tone: AppTone.danger,
+        ),
         actions: [
           IconButton(
             icon: const Icon(AppIcons.history),
-            tooltip: 'سجل المصروفات',
+            tooltip: context.tr('سجل المصروفات', 'Expenses Log'),
             onPressed: () => context.push('/expenses'),
           ),
         ],
@@ -109,7 +120,10 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
           if (state.isSuccess) {
             showAppSnackBar(
               context,
-              'تم تسجيل المصروف التشغيلي بنجاح وخصمه من الخزينة',
+              context.tr(
+                'تم تسجيل المصروف التشغيلي بنجاح وخصمه من الخزينة',
+                'Expense recorded and deducted from account',
+              ),
               type: AppSnackBarType.success,
             );
             context.pop(true);
@@ -122,19 +136,20 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
           }
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: IgnorePointer(
-              ignoring: state.isSubmitting,
-              child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Categories selection card
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: PageContainer(
+              maxWidth: 800,
+              child: IgnorePointer(
+                ignoring: state.isSubmitting,
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Categories selection card
+                      AppCard(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -149,9 +164,14 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                                 child: Icon(AppIcons.category, color: semantic.danger, size: 20),
                               ),
                               const SizedBox(width: 8),
-                              const Text(
-                                'بند ونوع المصروف *',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              Expanded(
+                                child: Text(
+                                  context.tr(
+                                    'بند ونوع المصروف *',
+                                    'Expense Category *',
+                                  ),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                ),
                               ),
                             ],
                           ),
@@ -166,7 +186,9 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                                   cat.icon,
                                   size: 16,
                                 ),
-                                label: Text(cat.nameArabic),
+                                label: Text(
+                                  cat.localizedName(context.isEnglish),
+                                ),
                                 selected: isSelected,
                                 onSelected: (selected) {
                                   if (selected) {
@@ -179,14 +201,12 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                         ],
                       ),
                     ),
-                  ),
                   const SizedBox(height: 16),
 
                   // Amount and Account details
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
+                  AppCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -201,9 +221,14 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                                 child: Icon(AppIcons.wallet, color: semantic.danger, size: 20),
                               ),
                               const SizedBox(width: 8),
-                              const Text(
-                                'المبلغ والخزينة المسحوب منها',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              Expanded(
+                                child: Text(
+                                  context.tr(
+                                    'المبلغ والخزينة المسحوب منها',
+                                    'Amount & Source Account',
+                                  ),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                ),
                               ),
                             ],
                           ),
@@ -213,18 +238,30 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                           TextFormField(
                             controller: _amountController,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(
-                              labelText: 'مبلغ المصروف (ج.م) *',
-                              prefixIcon: Icon(AppIcons.price),
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'مبلغ المصروف (ج.م) *',
+                                'Expense Amount (EGP) *',
+                              ),
+                              prefixIcon: const Icon(AppIcons.price),
                             ),
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: AppTypography.tabularFigures,
+                            ),
                             onChanged: (val) {
                               final d = double.tryParse(val) ?? 0.0;
                               context.read<ExpenseFormCubit>().setAmount(Money.fromMajor(d));
                             },
                             validator: (val) {
                               final d = double.tryParse(val ?? '') ?? 0.0;
-                              if (d <= 0) return 'يرجى إدخال مبلغ صحيح أكبر من الصفر';
+                              if (d <= 0) {
+                                return context.tr(
+                                  'يرجى إدخال مبلغ صحيح أكبر من الصفر',
+                                  'Please enter a valid amount greater than zero',
+                                );
+                              }
                               return null;
                             },
                           ),
@@ -234,44 +271,79 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                           DropdownButtonFormField<MoneyAccount>(
                             initialValue: state.selectedAccount,
                             isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'الخزينة المسحوب منها *',
-                              prefixIcon: Icon(AppIcons.treasury),
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'الخزينة المسحوب منها *',
+                                'Source Account *',
+                              ),
+                              prefixIcon: const Icon(AppIcons.treasury),
                             ),
                             items: state.moneyAccounts.map((acc) {
                               return DropdownMenuItem(
                                 value: acc,
-                                child: Text('${acc.name} (${acc.currentBalance.formatArabic()})'),
+                                child: Text(
+                                  '${acc.name} (${context.formatMoney(acc.currentBalance)})',
+                                ),
                               );
                             }).toList(),
                             onChanged: (acc) => context.read<ExpenseFormCubit>().selectAccount(acc),
-                            validator: (val) => val == null ? 'يرجى اختيار الخزينة' : null,
+                            validator: (val) => val == null
+                                ? context.tr(
+                                    'يرجى اختيار الخزينة',
+                                    'Please select an account',
+                                  )
+                                : null,
                           ),
                           const SizedBox(height: 16),
 
                           // Payment method chips
-                          Text('طريقة الصرف:', style: TextStyle(fontSize: 13, color: semantic.textSecondary)),
+                          Text(
+                            context.tr('طريقة الصرف:', 'Payment Method:'),
+                            style: TextStyle(fontSize: 13, color: semantic.textSecondary),
+                          ),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
                             children: [
-                              _buildMethodChip(context, state, 'cash', 'كاش من الدرج', AppIcons.moneyOut),
-                              _buildMethodChip(context, state, 'wallet', 'محفظة إلكترونية', AppIcons.wallet),
-                              _buildMethodChip(context, state, 'instapay', 'إنستاباي', AppIcons.bolt),
-                              _buildMethodChip(context, state, 'bank_transfer', 'تحويل بنكي', AppIcons.treasury),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'cash',
+                                context.tr('كاش من الدرج', 'Cash from Drawer'),
+                                AppIcons.moneyOut,
+                              ),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'wallet',
+                                context.tr('محفظة إلكترونية', 'E-Wallet'),
+                                AppIcons.wallet,
+                              ),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'instapay',
+                                context.tr('إنستاباي', 'InstaPay'),
+                                AppIcons.bolt,
+                              ),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'bank_transfer',
+                                context.tr('تحويل بنكي', 'Bank Transfer'),
+                                AppIcons.treasury,
+                              ),
                             ],
                           ),
                         ],
                       ),
                     ),
-                  ),
                   const SizedBox(height: 16),
 
                   // Recipient & documentation
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
+                  AppCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -286,36 +358,50 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                                 child: Icon(AppIcons.sales, color: semantic.danger, size: 20),
                               ),
                               const SizedBox(width: 8),
-                              const Text(
-                                'بيانات الإيصال والمستلم',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              Expanded(
+                                child: Text(
+                                  context.tr(
+                                    'بيانات الإيصال والمستلم',
+                                    'Receipt & Recipient Details',
+                                  ),
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _recipientController,
-                            decoration: const InputDecoration(
-                              labelText: 'اسم المستلم / المدفوع له (اختياري)',
-                              prefixIcon: Icon(AppIcons.person),
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'اسم المستلم / المدفوع له (اختياري)',
+                                'Recipient / Payee (optional)',
+                              ),
+                              prefixIcon: const Icon(AppIcons.person),
                             ),
                             onChanged: (val) => context.read<ExpenseFormCubit>().setRecipient(val),
                           ),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _receiptController,
-                            decoration: const InputDecoration(
-                              labelText: 'رقم الفاتورة أو وصل السداد (اختياري)',
-                              prefixIcon: Icon(AppIcons.tag),
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'رقم الفاتورة أو وصل السداد (اختياري)',
+                                'Receipt or Invoice Number (optional)',
+                              ),
+                              prefixIcon: const Icon(AppIcons.tag),
                             ),
                             onChanged: (val) => context.read<ExpenseFormCubit>().setReceiptNumber(val),
                           ),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _notesController,
-                            decoration: const InputDecoration(
-                              labelText: 'ملاحظات وتفاصيل إضافية (اختياري)',
-                              prefixIcon: Icon(AppIcons.note),
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'ملاحظات وتفاصيل إضافية (اختياري)',
+                                'Additional Notes (optional)',
+                              ),
+                              prefixIcon: const Icon(AppIcons.note),
                             ),
                             maxLines: 2,
                             onChanged: (val) => context.read<ExpenseFormCubit>().setNotes(val),
@@ -323,7 +409,6 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                         ],
                       ),
                     ),
-                  ),
                   const SizedBox(height: 24),
 
                   // Submit button
@@ -346,11 +431,15 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                     icon: state.isSubmitting
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(AppIcons.success),
-                    label: const Text('تسجيل المصروف', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    label: Text(
+                      context.tr('تسجيل المصروف', 'Record Expense'),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ],
               ),
               ),
+            ),
             ),
           );
         },

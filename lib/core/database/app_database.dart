@@ -49,6 +49,7 @@ import 'tables/document_counters_table.dart';
 import 'tables/posting_receipts_table.dart';
 import 'tables/posting_approvals_table.dart';
 import 'tables/invoice_revisions_table.dart';
+import 'tables/commercial_records_table.dart';
 
 part 'app_database.g.dart';
 
@@ -103,6 +104,7 @@ part 'app_database.g.dart';
     PaymentCheques,
     SyncPullCursors,
     SyncMeta,
+    CommercialRecords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -111,7 +113,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 37;
+  int get schemaVersion => 38;
 
   String? _backupPath;
   String? _databasePath;
@@ -150,7 +152,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 36 || to != 37) {
+          if (currentVersion != from || from < 1 || from > 37 || to != 38) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -370,6 +372,7 @@ class AppDatabase extends _$AppDatabase {
               await m.addColumn(products, products.isTaxable);
             }
           }
+          if (from < 38) await m.createTable(commercialRecords);
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -378,7 +381,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 37');
+          await customStatement('PRAGMA user_version = 38');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -649,6 +652,7 @@ class AppDatabase extends _$AppDatabase {
         'staff_policy_overrides',
       },
       if (version < 37) 'merchant_settings',
+      if (version < 38) 'commercial_records',
     };
     final names =
         rows.map((row) => row.read<String>('name')).toSet()

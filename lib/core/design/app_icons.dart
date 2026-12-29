@@ -57,6 +57,8 @@ class AppIcons {
   static const IconData login = Symbols.login_rounded;
   static const IconData logout = Symbols.logout_rounded;
   static const IconData scan = Symbols.barcode_scanner_rounded;
+  static const IconData menu = Symbols.menu_rounded;
+  static const IconData menuOpen = Symbols.menu_open_rounded;
 
   // Feedback & status
   static const IconData warning = Symbols.warning_rounded;

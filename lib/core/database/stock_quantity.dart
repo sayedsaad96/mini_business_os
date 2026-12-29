@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+import '../l10n/app_locale_state.dart';
+
 import '../quantity/quantity.dart';
 import '../quantity/stock_valuation.dart';
 import 'app_database.dart';
@@ -72,7 +74,12 @@ class StockQuantity {
       ..limit(1);
     if (branchId != null) query.where((lock) => lock.branchId.equals(branchId));
     if (await query.getSingleOrNull() != null) {
-      throw StateError('الصنف $productName مجمّد حتى ترحيل الجرد أو إلغائه');
+      throw StateError(
+        l10n(
+          'الصنف $productName مجمّد حتى ترحيل الجرد أو إلغائه',
+          'Item $productName is frozen until the stock count is posted or cancelled',
+        ),
+      );
     }
   }
 
@@ -106,7 +113,12 @@ class StockQuantity {
             .getSingleOrNull();
     final scale = unit.scale;
     if (level != null && level.quantityScale <= 0) {
-      throw StateError('مقياس وحدة المخزون غير متاح للصنف ${product.name}');
+      throw StateError(
+        l10n(
+          'مقياس وحدة المخزون غير متاح للصنف ${product.name}',
+          'Inventory unit scale is unavailable for item ${product.name}',
+        ),
+      );
     }
     final onHand = level == null
         ? Quantity.zero(scale: scale)
@@ -130,7 +142,12 @@ class StockQuantity {
                 product.branchId.equals(branchId),
           ))
           .getSingleOrNull() ??
-      (throw StateError('الصنف خارج كتالوج هذا الفرع أو يحتاج مراجعة'));
+      (throw StateError(
+        l10n(
+          'الصنف خارج كتالوج هذا الفرع أو يحتاج مراجعة',
+          'Item is outside this branch catalog or requires review',
+        ),
+      ));
 
   static Future<UnitEntry> requireUnit(
     AppDatabase db, {
@@ -146,7 +163,12 @@ class StockQuantity {
                 unit.scale.isBiggerThanValue(0),
           ))
           .getSingleOrNull() ??
-      (throw StateError('وحدة القياس خارج كتالوج هذا الفرع أو غير صالحة'));
+      (throw StateError(
+        l10n(
+          'وحدة القياس خارج كتالوج هذا الفرع أو غير صالحة',
+          'Unit of measure is outside this branch catalog or invalid',
+        ),
+      ));
 
   Quantity normalize(Quantity quantity, {int multiplier = 1}) =>
       quantity.rescaleExact(onHand.scale, multiplier: multiplier);
@@ -180,7 +202,10 @@ class StockQuantity {
       if (match != null) return;
     }
     throw StateError(
-      'وحدة البيع أو الشراء ومعاملها خارج تعريف الصنف في هذا الفرع',
+      l10n(
+        'وحدة البيع أو الشراء ومعاملها خارج تعريف الصنف في هذا الفرع',
+        'Sale/purchase unit and factor are outside the item definition in this branch',
+      ),
     );
   }
 
@@ -194,7 +219,12 @@ class StockQuantity {
     final onHandRaw = BigInt.from(onHand.rawValue);
     final issuedRaw = BigInt.from(quantity.rawValue);
     if (issuedRaw > onHandRaw) {
-      throw StateError('الكمية المتاحة غير كافية للصنف ${product.name}');
+      throw StateError(
+        l10n(
+          'الكمية المتاحة غير كافية للصنف ${product.name}',
+          'Insufficient available quantity for item ${product.name}',
+        ),
+      );
     }
     final value = carryingValue;
     final allocated = value == null
@@ -221,7 +251,10 @@ class StockQuantity {
         (nextValue.isNegative ||
             (nextQuantity == BigInt.zero && nextValue != BigInt.zero))) {
       throw StateError(
-        'قيمة حركة المخزون لا تتوافق مع الرصيد المتبقي للصنف ${product.name}',
+        l10n(
+          'قيمة حركة المخزون لا تتوافق مع الرصيد المتبقي للصنف ${product.name}',
+          'Stock movement value does not match the remaining balance for item ${product.name}',
+        ),
       );
     }
     return StockValueChange(
@@ -241,7 +274,12 @@ class StockQuantity {
     }
     final next = BigInt.from(onHand.rawValue) + BigInt.from(delta.rawValue);
     if (delta.isNegative && next.isNegative) {
-      throw StateError('الكمية المتاحة غير كافية للصنف ${product.name}');
+      throw StateError(
+        l10n(
+          'الكمية المتاحة غير كافية للصنف ${product.name}',
+          'Insufficient available quantity for item ${product.name}',
+        ),
+      );
     }
     if (next > (BigInt.one << 63) - BigInt.one) {
       throw RangeError('Stock quantity exceeds the signed integer range');

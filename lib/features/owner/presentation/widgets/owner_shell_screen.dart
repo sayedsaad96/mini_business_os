@@ -1,10 +1,17 @@
+import 'opportunities_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../app/app_strings.dart';
+import '../../../../app/locale_cubit.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/presentation/cubit/staff_auth_cubit.dart';
+import '../../../auth/presentation/dialogs/staff_switch_dialog.dart';
+import '../../../auth/presentation/widgets/active_staff_badge.dart';
 import '../cubit/decision_inbox_cubit.dart';
 import '../cubit/decision_inbox_state.dart';
 import '../cubit/owner_pulse_cubit.dart';
@@ -14,6 +21,8 @@ import 'data_freshness_badge.dart';
 import 'decision_inbox_view.dart';
 import 'owner_branches_view.dart';
 import 'owner_pulse_view.dart';
+import '../../../sync/domain/models/operator_control_models.dart';
+import '../../../sync/domain/services/operator_control_service.dart';
 
 class OwnerShellScreen extends StatelessWidget {
   final String? businessName;
@@ -44,6 +53,8 @@ class OwnerShellScreen extends StatelessWidget {
       return _OwnerShellView(
         businessName: businessName,
         initialTab: initialTab,
+        merchantId: merchantId,
+        decisionBranchId: decisionBranchId,
       );
     }
 
@@ -69,6 +80,8 @@ class OwnerShellScreen extends StatelessWidget {
       child: _OwnerShellView(
         businessName: businessName,
         initialTab: initialTab,
+        merchantId: merchantId,
+        decisionBranchId: decisionBranchId,
       ),
     );
   }
@@ -77,8 +90,15 @@ class OwnerShellScreen extends StatelessWidget {
 class _OwnerShellView extends StatefulWidget {
   final String? businessName;
   final int initialTab;
+  final String? merchantId;
+  final String? decisionBranchId;
 
-  const _OwnerShellView({this.businessName, this.initialTab = 0});
+  const _OwnerShellView({
+    this.businessName,
+    this.initialTab = 0,
+    this.merchantId,
+    this.decisionBranchId,
+  });
 
   @override
   State<_OwnerShellView> createState() => _OwnerShellViewState();
@@ -93,6 +113,11 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
     super.initState();
     _currentIndex = widget.initialTab;
     _fetchBusinessName();
+    if (getIt.isRegistered<OperatorControlService>()) {
+      getIt<OperatorControlService>().track(
+        TelemetryEventNames.ownerDashboardViewed,
+      );
+    }
   }
 
   Future<void> _fetchBusinessName() async {
@@ -110,140 +135,393 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
-    final isMobile = MediaQuery.of(context).size.width < 600;
+    final strings = context.l10n;
+    final width = MediaQuery.of(context).size.width;
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final isDesktop = width >= 800;
+    final isMobile = width < 600;
+    final isUltraNarrow = width < 380;
+    final showFullStaffBadge = width >= 960;
     final displayName =
         widget.businessName ?? _loadedBusinessName ?? 'Mini Business OS';
 
+    Widget languageToggle() => getIt.isRegistered<LocaleCubit>()
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Tooltip(
+              message: strings.languageToggleTooltip,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: const Key('owner-language-toggle-button'),
+                  borderRadius: AppRadius.pill,
+                  onTap: () => getIt<LocaleCubit>().toggle(),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isUltraNarrow ? 6 : 10,
+                      vertical: isUltraNarrow ? 4 : 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: semantic.cardBackground,
+                      borderRadius: AppRadius.pill,
+                      border: Border.all(color: semantic.cardBorder),
+                    ),
+                    child: Text(
+                      strings.languageToggleLabel,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: isUltraNarrow ? 11 : 12,
+                        color: semantic.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : const SizedBox.shrink();
+
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 12,
-        title: Text(
-          displayName,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          overflow: TextOverflow.ellipsis,
+        titleSpacing: isUltraNarrow ? 8 : 16,
+        title: Row(
+          children: [
+            if (!isUltraNarrow) ...[
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: semantic.successContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  AppIcons.owner,
+                  size: 18,
+                  color: semantic.success,
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Text(
+                displayName,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: isUltraNarrow ? 14 : 16,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
         actions: [
-          BlocBuilder<OwnerPulseCubit, OwnerPulseState>(
-            builder: (context, state) {
-              final freshness = state.metrics?.freshness;
-              if (freshness == null) return const SizedBox.shrink();
-              return Padding(
+          if (!isUltraNarrow)
+            BlocBuilder<OwnerPulseCubit, OwnerPulseState>(
+              builder: (context, state) {
+                final freshness = state.metrics?.freshness;
+                if (freshness == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 4,
+                  ),
+                  child: DataFreshnessBadge(
+                    freshness: freshness,
+                    isRefreshing: state.isRefreshing,
+                    onRefresh: () => context.read<OwnerPulseCubit>().refresh(),
+                  ),
+                );
+              },
+            ),
+          if (textScale <= 1.3) languageToggle(),
+          if (widget.merchantId != null &&
+              getIt.isRegistered<StaffAuthCubit>()) ...[
+            if (showFullStaffBadge)
+              Padding(
                 padding: const EdgeInsets.symmetric(
                   vertical: 8,
                   horizontal: 4,
                 ),
-                child: DataFreshnessBadge(
-                  freshness: freshness,
-                  isRefreshing: state.isRefreshing,
-                  onRefresh: () => context.read<OwnerPulseCubit>().refresh(),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 280),
+                  child: ActiveStaffBadge(
+                    merchantId: widget.merchantId!,
+                    branchId: widget.decisionBranchId,
+                  ),
                 ),
-              );
-            },
-          ),
+              )
+            else
+              IconButton(
+                key: const Key('owner-staff-switch-btn'),
+                tooltip: strings.switchUser,
+                visualDensity: isUltraNarrow ? VisualDensity.compact : null,
+                padding: isUltraNarrow ? const EdgeInsets.all(6) : null,
+                constraints: isUltraNarrow
+                    ? const BoxConstraints(minWidth: 34, minHeight: 34)
+                    : null,
+                icon: Icon(AppIcons.exchange, size: isUltraNarrow ? 18 : 22),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => BlocProvider.value(
+                    value: getIt<StaffAuthCubit>(),
+                    child: StaffSwitchDialog(
+                      merchantId: widget.merchantId!,
+                      branchId: widget.decisionBranchId,
+                    ),
+                  ),
+                ),
+              ),
+          ],
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+            padding: EdgeInsetsDirectional.only(
+              top: 8,
+              bottom: 8,
+              start: isUltraNarrow ? 2 : 4,
+              end: isUltraNarrow ? 6 : 12,
+            ),
             child: AppModeSwitcher(isOwnerMode: true, compact: isMobile),
           ),
         ],
       ),
-      body: isDesktop ? _buildDesktopLayout() : _buildMobileLayout(),
+      body: isDesktop
+          ? _buildDesktopLayout(showFreshness: isUltraNarrow)
+          : _buildMobileLayout(showFreshness: isUltraNarrow),
       bottomNavigationBar: isDesktop ? null : _buildBottomNavBar(semantic),
     );
   }
 
-  Widget _buildMobileLayout() {
-    return _buildCurrentView();
+  Widget _buildContextBar(BuildContext context, {required bool showFreshness}) {
+    final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
+    return BlocBuilder<OwnerPulseCubit, OwnerPulseState>(
+      builder: (context, state) {
+        final freshness = state.metrics?.freshness;
+        final selectedBranchId = state.selectedBranchId;
+        final showBadge = showFreshness && freshness != null;
+        if (!showBadge && selectedBranchId == null) {
+          return const SizedBox.shrink();
+        }
+        String? branchName;
+        if (selectedBranchId != null) {
+          for (final b in state.metrics?.branchSummaries ?? const []) {
+            if (b.branchId == selectedBranchId) {
+              branchName = b.branchName;
+              break;
+            }
+          }
+          branchName ??= selectedBranchId;
+        }
+        return Container(
+          key: const Key('owner-context-bar'),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm,
+          ),
+          decoration: BoxDecoration(
+            color: semantic.surfaceSubtle,
+            border: Border(bottom: BorderSide(color: semantic.gridDivider)),
+          ),
+          child: Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              if (showBadge)
+                DataFreshnessBadge(
+                  freshness: freshness,
+                  isRefreshing: state.isRefreshing,
+                  onRefresh: () => context.read<OwnerPulseCubit>().refresh(),
+                ),
+              if (selectedBranchId != null)
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      key: const Key('owner-active-branch-scope'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: semantic.infoContainer,
+                        borderRadius: AppRadius.pill,
+                        border: Border.all(
+                          color: semantic.info.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            AppIcons.branch,
+                            size: 14,
+                            color: semantic.infoOnContainer,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              strings.tr(
+                                'الفرع: $branchName',
+                                'Branch: $branchName',
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: semantic.infoOnContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('owner-clear-branch-scope'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                      ),
+                      onPressed: () =>
+                          context.read<OwnerPulseCubit>().selectBranch(null),
+                      child: Text(strings.tr('كل الفروع', 'All Branches')),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
-  Widget _buildDesktopLayout() {
+  Widget _buildMobileLayout({required bool showFreshness}) {
+    return Column(
+      children: [
+        _buildContextBar(context, showFreshness: showFreshness),
+        Expanded(child: _buildCurrentView()),
+      ],
+    );
+  }
+
+  Widget _buildDesktopLayout({required bool showFreshness}) {
+    final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     return Row(
       children: [
         BlocBuilder<DecisionInboxCubit, DecisionInboxState>(
           builder: (context, state) {
             final pendingCount = state.pendingDecisions.length;
 
-            return NavigationRail(
-              selectedIndex: _currentIndex,
-              onDestinationSelected: (index) {
-                setState(() {
-                  _currentIndex = index;
-                });
-              },
-              labelType: NavigationRailLabelType.all,
-              destinations: [
-                const NavigationRailDestination(
-                  icon: Icon(AppIcons.reports),
-                  selectedIcon: Icon(AppIcons.reports),
-                  label: Text('نبض المالك'),
-                ),
-                NavigationRailDestination(
-                  icon: Badge(
-                    isLabelVisible: pendingCount > 0,
-                    label: Text('$pendingCount'),
-                    child: const Icon(AppIcons.audit),
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 0),
+              child: NavigationRail(
+                backgroundColor: semantic.surfaceSubtle,
+                selectedIndex: _currentIndex,
+                onDestinationSelected: (index) {
+                  setState(() {
+                    _currentIndex = index;
+                  });
+                },
+                labelType: NavigationRailLabelType.all,
+                destinations: [
+                  NavigationRailDestination(
+                    icon: const Icon(AppIcons.reports),
+                    selectedIcon: const Icon(AppIcons.reports),
+                    label: Text(strings.tr('نبض المالك', 'Owner Pulse')),
                   ),
-                  selectedIcon: Badge(
-                    isLabelVisible: pendingCount > 0,
-                    label: Text('$pendingCount'),
-                    child: const Icon(AppIcons.audit),
+                  NavigationRailDestination(
+                    icon: Badge(
+                      isLabelVisible: pendingCount > 0,
+                      label: Text('$pendingCount'),
+                      child: const Icon(AppIcons.audit),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: pendingCount > 0,
+                      label: Text('$pendingCount'),
+                      child: const Icon(AppIcons.audit),
+                    ),
+                    label: Text(strings.decisionInboxTitle),
                   ),
-                  label: const Text('صندوق القرارات'),
-                ),
-                const NavigationRailDestination(
-                  icon: Icon(AppIcons.branch),
-                  selectedIcon: Icon(AppIcons.branch),
-                  label: Text('الفروع'),
-                ),
-              ],
+                  NavigationRailDestination(
+                    icon: const Icon(AppIcons.branch),
+                    selectedIcon: const Icon(AppIcons.branch),
+                    label: Text(strings.tr('الفروع', 'Branches')),
+                  ),
+                ],
+              ),
             );
           },
         ),
-        const VerticalDivider(thickness: 1, width: 1),
-        Expanded(child: _buildCurrentView()),
+        VerticalDivider(thickness: 1, width: 1, color: semantic.gridDivider),
+        Expanded(
+          child: Column(
+            children: [
+              _buildContextBar(context, showFreshness: showFreshness),
+              Expanded(child: _buildCurrentView()),
+            ],
+          ),
+        ),
       ],
     );
   }
 
   Widget _buildBottomNavBar(AppSemanticColors semantic) {
+    final strings = context.l10n;
     return BlocBuilder<DecisionInboxCubit, DecisionInboxState>(
       builder: (context, state) {
         final pendingCount = state.pendingDecisions.length;
 
-        return BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: (index) {
-            setState(() {
-              _currentIndex = index;
-            });
-          },
-          selectedItemColor: semantic.textPrimary,
-          unselectedItemColor: semantic.textSecondary,
-          items: [
-            const BottomNavigationBarItem(
-              icon: Icon(AppIcons.reports),
-              activeIcon: Icon(AppIcons.reports),
-              label: 'نبض المالك',
-            ),
-            BottomNavigationBarItem(
-              icon: Badge(
-                isLabelVisible: pendingCount > 0,
-                label: Text('$pendingCount'),
-                child: const Icon(AppIcons.audit),
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: semantic.cardBackground,
+            border: Border(top: BorderSide(color: semantic.gridDivider)),
+            boxShadow: AppShadows.subtle(Theme.of(context).brightness),
+          ),
+          child: BottomNavigationBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            currentIndex: _currentIndex,
+            onTap: (index) {
+              setState(() {
+                _currentIndex = index;
+              });
+            },
+            selectedItemColor: semantic.success,
+            unselectedItemColor: semantic.textSecondary,
+            items: [
+              BottomNavigationBarItem(
+                icon: const Icon(AppIcons.reports),
+                activeIcon: const Icon(AppIcons.reports),
+                label: strings.tr('نبض المالك', 'Owner Pulse'),
               ),
-              activeIcon: Badge(
-                isLabelVisible: pendingCount > 0,
-                label: Text('$pendingCount'),
-                child: const Icon(AppIcons.audit),
+              BottomNavigationBarItem(
+                icon: Badge(
+                  isLabelVisible: pendingCount > 0,
+                  label: Text('$pendingCount'),
+                  child: const Icon(AppIcons.audit),
+                ),
+                activeIcon: Badge(
+                  isLabelVisible: pendingCount > 0,
+                  label: Text('$pendingCount'),
+                  child: const Icon(AppIcons.audit),
+                ),
+                label: strings.decisionInboxTitle,
               ),
-              label: 'صندوق القرارات',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(AppIcons.branch),
-              activeIcon: Icon(AppIcons.branch),
-              label: 'الفروع',
-            ),
-          ],
+              BottomNavigationBarItem(
+                icon: const Icon(AppIcons.branch),
+                activeIcon: const Icon(AppIcons.branch),
+                label: strings.tr('الفروع', 'Branches'),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -253,6 +531,7 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
     switch (_currentIndex) {
       case 0:
         return OwnerPulseView(
+          tools: const OwnerTools(),
           onTapDecisions: () {
             setState(() {
               _currentIndex = 1;

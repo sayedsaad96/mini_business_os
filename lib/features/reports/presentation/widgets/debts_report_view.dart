@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../domain/models/debts_aging_report.dart';
 import 'report_kpi_card.dart';
@@ -47,23 +49,20 @@ class DebtsReportView extends StatelessWidget {
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: PageContainer(
+        maxWidth: 1120,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           // 1. Debts Summary KPIs
-          GridView.count(
-            crossAxisCount: isDesktop ? 3 : 1,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: AppSpacing.md,
-            mainAxisSpacing: AppSpacing.md,
-            childAspectRatio: isDesktop ? 2.5 : 2.0,
+          ReportKpiGrid(
+            desktopColumns: 3,
             children: [
               StaggeredEntrance(
                 index: 0,
                 child: ReportKpiCard(
-                  title: 'مستحقات على العملاء (لنا بالخارج)',
-                  value: report.totalCustomerReceivables.formatted,
+                  title: context.tr('مستحقات على العملاء', 'Customer Receivables'),
+                  value: context.formatMoney(report.totalCustomerReceivables),
                   icon: AppIcons.person,
                   accentColor: semantic.warning,
                 ),
@@ -71,8 +70,8 @@ class DebtsReportView extends StatelessWidget {
               StaggeredEntrance(
                 index: 1,
                 child: ReportKpiCard(
-                  title: 'التزامات للموردين (علينا للموردين)',
-                  value: report.totalSupplierPayables.formatted,
+                  title: context.tr('التزامات للموردين', 'Supplier Payables'),
+                  value: context.formatMoney(report.totalSupplierPayables),
                   icon: AppIcons.purchases,
                   accentColor: semantic.danger,
                 ),
@@ -80,11 +79,11 @@ class DebtsReportView extends StatelessWidget {
               StaggeredEntrance(
                 index: 2,
                 child: ReportKpiCard(
-                  title: 'صافي الرصيد النقدي للآجل',
-                  value: netDebtPosition.formatted,
+                  title: context.tr('صافي الرصيد للآجل', 'Net Credit Position'),
+                  value: context.formatMoney(netDebtPosition),
                   subtitle: netDebtPosition.isNegative
-                      ? 'التزامات الموردين تفوق مستحقات العملاء'
-                      : 'مستحقات العملاء تغطي التزامات الموردين',
+                      ? context.tr('التزامات الموردين تفوق مستحقات العملاء', 'Payables exceed receivables')
+                      : context.tr('مستحقات العملاء تغطي التزامات الموردين', 'Receivables cover payables'),
                   icon: AppIcons.treasury,
                   accentColor: netDebtPosition.isNegative ? semantic.danger : semantic.success,
                 ),
@@ -92,16 +91,16 @@ class DebtsReportView extends StatelessWidget {
               StaggeredEntrance(
                 index: 3,
                 child: ReportKpiCard(
-                  title: 'أرصدة دائنة للعملاء',
-                  value: report.customerCredits.formatted,
+                  title: context.tr('أرصدة دائنة للعملاء', 'Customer Credits'),
+                  value: context.formatMoney(report.customerCredits),
                   icon: AppIcons.wallet,
                 ),
               ),
               StaggeredEntrance(
                 index: 4,
                 child: ReportKpiCard(
-                  title: 'دفعات مقدّمة للموردين',
-                  value: report.supplierAdvances.formatted,
+                  title: context.tr('دفعات مقدّمة للموردين', 'Supplier Advances'),
+                  value: context.formatMoney(report.supplierAdvances),
                   icon: AppIcons.credit,
                 ),
               ),
@@ -118,9 +117,9 @@ class DebtsReportView extends StatelessWidget {
                   children: [
                     Icon(AppIcons.shifts, color: semantic.textPrimary, size: 20),
                     const SizedBox(width: AppSpacing.sm),
-                    const Text(
-                      'أعمار ديون العملاء (مخاطر التحصيل)',
-                      style: TextStyle(
+                    Text(
+                      context.tr('أعمار ديون العملاء (مخاطر التحصيل)', 'Customer Receivables Aging'),
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -133,8 +132,8 @@ class DebtsReportView extends StatelessWidget {
                     Expanded(
                       child: _buildAgingBucketCard(
                         context,
-                        title: '0 - 30 يوم',
-                        subtitle: 'مستحقة أو متأخرة',
+                        title: context.tr('0 - 30 يوم', '0 - 30 days'),
+                        subtitle: context.tr('مستحقة أو متأخرة', 'Due or overdue'),
                         amount: report.receivables0To30,
                         color: semantic.success,
                         backgroundColor: semantic.successContainer,
@@ -144,8 +143,8 @@ class DebtsReportView extends StatelessWidget {
                     Expanded(
                       child: _buildAgingBucketCard(
                         context,
-                        title: '31 - 60 يوم',
-                        subtitle: 'ديون متأخرة',
+                        title: context.tr('31 - 60 يوم', '31 - 60 days'),
+                        subtitle: context.tr('ديون متأخرة', 'Overdue'),
                         amount: report.receivables31To60,
                         color: semantic.warning,
                         backgroundColor: semantic.warningContainer,
@@ -155,8 +154,8 @@ class DebtsReportView extends StatelessWidget {
                     Expanded(
                       child: _buildAgingBucketCard(
                         context,
-                        title: '+60 يوم',
-                        subtitle: 'ديون متأخرة',
+                        title: context.tr('+60 يوم', '60+ days'),
+                        subtitle: context.tr('ديون متأخرة', 'Overdue'),
                         amount: report.receivables60Plus,
                         color: semantic.danger,
                         backgroundColor: semantic.dangerContainer,
@@ -165,10 +164,14 @@ class DebtsReportView extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-                _balanceLine(context, 'أقساط لم يحل موعدها', report.receivablesNotDue),
                 _balanceLine(
                   context,
-                  'ديون بلا موعد استحقاق مؤكد',
+                  context.tr('أقساط لم يحل موعدها', 'Not yet due installments'),
+                  report.receivablesNotDue,
+                ),
+                _balanceLine(
+                  context,
+                  context.tr('ديون بلا موعد استحقاق مؤكد', 'Debts without verified due date'),
                   report.receivablesWithoutVerifiedDueDate,
                 ),
               ],
@@ -192,6 +195,7 @@ class DebtsReportView extends StatelessWidget {
             _buildSupplierCreditorsCard(context),
           ],
         ],
+        ),
       ),
     );
   }
@@ -204,16 +208,23 @@ class DebtsReportView extends StatelessWidget {
         children: [
           Expanded(child: Text(label, style: TextStyle(color: semantic.textSecondary))),
           const SizedBox(width: AppSpacing.sm),
-          Text(amount.formatted, style: TextStyle(fontWeight: FontWeight.w600, color: semantic.textPrimary)),
+          Text(
+            context.formatMoney(amount),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontFeatures: AppTypography.tabularFigures,
+              color: semantic.textPrimary,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  String _contactAndActivity(DebtorPartyItem party) => [
-    party.phone ?? 'بدون هاتف',
+  String _contactAndActivity(BuildContext context, DebtorPartyItem party) => [
+    party.phone ?? context.tr('بدون هاتف', 'No phone'),
     if (party.daysSinceLastTransaction case final days? when days >= 0)
-      'آخر حركة منذ $days يوم',
+      context.tr('آخر حركة منذ $days يوم', 'Last activity $days days ago'),
   ].join(' • ');
 
   Widget _buildAgingBucketCard(
@@ -244,7 +255,7 @@ class DebtsReportView extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            amount.formatted,
+            context.formatMoney(amount),
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 14,
@@ -275,9 +286,9 @@ class DebtsReportView extends StatelessWidget {
             children: [
               Icon(AppIcons.customers, color: semantic.textPrimary, size: 20),
               const SizedBox(width: AppSpacing.sm),
-              const Text(
-                'أعلى العملاء مديونية',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              Text(
+                context.tr('أعلى العملاء مديونية', 'Top Debtor Customers'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
             ],
           ),
@@ -285,7 +296,7 @@ class DebtsReportView extends StatelessWidget {
           if (report.topDebtorCustomers.isEmpty)
             EmptyStateView(
               icon: AppIcons.customers,
-              title: 'لا توجد ديون مستحقة على العملاء',
+              title: context.tr('لا توجد ديون مستحقة على العملاء', 'No outstanding customer receivables'),
             )
           else
             ListView.separated(
@@ -318,11 +329,11 @@ class DebtsReportView extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                       subtitle: Text(
-                        _contactAndActivity(customer),
+                        _contactAndActivity(context, customer),
                         style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                       ),
                       trailing: Text(
-                        customer.balance.formatted,
+                        context.formatMoney(customer.balance),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
@@ -341,7 +352,7 @@ class DebtsReportView extends StatelessWidget {
                               TextButton.icon(
                                 onPressed: () => onCollectCustomer!(customer),
                                 icon: const Icon(AppIcons.moneyIn, size: 16),
-                                label: const Text('تحصيل'),
+                                label: Text(context.tr('تحصيل', 'Collect')),
                               ),
                             if (canExportStatement &&
                                 onShareCustomerStatement != null)
@@ -349,7 +360,7 @@ class DebtsReportView extends StatelessWidget {
                                 onPressed: () =>
                                     onShareCustomerStatement!(customer),
                                 icon: const Icon(AppIcons.share, size: 16),
-                                label: const Text('كشف PDF'),
+                                label: Text(context.tr('كشف PDF', 'PDF Statement')),
                               ),
                           ],
                         ),
@@ -373,9 +384,9 @@ class DebtsReportView extends StatelessWidget {
             children: [
               Icon(AppIcons.inventory, color: semantic.textPrimary, size: 20),
               const SizedBox(width: AppSpacing.sm),
-              const Text(
-                'أعلى مستحقات الموردين',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              Text(
+                context.tr('أعلى مستحقات الموردين', 'Top Creditor Suppliers'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
             ],
           ),
@@ -383,7 +394,7 @@ class DebtsReportView extends StatelessWidget {
           if (report.topCreditorSuppliers.isEmpty)
             EmptyStateView(
               icon: AppIcons.suppliers,
-              title: 'لا توجد مستحقات مسجلة للموردين',
+              title: context.tr('لا توجد مستحقات مسجلة للموردين', 'No outstanding supplier payables'),
             )
           else
             ListView.separated(
@@ -416,11 +427,11 @@ class DebtsReportView extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                       subtitle: Text(
-                        _contactAndActivity(supplier),
+                        _contactAndActivity(context, supplier),
                         style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                       ),
                       trailing: Text(
-                        supplier.balance.formatted,
+                        context.formatMoney(supplier.balance),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
@@ -439,7 +450,7 @@ class DebtsReportView extends StatelessWidget {
                               TextButton.icon(
                                 onPressed: () => onPaySupplier!(supplier),
                                 icon: const Icon(AppIcons.moneyOut, size: 16),
-                                label: const Text('سداد'),
+                                label: Text(context.tr('سداد', 'Pay')),
                               ),
                             if (canExportStatement &&
                                 onShareSupplierStatement != null)
@@ -447,7 +458,7 @@ class DebtsReportView extends StatelessWidget {
                                 onPressed: () =>
                                     onShareSupplierStatement!(supplier),
                                 icon: const Icon(AppIcons.share, size: 16),
-                                label: const Text('كشف PDF'),
+                                label: Text(context.tr('كشف PDF', 'PDF Statement')),
                               ),
                           ],
                         ),

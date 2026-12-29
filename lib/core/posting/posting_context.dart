@@ -17,6 +17,53 @@ const purchasePriceCreditAction = 'purchase.price.credit';
 const historicalReturnPriceCreditAction = 'sale.return.historical_cost_credit';
 const branchBusinessTimeChangeAction = 'branch.business_time.change';
 
+/// Moving funds between two internal accounts of one branch. Posted through
+/// the gateway like every other financial operation so the licence, restore
+/// and session gates apply and exactly one sync event is produced.
+const moneyTransferAction = 'money.transfer';
+
+/// A customer payment collected against invoices or as an advance.
+const customerReceiptAction = 'customer.receipt';
+
+/// A payment made to a supplier against payables or as an advance.
+const supplierPaymentAction = 'supplier.payment';
+
+/// Any other party ledger entry: opening balances, debit and credit notes.
+const partyTransactionAction = 'party.transaction';
+
+/// Creating a money account with a non-zero opening balance.
+const moneyAccountOpenAction = 'money.account.open';
+
+/// Cheque lifecycle postings. The party type is part of the action so the
+/// role matrix grants each one with the matching receipt or disbursement
+/// right; a cheque therefore never widens who may collect or pay.
+const chequePostingVerbs = ['register', 'clearance', 'reversal', 'cancel'];
+
+String chequePostingAction(String verb, {required bool customer}) =>
+    'cheque.$verb.${customer ? 'customer' : 'supplier'}';
+
+bool isChequePostingAction(String action) {
+  final parts = action.split('.');
+  return parts.length == 3 &&
+      parts[0] == 'cheque' &&
+      chequePostingVerbs.contains(parts[1]) &&
+      (parts[2] == 'customer' || parts[2] == 'supplier');
+}
+
+/// A manual stock adjustment or damage report: it changes the branch
+/// inventory quantity and carrying value outside a sale or purchase.
+const stockMovementAction = 'stock.movement';
+
+/// Operations that post without an approval flow of their own.
+const unapprovedPostingActions = [
+  moneyTransferAction,
+  customerReceiptAction,
+  supplierPaymentAction,
+  partyTransactionAction,
+  moneyAccountOpenAction,
+  stockMovementAction,
+];
+
 bool isInvoicePriceCreditAction(String action) =>
     action == salePriceCreditAction || action == purchasePriceCreditAction;
 
@@ -101,7 +148,11 @@ class PostingApprovalTerms {
 }
 
 class ShiftCloseApprovalTerms extends PostingApprovalTerms {
-  const ShiftCloseApprovalTerms({required super.documentRevision, required super.amountMinor, required super.currency});
+  const ShiftCloseApprovalTerms({
+    required super.documentRevision,
+    required super.amountMinor,
+    required super.currency,
+  });
 }
 
 class ExpenseApprovalTerms extends PostingApprovalTerms {

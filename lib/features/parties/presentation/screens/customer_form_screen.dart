@@ -3,11 +3,17 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/money/money_input.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/party_transaction.dart';
@@ -79,20 +85,25 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_merchantId == null || _branchId == null) {
-      showAppSnackBar(context, 'يرجى تفعيل الفرع أولاً', type: AppSnackBarType.warning);
+      showAppSnackBar(
+        context,
+        context.tr('يرجى تفعيل الفرع أولاً', 'Please activate the branch first'),
+        type: AppSnackBarType.warning,
+      );
       return;
     }
     setState(() => _isSaving = true);
 
     try {
-      final creditVal = double.tryParse(_creditLimitController.text.trim());
-      final creditLimit = creditVal != null && creditVal > 0
-          ? Money.fromMajor(creditVal)
-          : null;
+      final creditLimit = parseOptionalNonNegativeMoney(
+        _creditLimitController.text,
+      );
 
-      final openVal = double.tryParse(_openingBalanceController.text.trim());
-      final openingBalance = openVal != null && openVal > 0
-          ? Money.fromMajor(openVal)
+      final parsedOpening = parseOptionalNonNegativeMoney(
+        _openingBalanceController.text,
+      );
+      final openingBalance = parsedOpening != null && parsedOpening.isPositive
+          ? parsedOpening
           : null;
 
       final custId = widget.customerToEdit?.id ?? const Uuid().v4();
@@ -123,12 +134,20 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
       );
 
       if (mounted) {
-        showAppSnackBar(context, 'تم حفظ بيانات العميل بنجاح', type: AppSnackBarType.success);
+        showAppSnackBar(
+          context,
+          context.tr('تم حفظ بيانات العميل بنجاح', 'Customer saved successfully'),
+          type: AppSnackBarType.success,
+        );
         context.pop();
       }
     } catch (e) {
       if (mounted) {
-        showAppSnackBar(context, 'حدث خطأ أثناء الحفظ: $e', type: AppSnackBarType.error);
+        showAppSnackBar(
+          context,
+          context.tr('حدث خطأ أثناء الحفظ: $e', 'An error occurred while saving: $e'),
+          type: AppSnackBarType.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -138,32 +157,49 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
+    final currencySymbol = Money.zero().currency.localizedSymbol(strings.isEnglish);
     return BlocProvider.value(
       value: _partiesCubit,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.customerToEdit == null ? 'إضافة عميل جديد' : 'تعديل بيانات العميل'),
+          title: AppBarTitle(
+            icon: AppIcons.person,
+            title: widget.customerToEdit == null
+                ? strings.tr('إضافة عميل جديد', 'Add New Customer')
+                : strings.tr('تعديل بيانات العميل', 'Edit Customer'),
+            tone: AppTone.warning,
+          ),
         ),
         body: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 750),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildSectionTitle('1. البيانات الأساسية للعميل'),
+          padding: const EdgeInsets.all(20),
+          child: PageContainer(
+            maxWidth: 800,
+            child: Form(
+              key: _formKey,
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                      _buildSectionTitle(strings.tr('1. البيانات الأساسية للعميل', '1. Basic Customer Details')),
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _nameController,
-                        decoration: const InputDecoration(
-                          labelText: 'اسم العميل / الأتيليه / المشغل (مطلوب) *',
-                          hintText: 'مثال: مشغل الفردوس أو أحمد عبد الله',
-                          prefixIcon: Icon(AppIcons.person),
+                        decoration: InputDecoration(
+                          labelText: strings.tr(
+                            'اسم العميل / الأتيليه / المشغل (مطلوب) *',
+                            'Customer / Atelier / Workshop Name (Required) *',
+                          ),
+                          hintText: strings.tr(
+                            'مثال: مشغل الفردوس أو أحمد عبد الله',
+                            'e.g. Al-Firdaws Workshop or Ahmed Abdullah',
+                          ),
+                          prefixIcon: const Icon(AppIcons.person),
                         ),
-                        validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال اسم العميل' : null,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? strings.tr('يرجى إدخال اسم العميل', 'Please enter customer name')
+                            : null,
                       ),
                       const SizedBox(height: 14),
 
@@ -173,10 +209,13 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                             child: TextFormField(
                               controller: _phoneController,
                               keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                labelText: 'رقم الهاتف / واتساب (اختياري)',
+                              decoration: InputDecoration(
+                                labelText: strings.tr(
+                                  'رقم الهاتف / واتساب (اختياري)',
+                                  'Phone / WhatsApp (Optional)',
+                                ),
                                 hintText: '010XXXXXXXX',
-                                prefixIcon: Icon(AppIcons.phone),
+                                prefixIcon: const Icon(AppIcons.phone),
                               ),
                             ),
                           ),
@@ -185,10 +224,17 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                             child: TextFormField(
                               controller: _creditLimitController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: const InputDecoration(
-                                labelText: 'سقف حد الائتمان بالجنيه (اختياري)',
-                                hintText: '0.00 ج.م',
-                                prefixIcon: Icon(AppIcons.credit),
+                              validator: (v) => validateOptionalNonNegativeMoney(
+                                v,
+                                isEnglish: strings.isEnglish,
+                              ),
+                              decoration: InputDecoration(
+                                labelText: strings.tr(
+                                  'سقف حد الائتمان ($currencySymbol) (اختياري)',
+                                  'Credit Limit ($currencySymbol) (Optional)',
+                                ),
+                                hintText: '0.00 $currencySymbol',
+                                prefixIcon: const Icon(AppIcons.credit),
                               ),
                             ),
                           ),
@@ -198,10 +244,16 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
 
                       TextFormField(
                         controller: _addressController,
-                        decoration: const InputDecoration(
-                          labelText: 'العنوان أو مكان العمل (اختياري)',
-                          hintText: 'مثال: حي الأزهر - القاهرة',
-                          prefixIcon: Icon(AppIcons.location),
+                        decoration: InputDecoration(
+                          labelText: strings.tr(
+                            'العنوان أو مكان العمل (اختياري)',
+                            'Address or Workplace (Optional)',
+                          ),
+                          hintText: strings.tr(
+                            'مثال: حي الأزهر - القاهرة',
+                            'e.g. Al-Azhar District - Cairo',
+                          ),
+                          prefixIcon: const Icon(AppIcons.location),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -209,18 +261,24 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                       TextFormField(
                         controller: _notesController,
                         maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'ملاحظات تجارية خاصة بالعميل',
-                          prefixIcon: Icon(AppIcons.note),
+                        decoration: InputDecoration(
+                          labelText: strings.tr(
+                            'ملاحظات تجارية خاصة بالعميل',
+                            'Customer Business Notes',
+                          ),
+                          prefixIcon: const Icon(AppIcons.note),
                         ),
                       ),
                       const SizedBox(height: 24),
 
                       if (widget.customerToEdit == null) ...[
-                        _buildSectionTitle('2. الرصيد الافتتاحي السابق (إن وجد)'),
+                        _buildSectionTitle(strings.tr('2. الرصيد الافتتاحي السابق (إن وجد)', '2. Previous Opening Balance (if any)')),
                         const SizedBox(height: 8),
                         Text(
-                          'إذا كان للعميل حساب سابق قبل بدء استخدام النظام، سجله هنا ليتم إنشاء قيد افتتاحي تلقائي.',
+                          strings.tr(
+                            'إذا كان للعميل حساب سابق قبل بدء استخدام النظام، سجله هنا ليتم إنشاء قيد افتتاحي تلقائي.',
+                            'If this customer has a prior balance before using the system, enter it here to create an opening entry automatically.',
+                          ),
                           style: TextStyle(fontSize: 13, color: semantic.textSecondary),
                         ),
                         const SizedBox(height: 12),
@@ -231,11 +289,18 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                               child: TextFormField(
                                 controller: _openingBalanceController,
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                decoration: const InputDecoration(
-                                  labelText: 'مبلغ الرصيد الافتتاحي (ج.م)',
+                                validator: (v) => validateOptionalNonNegativeMoney(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'مبلغ الرصيد الافتتاحي ($currencySymbol)',
+                                    'Opening Balance ($currencySymbol)',
+                                  ),
                                   hintText: '0.00',
-                                  prefixIcon: Icon(AppIcons.wallet),
-                                  suffixText: 'ج.م',
+                                  prefixIcon: const Icon(AppIcons.wallet),
+                                  suffixText: currencySymbol,
                                 ),
                               ),
                             ),
@@ -245,17 +310,17 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                               child: DropdownButtonFormField<TransactionDirection>(
                                 initialValue: _openingDirection,
                                 isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'طبيعة الرصيد',
+                                decoration: InputDecoration(
+                                  labelText: strings.tr('طبيعة الرصيد', 'Balance Type'),
                                 ),
-                                items: const [
+                                items: [
                                   DropdownMenuItem(
                                     value: TransactionDirection.debit,
-                                    child: Text('مدين (عليه فلوس للمحل)'),
+                                    child: Text(strings.tr('مدين (عليه فلوس للمحل)', 'Debit (owes the store)')),
                                   ),
                                   DropdownMenuItem(
                                     value: TransactionDirection.credit,
-                                    child: Text('دائن (له رصيد مقدم للمحل)'),
+                                    child: Text(strings.tr('دائن (له رصيد مقدم للمحل)', 'Credit (advance credit)')),
                                   ),
                                 ],
                                 onChanged: (val) {
@@ -280,14 +345,17 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(AppIcons.save),
-                        label: const Text('حفظ بيانات العميل', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        label: Text(
+                          strings.tr('حفظ بيانات العميل', 'Save Customer'),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),
           ),
+        ),
       ),
     );
   }

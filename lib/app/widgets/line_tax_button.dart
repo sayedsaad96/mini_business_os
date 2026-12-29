@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/design/app_icons.dart';
 import '../../core/money/invoice_tax.dart';
 import '../../core/quantity/quantity_input.dart';
+import '../app_strings.dart';
 
 /// Compact control for the tax treatment of one invoice line.
 class LineTaxButton extends StatelessWidget {
@@ -13,13 +14,18 @@ class LineTaxButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pct = context.isEnglish ? '%' : '٪';
     final label = switch (rule?.mode) {
-      null => 'ضريبة البند: غير محددة',
-      InvoiceTaxMode.exempt => 'ضريبة البند: معفى',
-      InvoiceTaxMode.exclusive =>
-        'ضريبة مضافة ${_rate(rule!.rateBasisPoints)}٪',
-      InvoiceTaxMode.inclusive =>
-        'ضريبة شاملة ${_rate(rule!.rateBasisPoints)}٪',
+      null => context.tr('ضريبة البند: غير محددة', 'Line tax: Unspecified'),
+      InvoiceTaxMode.exempt => context.tr('ضريبة البند: معفى', 'Line tax: Exempt'),
+      InvoiceTaxMode.exclusive => context.tr(
+        'ضريبة مضافة ${_rate(rule!.rateBasisPoints)}$pct',
+        'Tax excl. ${_rate(rule!.rateBasisPoints)}$pct',
+      ),
+      InvoiceTaxMode.inclusive => context.tr(
+        'ضريبة شاملة ${_rate(rule!.rateBasisPoints)}$pct',
+        'Tax incl. ${_rate(rule!.rateBasisPoints)}$pct',
+      ),
     };
     return TextButton.icon(
       onPressed: () => showDialog<void>(
@@ -53,7 +59,8 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
   late final TextEditingController _rateController = TextEditingController(
     text: widget.rule == null ? '' : _rate(widget.rule!.rateBasisPoints),
   );
-  String? _error;
+  String? _errorAr;
+  String? _errorEn;
 
   @override
   void dispose() {
@@ -75,9 +82,10 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
           throw ArgumentError();
         }
       } on ArgumentError {
-        setState(
-          () => _error = 'أدخل نسبة من 0 إلى 100 بحد أقصى منزلتين عشريتين',
-        );
+        setState(() {
+          _errorAr = 'أدخل نسبة من 0 إلى 100 بحد أقصى منزلتين عشريتين';
+          _errorEn = 'Enter a rate from 0 to 100 with up to 2 decimals';
+        });
         return;
       }
     }
@@ -86,35 +94,45 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-      title: const Text('ضريبة البند'),
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final pct = strings.isEnglish ? '%' : '٪';
+    return AlertDialog(
+      title: Text(strings.tr('ضريبة البند', 'Line Tax')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             DropdownButtonFormField<InvoiceTaxMode?>(
               initialValue: _mode,
-              decoration: const InputDecoration(
-                labelText: 'طريقة احتساب الضريبة',
+              decoration: InputDecoration(
+                labelText: strings.tr(
+                  'طريقة احتساب الضريبة',
+                  'Tax Calculation Method',
+                ),
               ),
-              items: const [
-                DropdownMenuItem(value: null, child: Text('غير محددة')),
+              items: [
+                DropdownMenuItem(
+                  value: null,
+                  child: Text(strings.tr('غير محددة', 'Unspecified')),
+                ),
                 DropdownMenuItem(
                   value: InvoiceTaxMode.exempt,
-                  child: Text('معفى'),
+                  child: Text(strings.tr('معفى', 'Exempt')),
                 ),
                 DropdownMenuItem(
                   value: InvoiceTaxMode.exclusive,
-                  child: Text('مضافة إلى السعر'),
+                  child: Text(strings.tr('مضافة إلى السعر', 'Exclusive')),
                 ),
                 DropdownMenuItem(
                   value: InvoiceTaxMode.inclusive,
-                  child: Text('شاملة في السعر'),
+                  child: Text(strings.tr('شاملة في السعر', 'Inclusive')),
                 ),
               ],
               onChanged: (value) => setState(() {
                 _mode = value;
-                _error = null;
+                _errorAr = null;
+                _errorEn = null;
               }),
             ),
             if (_mode != null && _mode != InvoiceTaxMode.exempt)
@@ -125,12 +143,19 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
                   decimal: true,
                 ),
                 decoration: InputDecoration(
-                  labelText: 'نسبة الضريبة',
-                  suffixText: '٪',
-                  errorText: _error,
+                  labelText: strings.tr('نسبة الضريبة', 'Tax Rate'),
+                  suffixText: pct,
+                  errorText: _errorAr != null && _errorEn != null
+                      ? strings.tr(_errorAr!, _errorEn!)
+                      : null,
                 ),
                 onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
+                  if (_errorAr != null) {
+                    setState(() {
+                      _errorAr = null;
+                      _errorEn = null;
+                    });
+                  }
                 },
               ),
           ],
@@ -139,9 +164,10 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('إلغاء'),
+          child: Text(strings.cancel),
         ),
-        FilledButton(onPressed: _save, child: const Text('حفظ')),
+        FilledButton(onPressed: _save, child: Text(strings.save)),
       ],
-  );
+    );
+  }
 }

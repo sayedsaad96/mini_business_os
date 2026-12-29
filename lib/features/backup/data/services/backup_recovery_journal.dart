@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/backup_package.dart';
 
 Future<Map<String, List<Map<String, dynamic>>>> readBackupRecoveryJournal(
@@ -54,7 +55,10 @@ Future<void> requireMatchingBackupJournal(
     final saved = package.data[entry.key] ?? const [];
     if (jsonEncode(saved) != jsonEncode(entry.value)) {
       throw StateError(
-        'تحتاج النسخة إلى مصالحة سجل الترحيل والمزامنة قبل الاستعادة.',
+        l10n(
+          'تحتاج النسخة إلى مصالحة سجل الترحيل والمزامنة قبل الاستعادة.',
+          'The backup requires posting and sync journal reconciliation before restoring.',
+        ),
       );
     }
   }

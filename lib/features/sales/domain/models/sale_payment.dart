@@ -1,16 +1,19 @@
 import '../../../../core/money/money.dart';
 
 enum PaymentMethod {
-  cash('نقداً (كاش)'),
-  instapay('إنستاباي (InstaPay)'),
-  wallet('محفظة إلكترونية (كاش)'),
-  card('بطاقة بنكية / فيزا'),
-  bankTransfer('تحويل بنكي'),
-  cheque('شيك بنكي'),
-  other('طريقة أخرى');
+  cash('نقداً (كاش)', 'Cash'),
+  instapay('إنستاباي', 'InstaPay'),
+  wallet('محفظة إلكترونية (كاش)', 'E-Wallet'),
+  card('بطاقة بنكية / فيزا', 'Bank Card'),
+  bankTransfer('تحويل بنكي', 'Bank Transfer'),
+  cheque('شيك بنكي', 'Bank Cheque'),
+  other('طريقة أخرى', 'Other');
 
   final String arabicName;
-  const PaymentMethod(this.arabicName);
+  final String englishName;
+  const PaymentMethod(this.arabicName, this.englishName);
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static PaymentMethod fromString(String value) {
     switch (value) {

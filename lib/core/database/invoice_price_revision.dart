@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+import '../l10n/app_locale_state.dart';
+
 import '../money/invoice_tax.dart';
 import 'app_database.dart';
 import 'invoice_revision_snapshot.dart';
@@ -218,13 +220,22 @@ InvoicePriceRevisionChange lowerInvoiceLinePrice(
   bool purchase = false,
 }) {
   final index = before.lines.indexWhere((line) => line['id'] == itemId);
-  if (index < 0) throw StateError('البند غير موجود في الفاتورة');
+  if (index < 0) {
+    throw StateError(
+      l10n('البند غير موجود في الفاتورة', 'Item not found on the invoice'),
+    );
+  }
   final line = before.lines[index];
   final priceKey = purchase ? 'unitCost' : 'unitPrice';
   final lineTotalKey = purchase ? 'totalCost' : 'totalPrice';
   final unitPrice = line[priceKey] as int;
   if (newPrice < 0 || newPrice >= unitPrice) {
-    throw StateError('أدخل سعرًا أقل من السعر الحالي للبند');
+    throw StateError(
+      l10n(
+        'أدخل سعرًا أقل من السعر الحالي للبند',
+        'Enter a price lower than the current line price',
+      ),
+    );
   }
   final quantity = line['quantityValue'] as int;
   final scale = line['quantityScale'] as int;
@@ -246,7 +257,10 @@ InvoicePriceRevisionChange lowerInvoiceLinePrice(
       (taxMode != null && rule == null) ||
       (rule == null && (previousTax ?? invoiceTax) != 0)) {
     throw StateError(
-      'بيانات الخصم أو الضريبة الأصلية تحتاج مراجعة قبل التصحيح',
+      l10n(
+        'بيانات الخصم أو الضريبة الأصلية تحتاج مراجعة قبل التصحيح',
+        'Original discount or tax data needs review before correction',
+      ),
     );
   }
   final allocatedDiscount = share ?? 0;
@@ -254,13 +268,23 @@ InvoicePriceRevisionChange lowerInvoiceLinePrice(
       BigInt.from(price) * BigInt.from(quantity) ~/ BigInt.from(scale);
   if (extended(unitPrice) - BigInt.from(lineDiscount) !=
       BigInt.from(previousQuote)) {
-    throw StateError('سعر البند الأصلي لا يطابق كميته وخصمه');
+    throw StateError(
+      l10n(
+        'سعر البند الأصلي لا يطابق كميته وخصمه',
+        'Original line price does not match its quantity and discount',
+      ),
+    );
   }
   final revisedQuote = MoneyAccountLedger.checkedMinorUnits(
     extended(newPrice) - BigInt.from(lineDiscount),
   );
   if (revisedQuote < allocatedDiscount) {
-    throw StateError('السعر الجديد لا يغطي الخصومات المسجّلة على البند');
+    throw StateError(
+      l10n(
+        'السعر الجديد لا يغطي الخصومات المسجّلة على البند',
+        'New price does not cover the discounts recorded on the line',
+      ),
+    );
   }
   final original = InvoiceTaxLine(
     unitPrice: unitPrice,
@@ -272,7 +296,12 @@ InvoicePriceRevisionChange lowerInvoiceLinePrice(
           line['lineNetAmount'] != original.netAmount ||
           line['unitNetPrice'] != original.unitNetPrice ||
           line['unitGrossPrice'] != original.unitGrossPrice)) {
-    throw StateError('ضريبة البند الأصلية لا تطابق لقطة الفاتورة');
+    throw StateError(
+      l10n(
+        'ضريبة البند الأصلية لا تطابق لقطة الفاتورة',
+        'Original line tax does not match the invoice snapshot',
+      ),
+    );
   }
   final revised = InvoiceTaxLine(
     unitPrice: newPrice,
@@ -296,7 +325,12 @@ InvoicePriceRevisionChange lowerInvoiceLinePrice(
               BigInt.from(invoiceDiscount) +
               BigInt.from(invoiceTax - taxCredit) !=
           BigInt.from(total)) {
-    throw StateError('فرق السعر لا يطابق إجمالي الفاتورة الأصلي');
+    throw StateError(
+      l10n(
+        'فرق السعر لا يطابق إجمالي الفاتورة الأصلي',
+        'Price difference does not match the original invoice total',
+      ),
+    );
   }
 
   return InvoicePriceRevisionChange(

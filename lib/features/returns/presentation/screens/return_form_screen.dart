@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -9,8 +10,10 @@ import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../../core/ui/status_pill.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
@@ -140,19 +143,32 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
           showAppSnackBar(context, state.errorMessage!, type: AppSnackBarType.error);
         }
         if (state.isSuccess) {
-          showAppSnackBar(context, 'تم حفظ ومعالجة المرتجع بنجاح', type: AppSnackBarType.success);
+          showAppSnackBar(
+            context,
+            context.tr(
+              'تم حفظ ومعالجة المرتجع بنجاح',
+              'Return saved and processed successfully',
+            ),
+            type: AppSnackBarType.success,
+          );
           context.pop(true);
         }
       },
       builder: (context, state) {
         final isSale = state.returnType == ReturnType.saleReturn;
-        final title = isSale ? 'تسجيل مرتجع مبيعات' : 'تسجيل مرتجع مشتريات (للمورد)';
+        final title = isSale
+            ? context.tr('تسجيل مرتجع مبيعات', 'Record Sales Return')
+            : context.tr(
+                'تسجيل مرتجع مشتريات (للمورد)',
+                'Record Purchase Return',
+              );
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            title: AppBarTitle(
+              icon: AppIcons.returns,
+              title: title,
+              tone: isSale ? AppTone.danger : AppTone.warning,
             ),
           ),
           body: AppSwitcher(
@@ -161,27 +177,25 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                 : KeyedSubtree(
                     key: const ValueKey('return-form-content'),
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 600),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              StaggeredEntrance(index: 0, child: _buildInfoCard(state)),
-                              const SizedBox(height: 16),
-                              StaggeredEntrance(index: 1, child: _buildItemsCard(context, state)),
-                              const SizedBox(height: 16),
-                              StaggeredEntrance(index: 2, child: _buildRefundMethodCard(context, state)),
-                              const SizedBox(height: 16),
-                              StaggeredEntrance(index: 3, child: _buildNotesCard(context)),
-                              const SizedBox(height: 16),
-                              StaggeredEntrance(index: 4, child: _buildSummaryCard(state)),
-                              const SizedBox(height: 24),
-                              _buildSubmitButton(context, state),
-                              const SizedBox(height: 24),
-                            ],
-                          ),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: PageContainer(
+                        maxWidth: 720,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            StaggeredEntrance(index: 0, child: _buildInfoCard(state)),
+                            const SizedBox(height: 16),
+                            StaggeredEntrance(index: 1, child: _buildItemsCard(context, state)),
+                            const SizedBox(height: 16),
+                            StaggeredEntrance(index: 2, child: _buildRefundMethodCard(context, state)),
+                            const SizedBox(height: 16),
+                            StaggeredEntrance(index: 3, child: _buildNotesCard(context)),
+                            const SizedBox(height: 16),
+                            StaggeredEntrance(index: 4, child: _buildSummaryCard(state)),
+                            const SizedBox(height: 24),
+                            _buildSubmitButton(context, state),
+                            const SizedBox(height: 24),
+                          ],
                         ),
                       ),
                     ),
@@ -197,45 +211,55 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
     final isSale = state.returnType == ReturnType.saleReturn;
     final (accent, container) = isSale ? AppTone.info.resolveColors(context) : AppTone.warning.resolveColors(context);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: container,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Icon(AppIcons.returns, color: accent),
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: container,
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    state.sourceInvoiceNumber != null
-                        ? 'فاتورة أصلية: ${state.sourceInvoiceNumber}'
-                        : 'مرتجع مباشر (بدون فاتورة)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
+            child: Icon(AppIcons.returns, color: accent),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  state.sourceInvoiceNumber != null
+                      ? context.tr(
+                          'فاتورة أصلية: ${state.sourceInvoiceNumber}',
+                          'Original Invoice: ${state.sourceInvoiceNumber}',
+                        )
+                      : context.tr(
+                          'مرتجع مباشر (بدون فاتورة)',
+                          'Direct Return (No invoice)',
+                        ),
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: semantic.textPrimary),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  context.tr(
                     'الطرف: ${state.partyName ?? (isSale ? 'عميل نقدي' : 'مورد عام')}',
-                    style: TextStyle(color: semantic.textSecondary, fontSize: 12),
+                    'Party: ${state.partyName ?? (isSale ? 'Walk-in Customer' : 'General Supplier')}',
                   ),
-                ],
-              ),
+                  style: TextStyle(color: semantic.textSecondary, fontSize: 12),
+                ),
+              ],
             ),
-            StatusPill(
-              label: isSale ? 'مبيعات' : 'مشتريات',
-              tone: isSale ? AppTone.success : AppTone.warning,
-            ),
-          ],
-        ),
+          ),
+          StatusPill(
+            label: isSale
+                ? context.tr('مبيعات', 'Sales')
+                : context.tr('مشتريات', 'Purchases'),
+            tone: isSale ? AppTone.success : AppTone.warning,
+            showDot: true,
+          ),
+        ],
       ),
     );
   }
@@ -253,23 +277,29 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'الأصناف المراد إرجاعها',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                Text(
+                  context.tr('الأصناف المراد إرجاعها', 'Items to Return'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 Text(
-                  '(${state.items.length} أصناف)',
+                  context.tr(
+                    '(${state.items.length} أصناف)',
+                    '(${state.items.length} items)',
+                  ),
                   style: TextStyle(color: semantic.textSecondary, fontSize: 12),
                 ),
               ],
             ),
             const Divider(height: 20),
             if (state.items.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
                 child: EmptyStateView(
                   icon: AppIcons.returns,
-                  title: 'لا توجد أصناف في المرتجع',
+                  title: context.tr(
+                    'لا توجد أصناف في المرتجع',
+                    'No items in this return',
+                  ),
                 ),
               )
             else
@@ -297,14 +327,17 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
                                 ),
                                 Text(
-                                  'سعر الوحدة: ${item.unitPrice.formatted} • ${item.unitName}',
+                                  context.tr(
+                                    'سعر الوحدة: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
+                                    'Unit Price: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
+                                  ),
                                   style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                                 ),
                               ],
                             ),
                           ),
                           Text(
-                            item.totalAmount.formatted,
+                            context.formatMoney(item.totalAmount),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
@@ -350,10 +383,18 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                                       : (quantity) => cubit.updateItemQuantity(index, quantity),
                                 ),
                                 IconButton(
+                                  tooltip: context.tr('زيادة الكمية', 'Increase quantity'),
                                   icon: const Icon(AppIcons.add, size: 16),
                                   visualDensity: VisualDensity.compact,
                                   onPressed: () {
-                                    final newRaw = item.quantity.rawValue + (1 * item.quantity.scale);
+                                    final maxQty = cubit.maxReturnableQuantityFor(index);
+                                    if (maxQty != null && item.quantity.rawValue >= maxQty.rawValue) {
+                                      return;
+                                    }
+                                    var newRaw = item.quantity.rawValue + (1 * item.quantity.scale);
+                                    if (maxQty != null && newRaw > maxQty.rawValue) {
+                                      newRaw = maxQty.rawValue;
+                                    }
                                     cubit.updateItemQuantity(
                                       index,
                                       Quantity(newRaw, scale: item.quantity.scale),
@@ -368,7 +409,10 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               ChoiceChip(
-                                label: const Text('صالح لإعادة البيع', style: TextStyle(fontSize: 11)),
+                                label: Text(
+                                  ReturnCondition.resaleable.localizedName(context.isEnglish),
+                                  style: const TextStyle(fontSize: 11),
+                                ),
                                 selected: !isDamaged,
                                 selectedColor: semantic.successContainer,
                                 onSelected: (val) {
@@ -377,7 +421,10 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                               ),
                               const SizedBox(width: 6),
                               ChoiceChip(
-                                label: const Text('تالف / هالك', style: TextStyle(fontSize: 11)),
+                                label: Text(
+                                  ReturnCondition.damaged.localizedName(context.isEnglish),
+                                  style: const TextStyle(fontSize: 11),
+                                ),
                                 selected: isDamaged,
                                 selectedColor: semantic.dangerContainer,
                                 onSelected: (val) {
@@ -413,14 +460,33 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'طريقة رد وتسوية المبلغ',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              Text(
+                context.tr('طريقة رد وتسوية المبلغ', 'Refund Settlement Method'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
               ),
               const SizedBox(height: 12),
-              const RadioListTile<RefundMethod>(
-                title: Text('رد نقدي فوري', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                subtitle: Text('خصم وصرف المبلغ من درج الكاشير أو الحساب المالي', style: TextStyle(fontSize: 11)),
+              RadioListTile<RefundMethod>(
+                title: Text(
+                  isSale
+                      ? context.tr('رد نقدي فوري للعميل', 'Immediate Cash Refund to Customer')
+                      : context.tr(
+                          'استرداد نقدي من المورد',
+                          'Cash Refund Received from Supplier',
+                        ),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  isSale
+                      ? context.tr(
+                          'خصم وصرف المبلغ من درج الكاشير أو الحساب المالي (-${context.formatMoney(state.totalAmount)})',
+                          'Deduct and pay out from the cash drawer or money account (-${context.formatMoney(state.totalAmount)})',
+                        )
+                      : context.tr(
+                          'إيداع المبلغ المسترد في درج الكاشير أو الحساب المالي (+${context.formatMoney(state.totalAmount)})',
+                          'Receive and deposit refund into the cash drawer or money account (+${context.formatMoney(state.totalAmount)})',
+                        ),
+                  style: const TextStyle(fontSize: 11),
+                ),
                 value: RefundMethod.cash,
                 contentPadding: EdgeInsets.zero,
               ),
@@ -429,14 +495,21 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                 DropdownButtonFormField<String>(
                   initialValue: state.selectedMoneyAccountId,
                   decoration: InputDecoration(
-                    labelText: 'الخزينة المسحوب منها',
+                    labelText: isSale
+                        ? context.tr('الخزينة المسحوب منها', 'Refund From Account')
+                        : context.tr('الحساب المودع به', 'Deposit To Account'),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
                   items: state.moneyAccounts.map((acc) {
                     return DropdownMenuItem<String>(
                       value: acc.id,
-                      child: Text('${acc.name} (رصيد: ${acc.currentBalance.formatted})'),
+                      child: Text(
+                        context.tr(
+                          '${acc.name} (رصيد: ${context.formatMoney(acc.currentBalance)})',
+                          '${acc.name} (Balance: ${context.formatMoney(acc.currentBalance)})',
+                        ),
+                      ),
                     );
                   }).toList(),
                   onChanged: (accId) => cubit.setMoneyAccount(accId),
@@ -445,13 +518,27 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
               const Divider(height: 16),
               RadioListTile<RefundMethod>(
                 title: Text(
-                  isSale ? 'تسوية بحساب العميل الآجل' : 'خصم من مستحقات المورد',
+                  isSale
+                      ? context.tr(
+                          'تسوية بحساب العميل الآجل',
+                          'Settle to Customer Account Balance',
+                        )
+                      : context.tr(
+                          'خصم من مستحقات المورد',
+                          'Deduct from Supplier Payable Balance',
+                        ),
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                 ),
                 subtitle: Text(
                   isSale
-                      ? 'تخفيض مديونية العميل أو إضافة المبلغ كرصيد دائن له'
-                      : 'تخفيض ديون ومستحقات المورد لدى المنشأة',
+                      ? context.tr(
+                          'تخفيض مديونية العميل أو إضافة المبلغ كرصيد دائن له',
+                          'Reduce customer debt or add as credit balance',
+                        )
+                      : context.tr(
+                          'تخفيض ديون ومستحقات المورد لدى المنشأة',
+                          'Reduce supplier balance owed by the business',
+                        ),
                   style: const TextStyle(fontSize: 11),
                 ),
                 value: RefundMethod.customerBalance,
@@ -473,15 +560,18 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'سبب الإرجاع / ملاحظات',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            Text(
+              context.tr('سبب الإرجاع / ملاحظات', 'Return Reason / Notes'),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _notesController,
               decoration: InputDecoration(
-                hintText: 'مثال: خطأ في المقاس، عيب صناعة، استبدال، إلخ...',
+                hintText: context.tr(
+                  'مثال: خطأ في المقاس، عيب صناعة، استبدال، إلخ...',
+                  'e.g. Wrong size, defect, exchange, etc...',
+                ),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                 contentPadding: const EdgeInsets.all(12),
               ),
@@ -507,19 +597,22 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'إجمالي القيمة المستردة',
+                    context.tr('إجمالي القيمة المستردة', 'Total Refund Value'),
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
                   ),
                   if (state.taxAmount.isPositive)
                     Text(
-                      'تشمل ضريبة ${state.taxAmount.formatted}',
+                      context.tr(
+                        'تشمل ضريبة ${context.formatMoney(state.taxAmount)}',
+                        'Includes tax ${context.formatMoney(state.taxAmount)}',
+                      ),
                       style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                     ),
                 ],
               ),
             ),
             Text(
-              state.totalAmount.formatted,
+              context.formatMoney(state.totalAmount),
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 20,
@@ -544,7 +637,9 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
               )
             : const Icon(AppIcons.success),
         label: Text(
-          state.isSubmitting ? 'جاري المعالجة...' : 'تأكيد وحفظ المرتجع',
+          state.isSubmitting
+              ? context.tr('جاري المعالجة...', 'Processing...')
+              : context.tr('تأكيد وحفظ المرتجع', 'Confirm & Save Return'),
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
         ),
         style: FilledButton.styleFrom(

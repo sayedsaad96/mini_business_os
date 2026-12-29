@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
 import '../../../parties/domain/models/money_account.dart';
@@ -45,7 +46,15 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
       ));
     } catch (e) {
       if (isClosed) return;
-      emit(state.copyWith(isLoading: false, errorMessage: 'تعذر تحميل الخزائن: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n(
+            'تعذر تحميل الخزائن: $e',
+            'Failed to load accounts: $e',
+          ),
+        ),
+      );
     }
   }
 
@@ -96,11 +105,25 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
   }) async {
     if (state.isSubmitting || isClosed) return false;
     if (state.selectedAccount == null) {
-      emit(state.copyWith(errorMessage: 'يرجى اختيار الخزينة أو طريقة الدفع'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'يرجى اختيار الخزينة أو طريقة الدفع',
+            'Please select a cash account or payment method',
+          ),
+        ),
+      );
       return false;
     }
     if (state.amount <= Money.zero()) {
-      emit(state.copyWith(errorMessage: 'يرجى إدخال مبلغ صحيح أكبر من الصفر'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'يرجى إدخال مبلغ صحيح أكبر من الصفر',
+            'Please enter a valid amount greater than zero',
+          ),
+        ),
+      );
       return false;
     }
 
@@ -114,7 +137,9 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
         moneyAccountId: state.selectedAccount!.id,
         moneyAccountName: state.selectedAccount!.name,
         categoryId: state.selectedCategory.id,
-        categoryName: state.selectedCategory.nameArabic,
+        categoryName: state.selectedCategory.localizedName(
+          AppLocaleState.isEnglish,
+        ),
         amount: state.amount,
         paymentMethod: state.paymentMethod,
         recipientName: state.recipientName.trim().isEmpty ? null : state.recipientName.trim(),
@@ -141,7 +166,15 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
       return true;
     } catch (e) {
       if (isClosed) return false;
-      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل حفظ المصروف: $e'));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          errorMessage: l10n(
+            'فشل حفظ المصروف: $e',
+            'Failed to save expense: $e',
+          ),
+        ),
+      );
       return false;
     }
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/repositories/sync_repository.dart';
 import '../../data/services/connectivity_service.dart';
 import 'sync_state.dart';
@@ -82,7 +83,11 @@ class SyncCubit extends Cubit<SyncState> {
             state.copyWith(
               status: SyncStatus.error,
               lastError:
-                  result.errorMessage ?? 'تعذر إكمال المزامنة. حاول مرة أخرى.',
+                  result.errorMessage ??
+                  l10n(
+                    'تعذر إكمال المزامنة. حاول مرة أخرى.',
+                    'Unable to complete sync. Please try again.',
+                  ),
               lastSessionResult: result,
             ),
           );
@@ -108,7 +113,10 @@ class SyncCubit extends Cubit<SyncState> {
         emit(
           state.copyWith(
             status: SyncStatus.error,
-            lastError: 'تعذر إكمال المزامنة. حاول مرة أخرى.',
+            lastError: l10n(
+              'تعذر إكمال المزامنة. حاول مرة أخرى.',
+              'Unable to complete sync. Please try again.',
+            ),
           ),
         );
       }

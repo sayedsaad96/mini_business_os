@@ -4,13 +4,18 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../database/app_database.dart';
+import '../database/branch_membership.dart';
 import 'canonical_json.dart';
 import 'posting_context.dart';
 
 class PostingGateway {
-  PostingGateway(this._db, this._authority);
+  /// [onPosted] receives the action of every event that was newly committed,
+  /// once its transaction has closed. A replayed request does not call it.
+  PostingGateway(this._db, this._authority, {this._onPosted});
+
   final AppDatabase _db;
   final PostingAuthority _authority;
+  final void Function(String action)? _onPosted;
 
   /// The callback must await database operations and avoid external side effects.
   Future<PostingReceipt> post(
@@ -25,6 +30,20 @@ class PostingGateway {
     PostingRequest request,
     String sessionId,
     Future<PostingCommit> Function(PostingContext) apply,
+  ) async {
+    var committed = false;
+    final receipt = await _commit(request, sessionId, apply, () {
+      committed = true;
+    });
+    if (committed) _onPosted?.call(request.action);
+    return receipt;
+  }
+
+  Future<PostingReceipt> _commit(
+    PostingRequest request,
+    String sessionId,
+    Future<PostingCommit> Function(PostingContext) apply,
+    void Function() onCommitted,
   ) => _db.transaction(() async {
     _requireText([request.transactionId, request.action, request.payloadHash]);
     final context = await _authority.resolve(request, sessionId);
@@ -156,6 +175,7 @@ class PostingGateway {
           ),
         );
     _authority.verifyCurrentSession(context);
+    onCommitted();
     return receipt;
   });
 
@@ -168,7 +188,16 @@ class PostingGateway {
   Future<void> _validateScope(PostingContext c) async {
     final rows = await _db
         .customSelect(
-          "SELECT 1 FROM merchants m JOIN branches b ON b.merchant_id = m.id JOIN devices d ON d.merchant_id = m.id AND d.branch_id = b.id JOIN users u ON u.merchant_id = m.id AND u.branch_id = b.id WHERE m.id = ? AND b.id = ? AND b.status = ? AND d.id = ? AND d.is_active = 1 AND u.id = ? AND u.is_active = 1 AND u.role != 'viewer'",
+          'SELECT 1 FROM merchants m '
+          'JOIN branches b ON b.merchant_id = m.id '
+          'JOIN devices d ON d.merchant_id = m.id AND d.branch_id = b.id '
+          'JOIN users u ON u.merchant_id = m.id '
+          'WHERE m.id = ? AND b.id = ? AND b.status = ? '
+          'AND d.id = ? AND d.is_active = 1 '
+          'AND u.id = ? AND u.is_active = 1 AND u.role != \'viewer\' '
+          // Same membership rule as the posting authorizer: a member of this
+          // branch posts here whether or not it is their primary branch.
+          'AND ${branchMembershipSql(user: 'u', branch: 'b.id', merchant: 'u.merchant_id')}',
           variables: [
             Variable.withString(c.merchantId),
             Variable.withString(c.branchId),
@@ -265,16 +294,32 @@ class PostingGateway {
     return candidate;
   }
 
-  Future<int> _nextSequence(PostingContext c) async {
-    final rows = await _db.customWriteReturning(
-      'INSERT INTO posting_device_sequences (merchant_id, device_id, writer_epoch, last_sequence) VALUES (?, ?, ?, 1) ON CONFLICT (merchant_id, device_id, writer_epoch) DO UPDATE SET last_sequence = last_sequence + 1 RETURNING last_sequence',
-      variables: [
-        Variable.withString(c.merchantId),
-        Variable.withString(c.deviceId),
-        Variable.withInt(c.writerEpoch),
-      ],
-      updates: {_db.postingDeviceSequences},
-    );
-    return rows.single.read<int>('last_sequence');
-  }
+  Future<int> _nextSequence(PostingContext c) => allocateDeviceSequence(
+    _db,
+    merchantId: c.merchantId,
+    deviceId: c.deviceId,
+    writerEpoch: c.writerEpoch,
+  );
+}
+
+/// Allocates the next device sequence for one writer epoch.
+///
+/// Inside a transaction it commits or rolls back with the posting it belongs
+/// to, so the server only ever sees gapless, strictly increasing sequences.
+Future<int> allocateDeviceSequence(
+  AppDatabase db, {
+  required String merchantId,
+  required String deviceId,
+  required int writerEpoch,
+}) async {
+  final rows = await db.customWriteReturning(
+    'INSERT INTO posting_device_sequences (merchant_id, device_id, writer_epoch, last_sequence) VALUES (?, ?, ?, 1) ON CONFLICT (merchant_id, device_id, writer_epoch) DO UPDATE SET last_sequence = last_sequence + 1 RETURNING last_sequence',
+    variables: [
+      Variable.withString(merchantId),
+      Variable.withString(deviceId),
+      Variable.withInt(writerEpoch),
+    ],
+    updates: {db.postingDeviceSequences},
+  );
+  return rows.single.read<int>('last_sequence');
 }

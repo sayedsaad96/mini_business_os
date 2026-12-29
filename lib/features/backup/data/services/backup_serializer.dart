@@ -1,5 +1,8 @@
 import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
+import '../../../auth/domain/models/app_capability.dart';
+import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/models/backup_package.dart';
 import 'backup_value_serializer.dart';
@@ -7,20 +10,39 @@ import 'backup_recovery_journal.dart';
 
 class BackupSerializer {
   final AppDatabase _db;
+  final StaffAccessAuthorizer? _authorizer;
 
-  BackupSerializer(this._db);
+  BackupSerializer(this._db, {this._authorizer});
 
-  /// Collects merchant data and builds a verifiable backup.
+  /// Collects the full authorized merchant snapshot and builds a verifiable
+  /// backup.
+  ///
+  /// Backup creation is owner-only: when an authorizer is attached, callers
+  /// must hold [AppCapability.manageBackupRestore] for [merchantId] and
+  /// [branchId] before any database tables are read.
   Future<BackupPackage> serialize({
     required String merchantId,
     String? branchId,
-  }) async => _db.transaction(() async {
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageBackupRestore,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    return _db.transaction(() async {
     // 1. Fetch Merchant & Branch metadata
     final merchant = await (_db.select(_db.merchants)
           ..where((m) => m.id.equals(merchantId)))
         .getSingleOrNull();
 
-    if (merchant == null) throw StateError('النشاط غير موجود لإنشاء النسخة.');
+    if (merchant == null) {
+      throw StateError(
+        l10n(
+          'النشاط غير موجود لإنشاء النسخة.',
+          'Business not found to create backup.',
+        ),
+      );
+    }
     final merchantName = merchant.businessName;
 
     String? branchName;
@@ -28,7 +50,14 @@ class BackupSerializer {
       final branch = await (_db.select(_db.branches)
             ..where((b) => b.id.equals(branchId) & b.merchantId.equals(merchantId)))
           .getSingleOrNull();
-      if (branch == null) throw StateError('الفرع لا يتبع النشاط الحالي.');
+      if (branch == null) {
+        throw StateError(
+          l10n(
+            'الفرع لا يتبع النشاط الحالي.',
+            'Branch does not belong to the current business.',
+          ),
+        );
+      }
       branchName = branch.name;
     }
 
@@ -50,6 +79,8 @@ class BackupSerializer {
     // 2. Query all tables in logical order
     await collect(_db.merchants, 'merchants',
         _db.select(_db.merchants)..where((t) => t.id.equals(merchantId)));
+    await collect(_db.commercialRecords, 'commercialRecords',
+        _db.select(_db.commercialRecords)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.merchantSettings, 'merchantSettings',
         _db.select(_db.merchantSettings)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.branches, 'branches',
@@ -243,5 +274,6 @@ class BackupSerializer {
     );
 
     return BackupPackage(manifest: manifest, data: data);
-  });
+    });
+  }
 }

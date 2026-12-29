@@ -1,3 +1,4 @@
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/approval_action.dart';
 import '../../domain/models/approval_evaluation.dart';
@@ -34,21 +35,34 @@ class ApprovalServiceImpl implements ApprovalService {
           return const ApprovalAllowed();
         }
 
-        final isEmergency = policy.emergencyManagerCapPercent > 0 &&
+        final isEmergency =
+            policy.emergencyManagerCapPercent > 0 &&
             percent <= policy.emergencyManagerCapPercent;
 
         if (activeUser.isCashier) {
           return ApprovalRequired(
             requiredRole: UserRole.manager,
-            policyLimitDescription: 'سقف الخصم للكاشير: ${policy.maxDiscountPercent}%',
-            requestedValueDescription: 'الخصم المطلوب: $percent%',
+            policyLimitDescription: l10n(
+              'سقف الخصم للكاشير: ${policy.maxDiscountPercent}%',
+              'Cashier discount cap: ${policy.maxDiscountPercent}%',
+            ),
+            requestedValueDescription: l10n(
+              'الخصم المطلوب: $percent%',
+              'Requested discount: $percent%',
+            ),
             isEmergencyCapApplicable: isEmergency,
           );
         } else {
           return ApprovalRequired(
             requiredRole: UserRole.owner,
-            policyLimitDescription: 'سقف الخصم للمدير: ${policy.maxDiscountPercent}%',
-            requestedValueDescription: 'الخصم المطلوب: $percent%',
+            policyLimitDescription: l10n(
+              'سقف الخصم للمدير: ${policy.maxDiscountPercent}%',
+              'Manager discount cap: ${policy.maxDiscountPercent}%',
+            ),
+            requestedValueDescription: l10n(
+              'الخصم المطلوب: $percent%',
+              'Requested discount: $percent%',
+            ),
           );
         }
 
@@ -58,9 +72,17 @@ class ApprovalServiceImpl implements ApprovalService {
           return const ApprovalAllowed();
         }
         return ApprovalRequired(
-          requiredRole: activeUser.isCashier ? UserRole.manager : UserRole.owner,
-          policyLimitDescription: 'سقف الرد النقدي: ${policy.maxRefundAmount.formatted}',
-          requestedValueDescription: 'المبلغ المطلوب: ${amount.formatted}',
+          requiredRole: activeUser.isCashier
+              ? UserRole.manager
+              : UserRole.owner,
+          policyLimitDescription: l10n(
+            'سقف الرد النقدي: ${policy.maxRefundAmount.formatted}',
+            'Refund cap: ${policy.maxRefundAmount.formatted}',
+          ),
+          requestedValueDescription: l10n(
+            'المبلغ المطلوب: ${amount.formatted}',
+            'Requested amount: ${amount.formatted}',
+          ),
         );
 
       case ApprovalActionType.expense:
@@ -69,9 +91,17 @@ class ApprovalServiceImpl implements ApprovalService {
           return const ApprovalAllowed();
         }
         return ApprovalRequired(
-          requiredRole: activeUser.isCashier ? UserRole.manager : UserRole.owner,
-          policyLimitDescription: 'سقف المصروف: ${policy.maxExpenseAmount.formatted}',
-          requestedValueDescription: 'المبلغ المطلوب: ${amount.formatted}',
+          requiredRole: activeUser.isCashier
+              ? UserRole.manager
+              : UserRole.owner,
+          policyLimitDescription: l10n(
+            'سقف المصروف: ${policy.maxExpenseAmount.formatted}',
+            'Expense cap: ${policy.maxExpenseAmount.formatted}',
+          ),
+          requestedValueDescription: l10n(
+            'المبلغ المطلوب: ${amount.formatted}',
+            'Requested amount: ${amount.formatted}',
+          ),
         );
 
       case ApprovalActionType.shiftVariance:
@@ -80,9 +110,17 @@ class ApprovalServiceImpl implements ApprovalService {
           return const ApprovalAllowed();
         }
         return ApprovalRequired(
-          requiredRole: activeUser.isCashier ? UserRole.manager : UserRole.owner,
-          policyLimitDescription: 'أقصى عجز مسموح: ${policy.maxShiftVariance.formatted}',
-          requestedValueDescription: 'العجز الفعلي: ${amount.formatted}',
+          requiredRole: activeUser.isCashier
+              ? UserRole.manager
+              : UserRole.owner,
+          policyLimitDescription: l10n(
+            'أقصى عجز مسموح: ${policy.maxShiftVariance.formatted}',
+            'Max allowed variance: ${policy.maxShiftVariance.formatted}',
+          ),
+          requestedValueDescription: l10n(
+            'العجز الفعلي: ${amount.formatted}',
+            'Actual variance: ${amount.formatted}',
+          ),
         );
 
       case ApprovalActionType.cancellation:
@@ -91,7 +129,10 @@ class ApprovalServiceImpl implements ApprovalService {
         }
         return ApprovalRequired(
           requiredRole: UserRole.manager,
-          policyLimitDescription: 'إلغاء الفواتير يتطلب موافقة المدير',
+          policyLimitDescription: l10n(
+            'إلغاء الفواتير يتطلب موافقة المدير',
+            'Cancelling invoices requires manager approval',
+          ),
           requestedValueDescription: action.targetEntityDescription,
         );
 
@@ -102,7 +143,10 @@ class ApprovalServiceImpl implements ApprovalService {
         }
         return ApprovalRequired(
           requiredRole: UserRole.manager,
-          policyLimitDescription: 'تعديل السعر يتطلب موافقة المدير',
+          policyLimitDescription: l10n(
+            'تعديل السعر يتطلب موافقة المدير',
+            'Price override requires manager approval',
+          ),
           requestedValueDescription: action.targetEntityDescription,
         );
     }

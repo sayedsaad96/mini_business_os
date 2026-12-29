@@ -26,6 +26,11 @@ abstract class CloudSyncClient {
   });
 }
 
+abstract interface class BranchTotalsTransport {
+  bool get supportsBranchTotals;
+  Future<void> publishBranchTotals(Map<String, dynamic> snapshot);
+}
+
 abstract interface class PostingBundleTransport {
   bool get supportsPostingBundles;
 }

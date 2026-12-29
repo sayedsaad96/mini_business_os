@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -15,6 +15,7 @@ import '../../../../core/files/export_destination.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../sync/domain/repositories/sync_repository.dart';
@@ -48,8 +49,8 @@ class _BackupRecoveryView extends StatefulWidget {
 
 class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
   String? _merchantId;
+  String? _merchantName;
   String? _branchId;
-  final DateFormat _dateFormatter = DateFormat('yyyy/MM/dd - hh:mm a');
 
   @override
   void initState() {
@@ -66,6 +67,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
       if (mounted) {
         setState(() {
           _merchantId = merchant?.id ?? 'm-default';
+          _merchantName = merchant?.businessName;
           _branchId = branch?.id;
         });
 
@@ -91,8 +93,8 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
         title: Text(
           title ??
               (create
-                  ? 'حماية النسخة الاحتياطية'
-                  : 'عبارة مرور النسخة الاحتياطية'),
+                  ? dialogContext.tr('حماية النسخة الاحتياطية', 'Protect Backup')
+                  : dialogContext.tr('عبارة مرور النسخة الاحتياطية', 'Backup Passphrase')),
         ),
         scrollable: true,
         content: Form(
@@ -106,12 +108,17 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                 obscureText: true,
                 enableSuggestions: false,
                 autocorrect: false,
-                decoration: const InputDecoration(labelText: 'عبارة المرور'),
+                decoration: InputDecoration(
+                  labelText: dialogContext.tr('عبارة المرور', 'Passphrase'),
+                ),
                 validator: (value) =>
                     create &&
                         ((value?.runes.length ?? 0) < 12 ||
                             (value?.trim().isEmpty ?? true))
-                    ? 'يجب أن تتكون عبارة المرور من 12 حرفاً على الأقل'
+                    ? dialogContext.tr(
+                        'يجب أن تتكون عبارة المرور من 12 حرفاً على الأقل',
+                        'Passphrase must be at least 12 characters long',
+                      )
                     : null,
               ),
               if (create)
@@ -121,16 +128,25 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                   obscureText: true,
                   enableSuggestions: false,
                   autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'تأكيد عبارة المرور',
+                  decoration: InputDecoration(
+                    labelText: dialogContext.tr(
+                      'تأكيد عبارة المرور',
+                      'Confirm Passphrase',
+                    ),
                   ),
                   validator: (value) => value != password.text
-                      ? 'عبارتا المرور غير متطابقتين'
+                      ? dialogContext.tr(
+                          'عبارتا المرور غير متطابقتين',
+                          'Passphrases do not match',
+                        )
                       : null,
                 ),
               if (!create)
-                const Text(
-                  'لنسخة قديمة غير مشفرة، اترك الحقل فارغاً للمعاينة.',
+                Text(
+                  dialogContext.tr(
+                    'لنسخة قديمة غير مشفرة، اترك الحقل فارغاً للمعاينة.',
+                    'For an older unencrypted backup, leave this field empty to preview.',
+                  ),
                 ),
             ],
           ),
@@ -138,7 +154,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إلغاء'),
+            child: Text(dialogContext.l10n.cancel),
           ),
           FilledButton(
             onPressed: () {
@@ -146,7 +162,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                 Navigator.pop(dialogContext, password.text);
               }
             },
-            child: const Text('متابعة'),
+            child: Text(dialogContext.tr('متابعة', 'Continue')),
           ),
         ],
       ),
@@ -172,12 +188,17 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
       context: context,
       barrierDismissible: false,
       builder: (confirmCtx) => RestoreConfirmDialog(
-        merchantName: validation.manifest?.merchantName ?? 'غير معروف',
+        merchantName: validation.manifest?.merchantName ??
+            confirmCtx.tr('غير معروف', 'Unknown'),
+        currentMerchantName: _merchantName,
         isMerchantMatch: validation.isMerchantMatch,
         onConfirmRestore: () async {
           final passphrase = await _askPassphrase(
             create: true,
-            title: 'عبارة استرداد نسخة الأمان',
+            title: context.tr(
+              'عبارة استرداد نسخة الأمان',
+              'Safety Snapshot Passphrase',
+            ),
           );
           if (!context.mounted) return;
           if (passphrase == null) {
@@ -208,7 +229,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
           children: [
             Icon(AppIcons.import, color: semantic.info),
             const SizedBox(width: 8),
-            const Text('استيراد نسخة احتياطية'),
+            Text(dialogCtx.tr('استيراد نسخة احتياطية', 'Import Backup')),
           ],
         ),
         content: SizedBox(
@@ -218,7 +239,10 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'الصق محتوى ملف النسخة الاحتياطية (.mbos أو JSON) أو أدخل المسار الكامل للملف:',
+                dialogCtx.tr(
+                  'الصق محتوى ملف النسخة الاحتياطية (.mbos أو JSON) أو أدخل المسار الكامل للملف:',
+                  'Paste the backup file content (.mbos or JSON) or enter the full file path:',
+                ),
                 style: TextStyle(
                   fontSize: 13,
                   color: semantic.textSecondary,
@@ -229,8 +253,11 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
               TextField(
                 controller: textController,
                 maxLines: 8,
-                decoration: const InputDecoration(
-                  hintText: '{"manifest": { ... }, "data": { ... }} أو C:/path/backup.mbos',
+                decoration: InputDecoration(
+                  hintText: dialogCtx.tr(
+                    '{"manifest": { ... }, "data": { ... }} أو C:/path/backup.mbos',
+                    '{"manifest": { ... }, "data": { ... }} or C:/path/backup.mbos',
+                  ),
                 ),
               ),
             ],
@@ -239,16 +266,16 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('إلغاء'),
+            child: Text(dialogCtx.l10n.cancel),
           ),
           OutlinedButton.icon(
             key: const Key('pick_backup_file_button'),
             onPressed: () async {
               final picked = await openFile(
-                acceptedTypeGroups: const [
+                acceptedTypeGroups: [
                   XTypeGroup(
-                    label: 'MBOS Backup',
-                    extensions: ['mbos', 'json'],
+                    label: dialogCtx.tr('نسخة احتياطية MBOS', 'MBOS Backup'),
+                    extensions: const ['mbos', 'json'],
                   ),
                 ],
               );
@@ -264,7 +291,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
               );
             },
             icon: const Icon(AppIcons.import, size: 18),
-            label: const Text('اختيار ملف'),
+            label: Text(dialogCtx.tr('اختيار ملف', 'Choose File')),
           ),
           FilledButton.icon(
             onPressed: () async {
@@ -298,14 +325,17 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                   if (!context.mounted) return;
                   showAppSnackBar(
                     context,
-                    'الملف غير موجود في المسار المحدد',
+                    context.tr(
+                      'الملف غير موجود في المسار المحدد',
+                      'File not found at the specified path',
+                    ),
                     type: AppSnackBarType.error,
                   );
                 }
               }
             },
             icon: const Icon(AppIcons.search, size: 18),
-            label: const Text('فحص ومتابعة'),
+            label: Text(dialogCtx.tr('فحص ومتابعة', 'Inspect & Continue')),
           ),
         ],
       ),
@@ -316,10 +346,17 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('النسخ الاحتياطي وحماية البيانات'),
+        title: AppBarTitle(
+          icon: AppIcons.backup,
+          title: context.tr(
+            'النسخ الاحتياطي وحماية البيانات',
+            'Backup & Data Protection',
+          ),
+          tone: AppTone.success,
+        ),
         actions: [
           IconButton(
-            tooltip: 'تحديث السجل',
+            tooltip: context.tr('تحديث السجل', 'Refresh History'),
             icon: const Icon(AppIcons.refresh),
             onPressed: () {
               if (_merchantId != null) {
@@ -377,24 +414,27 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
             children: [
               SingleChildScrollView(
                 padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Security Banner
-                    _buildSecurityStatusCard(context, state),
-                    if (state.restoreReconciliationPending) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      _buildReconciliationBanner(context),
+                child: PageContainer(
+                  maxWidth: 920,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Security Banner
+                      _buildSecurityStatusCard(context, state),
+                      if (state.restoreReconciliationPending) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _buildReconciliationBanner(context),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+
+                      // Action Buttons
+                      _buildActionButtons(context, isBusy),
+                      const SizedBox(height: AppSpacing.xl),
+
+                      // Backups History Section
+                      _buildHistorySection(context, state),
                     ],
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // Action Buttons
-                    _buildActionButtons(context, isBusy),
-                    const SizedBox(height: AppSpacing.xl),
-
-                    // Backups History Section
-                    _buildHistorySection(context, state),
-                  ],
+                  ),
                 ),
               ),
               if (isBusy)
@@ -415,10 +455,19 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                           const SizedBox(height: AppSpacing.lg),
                           Text(
                             state.status == BackupStatus.creating
-                                ? 'جارٍ إنشاء النسخة الاحتياطية وحساب البصمة...'
+                                ? context.tr(
+                                    'جارٍ إنشاء النسخة الاحتياطية وحساب البصمة...',
+                                    'Creating backup and computing checksum...',
+                                  )
                                 : state.status == BackupStatus.restoring
-                                ? 'جارٍ استعادة البيانات وتطبيق المعاملات بأمان...'
-                                : 'جارٍ فحص وتحليل سلامة الملف...',
+                                ? context.tr(
+                                    'جارٍ استعادة البيانات وتطبيق المعاملات بأمان...',
+                                    'Restoring data and applying transactions safely...',
+                                  )
+                                : context.tr(
+                                    'جارٍ فحص وتحليل سلامة الملف...',
+                                    'Inspecting and verifying file integrity...',
+                                  ),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: semantic.textPrimary,
@@ -458,15 +507,18 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
       showAppSnackBar(
         context,
         result == ExportResult.saved
-            ? 'تم حفظ النسخة المشفرة'
-            : 'تم فتح مشاركة النسخة المشفرة',
+            ? context.tr('تم حفظ النسخة المشفرة', 'Encrypted backup saved')
+            : context.tr(
+                'تم فتح مشاركة النسخة المشفرة',
+                'Opened share sheet for encrypted backup',
+              ),
         type: AppSnackBarType.success,
       );
     } catch (_) {
       if (mounted) {
         showAppSnackBar(
           context,
-          'تعذر تصدير النسخة المشفرة',
+          context.tr('تعذر تصدير النسخة المشفرة', 'Failed to export encrypted backup'),
           type: AppSnackBarType.warning,
         );
       }
@@ -477,60 +529,106 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
     final semantic = AppSemanticColors.of(context);
     return AppCard(
       key: const Key('restore_reconciliation_banner'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(AppIcons.warning, color: semantic.warning),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'وضع القراءة والتصدير فقط — بانتظار المصالحة السحابية',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: semantic.textPrimary,
-                  ),
+      padding: EdgeInsets.zero,
+      borderColor: semantic.warning.withValues(alpha: 0.3),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                color: semantic.warning,
+                borderRadius: const BorderRadiusDirectional.horizontal(
+                  start: Radius.circular(AppRadius.lg),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'تمت استعادة نسخة احتياطية لهذا الفرع السحابي. يمكنك الاطلاع على البيانات وتصدير التقارير، ولن تُفتح العمليات الجديدة إلا بعد الاتصال بالخادم وإتمام المصالحة.',
-            style: TextStyle(fontSize: 13, color: semantic.textSecondary),
-          ),
-          if (getIt.isRegistered<SyncRepository>() && _merchantId != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                key: const Key('reconcile_restored_branch_button'),
-                onPressed: () async {
-                  final result = await getIt<SyncRepository>().syncAll(
-                    merchantId: _merchantId!,
-                    branchId: _branchId,
-                    force: true,
-                  );
-                  if (!context.mounted) return;
-                  await context.read<BackupCubit>().loadBackupsHistory(
-                    _merchantId!,
-                  );
-                  if (!context.mounted) return;
-                  showAppSnackBar(
-                    context,
-                    result.errorMessage ?? 'تمت المصالحة السحابية بنجاح.',
-                    type: result.errorMessage == null
-                        ? AppSnackBarType.success
-                        : AppSnackBarType.warning,
-                  );
-                },
-                icon: const Icon(AppIcons.refresh, size: 18),
-                label: const Text('بدء المصالحة السحابية الآن'),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: semantic.warningContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                          ),
+                          child: Icon(AppIcons.warning, color: semantic.warning, size: 18),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            context.tr(
+                              'وضع القراءة والتصدير فقط — بانتظار المصالحة السحابية',
+                              'Read & Export Only — Pending Cloud Reconciliation',
+                            ),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: semantic.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      context.tr(
+                        'تمت استعادة نسخة احتياطية لهذا الفرع السحابي. يمكنك الاطلاع على البيانات وتصدير التقارير، ولن تُفتح العمليات الجديدة إلا بعد الاتصال بالخادم وإتمام المصالحة.',
+                        'A backup was restored for this cloud branch. You can view data and export reports; new operations stay locked until you connect to the server and complete reconciliation.',
+                      ),
+                      style: TextStyle(fontSize: 13, height: 1.5, color: semantic.textSecondary),
+                    ),
+                    if (getIt.isRegistered<SyncRepository>() && _merchantId != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FilledButton.icon(
+                          key: const Key('reconcile_restored_branch_button'),
+                          onPressed: () async {
+                            final result = await getIt<SyncRepository>().syncAll(
+                              merchantId: _merchantId!,
+                              branchId: _branchId,
+                              force: true,
+                            );
+                            if (!context.mounted) return;
+                            await context.read<BackupCubit>().loadBackupsHistory(
+                              _merchantId!,
+                            );
+                            if (!context.mounted) return;
+                            showAppSnackBar(
+                              context,
+                              result.errorMessage ??
+                                  context.tr(
+                                    'تمت المصالحة السحابية بنجاح.',
+                                    'Cloud reconciliation completed successfully.',
+                                  ),
+                              type: result.errorMessage == null
+                                  ? AppSnackBarType.success
+                                  : AppSnackBarType.warning,
+                            );
+                          },
+                          icon: const Icon(AppIcons.refresh, size: 18),
+                          label: Text(
+                            context.tr(
+                              'بدء المصالحة السحابية الآن',
+                              'Start Cloud Reconciliation Now',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -538,8 +636,8 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
   Widget _buildSecurityStatusCard(BuildContext context, BackupState state) {
     final semantic = AppSemanticColors.of(context);
     final lastDateStr = state.lastBackupDate != null
-        ? _dateFormatter.format(state.lastBackupDate!.toLocal())
-        : 'لم يتم إجراء نسخ احتياطي بعد';
+        ? context.l10n.formatDateTime(state.lastBackupDate!.toLocal())
+        : context.tr('لم يتم إجراء نسخ احتياطي بعد', 'No backup created yet');
 
     return StaggeredEntrance(
       index: 0,
@@ -561,7 +659,10 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'مركز حماية ونقل البيانات',
+                    context.tr(
+                      'مركز حماية ونقل البيانات',
+                      'Data Protection & Transfer Center',
+                    ),
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
@@ -570,7 +671,10 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'آخر نسخة محفوظة: $lastDateStr',
+                    context.tr(
+                      'آخر نسخة محفوظة: $lastDateStr',
+                      'Last saved backup: $lastDateStr',
+                    ),
                     style: TextStyle(
                       fontSize: 13,
                       color: semantic.textSecondary,
@@ -582,11 +686,22 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                       onPressed: () =>
                           _exportEncryptedBackup(state.lastSavedFilePath!),
                       icon: const Icon(AppIcons.backup),
-                      label: const Text('حفظ أو مشاركة النسخة المشفرة'),
+                      label: Text(
+                        context.tr(
+                          'حفظ أو مشاركة النسخة المشفرة',
+                          'Save or Share Encrypted Backup',
+                        ),
+                      ),
                     ),
                     Text(
-                      'المسار: ${state.lastSavedFilePath}',
-                      style: TextStyle(fontSize: 11, color: semantic.textFaint),
+                      context.tr(
+                        'المسار: ${state.lastSavedFilePath}',
+                        'Path: ${state.lastSavedFilePath}',
+                      ),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: semantic.textSecondary,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -601,50 +716,65 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
   }
 
   Widget _buildActionButtons(BuildContext context, bool isBusy) {
+    final createButton = FilledButton.icon(
+      key: const Key('create_backup_button'),
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+      ),
+      onPressed: isBusy || _merchantId == null
+          ? null
+          : () async {
+              final passphrase = await _askPassphrase(create: true);
+              if (!context.mounted || passphrase == null) return;
+              context.read<BackupCubit>().createBackup(
+                merchantId: _merchantId!,
+                branchId: _branchId,
+                passphrase: passphrase,
+              );
+            },
+      icon: const Icon(AppIcons.backup),
+      label: Text(
+        context.tr('إنشاء نسخة احتياطية الآن', 'Create Backup Now'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+    );
+    final restoreButton = OutlinedButton.icon(
+      key: const Key('restore_backup_button'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+      ),
+      onPressed: isBusy ? null : () => _showImportDialog(context),
+      icon: const Icon(AppIcons.restore),
+      label: Text(
+        context.tr('استيراد واستعادة من ملف', 'Import & Restore from File'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+    );
+
     return StaggeredEntrance(
       index: 1,
-      child: Row(
-        children: [
-          Expanded(
-            child: FilledButton.icon(
-              key: const Key('create_backup_button'),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              onPressed: isBusy || _merchantId == null
-                  ? null
-                  : () async {
-                      final passphrase = await _askPassphrase(create: true);
-                      if (!context.mounted || passphrase == null) return;
-                      context.read<BackupCubit>().createBackup(
-                        merchantId: _merchantId!,
-                        branchId: _branchId,
-                        passphrase: passphrase,
-                      );
-                    },
-              icon: const Icon(AppIcons.backup),
-              label: const Text(
-                'إنشاء نسخة احتياطية الآن',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const Key('restore_backup_button'),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              onPressed: isBusy ? null : () => _showImportDialog(context),
-              icon: const Icon(AppIcons.restore),
-              label: const Text(
-                'استيراد واستعادة من ملف',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 460) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                createButton,
+                const SizedBox(height: AppSpacing.sm),
+                restoreButton,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: createButton),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: restoreButton),
+            ],
+          );
+        },
       ),
     );
   }
@@ -660,26 +790,34 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
           children: [
             const Icon(AppIcons.history, size: 20),
             const SizedBox(width: 8),
-            Text(
-              'سجل النسخ الاحتياطية على هذا الجهاز',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: semantic.textPrimary,
+            Expanded(
+              child: Text(
+                context.tr(
+                  'سجل النسخ الاحتياطية على هذا الجهاز',
+                  'Backup History on This Device',
+                ),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: semantic.textPrimary,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Text(
-              '${history.length} نسخة',
-              style: TextStyle(color: semantic.textFaint, fontSize: 13),
+              context.tr('${history.length} نسخة', '${history.length} backups'),
+              style: TextStyle(color: semantic.textSecondary, fontSize: 13),
             ),
           ],
         ),
         const SizedBox(height: AppSpacing.md),
         if (history.isEmpty)
-          const EmptyStateView(
+          EmptyStateView(
             icon: AppIcons.database,
-            title: 'لا توجد نسخ احتياطية مسجلة محلياً حتى الآن.',
+            title: context.tr(
+              'لا توجد نسخ احتياطية مسجلة محلياً حتى الآن.',
+              'No local backups recorded yet.',
+            ),
           )
         else
           ListView.separated(
@@ -737,7 +875,7 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
             children: [
               const SizedBox(height: 4),
               Text(
-                _dateFormatter.format(manifest.createdAt.toLocal()),
+                context.l10n.formatDateTime(manifest.createdAt.toLocal()),
                 style: TextStyle(fontSize: 12, color: semantic.textSecondary),
               ),
               const SizedBox(height: 4),
@@ -745,7 +883,10 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                 Row(
                   children: [
                     Text(
-                      'إجمالي السجلات: ${manifest.totalEntities}',
+                      context.tr(
+                        'إجمالي السجلات: ${manifest.totalEntities}',
+                        'Total records: ${manifest.totalEntities}',
+                      ),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -755,10 +896,13 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        '• بصمة: ${manifest.checksum.substring(0, 8)}...',
+                        context.tr(
+                          '• بصمة: ${manifest.checksum.substring(0, 8)}...',
+                          '• Checksum: ${manifest.checksum.substring(0, 8)}...',
+                        ),
                         style: TextStyle(
-                          fontSize: 11,
-                          color: semantic.textFaint,
+                          fontSize: 11.5,
+                          color: semantic.textSecondary,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -772,7 +916,10 @@ class _BackupRecoveryViewState extends State<_BackupRecoveryView> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
             icon: const Icon(AppIcons.search, size: 16),
-            label: const Text('فحص واستعادة', style: TextStyle(fontSize: 12)),
+            label: Text(
+              context.tr('فحص واستعادة', 'Inspect & Restore'),
+              style: const TextStyle(fontSize: 12),
+            ),
             onPressed: () async {
               context.read<BackupCubit>().clearInspected();
               final passphrase = await _askPassphrase(create: false);

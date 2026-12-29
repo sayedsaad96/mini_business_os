@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../l10n/app_locale_state.dart';
 import 'app_database.dart';
 
 /// Validates the branch that owns a party before an operational write.
@@ -17,7 +18,14 @@ class BranchParties {
                   row.status.equals('active'),
             ))
             .getSingleOrNull();
-    if (branch == null) throw StateError('الفرع غير متاح لهذا النشاط');
+    if (branch == null) {
+      throw StateError(
+        l10n(
+          'الفرع غير متاح لهذا النشاط',
+          'This branch is not available for the business',
+        ),
+      );
+    }
   }
 
   Future<CustomerEntry> customer(
@@ -37,7 +45,12 @@ class BranchParties {
     if (activeOnly) query.where((row) => row.isActive.equals(true));
     final customer = await query.getSingleOrNull();
     if (customer == null || customer.id == 'cust-general-cash') {
-      throw StateError('العميل غير متاح للتعامل في هذا الفرع');
+      throw StateError(
+        l10n(
+          'العميل غير متاح للتعامل في هذا الفرع',
+          'This customer is not available in this branch',
+        ),
+      );
     }
     return customer;
   }
@@ -59,7 +72,12 @@ class BranchParties {
     if (activeOnly) query.where((row) => row.isActive.equals(true));
     final supplier = await query.getSingleOrNull();
     if (supplier == null) {
-      throw StateError('المورد غير متاح للتعامل في هذا الفرع');
+      throw StateError(
+        l10n(
+          'المورد غير متاح للتعامل في هذا الفرع',
+          'This supplier is not available in this branch',
+        ),
+      );
     }
     return supplier;
   }

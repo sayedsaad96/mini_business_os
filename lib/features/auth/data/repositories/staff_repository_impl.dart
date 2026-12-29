@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/pin_temporarily_blocked.dart';
 import '../../domain/models/staff_session.dart';
 import '../../domain/models/user_profile.dart';
@@ -99,7 +100,14 @@ class StaffRepositoryImpl implements StaffRepository {
                   row.id.equals(user.id) & row.pinHash.equals(user.pinHash),
             ))
             .write(UsersCompanion(pinHash: Value(sealed)));
-    if (changed != 1) throw StateError('تغيّر رمز الموظف أثناء التحقق');
+    if (changed != 1) {
+      throw StateError(
+        l10n(
+          'تغيّر رمز الموظف أثناء التحقق',
+          'Staff PIN changed during verification',
+        ),
+      );
+    }
   }
 
   @override
@@ -122,9 +130,9 @@ class StaffRepositoryImpl implements StaffRepository {
       ]);
 
     final rows = await query.get();
-    final memberships = await (_db.select(_db.userBranchMemberships)
-          ..where((m) => m.merchantId.equals(merchantId)))
-        .get();
+    final memberships = await (_db.select(
+      _db.userBranchMemberships,
+    )..where((m) => m.merchantId.equals(merchantId))).get();
     final memberBranches = <String, List<String>>{};
     for (final membership in memberships) {
       memberBranches
@@ -139,8 +147,8 @@ class StaffRepositoryImpl implements StaffRepository {
         final allowed = explicit.isNotEmpty
             ? explicit.contains(branchId)
             : (row.branchId != null &&
-                row.branchId!.isNotEmpty &&
-                row.branchId == branchId);
+                  row.branchId!.isNotEmpty &&
+                  row.branchId == branchId);
         if (!allowed) continue;
       }
       profiles.add(_mapUserToProfile(row, branchIds: explicit));
@@ -172,7 +180,8 @@ class StaffRepositoryImpl implements StaffRepository {
       if (branchId != null && branchId.isNotEmpty) branchId,
       ...?branchIds?.where((b) => b.isNotEmpty),
     }.toList(growable: false);
-    final primaryBranch = branchId ??
+    final primaryBranch =
+        branchId ??
         (resolvedBranches.isNotEmpty ? resolvedBranches.first : null);
     await _requireOwner(session, merchantId, primaryBranch);
     _requirePinFormat(pin);
@@ -254,16 +263,28 @@ class StaffRepositoryImpl implements StaffRepository {
     bool? isActive,
   }) => _administer((session) async {
     final current = await getStaffById(id);
-    if (current == null) throw StateError('الموظف غير متاح');
+    if (current == null) {
+      throw StateError(l10n('الموظف غير متاح', 'Staff member is unavailable'));
+    }
     await _requireOwner(session, current.merchantId, current.branchId);
     if (current.needsPinEnrollment && isActive == true) {
-      throw StateError('أعد تسجيل الموظف لتعيين دوره ورمز دخوله');
+      throw StateError(
+        l10n(
+          'أعد تسجيل الموظف لتعيين دوره ورمز دخوله',
+          'Re-enroll the staff member to assign a role and PIN',
+        ),
+      );
     }
     if (session != null &&
         (branchId != null && branchId != session.branchId ||
             id == session.userId &&
                 (role != UserRole.owner || isActive == false))) {
-      throw StateError('هذا التغيير خارج صلاحية الإدارة في الفرع');
+      throw StateError(
+        l10n(
+          'هذا التغيير خارج صلاحية الإدارة في الفرع',
+          'This change is outside branch management permissions',
+        ),
+      );
     }
     await (_db.update(_db.users)..where((u) => u.id.equals(id))).write(
       UsersCompanion(
@@ -286,42 +307,48 @@ class StaffRepositoryImpl implements StaffRepository {
     required String id,
     required String newPin,
     bool isTemporary = false,
-  }) =>
-      _administer((session) async {
-        final staff = await getStaffById(id);
-        if (staff == null) throw StateError('الموظف غير متاح');
-        await _requireOwner(session, staff.merchantId, staff.branchId);
-        if (staff.needsPinEnrollment) {
-          throw StateError('أعد تسجيل الموظف لتعيين دوره ورمز دخوله');
-        }
-        _requirePinFormat(newPin);
-        final now = _now();
-        final hashed = await _sealPin(staff.merchantId, id, newPin);
-        await (_db.update(_db.users)..where((u) => u.id.equals(id))).write(
-          UsersCompanion(
-            pinHash: Value(hashed),
-            mustChangePin: Value(isTemporary),
-            pinUpdatedAt: Value(now),
+  }) => _administer((session) async {
+    final staff = await getStaffById(id);
+    if (staff == null) {
+      throw StateError(l10n('الموظف غير متاح', 'Staff member is unavailable'));
+    }
+    await _requireOwner(session, staff.merchantId, staff.branchId);
+    if (staff.needsPinEnrollment) {
+      throw StateError(
+        l10n(
+          'أعد تسجيل الموظف لتعيين دوره ورمز دخوله',
+          'Re-enroll the staff member to assign a role and PIN',
+        ),
+      );
+    }
+    _requirePinFormat(newPin);
+    final now = _now();
+    final hashed = await _sealPin(staff.merchantId, id, newPin);
+    await (_db.update(_db.users)..where((u) => u.id.equals(id))).write(
+      UsersCompanion(
+        pinHash: Value(hashed),
+        mustChangePin: Value(isTemporary),
+        pinUpdatedAt: Value(now),
+      ),
+    );
+    await _db
+        .into(_db.auditLogs)
+        .insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
+            merchantId: staff.merchantId,
+            branchId: Value(staff.branchId),
+            userId: Value(session?.userId),
+            action: isTemporary
+                ? 'staff.temporary_pin_issued'
+                : 'staff.pin_reset',
+            entityType: 'staff',
+            entityId: id,
+            detailsJson: Value(jsonEncode({'isTemporary': isTemporary})),
+            createdAt: Value(now),
           ),
         );
-        await _db
-            .into(_db.auditLogs)
-            .insert(
-              AuditLogsCompanion.insert(
-                id: _uuid.v4(),
-                merchantId: staff.merchantId,
-                branchId: Value(staff.branchId),
-                userId: Value(session?.userId),
-                action: isTemporary
-                    ? 'staff.temporary_pin_issued'
-                    : 'staff.pin_reset',
-                entityType: 'staff',
-                entityId: id,
-                detailsJson: Value(jsonEncode({'isTemporary': isTemporary})),
-                createdAt: Value(now),
-              ),
-            );
-      });
+  });
 
   @override
   Future<void> changeOwnPin({
@@ -330,21 +357,30 @@ class StaffRepositoryImpl implements StaffRepository {
     required String newPin,
   }) => _db.transaction(() async {
     if (currentPin == newPin) {
-      throw ArgumentError('يجب اختيار رمز PIN جديد مختلف عن الرمز الحالي');
+      throw ArgumentError(
+        l10n(
+          'يجب اختيار رمز PIN جديد مختلف عن الرمز الحالي',
+          'New PIN must be different from the current PIN',
+        ),
+      );
     }
     _requirePinFormat(newPin);
     final row = await (_db.select(
       _db.users,
     )..where((u) => u.id.equals(userId))).getSingleOrNull();
     if (row == null || !row.isActive || row.disabledAt != null) {
-      throw StateError('حساب الموظف غير متاح');
+      throw StateError(
+        l10n('حساب الموظف غير متاح', 'Staff account is unavailable'),
+      );
     }
     final scope = jsonEncode(['staff', userId]);
     final failures = await _checkAttemptLimit(scope);
     final matches = await _matchesPin(row, currentPin);
     await _recordAttempt(scope, failures, success: matches);
     if (!matches) {
-      throw StateError('رمز PIN الحالي غير صحيح');
+      throw StateError(
+        l10n('رمز PIN الحالي غير صحيح', 'Current PIN is incorrect'),
+      );
     }
     final now = _now();
     final sealed = await _sealPin(row.merchantId, userId, newPin);
@@ -366,7 +402,9 @@ class StaffRepositoryImpl implements StaffRepository {
             action: 'staff.pin_changed',
             entityType: 'staff',
             entityId: userId,
-            detailsJson: Value(jsonEncode({'mustChangePinCleared': row.mustChangePin})),
+            detailsJson: Value(
+              jsonEncode({'mustChangePinCleared': row.mustChangePin}),
+            ),
             createdAt: Value(now),
           ),
         );
@@ -374,10 +412,11 @@ class StaffRepositoryImpl implements StaffRepository {
 
   @override
   Future<List<String>> getBranchMemberships(String userId) async {
-    final rows = await (_db.select(_db.userBranchMemberships)
-          ..where((m) => m.userId.equals(userId))
-          ..orderBy([(m) => OrderingTerm.asc(m.branchId)]))
-        .get();
+    final rows =
+        await (_db.select(_db.userBranchMemberships)
+              ..where((m) => m.userId.equals(userId))
+              ..orderBy([(m) => OrderingTerm.asc(m.branchId)]))
+            .get();
     return rows.map((row) => row.branchId).toList(growable: false);
   }
 
@@ -387,25 +426,31 @@ class StaffRepositoryImpl implements StaffRepository {
     required List<String> branchIds,
   }) => _administer((session) async {
     final staff = await getStaffById(userId);
-    if (staff == null) throw StateError('الموظف غير متاح');
+    if (staff == null) {
+      throw StateError(l10n('الموظف غير متاح', 'Staff member is unavailable'));
+    }
     await _requireOwner(session, staff.merchantId, staff.branchId);
     final unique = branchIds.where((b) => b.isNotEmpty).toSet().toList();
     if (unique.isNotEmpty) {
-      final validBranches = await (_db.select(_db.branches)
-            ..where(
-              (b) =>
-                  b.merchantId.equals(staff.merchantId) &
-                  b.id.isIn(unique),
-            ))
-          .get();
+      final validBranches =
+          await (_db.select(_db.branches)..where(
+                (b) =>
+                    b.merchantId.equals(staff.merchantId) & b.id.isIn(unique),
+              ))
+              .get();
       if (validBranches.length != unique.length) {
-        throw StateError('أحد الفروع المحددة لا يتبع النشاط التجاري');
+        throw StateError(
+          l10n(
+            'أحد الفروع المحددة لا يتبع النشاط التجاري',
+            'One of the selected branches does not belong to this business',
+          ),
+        );
       }
     }
     final now = _now();
-    await (_db.delete(_db.userBranchMemberships)
-          ..where((m) => m.userId.equals(userId)))
-        .go();
+    await (_db.delete(
+      _db.userBranchMemberships,
+    )..where((m) => m.userId.equals(userId))).go();
     for (final branchId in unique) {
       await _db
           .into(_db.userBranchMemberships)
@@ -419,9 +464,7 @@ class StaffRepositoryImpl implements StaffRepository {
           );
     }
     await (_db.update(_db.users)..where((u) => u.id.equals(userId))).write(
-      UsersCompanion(
-        branchId: Value(unique.isEmpty ? null : unique.first),
-      ),
+      UsersCompanion(branchId: Value(unique.isEmpty ? null : unique.first)),
     );
     await _db
         .into(_db.auditLogs)
@@ -447,11 +490,21 @@ class StaffRepositoryImpl implements StaffRepository {
     required String newPin,
   }) => _administer((session) async {
     if (session == null || role == UserRole.owner) {
-      throw StateError('إعادة التسجيل تحتاج جلسة المالك ودورًا وظيفيًا للموظف');
+      throw StateError(
+        l10n(
+          'إعادة التسجيل تحتاج جلسة المالك ودورًا وظيفيًا للموظف',
+          'Re-enrollment requires an owner session and a staff role',
+        ),
+      );
     }
     final staff = await getStaffById(id);
     if (staff == null || !staff.needsPinEnrollment) {
-      throw StateError('هذا الموظف لا يحتاج إلى إعادة تسجيل');
+      throw StateError(
+        l10n(
+          'هذا الموظف لا يحتاج إلى إعادة تسجيل',
+          'This staff member does not require re-enrollment',
+        ),
+      );
     }
     await _requireOwner(session, staff.merchantId, staff.branchId);
     _requirePinFormat(newPin);
@@ -466,7 +519,14 @@ class StaffRepositoryImpl implements StaffRepository {
             isActive: const Value(true),
           ),
         );
-    if (changed != 1) throw StateError('تغيّر حساب الموظف أثناء إعادة التسجيل');
+    if (changed != 1) {
+      throw StateError(
+        l10n(
+          'تغيّر حساب الموظف أثناء إعادة التسجيل',
+          'Staff account changed during re-enrollment',
+        ),
+      );
+    }
     await _db
         .into(_db.auditLogs)
         .insert(
@@ -488,7 +548,10 @@ class StaffRepositoryImpl implements StaffRepository {
   void _requirePinFormat(String pin) {
     if (!_isAllowedPin(pin)) {
       throw ArgumentError(
-        'اختر رمزًا من أربعة أرقام مختلفًا عن الرمز الافتراضي',
+        l10n(
+          'اختر رمزًا من أربعة أرقام مختلفًا عن الرمز الافتراضي',
+          'Choose a 4-digit PIN different from the default',
+        ),
       );
     }
   }
@@ -497,7 +560,12 @@ class StaffRepositoryImpl implements StaffRepository {
     final readSession = _sessionForAdministration;
     final session = readSession?.call();
     if (readSession != null && session == null) {
-      throw StateError('إدارة الموظفين تحتاج جلسة المالك في هذا الفرع');
+      throw StateError(
+        l10n(
+          'إدارة الموظفين تحتاج جلسة المالك في هذا الفرع',
+          'Staff management requires an owner session in this branch',
+        ),
+      );
     }
     return _db.transaction(() async {
       _verifyAdministrationSession(session);
@@ -514,7 +582,12 @@ class StaffRepositoryImpl implements StaffRepository {
   ) async {
     if (session == null) return;
     if (session.merchantId != merchantId || session.branchId != branchId) {
-      throw StateError('إدارة الموظفين تحتاج جلسة المالك في هذا الفرع');
+      throw StateError(
+        l10n(
+          'إدارة الموظفين تحتاج جلسة المالك في هذا الفرع',
+          'Staff management requires an owner session in this branch',
+        ),
+      );
     }
     final owner = await _db
         .customSelect(
@@ -535,7 +608,12 @@ class StaffRepositoryImpl implements StaffRepository {
         )
         .getSingleOrNull();
     if (owner == null) {
-      throw StateError('جلسة المالك غير متاحة لإدارة الموظفين');
+      throw StateError(
+        l10n(
+          'جلسة المالك غير متاحة لإدارة الموظفين',
+          'Owner session is unavailable for staff management',
+        ),
+      );
     }
     _verifyAdministrationSession(session);
   }
@@ -543,7 +621,12 @@ class StaffRepositoryImpl implements StaffRepository {
   void _verifyAdministrationSession(StaffSession? session) {
     if (session != null &&
         _sessionForAdministration?.call()?.id != session.id) {
-      throw StateError('تغيّرت جلسة المالك أثناء تعديل الموظف');
+      throw StateError(
+        l10n(
+          'تغيّرت جلسة المالك أثناء تعديل الموظف',
+          'Owner session changed while updating staff',
+        ),
+      );
     }
   }
 
@@ -565,17 +648,17 @@ class StaffRepositoryImpl implements StaffRepository {
       return false;
     }
     if (branchId != null) {
-      final memberships = await (_db.select(_db.userBranchMemberships)
-            ..where(
-              (m) =>
-                  m.userId.equals(id) & m.merchantId.equals(row.merchantId),
-            ))
-          .get();
+      final memberships =
+          await (_db.select(_db.userBranchMemberships)..where(
+                (m) =>
+                    m.userId.equals(id) & m.merchantId.equals(row.merchantId),
+              ))
+              .get();
       final allowed = memberships.isNotEmpty
           ? memberships.any((m) => m.branchId == branchId)
           : (row.branchId != null &&
-              row.branchId!.isNotEmpty &&
-              row.branchId == branchId);
+                row.branchId!.isNotEmpty &&
+                row.branchId == branchId);
       if (!allowed) return false;
     }
     final scope = jsonEncode(['staff', id]);
@@ -676,17 +759,15 @@ class StaffRepositoryImpl implements StaffRepository {
           .firstOrNull ??
       UserRole.viewer;
 
-  UserProfile _mapUserToProfile(
-    User row, {
-    List<String> branchIds = const [],
-  }) {
+  UserProfile _mapUserToProfile(User row, {List<String> branchIds = const []}) {
     return UserProfile(
       id: row.id,
       merchantId: row.merchantId,
       branchId: row.branchId,
       name: row.name,
       role: _safeRole(row.role),
-      isActive: row.isActive && row.disabledAt == null && row.pinHash.isNotEmpty,
+      isActive:
+          row.isActive && row.disabledAt == null && row.pinHash.isNotEmpty,
       needsPinEnrollment: row.pinHash.isEmpty,
       mustChangePin: row.mustChangePin,
       branchIds: branchIds,

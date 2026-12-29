@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/status_pill.dart';
 import '../../../auth/presentation/widgets/active_staff_badge.dart';
 import '../../../products/domain/models/product.dart';
@@ -105,7 +109,12 @@ class _StockCountScreenState extends State<StockCountScreen> {
       _ => products.map((p) => p.id).toSet(),
     };
     if (ids.isEmpty) {
-      setState(() => error = 'اختر صنفاً واحداً على الأقل');
+      setState(
+        () => error = context.tr(
+          'اختر صنفاً واحداً على الأقل',
+          'Select at least one product',
+        ),
+      );
       return;
     }
     await _run(() async {
@@ -131,7 +140,10 @@ class _StockCountScreenState extends State<StockCountScreen> {
       }
     } catch (_) {
       setState(
-        () => error = 'أدخل كمية صحيحة غير سالبة لكل صنف وبدقة تناسب وحدته',
+        () => error = context.tr(
+          'أدخل كمية صحيحة غير سالبة لكل صنف وبدقة تناسب وحدته',
+          'Enter a valid non-negative quantity matching each unit precision',
+        ),
       );
       return;
     }
@@ -148,20 +160,30 @@ class _StockCountScreenState extends State<StockCountScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(post ? 'ترحيل الجرد؟' : 'إلغاء الجرد؟'),
+        title: Text(
+          post
+              ? context.tr('ترحيل الجرد؟', 'Post stock count?')
+              : context.tr('إلغاء الجرد؟', 'Cancel stock count?'),
+        ),
         content: Text(
           post
-              ? 'سيتم تطبيق فروق الجرد على المخزون.'
-              : 'سيتم إلغاء جلسة الجرد.',
+              ? context.tr(
+                  'سيتم تطبيق فروق الجرد على المخزون.',
+                  'Count variances will be applied to inventory.',
+                )
+              : context.tr(
+                  'سيتم إلغاء جلسة الجرد.',
+                  'The stock count session will be cancelled.',
+                ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('رجوع'),
+            child: Text(context.tr('رجوع', 'Back')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('تأكيد'),
+            child: Text(context.l10n.confirm),
           ),
         ],
       ),
@@ -185,16 +207,19 @@ class _StockCountScreenState extends State<StockCountScreen> {
         BigInt.from(snapshot.rawValue) * (scale ~/ BigInt.from(snapshot.scale));
     final limit = BigInt.one << 63;
     if (raw < -limit || raw >= limit || scale >= limit) {
-      return 'الفرق أكبر من الحد المدعوم';
+      return context.tr(
+        'الفرق أكبر من الحد المدعوم',
+        'Variance exceeds supported limit',
+      );
     }
     return Quantity(raw.toInt(), scale: scale.toInt()).toDisplayString();
   }
 
-  String _status(StockCountStatus status) => switch (status) {
-    StockCountStatus.counting => 'قيد العد',
-    StockCountStatus.review => 'بانتظار المراجعة',
-    StockCountStatus.posted => 'مرحل',
-    StockCountStatus.cancelled => 'ملغى',
+  String _status(BuildContext context, StockCountStatus status) => switch (status) {
+    StockCountStatus.counting => context.tr('قيد العد', 'Counting'),
+    StockCountStatus.review => context.tr('بانتظار المراجعة', 'Pending Review'),
+    StockCountStatus.posted => context.tr('مرحل', 'Posted'),
+    StockCountStatus.cancelled => context.tr('ملغى', 'Cancelled'),
   };
 
   AppTone _statusTone(StockCountStatus status) => switch (status) {
@@ -209,45 +234,55 @@ class _StockCountScreenState extends State<StockCountScreen> {
     final semantic = AppSemanticColors.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('جرد المخزون'),
+        title: AppBarTitle(
+          icon: AppIcons.audit,
+          title: context.tr('جرد المخزون', 'Stock Count'),
+          tone: AppTone.info,
+        ),
         actions: [
           if (widget.merchantId != null)
-            Center(
-              child: ActiveStaffBadge(
-                merchantId: widget.merchantId!,
-                branchId: widget.branchId,
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: Center(
+                child: ActiveStaffBadge(
+                  merchantId: widget.merchantId!,
+                  branchId: widget.branchId,
+                ),
               ),
             ),
         ],
       ),
-      body: Column(
-        children: [
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
-            MaterialBanner(
-              content: Text('$error'),
-              leading: Icon(AppIcons.error, color: semantic.danger),
-              actions: [
-                TextButton(
-                  onPressed: busy ? null : _load,
-                  child: const Text('إعادة المحاولة'),
-                ),
-                TextButton(
-                  onPressed: () => setState(() => error = null),
-                  child: const Text('إغلاق'),
-                ),
-              ],
+      body: PageContainer(
+        maxWidth: 960,
+        child: Column(
+          children: [
+            if (busy) const LinearProgressIndicator(),
+            if (error != null)
+              MaterialBanner(
+                content: Text('$error'),
+                leading: Icon(AppIcons.error, color: semantic.danger),
+                actions: [
+                  TextButton(
+                    onPressed: busy ? null : _load,
+                    child: Text(context.l10n.retry),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => error = null),
+                    child: Text(context.l10n.close),
+                  ),
+                ],
+              ),
+            Expanded(
+              child: busy && counts.isEmpty && current == null && !creating
+                  ? const LoadingView(items: 6)
+                  : current != null
+                  ? _countView()
+                  : creating
+                  ? _createView()
+                  : _listView(),
             ),
-          Expanded(
-            child: busy && counts.isEmpty && current == null && !creating
-                ? const LoadingView(items: 6)
-                : current != null
-                ? _countView()
-                : creating
-                ? _createView()
-                : _listView(),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -264,30 +299,50 @@ class _StockCountScreenState extends State<StockCountScreen> {
                   error = null;
                 }),
           icon: const Icon(AppIcons.add),
-          label: const Text('بدء جرد جديد'),
+          label: Text(context.tr('بدء جرد جديد', 'Start New Count')),
         ),
         if (counts.isEmpty)
           Padding(
             padding: const EdgeInsets.all(24),
             child: Center(
               child: Text(
-                'لا توجد جلسات جرد',
+                context.tr('لا توجد جلسات جرد', 'No stock count sessions'),
                 style: TextStyle(color: semantic.textSecondary),
               ),
             ),
           ),
         for (final count in counts)
-          Card(
-            child: ListTile(
-              title: StatusPill(
-                label: _status(count.status),
-                tone: _statusTone(count.status),
-              ),
-              subtitle: Text(
-                '${count.createdAt.toLocal()} · ${count.items.length} صنف',
-              ),
-              trailing: const Icon(AppIcons.chevronForward, size: 18),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               onTap: busy ? null : () => _open(count),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        StatusPill(
+                          label: _status(context, count.status),
+                          tone: _statusTone(count.status),
+                          showDot: true,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${context.l10n.formatDateTime(count.createdAt.toLocal())} · ${context.tr('${count.items.length} صنف', '${count.items.length} items')}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontFeatures: AppTypography.tabularFigures,
+                            color: semantic.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(AppIcons.chevronForward, size: 16, color: semantic.textFaint),
+                ],
+              ),
             ),
           ),
       ],
@@ -303,25 +358,36 @@ class _StockCountScreenState extends State<StockCountScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'اختر نطاق الجرد',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        Text(
+          context.tr('اختر نطاق الجرد', 'Choose Count Scope'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         RadioGroup<String>(
           groupValue: scope,
           onChanged: (value) => setState(() => scope = value!),
-          child: const Column(
+          child: Column(
             children: [
-              RadioListTile(value: 'all', title: Text('كل الأصناف')),
-              RadioListTile(value: 'category', title: Text('تصنيف محدد')),
-              RadioListTile(value: 'selected', title: Text('أصناف محددة')),
+              RadioListTile(
+                value: 'all',
+                title: Text(context.tr('كل الأصناف', 'All Products')),
+              ),
+              RadioListTile(
+                value: 'category',
+                title: Text(context.tr('تصنيف محدد', 'Specific Category')),
+              ),
+              RadioListTile(
+                value: 'selected',
+                title: Text(context.tr('أصناف محددة', 'Selected Products')),
+              ),
             ],
           ),
         ),
         if (scope == 'category')
           DropdownButtonFormField<String>(
             initialValue: category,
-            decoration: const InputDecoration(labelText: 'التصنيف'),
+            decoration: InputDecoration(
+              labelText: context.tr('التصنيف', 'Category'),
+            ),
             items: categories.entries
                 .map(
                   (e) => DropdownMenuItem(value: e.key, child: Text(e.value)),
@@ -345,12 +411,17 @@ class _StockCountScreenState extends State<StockCountScreen> {
         SwitchListTile(
           value: blind,
           onChanged: (value) => setState(() => blind = value),
-          title: const Text('جرد أعمى'),
-          subtitle: const Text('إخفاء الرصيد الدفتري أثناء العد'),
+          title: Text(context.tr('جرد أعمى', 'Blind Count')),
+          subtitle: Text(
+            context.tr(
+              'إخفاء الرصيد الدفتري أثناء العد',
+              'Hide book balances while counting',
+            ),
+          ),
         ),
         FilledButton(
           onPressed: busy ? null : _start,
-          child: const Text('بدء العد'),
+          child: Text(context.tr('بدء العد', 'Start Counting')),
         ),
         TextButton(
           onPressed: busy
@@ -359,7 +430,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
                   creating = false;
                   error = null;
                 }),
-          child: const Text('رجوع'),
+          child: Text(context.tr('رجوع', 'Back')),
         ),
       ],
     );
@@ -376,42 +447,74 @@ class _StockCountScreenState extends State<StockCountScreen> {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: StatusPill(
-            label: _status(count.status),
+            label: _status(context, count.status),
             tone: _statusTone(count.status),
           ),
         ),
         for (final item in count.items)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: AppCard(
+              padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     item.productName,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: semantic.textPrimary,
+                    ),
                   ),
                   if (!count.blind || !counting)
                     Text(
-                      'الرصيد الدفتري: ${item.snapshotQuantity.toDisplayString()}',
+                      context.tr(
+                        'الرصيد الدفتري: ${item.snapshotQuantity.toDisplayString()}',
+                        'Book balance: ${item.snapshotQuantity.toDisplayString()}',
+                      ),
+                      style: TextStyle(
+                        fontFeatures: AppTypography.tabularFigures,
+                        color: semantic.textSecondary,
+                      ),
                     ),
-                  if (counting)
+                  if (counting) ...[
+                    const SizedBox(height: 8),
                     TextField(
                       controller: controllers[item.productId],
                       enabled: !busy,
+                      style: const TextStyle(
+                        fontFeatures: AppTypography.tabularFigures,
+                      ),
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'الكمية الفعلية',
+                      decoration: InputDecoration(
+                        labelText: context.tr(
+                          'الكمية الفعلية',
+                          'Actual Quantity',
+                        ),
                       ),
                     ),
+                  ],
                   if (!counting && item.countedQuantity != null) ...[
                     Text(
-                      'الكمية الفعلية: ${item.countedQuantity!.toDisplayString()}',
+                      context.tr(
+                        'الكمية الفعلية: ${item.countedQuantity!.toDisplayString()}',
+                        'Actual quantity: ${item.countedQuantity!.toDisplayString()}',
+                      ),
+                      style: const TextStyle(
+                        fontFeatures: AppTypography.tabularFigures,
+                      ),
                     ),
                     Text(
-                      'الفرق: ${_difference(item.countedQuantity!, item.snapshotQuantity)}',
+                      context.tr(
+                        'الفرق: ${_difference(item.countedQuantity!, item.snapshotQuantity)}',
+                        'Variance: ${_difference(item.countedQuantity!, item.snapshotQuantity)}',
+                      ),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: AppTypography.tabularFigures,
+                      ),
                     ),
                   ],
                 ],
@@ -422,19 +525,22 @@ class _StockCountScreenState extends State<StockCountScreen> {
           FilledButton.icon(
             onPressed: busy ? null : _submit,
             icon: const Icon(AppIcons.send),
-            label: const Text('إرسال للمراجعة'),
+            label: Text(context.tr('إرسال للمراجعة', 'Submit for Review')),
           ),
         if (review)
           FilledButton.icon(
             onPressed: busy ? null : () => _finish(true),
             icon: const Icon(AppIcons.success),
-            label: const Text('ترحيل الجرد'),
+            label: Text(context.tr('ترحيل الجرد', 'Post Count')),
           ),
         if (counting || review)
           TextButton.icon(
             onPressed: busy ? null : () => _finish(false),
             icon: Icon(AppIcons.close, size: 18, color: semantic.danger),
-            label: Text('إلغاء الجرد', style: TextStyle(color: semantic.danger)),
+            label: Text(
+              context.tr('إلغاء الجرد', 'Cancel Count'),
+              style: TextStyle(color: semantic.danger),
+            ),
           ),
         TextButton(
           onPressed: busy
@@ -446,7 +552,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
                   });
                   _load();
                 },
-          child: const Text('العودة للجلسات'),
+          child: Text(context.tr('العودة للجلسات', 'Back to Sessions')),
         ),
       ],
     );

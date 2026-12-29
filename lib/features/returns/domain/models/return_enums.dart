@@ -1,8 +1,12 @@
+import '../../../../core/l10n/app_locale_state.dart';
+
 enum ReturnCondition {
   resaleable,
   damaged;
 
-  String get displayName {
+  String get displayName => localizedName(AppLocaleState.isEnglish);
+
+  String get arabicName {
     switch (this) {
       case ReturnCondition.resaleable:
         return 'سليم / صالح للبيع';
@@ -10,6 +14,17 @@ enum ReturnCondition {
         return 'تالف / هالك';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case ReturnCondition.resaleable:
+        return 'Good / Resaleable';
+      case ReturnCondition.damaged:
+        return 'Damaged / Scrap';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static ReturnCondition fromString(String val) {
     switch (val) {
@@ -28,7 +43,9 @@ enum RefundMethod {
   bank,
   exchange;
 
-  String get displayName {
+  String get displayName => localizedName(AppLocaleState.isEnglish);
+
+  String get arabicName {
     switch (this) {
       case RefundMethod.cash:
         return 'كاش من الخزينة';
@@ -40,6 +57,21 @@ enum RefundMethod {
         return 'استبدال صنف';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case RefundMethod.cash:
+        return 'Cash Refund';
+      case RefundMethod.customerBalance:
+        return 'Account Credit / Balance';
+      case RefundMethod.bank:
+        return 'Bank Transfer';
+      case RefundMethod.exchange:
+        return 'Item Exchange';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static RefundMethod fromString(String val) {
     switch (val) {
@@ -73,7 +105,9 @@ enum ReturnType {
   saleReturn,
   purchaseReturn;
 
-  String get displayName {
+  String get displayName => localizedName(AppLocaleState.isEnglish);
+
+  String get arabicName {
     switch (this) {
       case ReturnType.saleReturn:
         return 'مرتجع مبيعات';
@@ -81,6 +115,17 @@ enum ReturnType {
         return 'مرتجع مشتريات';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case ReturnType.saleReturn:
+        return 'Sales Return';
+      case ReturnType.purchaseReturn:
+        return 'Purchase Return';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static ReturnType fromString(String val) {
     switch (val) {
@@ -108,7 +153,9 @@ enum InvoiceStatus {
   partiallyReturned,
   fullyReturned;
 
-  String get displayName {
+  String get displayName => localizedName(AppLocaleState.isEnglish);
+
+  String get arabicName {
     switch (this) {
       case InvoiceStatus.completed:
         return 'مكتملة';
@@ -120,6 +167,21 @@ enum InvoiceStatus {
         return 'مرتجع كلي';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case InvoiceStatus.completed:
+        return 'Completed';
+      case InvoiceStatus.cancelled:
+        return 'Cancelled';
+      case InvoiceStatus.partiallyReturned:
+        return 'Partially Returned';
+      case InvoiceStatus.fullyReturned:
+        return 'Fully Returned';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static InvoiceStatus fromString(String val) {
     switch (val) {

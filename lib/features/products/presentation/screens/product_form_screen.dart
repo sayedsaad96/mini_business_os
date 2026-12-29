@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
@@ -13,8 +15,10 @@ import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../activation/domain/models/business_preset.dart';
 import '../../../settings/domain/repositories/settings_repository.dart';
 import '../../domain/models/category.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/product_packaging_unit.dart';
 import '../../domain/models/unit.dart';
@@ -133,8 +137,18 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         _isTaxable = defaultTaxable;
         if (_categories.isNotEmpty) _selectedCategory = _categories.first;
         if (_units.isNotEmpty) {
-          _selectedBaseUnit = _units.firstWhere((u) => u.name == 'قطعة', orElse: () => _units.first);
-          _selectedPackUnit = _units.firstWhere((u) => u.name == 'علبة' || u.name == 'دستة', orElse: () => _units.last);
+          _selectedBaseUnit = _units.firstWhere(
+            (u) => u.name == 'قطعة' || u.name == 'Piece',
+            orElse: () => _units.first,
+          );
+          _selectedPackUnit = _units.firstWhere(
+            (u) =>
+                u.name == 'علبة' ||
+                u.name == 'Box' ||
+                u.name == 'دستة' ||
+                u.name == 'Dozen',
+            orElse: () => _units.last,
+          );
         }
       }
     });
@@ -163,25 +177,43 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Future<void> _submit() async {
     if (_merchantId == null || _branchId == null) {
-      showAppSnackBar(context, 'يجب تفعيل الفرع أولاً', type: AppSnackBarType.warning);
+      showAppSnackBar(
+        context,
+        context.tr('يجب تفعيل الفرع أولاً', 'Please activate a branch first'),
+        type: AppSnackBarType.warning,
+      );
       return;
     }
     if (widget.productToEdit != null &&
         (widget.productToEdit!.merchantId != _merchantId || widget.productToEdit!.branchId != _branchId)) {
-      showAppSnackBar(context, 'الصنف لا ينتمي إلى الفرع النشط', type: AppSnackBarType.warning);
+      showAppSnackBar(
+        context,
+        context.tr(
+          'الصنف لا ينتمي إلى الفرع النشط',
+          'Product does not belong to the active branch',
+        ),
+        type: AppSnackBarType.warning,
+      );
       return;
     }
     if (!_formKey.currentState!.validate()) return;
     if (_selectedBaseUnit == null) {
       showAppSnackBar(
         context,
-        'يرجى تحديد وحدة القياس الأساسية للصنف',
+        context.tr(
+          'يرجى تحديد وحدة القياس الأساسية للصنف',
+          'Please select a base unit for the product',
+        ),
         type: AppSnackBarType.warning,
       );
       return;
     }
     if (_hasPackagingUnit && _selectedPackUnit == null) {
-      showAppSnackBar(context, 'يرجى تحديد وحدة العبوة', type: AppSnackBarType.warning);
+      showAppSnackBar(
+        context,
+        context.tr('يرجى تحديد وحدة العبوة', 'Please select a packaging unit'),
+        type: AppSnackBarType.warning,
+      );
       return;
     }
 
@@ -242,7 +274,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       Quantity? initialStock;
       if (_initialStockController.text.trim().isNotEmpty) {
         initialStock = parseQuantityInput(_initialStockController.text, scale: _selectedBaseUnit!.scale);
-        if (initialStock.isNegative) throw ArgumentError('الكمية لا يمكن أن تكون سالبة');
+        if (initialStock.isNegative) {
+          throw ArgumentError(
+            context.tr(
+              'الكمية لا يمكن أن تكون سالبة',
+              'Quantity cannot be negative',
+            ),
+          );
+        }
       }
 
       await _productsCubit.saveProduct(
@@ -255,7 +294,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       if (mounted) {
         showAppSnackBar(
           context,
-          'تم حفظ الصنف بنجاح في قاعدة البيانات',
+          context.tr(
+            'تم حفظ الصنف بنجاح في قاعدة البيانات',
+            'Product saved successfully',
+          ),
           type: AppSnackBarType.success,
         );
         context.pop();
@@ -264,7 +306,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       if (mounted) {
         showAppSnackBar(
           context,
-          'حدث خطأ أثناء الحفظ: $e',
+          context.tr('حدث خطأ أثناء الحفظ: $e', 'Failed to save product: $e'),
           type: AppSnackBarType.error,
         );
       }
@@ -280,30 +322,53 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       value: _productsCubit,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.productToEdit == null ? 'إضافة صنف جديد' : 'تعديل الصنف'),
+          title: AppBarTitle(
+            icon: AppIcons.products,
+            title: widget.productToEdit == null
+                ? context.tr('إضافة صنف جديد', 'Add New Product')
+                : context.tr('تعديل الصنف', 'Edit Product'),
+            tone: AppTone.success,
+          ),
         ),
-      body: _isLoadingMeta
+        body: _isLoadingMeta
             ? const LoadingView(items: 6)
             : SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 800),
-                    child: Form(
-                      key: _formKey,
+                child: PageContainer(
+                  maxWidth: 800,
+                  child: Form(
+                    key: _formKey,
+                    child: AppCard(
+                      padding: const EdgeInsets.all(AppSpacing.xl),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildSectionTitle('1. البيانات الأساسية للصنف'),
+                          _buildSectionTitle(
+                            context.tr(
+                              '1. البيانات الأساسية للصنف',
+                              '1. Basic Product Details',
+                            ),
+                          ),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _nameController,
-                            decoration: const InputDecoration(
-                              labelText: 'اسم الصنف (مطلوب) *',
-                              hintText: 'مثال: خيط أبيض 40/2 تركي أو قماش ستان كحلي',
-                              prefixIcon: Icon(AppIcons.products),
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'اسم الصنف (مطلوب) *',
+                                'Product Name (required) *',
+                              ),
+                              hintText: context.tr(
+                                'مثال: خيط أبيض 40/2 تركي أو قماش ستان كحلي',
+                                'e.g., White cotton thread 40/2 or navy satin fabric',
+                              ),
+                              prefixIcon: const Icon(AppIcons.products),
                             ),
-                            validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال اسم الصنف' : null,
+                            validator: (v) => (v == null || v.trim().isEmpty)
+                                ? context.tr(
+                                    'يرجى إدخال اسم الصنف',
+                                    'Please enter the product name',
+                                  )
+                                : null,
                           ),
                           const SizedBox(height: 16),
                           Row(
@@ -312,10 +377,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 flex: 2,
                                 child: TextFormField(
                                   controller: _barcodeController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'الباركود (Barcode)',
-                                    hintText: 'امسح بالباركود أو اتركه فارغاً',
-                                    prefixIcon: Icon(AppIcons.qrCode),
+                                  decoration: InputDecoration(
+                                    labelText: context.tr('الباركود', 'Barcode'),
+                                    hintText: context.tr(
+                                      'امسح بالباركود أو اتركه فارغاً',
+                                      'Scan barcode or leave blank',
+                                    ),
+                                    prefixIcon: const Icon(AppIcons.qrCode),
                                   ),
                                 ),
                               ),
@@ -323,7 +391,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                               OutlinedButton.icon(
                                 onPressed: _generateBarcode,
                                 icon: const Icon(AppIcons.autoAwesome, size: 18),
-                                label: const Text('توليد تلقائي'),
+                                label: Text(
+                                  context.tr('توليد تلقائي', 'Auto-generate'),
+                                ),
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                                 ),
@@ -337,9 +407,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 child: DropdownButtonFormField<Category>(
                                   initialValue: _selectedCategory,
                                   isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'التصنيف / القسم',
-                                    prefixIcon: Icon(AppIcons.category),
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'التصنيف / القسم',
+                                      'Category / Section',
+                                    ),
+                                    prefixIcon: const Icon(AppIcons.category),
                                   ),
                                   items: _categories.map((c) {
                                     return DropdownMenuItem(value: c, child: Text(c.name));
@@ -352,12 +425,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 child: DropdownButtonFormField<Unit>(
                                   initialValue: _selectedBaseUnit,
                                   isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'وحدة القياس الأساسية *',
-                                    prefixIcon: Icon(AppIcons.straighten),
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'وحدة القياس الأساسية *',
+                                      'Base Unit *',
+                                    ),
+                                    prefixIcon: const Icon(AppIcons.straighten),
                                   ),
                                   items: _units.map((u) {
-                                    final scaleDesc = u.scale > 1 ? ' (كسرية)' : ' (صحيحة)';
+                                    final scaleDesc = u.scale > 1
+                                        ? context.tr(' (كسرية)', ' (fractional)')
+                                        : context.tr(' (صحيحة)', ' (whole)');
                                     return DropdownMenuItem(value: u, child: Text('${u.name}$scaleDesc'));
                                   }).toList(),
                                   onChanged: (val) => setState(() => _selectedBaseUnit = val),
@@ -367,7 +445,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           ),
                           const SizedBox(height: 24),
 
-                          _buildSectionTitle('2. التسعير والتكلفة (بالجنيه المصري)'),
+                          _buildSectionTitle(
+                            context.tr(
+                              '2. التسعير والتكلفة (بالجنيه المصري)',
+                              '2. Pricing & Cost (EGP)',
+                            ),
+                          ),
                           const SizedBox(height: 12),
                           Row(
                             children: [
@@ -375,12 +458,23 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 child: TextFormField(
                                   controller: _sellingPriceController,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: const InputDecoration(
-                                    labelText: 'سعر البيع الافتراضي *',
-                                    hintText: '0.00',
-                                    prefixIcon: Icon(AppIcons.credit),
+                                  style: const TextStyle(
+                                    fontFeatures: AppTypography.tabularFigures,
                                   ),
-                                  validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال سعر البيع' : null,
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'سعر البيع الافتراضي *',
+                                      'Default Selling Price *',
+                                    ),
+                                    hintText: '0.00',
+                                    prefixIcon: const Icon(AppIcons.credit),
+                                  ),
+                                  validator: (v) => (v == null || v.trim().isEmpty)
+                                      ? context.tr(
+                                          'يرجى إدخال سعر البيع',
+                                          'Please enter the selling price',
+                                        )
+                                      : null,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -388,12 +482,23 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 child: TextFormField(
                                   controller: _costPriceController,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: const InputDecoration(
-                                    labelText: 'سعر التكلفة والشراء *',
-                                    hintText: '0.00',
-                                    prefixIcon: Icon(AppIcons.cart),
+                                  style: const TextStyle(
+                                    fontFeatures: AppTypography.tabularFigures,
                                   ),
-                                  validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال التكلفة' : null,
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'سعر التكلفة والشراء *',
+                                      'Purchase / Cost Price *',
+                                    ),
+                                    hintText: '0.00',
+                                    prefixIcon: const Icon(AppIcons.cart),
+                                  ),
+                                  validator: (v) => (v == null || v.trim().isEmpty)
+                                      ? context.tr(
+                                          'يرجى إدخال التكلفة',
+                                          'Please enter the cost price',
+                                        )
+                                      : null,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -401,10 +506,16 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 child: TextFormField(
                                   controller: _minPriceController,
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: const InputDecoration(
-                                    labelText: 'أقل سعر بيع مسموح (اختياري)',
+                                  style: const TextStyle(
+                                    fontFeatures: AppTypography.tabularFigures,
+                                  ),
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'أقل سعر بيع مسموح (اختياري)',
+                                      'Minimum Selling Price (optional)',
+                                    ),
                                     hintText: '0.00',
-                                    prefixIcon: Icon(AppIcons.price),
+                                    prefixIcon: const Icon(AppIcons.price),
                                   ),
                                 ),
                               ),
@@ -414,9 +525,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           SwitchListTile(
                             key: const Key('product-taxable-switch'),
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('خاضع للضريبة'),
-                            subtitle: const Text(
-                              'يُطبق معدل الضريبة الافتراضي على هذا الصنف في الفواتير الجديدة عند تفعيل الضرائب',
+                            title: Text(context.tr('خاضع للضريبة', 'Taxable')),
+                            subtitle: Text(
+                              context.tr(
+                                'يُطبق معدل الضريبة الافتراضي على هذا الصنف في الفواتير الجديدة عند تفعيل الضرائب',
+                                'Applies the default tax rate to this product on new invoices when taxes are enabled',
+                              ),
                             ),
                             value: _isTaxable,
                             activeThumbColor: semantic.success,
@@ -425,15 +539,29 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           const SizedBox(height: 12),
 
                           if (widget.productToEdit == null) ...[
-                            _buildSectionTitle('3. الرصيد الافتتاحي الأولي بالمخزن'),
+                            _buildSectionTitle(
+                              context.tr(
+                                '3. الرصيد الافتتاحي الأولي بالمخزن',
+                                '3. Opening Stock Balance',
+                              ),
+                            ),
                             const SizedBox(height: 12),
                             TextFormField(
                               controller: _initialStockController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               decoration: InputDecoration(
-                                labelText: 'كمية الرصيد الافتتاحي (اختياري)',
-                                hintText: 'مثال: 100 أو 45.500',
-                                helperText: 'سيتم إنشاء حركة مخزون افتتاحية وتسجيل الرصيد بالفرع التشغيلي تلقائياً',
+                                labelText: context.tr(
+                                  'كمية الرصيد الافتتاحي (اختياري)',
+                                  'Opening Stock Quantity (optional)',
+                                ),
+                                hintText: context.tr(
+                                  'مثال: 100 أو 45.500',
+                                  'e.g., 100 or 45.500',
+                                ),
+                                helperText: context.tr(
+                                  'سيتم إنشاء حركة مخزون افتتاحية وتسجيل الرصيد بالفرع التشغيلي تلقائياً',
+                                  'Automatically creates an opening stock movement in the active branch',
+                                ),
                                 prefixIcon: const Icon(AppIcons.inventory),
                                 suffixText: _selectedBaseUnit?.name ?? '',
                               ),
@@ -441,12 +569,27 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             const SizedBox(height: 24),
                           ],
 
-                          _buildSectionTitle('4. وحدات التعبئة الإضافية (Multi-Unit Packaging)'),
+                          _buildSectionTitle(
+                            context.tr(
+                              '4. وحدات التعبئة الإضافية',
+                              '4. Multi-Unit Packaging',
+                            ),
+                          ),
                           const SizedBox(height: 8),
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
-                            title: const Text('إضافة وحدة بيع وتعبئة كبرى (كرتونة / علبة / دستة / ثوب)'),
-                            subtitle: const Text('تتيح بيع الصنف بوحدة كبرى مع التحويل التلقائي للوحدة الأساسية'),
+                            title: Text(
+                              context.tr(
+                                'إضافة وحدة بيع وتعبئة كبرى (كرتونة / علبة / دستة / ثوب)',
+                                'Add larger packaging unit (carton / box / dozen / roll)',
+                              ),
+                            ),
+                            subtitle: Text(
+                              context.tr(
+                                'تتيح بيع الصنف بوحدة كبرى مع التحويل التلقائي للوحدة الأساسية',
+                                'Allows selling by larger unit with automatic conversion to the base unit',
+                              ),
+                            ),
                             value: _hasPackagingUnit,
                             activeThumbColor: semantic.success,
                             onChanged: (val) => setState(() => _hasPackagingUnit = val),
@@ -469,8 +612,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                         child: DropdownButtonFormField<Unit>(
                                           initialValue: _selectedPackUnit,
                                           isExpanded: true,
-                                          decoration: const InputDecoration(
-                                            labelText: 'وحدة التعبئة',
+                                          decoration: InputDecoration(
+                                            labelText: context.tr(
+                                              'وحدة التعبئة',
+                                              'Packaging Unit',
+                                            ),
                                           ),
                                           items: _units.map((u) {
                                             return DropdownMenuItem(value: u, child: Text(u.name));
@@ -484,7 +630,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                           controller: _packFactorController,
                                           keyboardType: TextInputType.number,
                                           decoration: InputDecoration(
-                                            labelText: 'معامل التحويل (تحتوي على)',
+                                            labelText: context.tr(
+                                              'معامل التحويل (تحتوي على)',
+                                              'Conversion Factor (contains)',
+                                            ),
                                             suffixText: _selectedBaseUnit?.name ?? '',
                                           ),
                                         ),
@@ -498,9 +647,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                         child: TextFormField(
                                           controller: _packPriceController,
                                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                          decoration: const InputDecoration(
-                                            labelText: 'سعر بيع الوحدة الكبرى (اختياري)',
-                                            hintText: '0.00 ج.م',
+                                          decoration: InputDecoration(
+                                            labelText: context.tr(
+                                              'سعر بيع الوحدة الكبرى (اختياري)',
+                                              'Packaging Selling Price (optional)',
+                                            ),
+                                            hintText: context.tr('0.00 ج.م', '0.00 EGP'),
                                           ),
                                         ),
                                       ),
@@ -508,8 +660,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                       Expanded(
                                         child: TextFormField(
                                           controller: _packBarcodeController,
-                                          decoration: const InputDecoration(
-                                            labelText: 'باركود الوحدة الكبرى (اختياري)',
+                                          decoration: InputDecoration(
+                                            labelText: context.tr(
+                                              'باركود الوحدة الكبرى (اختياري)',
+                                              'Packaging Barcode (optional)',
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -529,7 +684,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             icon: _isSaving
                                 ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
                                 : const Icon(AppIcons.save),
-                            label: const Text('حفظ الصنف والبيانات', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            label: Text(
+                              context.tr('حفظ الصنف والبيانات', 'Save Product'),
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ],
                       ),
@@ -537,8 +695,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ),
               ),
-    ),
-  );
+      ),
+    );
   }
 
   Widget _buildSectionTitle(String title) {

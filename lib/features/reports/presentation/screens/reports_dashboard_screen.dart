@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 
+import '../../../../app/app_router.dart';
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/documents/business_document_service.dart';
@@ -12,6 +14,7 @@ import '../../../../core/files/export_destination.dart';
 import '../../../../core/time/business_time_zone.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/models/app_capability.dart';
@@ -73,20 +76,29 @@ class _ReportsDashboardView extends StatefulWidget {
 }
 
 class _ReportsDashboardViewState extends State<_ReportsDashboardView>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, RouteAware {
   late TabController _tabController;
+  ModalRoute<void>? _subscribedRoute;
+  bool _reloadingFromPush = false;
   String? _merchantId;
   String? _branchId;
   String _timeZoneId = BusinessTimeZone.defaultId;
   bool _canViewReports = false;
   bool _canViewProfit = false;
   bool _canExport = false;
-  static const _zoneLabels = {
+  static const _zoneLabelsAr = {
     'Africa/Cairo': 'القاهرة',
     'Asia/Riyadh': 'الرياض',
     'Asia/Dubai': 'دبي',
     'Europe/London': 'لندن',
     'America/New_York': 'نيويورك',
+  };
+  static const _zoneLabelsEn = {
+    'Africa/Cairo': 'Cairo',
+    'Asia/Riyadh': 'Riyadh',
+    'Asia/Dubai': 'Dubai',
+    'Europe/London': 'London',
+    'America/New_York': 'New York',
   };
 
   List<ReportsTab> _tabs = _tabsFor(canViewProfit: false);
@@ -108,6 +120,46 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
     _tabController = TabController(length: _tabs.length, vsync: this);
     _tabController.addListener(_handleTabSelection);
     _initMerchantContext();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != _subscribedRoute) {
+      if (_subscribedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      if (route != null) {
+        appRouteObserver.subscribe(this, route);
+      }
+    }
+  }
+
+  @override
+  void didPopNext() {
+    if (!_reloadingFromPush && mounted && _canViewReports && _merchantId != null) {
+      context.read<ReportsCubit>().loadReportData(
+        merchantId: _merchantId!,
+        branchId: _branchId,
+      );
+    }
+  }
+
+  Future<void> _pushAndRefresh(String route) async {
+    _reloadingFromPush = true;
+    try {
+      await context.push(route);
+      if (mounted && _canViewReports && _merchantId != null) {
+        await context.read<ReportsCubit>().loadReportData(
+          merchantId: _merchantId!,
+          branchId: _branchId,
+        );
+      }
+    } finally {
+      _reloadingFromPush = false;
+    }
   }
 
   void _syncAccessFlags({bool reloadTabs = true}) {
@@ -226,7 +278,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         builder: (context, _) => _isCurrentBranchOwner(auth)
             ? IconButton(
                 icon: const Icon(AppIcons.shifts),
-                tooltip: 'المنطقة الزمنية للفرع',
+                tooltip: context.tr('المنطقة الزمنية للفرع', 'Branch Time Zone'),
                 onPressed: _changeTimeZone,
               )
             : const SizedBox.shrink(),
@@ -243,15 +295,18 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         return StatefulBuilder(
           builder: (context, setDialogState) {
             final search = query.trim().toLowerCase();
+            final isEnglish = context.isEnglish;
+            final zoneLabels = isEnglish ? _zoneLabelsEn : _zoneLabelsAr;
             final zones = BusinessTimeZone.ids
                 .where(
                   (id) =>
                       id.toLowerCase().contains(search) ||
-                      (_zoneLabels[id]?.contains(search) ?? false),
+                      (_zoneLabelsAr[id]?.contains(search) ?? false) ||
+                      (_zoneLabelsEn[id]?.toLowerCase().contains(search) ?? false),
                 )
                 .toList();
             return AlertDialog(
-              title: const Text('المنطقة الزمنية للفرع'),
+              title: Text(context.tr('المنطقة الزمنية للفرع', 'Branch Time Zone')),
               content: SizedBox(
                 width: 400,
                 height: 400,
@@ -259,9 +314,9 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
                   children: [
                     TextField(
                       autofocus: true,
-                      decoration: const InputDecoration(
-                        labelText: 'بحث عن منطقة زمنية',
-                        prefixIcon: Icon(AppIcons.search),
+                      decoration: InputDecoration(
+                        labelText: context.tr('بحث عن منطقة زمنية', 'Search time zone'),
+                        prefixIcon: const Icon(AppIcons.search),
                       ),
                       onChanged: (value) => setDialogState(() => query = value),
                     ),
@@ -270,7 +325,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
                         itemCount: zones.length,
                         itemBuilder: (context, index) {
                           final zone = zones[index];
-                          final label = _zoneLabels[zone];
+                          final label = zoneLabels[zone];
                           return ListTile(
                             title: Text(
                               label ?? zone,
@@ -295,11 +350,11 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
               actions: [
                 OutlinedButton(
                   onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('إلغاء'),
+                  child: Text(context.l10n.cancel),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(dialogContext, choice),
-                  child: const Text('حفظ'),
+                  child: Text(context.l10n.save),
                 ),
               ],
             );
@@ -329,14 +384,14 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       cubit.loadReportData(merchantId: merchantId, branchId: branchId);
       showAppSnackBar(
         context,
-        'تم حفظ المنطقة الزمنية للفرع',
+        context.tr('تم حفظ المنطقة الزمنية للفرع', 'Branch time zone saved'),
         type: AppSnackBarType.success,
       );
     } catch (_) {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        'تعذر حفظ المنطقة الزمنية للفرع',
+        context.tr('تعذر حفظ المنطقة الزمنية للفرع', 'Failed to save branch time zone'),
         type: AppSnackBarType.error,
       );
     }
@@ -400,7 +455,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
     if (state.selectedTab == ReportsTab.profit && !_canViewProfit) {
       showAppSnackBar(
         context,
-        StaffAccessAuthorizer.accessDeniedMessage,
+        StaffAccessAuthorizer.localizedAccessDeniedMessage(context.isEnglish),
         type: AppSnackBarType.error,
       );
       return;
@@ -416,7 +471,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
     if (state.isLoading || state.errorMessage != null || !available) {
       showAppSnackBar(
         context,
-        'لا توجد بيانات متاحة للتصدير حالياً',
+        context.tr('لا توجد بيانات متاحة للتصدير حالياً', 'No data available to export right now'),
         type: AppSnackBarType.warning,
       );
       return;
@@ -437,15 +492,15 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       showAppSnackBar(
         context,
         result == ExportResult.saved
-            ? 'تم حفظ التقرير'
-            : 'تم فتح المشاركة للتقرير',
+            ? context.tr('تم حفظ التقرير', 'Report saved')
+            : context.tr('تم فتح المشاركة للتقرير', 'Opened share sheet for report'),
         type: AppSnackBarType.success,
       );
     } catch (_) {
       if (mounted) {
         showAppSnackBar(
           context,
-          'تعذر تصدير التقرير',
+          context.tr('تعذر تصدير التقرير', 'Failed to export report'),
           type: AppSnackBarType.warning,
         );
       }
@@ -454,6 +509,10 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
 
   @override
   void dispose() {
+    if (_subscribedRoute != null) {
+      appRouteObserver.unsubscribe(this);
+      _subscribedRoute = null;
+    }
     _tabController.dispose();
     super.dispose();
   }
@@ -480,24 +539,34 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('التقارير والتحليلات واليومية'),
+          title: AppBarTitle(
+            icon: AppIcons.reports,
+            title: context.tr('التقارير والتحليلات واليومية', 'Reports & Analytics'),
+            tone: AppTone.info,
+          ),
           actions: [
             _buildTimeZoneAction(),
             if (_canExport)
               PopupMenuButton<bool>(
                 key: const Key('reports-export-button'),
                 icon: const Icon(AppIcons.import),
-                tooltip: 'تصدير التقرير الحالي',
+                tooltip: context.tr('تصدير التقرير الحالي', 'Export current report'),
                 onSelected: (pdf) => _handleExport(pdf: pdf),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: false, child: Text('تصدير CSV (Excel)')),
-                  PopupMenuItem(value: true, child: Text('تصدير PDF')),
+                itemBuilder: (itemContext) => [
+                  PopupMenuItem(
+                    value: false,
+                    child: Text(itemContext.tr('تصدير CSV', 'Export CSV')),
+                  ),
+                  PopupMenuItem(
+                    value: true,
+                    child: Text(itemContext.l10n.exportPdf),
+                  ),
                 ],
               ),
             if (_canViewReports)
               IconButton(
                 icon: const Icon(AppIcons.refresh),
-                tooltip: 'تحديث التقرير',
+                tooltip: context.tr('تحديث التقرير', 'Refresh report'),
                 onPressed: () {
                   if (_merchantId != null) {
                     context.read<ReportsCubit>().loadReportData(
@@ -515,17 +584,21 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
                   tabAlignment: TabAlignment.start,
                   indicatorColor: semantic.success,
                   indicatorWeight: 3,
-                  tabs: _tabs.map((tab) => Tab(text: tab.arabicName)).toList(),
+                  tabs: _tabs
+                      .map((tab) => Tab(text: tab.localizedName(context.isEnglish)))
+                      .toList(),
                 )
               : null,
         ),
         body: !_canViewReports
-            ? const Center(
+            ? Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   child: Text(
-                    StaffAccessAuthorizer.signInRequiredMessage,
-                    key: Key('reports-access-restricted'),
+                    StaffAccessAuthorizer.localizedSignInRequiredMessage(
+                      context.isEnglish,
+                    ),
+                    key: const Key('reports-access-restricted'),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -594,146 +667,162 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
     final applied = await showDialog<ReportFilter>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('تصفية التقارير'),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (staff.isNotEmpty)
-                    DropdownButtonFormField<String?>(
-                      initialValue: draft.staffId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'الموظف'),
-                      items: [
-                        const DropdownMenuItem(value: null, child: Text('الكل')),
-                        for (final u in staff)
-                          DropdownMenuItem(value: u.id, child: Text(u.name)),
-                      ],
-                      onChanged: (v) => setDialogState(
-                        () => draft = draft.copyWith(
-                          staffId: v,
-                          clearStaff: v == null,
+        builder: (ctx, setDialogState) {
+          final allLabel = ctx.tr('الكل', 'All');
+          return AlertDialog(
+            title: Text(ctx.tr('تصفية التقارير', 'Filter Reports')),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (staff.isNotEmpty)
+                      DropdownButtonFormField<String?>(
+                        initialValue: draft.staffId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: ctx.tr('الموظف', 'Staff'),
+                        ),
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(allLabel)),
+                          for (final u in staff)
+                            DropdownMenuItem(value: u.id, child: Text(u.name)),
+                        ],
+                        onChanged: (v) => setDialogState(
+                          () => draft = draft.copyWith(
+                            staffId: v,
+                            clearStaff: v == null,
+                          ),
                         ),
                       ),
-                    ),
-                  if (customers.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String?>(
-                      initialValue: draft.customerId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'العميل'),
-                      items: [
-                        const DropdownMenuItem(value: null, child: Text('الكل')),
-                        for (final c in customers)
-                          DropdownMenuItem(value: c.id, child: Text(c.name)),
-                      ],
-                      onChanged: (v) => setDialogState(
-                        () => draft = draft.copyWith(
-                          customerId: v,
-                          clearCustomer: v == null,
+                    if (customers.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String?>(
+                        initialValue: draft.customerId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: ctx.tr('العميل', 'Customer'),
+                        ),
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(allLabel)),
+                          for (final c in customers)
+                            DropdownMenuItem(value: c.id, child: Text(c.name)),
+                        ],
+                        onChanged: (v) => setDialogState(
+                          () => draft = draft.copyWith(
+                            customerId: v,
+                            clearCustomer: v == null,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                  if (suppliers.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String?>(
-                      initialValue: draft.supplierId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'المورد'),
-                      items: [
-                        const DropdownMenuItem(value: null, child: Text('الكل')),
-                        for (final s in suppliers)
-                          DropdownMenuItem(value: s.id, child: Text(s.name)),
-                      ],
-                      onChanged: (v) => setDialogState(
-                        () => draft = draft.copyWith(
-                          supplierId: v,
-                          clearSupplier: v == null,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (categories.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String?>(
-                      initialValue: draft.categoryId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'التصنيف'),
-                      items: [
-                        const DropdownMenuItem(value: null, child: Text('الكل')),
-                        for (final c in categories)
-                          DropdownMenuItem(value: c.id, child: Text(c.name)),
-                      ],
-                      onChanged: (v) => setDialogState(
-                        () => draft = draft.copyWith(
-                          categoryId: v,
-                          clearCategory: v == null,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String?>(
-                    initialValue: draft.paymentMethod,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'طريقة الدفع'),
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('الكل')),
-                      for (final m in PaymentMethod.values)
-                        DropdownMenuItem(
-                          value: m.name,
-                          child: Text(m.arabicName),
-                        ),
                     ],
-                    onChanged: (v) => setDialogState(
-                      () => draft = draft.copyWith(
-                        paymentMethod: v,
-                        clearPaymentMethod: v == null,
+                    if (suppliers.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String?>(
+                        initialValue: draft.supplierId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: ctx.tr('المورد', 'Supplier'),
+                        ),
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(allLabel)),
+                          for (final s in suppliers)
+                            DropdownMenuItem(value: s.id, child: Text(s.name)),
+                        ],
+                        onChanged: (v) => setDialogState(
+                          () => draft = draft.copyWith(
+                            supplierId: v,
+                            clearSupplier: v == null,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  if (accounts.isNotEmpty) ...[
+                    ],
+                    if (categories.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String?>(
+                        initialValue: draft.categoryId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: ctx.tr('التصنيف', 'Category'),
+                        ),
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(allLabel)),
+                          for (final c in categories)
+                            DropdownMenuItem(value: c.id, child: Text(c.name)),
+                        ],
+                        onChanged: (v) => setDialogState(
+                          () => draft = draft.copyWith(
+                            categoryId: v,
+                            clearCategory: v == null,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String?>(
-                      initialValue: draft.moneyAccountId,
+                      initialValue: draft.paymentMethod,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'الحساب / الخزينة'),
+                      decoration: InputDecoration(
+                        labelText: ctx.tr('طريقة الدفع', 'Payment Method'),
+                      ),
                       items: [
-                        const DropdownMenuItem(value: null, child: Text('الكل')),
-                        for (final a in accounts)
-                          DropdownMenuItem(value: a.id, child: Text(a.name)),
+                        DropdownMenuItem(value: null, child: Text(allLabel)),
+                        for (final m in PaymentMethod.values)
+                          DropdownMenuItem(
+                            value: m.name,
+                            child: Text(m.localizedName(ctx.isEnglish)),
+                          ),
                       ],
                       onChanged: (v) => setDialogState(
                         () => draft = draft.copyWith(
-                          moneyAccountId: v,
-                          clearMoneyAccount: v == null,
+                          paymentMethod: v,
+                          clearPaymentMethod: v == null,
                         ),
                       ),
                     ),
+                    if (accounts.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String?>(
+                        initialValue: draft.moneyAccountId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: ctx.tr('الحساب / الخزينة', 'Account / Cashbox'),
+                        ),
+                        items: [
+                          DropdownMenuItem(value: null, child: Text(allLabel)),
+                          for (final a in accounts)
+                            DropdownMenuItem(value: a.id, child: Text(a.name)),
+                        ],
+                        onChanged: (v) => setDialogState(
+                          () => draft = draft.copyWith(
+                            moneyAccountId: v,
+                            clearMoneyAccount: v == null,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, const ReportFilter.empty()),
-              child: const Text('مسح الكل'),
-            ),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, draft),
-              child: const Text('تطبيق'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, const ReportFilter.empty()),
+                child: Text(ctx.tr('مسح الكل', 'Clear All')),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(ctx.l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, draft),
+                child: Text(ctx.l10n.apply),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (applied != null && mounted) {
@@ -790,15 +879,15 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       showAppSnackBar(
         context,
         result == ExportResult.saved
-            ? 'تم حفظ كشف الحساب PDF'
-            : 'تم فتح المشاركة لكشف الحساب',
+            ? context.tr('تم حفظ كشف الحساب PDF', 'Account statement PDF saved')
+            : context.tr('تم فتح المشاركة لكشف الحساب', 'Opened share sheet for account statement'),
         type: AppSnackBarType.success,
       );
     } catch (e) {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        'تعذر مشاركة كشف الحساب: $e',
+        context.tr('تعذر مشاركة كشف الحساب: $e', 'Failed to share account statement: $e'),
         type: AppSnackBarType.error,
       );
     }
@@ -806,9 +895,9 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
 
   Widget _buildFilterBar(ReportsState state) {
     final semantic = AppSemanticColors.of(context);
-    final dateFormat = DateFormat('yyyy/MM/dd');
+    final isEnglish = context.isEnglish;
     final formattedRange =
-        '${dateFormat.format(state.dateRange.firstDay)} - ${dateFormat.format(state.dateRange.lastDay)}';
+        '${context.l10n.formatDate(state.dateRange.firstDay)} - ${context.l10n.formatDate(state.dateRange.lastDay)}';
 
     final isPointInTimeTab =
         state.selectedTab == ReportsTab.inventory ||
@@ -820,8 +909,8 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
         vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: semantic.cardBackground,
-        border: Border(bottom: BorderSide(color: semantic.cardBorder)),
+        color: semantic.surfaceSubtle,
+        border: Border(bottom: BorderSide(color: semantic.gridDivider)),
       ),
       child: Row(
         children: [
@@ -831,42 +920,42 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
               child: Row(
                 children: [
                   _buildFilterChip(
-                    label: 'اليوم',
+                    label: ReportDateFilterType.today.localizedName(isEnglish),
                     type: ReportDateFilterType.today,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
-                    label: 'أمس',
+                    label: ReportDateFilterType.yesterday.localizedName(isEnglish),
                     type: ReportDateFilterType.yesterday,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
-                    label: 'هذا الأسبوع',
+                    label: ReportDateFilterType.thisWeek.localizedName(isEnglish),
                     type: ReportDateFilterType.thisWeek,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
-                    label: 'هذا الشهر',
+                    label: ReportDateFilterType.thisMonth.localizedName(isEnglish),
                     type: ReportDateFilterType.thisMonth,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
-                    label: 'الشهر الماضي',
+                    label: ReportDateFilterType.lastMonth.localizedName(isEnglish),
                     type: ReportDateFilterType.lastMonth,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   _buildFilterChip(
-                    label: 'فترة مخصصة 📅',
+                    label: '${ReportDateFilterType.custom.localizedName(isEnglish)} 📅',
                     type: ReportDateFilterType.custom,
                     selectedType: state.dateRange.type,
                     currentRange: state.dateRange,
@@ -877,8 +966,11 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
                     avatar: const Icon(AppIcons.filter, size: 16),
                     label: Text(
                       state.filter.hasActiveFilters
-                          ? 'تصفية (${state.filter.activeCount})'
-                          : 'تصفية',
+                          ? context.tr(
+                              'تصفية (${state.filter.activeCount})',
+                              'Filter (${state.filter.activeCount})',
+                            )
+                          : context.tr('تصفية', 'Filter'),
                     ),
                     onPressed: () => _openFilterDialog(state),
                   ),
@@ -886,7 +978,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
                     const SizedBox(width: AppSpacing.xs),
                     IconButton(
                       key: const Key('reports-clear-filters-button'),
-                      tooltip: 'مسح الفلاتر',
+                      tooltip: context.tr('مسح الفلاتر', 'Clear filters'),
                       icon: const Icon(AppIcons.close, size: 18),
                       onPressed: () {
                         if (_merchantId != null) {
@@ -913,7 +1005,9 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
-              isPointInTimeTab ? 'الرصيد الفعلي الحالي' : formattedRange,
+              isPointInTimeTab
+                  ? context.tr('الرصيد الفعلي الحالي', 'Current Actual Balance')
+                  : formattedRange,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -1015,10 +1109,12 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
             branchId: _branchId,
           ),
           canExportStatement: _canExport,
-          onOpenCustomer: (c) => context.push('/parties/customers/${c.partyId}'),
-          onOpenSupplier: (s) => context.push('/parties/suppliers/${s.partyId}'),
-          onCollectCustomer: (_) => context.push('/receipts/new'),
-          onPaySupplier: (_) => context.push('/disbursements/new'),
+          onOpenCustomer: (c) =>
+              _pushAndRefresh('/parties/details/customer/${c.partyId}'),
+          onOpenSupplier: (s) =>
+              _pushAndRefresh('/parties/details/supplier/${s.partyId}'),
+          onCollectCustomer: (_) => _pushAndRefresh('/receipts/new'),
+          onPaySupplier: (_) => _pushAndRefresh('/disbursements/new'),
           onShareCustomerStatement: (c) =>
               _sharePartyStatement(c, PartyType.customer),
           onShareSupplierStatement: (s) =>
@@ -1028,6 +1124,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       case ReportsTab.operations:
         final authz = getIt<StaffAccessAuthorizer>();
         return OperationsReportView(
+          onNavigate: _pushAndRefresh,
           report:
               state.operationsReport ??
               OperationsActivityReport.empty(

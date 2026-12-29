@@ -34,6 +34,25 @@ extension ReportsTabX on ReportsTab {
         return 'العمليات والخزينة';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case ReportsTab.dailyClosing:
+        return 'Daily Closing';
+      case ReportsTab.sales:
+        return 'Sales & Items';
+      case ReportsTab.profit:
+        return 'Profit & Loss';
+      case ReportsTab.inventory:
+        return 'Inventory Valuation';
+      case ReportsTab.debts:
+        return 'Debts & Aging';
+      case ReportsTab.operations:
+        return 'Operations & Treasury';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 }
 
 class ReportsState extends Equatable {

@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../../core/config/activation_mode.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import 'business_preset.dart';
 
 /// Public profile used by the built-in demo. Production identities come from the server.
@@ -27,7 +28,9 @@ class ActivationPayload extends Equatable {
       throw StateError(productionActivationUnavailableMessage);
     }
     final demo = _demoProfiles[code.trim().toUpperCase()];
-    if (demo == null) throw ArgumentError('رمز العرض غير صالح');
+    if (demo == null) {
+      throw ArgumentError(l10n('رمز العرض غير صالح', 'Invalid demo code'));
+    }
     return ActivationPayload._(
       merchantCode: demo.merchantCode,
       businessName: demo.businessName,

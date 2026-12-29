@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
@@ -56,7 +57,12 @@ class ShiftRepositoryImpl implements ShiftRepository {
     final sessionId = authority?.captureSession();
     final shiftId = _uuid.v4();
     if (openingCash.isNegative) {
-      throw ArgumentError('نقدية بداية الوردية يجب ألا تكون سالبة');
+      throw ArgumentError(
+        l10n(
+          'نقدية بداية الوردية يجب ألا تكون سالبة',
+          'Opening cash cannot be negative',
+        ),
+      );
     }
     return await _db.transaction(() async {
       final posting = authority == null
@@ -76,7 +82,12 @@ class ShiftRepositoryImpl implements ShiftRepository {
       if (posting != null &&
           ((userId != null && userId != posting.actorId) ||
               (deviceId != null && deviceId != posting.deviceId))) {
-        throw StateError('الوردية يجب أن تخص الموظف والجهاز الحاليين');
+        throw StateError(
+          l10n(
+            'الوردية يجب أن تخص الموظف والجهاز الحاليين',
+            'Shift must belong to the current staff member and device',
+          ),
+        );
       }
       final openedBy = posting?.actorId ?? userId;
       final registeredDevice = posting?.deviceId ?? deviceId;
@@ -92,7 +103,10 @@ class ShiftRepositoryImpl implements ShiftRepository {
               .getSingleOrNull();
       if (active != null) {
         throw StateError(
-          'أقفل الوردية رقم ${active.shiftNumber} قبل فتح وردية جديدة',
+          l10n(
+            'أقفل الوردية رقم ${active.shiftNumber} قبل فتح وردية جديدة',
+            'Close shift #${active.shiftNumber} before opening a new one',
+          ),
         );
       }
 
@@ -323,7 +337,12 @@ class ShiftRepositoryImpl implements ShiftRepository {
     String? sessionId,
   }) async {
     if (actualCash.isNegative) {
-      throw ArgumentError('النقدية الفعلية لا يمكن أن تكون سالبة');
+      throw ArgumentError(
+        l10n(
+          'النقدية الفعلية لا يمكن أن تكون سالبة',
+          'Actual cash cannot be negative',
+        ),
+      );
     }
     final authority = _openingAuthority;
     final captured = sessionId ?? authority?.captureSession();
@@ -332,9 +351,13 @@ class ShiftRepositoryImpl implements ShiftRepository {
       final shift = await (_db.select(
         _db.cashShifts,
       )..where((s) => s.id.equals(shiftId))).getSingle();
-      if (shift.status == 'closed') throw StateError('الوردية مقفلة بالفعل');
+      if (shift.status == 'closed') {
+        throw StateError(
+          l10n('الوردية مقفلة بالفعل', 'Shift is already closed'),
+        );
+      }
       if (shift.status != 'open' && shift.status != 'close_pending_approval') {
-        throw StateError('حالة الوردية غير صالحة');
+        throw StateError(l10n('حالة الوردية غير صالحة', 'Invalid shift status'));
       }
       final context = authority == null
           ? null
@@ -363,7 +386,12 @@ class ShiftRepositoryImpl implements ShiftRepository {
         final matchesStaff = shift.userId == context.actorId || actor?.role == 'owner';
         final matchesDevice = shift.deviceId == context.deviceId || (open && shift.deviceId == null);
         if (!matchesStaff || !matchesDevice) {
-          throw StateError('الوردية تخص موظفاً أو جهازاً آخر');
+          throw StateError(
+            l10n(
+              'الوردية تخص موظفاً أو جهازاً آخر',
+              'Shift belongs to another staff member or device',
+            ),
+          );
         }
         if (shift.userId == null || shift.deviceId == null) {
           await (_db.update(_db.cashShifts)..where((s) => s.id.equals(shiftId))).write(
@@ -378,7 +406,9 @@ class ShiftRepositoryImpl implements ShiftRepository {
       if (shift.status == 'close_pending_approval' &&
           (shift.actualCash != actualCash.minorUnits ||
               shift.closingNotes != closingNotes)) {
-        throw StateError('تغيّر عد النقدية المعلق');
+        throw StateError(
+          l10n('تغيّر عد النقدية المعلق', 'Pending cash count has changed'),
+        );
       }
       final variance = actualCash.minorUnits - expected;
       final payload = jsonEncode([

@@ -6,6 +6,7 @@ import '../core/design/app_icons.dart';
 import '../core/design/app_tone.dart';
 import '../core/design/design_tokens.dart';
 import '../core/ui/app_card.dart';
+import 'app_strings.dart';
 
 /// Full-screen fallback shown when a database migration fails: explains the
 /// failure, exposes the technical error and where the safety copy lives.
@@ -49,7 +50,10 @@ class DatabaseRecoveryScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
-                    'تعذّر ترقية قاعدة البيانات',
+                    context.tr(
+                      'تعذّر ترقية قاعدة البيانات',
+                      'Database upgrade failed',
+                    ),
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
@@ -58,7 +62,10 @@ class DatabaseRecoveryScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'احتفظ بملف قاعدة البيانات وراجع تفاصيل الخطأ قبل إعادة تشغيل التطبيق.',
+                    context.tr(
+                      'احتفظ بملف قاعدة البيانات وراجع تفاصيل الخطأ قبل إعادة تشغيل التطبيق.',
+                      'Keep the database file and review the error details before restarting the app.',
+                    ),
                     style: TextStyle(
                       fontSize: 14,
                       color: semantic.textSecondary,
@@ -91,7 +98,10 @@ class DatabaseRecoveryScreen extends StatelessWidget {
                               Icon(AppIcons.warning, size: 18, color: warning),
                               const SizedBox(width: 8),
                               Text(
-                                'مسار نسخة الأمان',
+                                context.tr(
+                                  'مسار نسخة الأمان',
+                                  'Safety backup path',
+                                ),
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,

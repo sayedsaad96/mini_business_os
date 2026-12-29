@@ -1,3 +1,5 @@
+import 'package:mini_business_os/core/posting/posting_context.dart';
+
 import 'user_role.dart';
 
 /// Explicit operational and administrative capabilities enforced across routes,
@@ -121,3 +123,35 @@ Set<AppCapability> capabilitiesForRole(UserRole role) {
       };
   }
 }
+
+/// The capability that authorizes a gateway posting [action].
+///
+/// Routes, screens and the posting authorizer all read the same role matrix
+/// through this mapping, so a role can never reach a posting from the
+/// repository that its screens deny, or the other way round. Actions with no
+/// capability of their own return null and keep the explicit role sets held
+/// by the posting authorizer.
+AppCapability? capabilityForPostingAction(String action) => switch (action) {
+  saleCheckoutAction => AppCapability.createSale,
+  saleReturnAction ||
+  saleVoidAction ||
+  purchaseReturnAction ||
+  purchaseVoidAction => AppCapability.createReturn,
+  saleExchangeAction => AppCapability.createExchange,
+  purchaseReceiveAction => AppCapability.createPurchase,
+  expenseRecordAction => AppCapability.createExpense,
+  expenseReverseAction => AppCapability.reverseExpense,
+  shiftOpenAction || shiftCloseAction => AppCapability.manageShifts,
+  moneyTransferAction ||
+  partyTransactionAction ||
+  moneyAccountOpenAction => AppCapability.manageParties,
+  stockMovementAction => AppCapability.manageInventory,
+  customerReceiptAction => AppCapability.recordReceipt,
+  supplierPaymentAction => AppCapability.recordDisbursement,
+  branchBusinessTimeChangeAction => AppCapability.manageSettings,
+  _ when isChequePostingAction(action) =>
+    action.endsWith('.customer')
+        ? AppCapability.recordReceipt
+        : AppCapability.recordDisbursement,
+  _ => null,
+};

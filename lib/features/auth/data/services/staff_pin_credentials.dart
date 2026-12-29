@@ -8,6 +8,7 @@ import 'package:pointycastle/key_derivators/api.dart';
 import 'package:pointycastle/key_derivators/argon2.dart';
 
 import '../../../../core/config/activation_mode.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 
 typedef StaffPinKdf = Future<Uint8List> Function(
   Uint8List password,
@@ -88,10 +89,20 @@ class StaffPinCredentials {
     final current = await _readSecret();
     if (current != null) {
       return _decode(current, _keyLength) ??
-          (throw StateError('مفتاح حماية رموز الموظفين غير صالح.'));
+          (throw StateError(
+            l10n(
+              'مفتاح حماية رموز الموظفين غير صالح.',
+              'Staff PIN protection key is invalid.',
+            ),
+          ));
     }
     if (!allowCreation) {
-      throw StateError('مفتاح حماية رموز الموظفين غير متاح على هذا الجهاز.');
+      throw StateError(
+        l10n(
+          'مفتاح حماية رموز الموظفين غير متاح على هذا الجهاز.',
+          'Staff PIN protection key is unavailable on this device.',
+        ),
+      );
     }
     final key = _secureBytes(_keyLength);
     final encoded = _base64(key);
@@ -99,7 +110,12 @@ class StaffPinCredentials {
     final saved = await _readSecret();
     final persisted = saved == null ? null : _decode(saved, _keyLength);
     if (persisted == null || !_sameBytes(key, persisted)) {
-      throw StateError('تعذر حفظ مفتاح حماية رموز الموظفين.');
+      throw StateError(
+        l10n(
+          'تعذر حفظ مفتاح حماية رموز الموظفين.',
+          'Unable to save staff PIN protection key.',
+        ),
+      );
     }
     return key;
   }

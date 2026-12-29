@@ -1,11 +1,13 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../domain/models/operations_activity_report.dart';
 import 'report_kpi_card.dart';
@@ -18,6 +20,7 @@ class OperationsReportView extends StatelessWidget {
     this.canViewParties = false,
     this.canManageShifts = false,
     this.canManageStaff = false,
+    this.onNavigate,
   });
 
   final OperationsActivityReport report;
@@ -25,29 +28,34 @@ class OperationsReportView extends StatelessWidget {
   final bool canViewParties;
   final bool canManageShifts;
   final bool canManageStaff;
+  final Future<void> Function(String route)? onNavigate;
+
+  Future<void> _open(BuildContext context, String route) async {
+    final handler = onNavigate;
+    if (handler != null) {
+      await handler(route);
+    } else {
+      await context.push(route);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GridView.count(
-            crossAxisCount: isDesktop ? 4 : 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: AppSpacing.md,
-            mainAxisSpacing: AppSpacing.md,
-            childAspectRatio: isDesktop ? 2.2 : 1.5,
+      child: PageContainer(
+        maxWidth: 1120,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+          ReportKpiGrid(
             children: [
               StaggeredEntrance(
                 index: 0,
                 child: ReportKpiCard(
-                  title: 'عمليات الجرد',
+                  title: context.tr('عمليات الجرد', 'Stock Counts'),
                   value: '${report.stockCountsCount}',
                   icon: AppIcons.inventory,
                   accentColor: semantic.info,
@@ -56,10 +64,12 @@ class OperationsReportView extends StatelessWidget {
               StaggeredEntrance(
                 index: 1,
                 child: ReportKpiCard(
-                  title: 'التالف والتسويات',
+                  title: context.tr('التالف والتسويات', 'Damaged & Adjustments'),
                   value: '${report.damagedCount + report.adjustmentsCount}',
-                  subtitle:
-                      'تالف: ${report.damagedCount} • تسوية: ${report.adjustmentsCount}',
+                  subtitle: context.tr(
+                    'تالف: ${report.damagedCount} • تسوية: ${report.adjustmentsCount}',
+                    'Damaged: ${report.damagedCount} • Adj.: ${report.adjustmentsCount}',
+                  ),
                   icon: AppIcons.warning,
                   accentColor: semantic.warning,
                 ),
@@ -67,9 +77,12 @@ class OperationsReportView extends StatelessWidget {
               StaggeredEntrance(
                 index: 2,
                 child: ReportKpiCard(
-                  title: 'الورديات (مفتوحة/مغلقة)',
+                  title: context.tr('الورديات (مفتوحة/مغلقة)', 'Shifts (Open/Closed)'),
                   value: '${report.openShiftsCount} / ${report.closedShiftsCount}',
-                  subtitle: 'فارق الجرد: ${report.totalShiftVariance.formatted}',
+                  subtitle: context.tr(
+                    'فارق الجرد: ${context.formatMoney(report.totalShiftVariance)}',
+                    'Count variance: ${context.formatMoney(report.totalShiftVariance)}',
+                  ),
                   icon: AppIcons.shifts,
                   accentColor: report.totalShiftVariance.isNegative
                       ? semantic.danger
@@ -79,10 +92,12 @@ class OperationsReportView extends StatelessWidget {
               StaggeredEntrance(
                 index: 3,
                 child: ReportKpiCard(
-                  title: 'الموافقات المعلقة',
+                  title: context.tr('الموافقات المعلقة', 'Pending Approvals'),
                   value: '${report.pendingApprovalsCount}',
-                  subtitle:
-                      'مقبولة: ${report.approvedApprovalsCount} • مرفوضة: ${report.rejectedApprovalsCount}',
+                  subtitle: context.tr(
+                    'مقبولة: ${report.approvedApprovalsCount} • مرفوضة: ${report.rejectedApprovalsCount}',
+                    'Approved: ${report.approvedApprovalsCount} • Rejected: ${report.rejectedApprovalsCount}',
+                  ),
                   icon: AppIcons.audit,
                   accentColor: report.pendingApprovalsCount > 0
                       ? semantic.warning
@@ -94,14 +109,14 @@ class OperationsReportView extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           _sectionCard(
             context,
-            title: 'حركة المخزون حسب النوع',
+            title: context.tr('حركة المخزون حسب النوع', 'Stock Movement by Type'),
             icon: AppIcons.inventory,
-            actionLabel: canViewInventory ? 'فتح المخزون' : null,
-            onAction: canViewInventory ? () => context.push('/inventory') : null,
+            actionLabel: canViewInventory ? context.tr('فتح المخزون', 'Open Inventory') : null,
+            onAction: canViewInventory ? () => _open(context, '/inventory') : null,
             child: report.stockMovements.isEmpty
-                ? const EmptyStateView(
+                ? EmptyStateView(
                     icon: AppIcons.inventory,
-                    title: 'لا توجد حركات مخزون في الفترة المحددة',
+                    title: context.tr('لا توجد حركات مخزون في الفترة المحددة', 'No stock movements in the selected period'),
                   )
                 : Column(
                     children: [
@@ -109,10 +124,10 @@ class OperationsReportView extends StatelessWidget {
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(
-                            m.arabicLabel,
+                            m.localizedLabel(context.isEnglish),
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          subtitle: Text('عدد الحركات: ${m.count}'),
+                          subtitle: Text(context.tr('عدد الحركات: ${m.count}', 'Movements: ${m.count}')),
                           trailing: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -122,7 +137,7 @@ class OperationsReportView extends StatelessWidget {
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
                               Text(
-                                m.totalValue.formatted,
+                                context.formatMoney(m.totalValue),
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: semantic.textSecondary,
@@ -137,14 +152,14 @@ class OperationsReportView extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           _sectionCard(
             context,
-            title: 'أرصدة الحسابات والخزائن',
+            title: context.tr('أرصدة الحسابات والخزائن', 'Account & Cashbox Balances'),
             icon: AppIcons.treasury,
-            actionLabel: canViewParties ? 'إدارة الحسابات' : null,
-            onAction: canViewParties ? () => context.push('/parties') : null,
+            actionLabel: canViewParties ? context.tr('إدارة الحسابات', 'Manage Accounts') : null,
+            onAction: canViewParties ? () => _open(context, '/parties') : null,
             child: report.accounts.isEmpty
-                ? const EmptyStateView(
+                ? EmptyStateView(
                     icon: AppIcons.treasury,
-                    title: 'لا توجد حسابات مالية مطابقة',
+                    title: context.tr('لا توجد حسابات مالية مطابقة', 'No matching financial accounts'),
                   )
                 : Column(
                     children: [
@@ -155,9 +170,9 @@ class OperationsReportView extends StatelessWidget {
                             acc.name,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          subtitle: Text(acc.arabicType),
+                          subtitle: Text(acc.localizedType(context.isEnglish)),
                           trailing: Text(
-                            acc.balance.formatted,
+                            context.formatMoney(acc.balance),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               color: acc.balance.isNegative
@@ -172,14 +187,14 @@ class OperationsReportView extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           _sectionCard(
             context,
-            title: 'حالة الشيكات',
+            title: context.tr('حالة الشيكات', 'Cheque Status'),
             icon: AppIcons.cheques,
-            actionLabel: canViewParties ? 'إدارة الشيكات' : null,
-            onAction: canViewParties ? () => context.push('/cheques') : null,
+            actionLabel: canViewParties ? context.tr('إدارة الشيكات', 'Manage Cheques') : null,
+            onAction: canViewParties ? () => _open(context, '/cheques') : null,
             child: report.cheques.isEmpty
-                ? const EmptyStateView(
+                ? EmptyStateView(
                     icon: AppIcons.cheques,
-                    title: 'لا توجد شيكات مطابقة للمرشح',
+                    title: context.tr('لا توجد شيكات مطابقة للمرشح', 'No cheques match the filter'),
                   )
                 : Column(
                     children: [
@@ -187,12 +202,12 @@ class OperationsReportView extends StatelessWidget {
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(
-                            ch.arabicStatus,
+                            ch.localizedStatus(context.isEnglish),
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          subtitle: Text('العدد: ${ch.count}'),
+                          subtitle: Text(context.tr('العدد: ${ch.count}', 'Count: ${ch.count}')),
                           trailing: Text(
-                            ch.totalAmount.formatted,
+                            context.formatMoney(ch.totalAmount),
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ),
@@ -207,20 +222,21 @@ class OperationsReportView extends StatelessWidget {
               children: [
                 if (canManageShifts)
                   OutlinedButton.icon(
-                    onPressed: () => context.push('/shifts'),
+                    onPressed: () => _open(context, '/shifts'),
                     icon: const Icon(AppIcons.shifts, size: 18),
-                    label: const Text('سجل الورديات'),
+                    label: Text(context.tr('سجل الورديات', 'Shift History')),
                   ),
                 if (canManageStaff)
                   OutlinedButton.icon(
-                    onPressed: () => context.push('/staff'),
+                    onPressed: () => _open(context, '/staff'),
                     icon: const Icon(AppIcons.audit, size: 18),
-                    label: const Text('سجل الموافقات والموظفين'),
+                    label: Text(context.tr('سجل الموافقات والموظفين', 'Approvals & Staff Log')),
                   ),
               ],
             ),
           ],
         ],
+        ),
       ),
     );
   }

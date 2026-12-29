@@ -1,3 +1,4 @@
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -21,7 +22,12 @@ class SourceReturnPricing {
   ({Money subtotal, Money taxAmount}) quote(Quantity quantity) {
     final raw = quantity.rescaleExact(originalQuantity.scale).rawValue;
     if (raw <= 0 || raw > availableQuantity.rawValue) {
-      throw StateError('كمية المرتجع تتجاوز الكمية المتبقية في البند الأصلي');
+      throw StateError(
+        l10n(
+          'كمية المرتجع تتجاوز الكمية المتبقية في البند الأصلي',
+          'Return quantity exceeds the remaining quantity on the original line',
+        ),
+      );
     }
     final before = cumulativeAmounts(returnedQuantity.rawValue);
     final after = cumulativeAmounts(returnedQuantity.rawValue + raw);

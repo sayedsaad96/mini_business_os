@@ -19,6 +19,8 @@ class DeviceLicence {
     required this.writerId,
     required this.writerEpoch,
     required this.subscriptionStatus,
+    this.rawSubscriptionStatus,
+    this.valueFeatures = const {},
     required this.validUntil,
     required this.offlineGraceUntil,
     required this.issuedAt,
@@ -43,6 +45,8 @@ class DeviceLicence {
   /// `active` while the subscription is in force; anything else (suspended,
   /// cancelled) refuses new postings as soon as the device learns of it.
   final String subscriptionStatus;
+  final String? rawSubscriptionStatus;
+  final Set<String> valueFeatures;
 
   /// End of the paid subscription period.
   final DateTime validUntil;
@@ -69,7 +73,7 @@ class DeviceLicence {
     if (moment.isBefore(issuedAt.toUtc().subtract(_clockSkewAllowance))) {
       return false;
     }
-    return !moment.isAfter(offlineGraceUntil.toUtc());
+    return moment.isBefore(offlineGraceUntil.toUtc());
   }
 
   /// Parses the payload without checking the signature. Callers that act on
@@ -135,6 +139,11 @@ class DeviceLicence {
       writerEpoch: epoch,
       keyId: keyId,
       subscriptionStatus: requireText('subscription_status'),
+      rawSubscriptionStatus: payload['raw_subscription_status'] as String?,
+      valueFeatures: Set.unmodifiable(
+        (payload['value_features'] is List ? payload['value_features'] as List : const [])
+            .whereType<String>(),
+      ),
       validUntil: requireDate('valid_until'),
       offlineGraceUntil: requireDate('offline_grace_until'),
       issuedAt: requireDate('issued_at'),
@@ -161,8 +170,13 @@ class DeviceLicence {
     return decoded;
   }
 
-  static Uint8List _decodeSegment(String segment) =>
-      Uint8List.fromList(base64Url.decode(segment));
+  static Uint8List _decodeSegment(String segment) {
+    // The gateway uses unpadded base64url. Keep accepting padded licences too.
+    if (!RegExp(r'^[A-Za-z0-9_-]+={0,2}$').hasMatch(segment)) {
+      throw const FormatException('licence segment is malformed');
+    }
+    return base64Url.decode(base64Url.normalize(segment));
+  }
 }
 
 /// Verifies licence signatures against build-configured P-256 public keys.

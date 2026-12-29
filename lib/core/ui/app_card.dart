@@ -5,7 +5,7 @@ import '../design/design_tokens.dart';
 import 'pressable.dart';
 
 /// The one card style for the whole app: rounded surface, hairline border,
-/// optional tap feedback.
+/// subtle ambient shadow, and optional tap feedback.
 ///
 /// Built on [Material] so ListTiles/InkWells inside it keep their ink
 /// splashes (a plain DecoratedBox would swallow them).
@@ -19,6 +19,7 @@ class AppCard extends StatelessWidget {
   final Color? borderColor;
   final Gradient? gradient;
   final List<BoxShadow>? shadows;
+  final bool elevated;
 
   const AppCard({
     super.key,
@@ -26,19 +27,23 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.padding,
     this.margin,
-    this.radius = AppRadius.md,
+    this.radius = AppRadius.lg,
     this.background,
     this.borderColor,
     this.gradient,
     this.shadows,
+    this.elevated = true,
   });
 
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final effectiveBorder = borderColor ?? semantic.cardBorder;
+    final effectiveShadows = shadows ??
+        (elevated ? AppShadows.subtle(Theme.of(context).brightness) : null);
+    final borderRadius = BorderRadius.circular(radius);
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: borderRadius,
       side: BorderSide(color: effectiveBorder),
     );
 
@@ -56,7 +61,7 @@ class AppCard extends StatelessWidget {
         child: Ink(
           decoration: BoxDecoration(
             gradient: gradient,
-            borderRadius: BorderRadius.circular(radius),
+            borderRadius: borderRadius,
             border: Border.all(color: effectiveBorder),
           ),
           child: content,
@@ -71,12 +76,26 @@ class AppCard extends StatelessWidget {
       );
     }
 
+    if (effectiveShadows != null && effectiveShadows.isNotEmpty) {
+      body = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          boxShadow: effectiveShadows,
+        ),
+        child: body,
+      );
+    }
+
+    if (onTap != null) {
+      body = Pressable(
+        onTap: onTap,
+        borderRadius: borderRadius,
+        child: body,
+      );
+    }
     if (margin != null) {
       body = Padding(padding: margin!, child: body);
     }
-    if (onTap == null) {
-      return body;
-    }
-    return Pressable(onTap: onTap, child: body);
+    return body;
   }
 }

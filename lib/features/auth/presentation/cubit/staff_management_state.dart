@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+
 import '../../domain/models/user_profile.dart';
 
 class StaffManagementState extends Equatable {

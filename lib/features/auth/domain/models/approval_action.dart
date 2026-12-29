@@ -1,3 +1,4 @@
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 
 enum ApprovalActionType {
@@ -18,7 +19,7 @@ enum ApprovalActionType {
       case ApprovalActionType.refund:
         return 'رد نقدي لمرتجع مبيعات';
       case ApprovalActionType.cancellation:
-        return 'إلغاء فاتورة بالكامل (Void)';
+        return 'إلغاء فاتورة بالكامل';
       case ApprovalActionType.expense:
         return 'صرف مصروف نقدي';
       case ApprovalActionType.shiftVariance:
@@ -27,6 +28,27 @@ enum ApprovalActionType {
         return 'تعديل سعر الصنف يدوياً';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case ApprovalActionType.discount:
+        return 'Extra manual discount';
+      case ApprovalActionType.belowMinPrice:
+        return 'Sale below minimum price';
+      case ApprovalActionType.refund:
+        return 'Cash refund for sales return';
+      case ApprovalActionType.cancellation:
+        return 'Full invoice cancellation';
+      case ApprovalActionType.expense:
+        return 'Cash expense disbursement';
+      case ApprovalActionType.shiftVariance:
+        return 'Close shift with cash shortage';
+      case ApprovalActionType.priceOverride:
+        return 'Manual item price override';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static ApprovalActionType fromString(String val) {
     switch (val) {
@@ -64,13 +86,19 @@ class ApprovalAction {
     this.requestedAmount,
   });
 
-  String get formattedValue {
+  String get formattedValue =>
+      localizedFormattedValue(AppLocaleState.isEnglish);
+
+  String localizedFormattedValue(bool isEnglish) {
     if (requestedPercent != null) {
-      return 'خصم $requestedPercent%';
+      return isEnglish
+          ? 'Discount $requestedPercent%'
+          : 'خصم $requestedPercent%';
     }
     if (requestedAmount != null) {
-      return 'مبلغ ${requestedAmount!.formatted}';
+      final money = requestedAmount!.formatLocalized(isEnglish);
+      return isEnglish ? 'Amount $money' : 'مبلغ $money';
     }
-    return type.arabicName;
+    return type.localizedName(isEnglish);
   }
 }

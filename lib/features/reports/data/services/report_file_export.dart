@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../../core/l10n/app_locale_state.dart';
+
 /// Converts the same report data shown in CSV into portable files.
 class ReportFileExport {
   static Uint8List csvBytes(String csv) => Uint8List.fromList(utf8.encode(csv));
@@ -17,11 +19,14 @@ class ReportFileExport {
       dynamicTyping: false,
     ).convert(csv.startsWith('\uFEFF') ? csv.substring(1) : csv);
     final document = pw.Document();
+    final textDirection = AppLocaleState.isEnglish
+        ? pw.TextDirection.ltr
+        : pw.TextDirection.rtl;
     document.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         maxPages: 1000,
-        textDirection: pw.TextDirection.rtl,
+        textDirection: textDirection,
         theme: pw.ThemeData.withFont(base: font),
         build: (_) => [
           for (final row in rows)
@@ -37,7 +42,7 @@ class ReportFileExport {
               ),
               child: pw.Text(
                 row.map((cell) => cell.toString()).join('   |   '),
-                textDirection: pw.TextDirection.rtl,
+                textDirection: textDirection,
                 style: const pw.TextStyle(fontSize: 10),
               ),
             ),

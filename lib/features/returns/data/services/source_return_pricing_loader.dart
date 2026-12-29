@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../domain/models/return_enums.dart';
@@ -48,11 +49,21 @@ class SourceReturnPricingLoader {
     String? invoiceId,
   ) async {
     if (record.sourceInvoiceId != null && record.sourceInvoiceId != invoiceId) {
-      throw StateError('مرجع الفاتورة الأصلية لا يطابق المرتجع');
+      throw StateError(
+        l10n(
+          'مرجع الفاتورة الأصلية لا يطابق المرتجع',
+          'Original invoice reference does not match this return',
+        ),
+      );
     }
     if (invoiceId == null) {
       if (items.any((item) => item.sourceInvoiceItemId != null)) {
-        throw StateError('حدد الفاتورة الأصلية لبنود المرتجع');
+        throw StateError(
+          l10n(
+            'حدد الفاتورة الأصلية لبنود المرتجع',
+            'Specify the original invoice for the return items',
+          ),
+        );
       }
       return;
     }
@@ -75,13 +86,23 @@ class SourceReturnPricingLoader {
           item.unitId != option.source.unitId ||
           item.baseUnitMultiplier != option.source.multiplier ||
           item.unitPrice.minorUnits != option.source.unitPrice) {
-        throw StateError('بند المرتجع لا يطابق البند الأصلي في الفاتورة');
+        throw StateError(
+          l10n(
+            'بند المرتجع لا يطابق البند الأصلي في الفاتورة',
+            'Return item does not match the original invoice line',
+          ),
+        );
       }
       final amounts = option.pricing.quote(item.quantity);
       if (item.totalAmount != amounts.subtotal ||
           (item.taxAmount ?? const Money(0)) != amounts.taxAmount ||
           (option.pricing.originalTax.isPositive && item.taxAmount == null)) {
-        throw StateError('تغيّرت قيمة المرتجع. أعد تحميل الفاتورة الأصلية');
+        throw StateError(
+          l10n(
+            'تغيّرت قيمة المرتجع. أعد تحميل الفاتورة الأصلية',
+            'Return value has changed. Reload the original invoice',
+          ),
+        );
       }
       net += BigInt.from(amounts.subtotal.minorUnits);
       tax += BigInt.from(amounts.taxAmount.minorUnits);
@@ -90,7 +111,12 @@ class SourceReturnPricingLoader {
         net != BigInt.from(record.subtotal.minorUnits) ||
         tax != BigInt.from(record.taxAmount.minorUnits) ||
         net + tax != BigInt.from(record.totalAmount.minorUnits)) {
-      throw StateError('إجمالي المرتجع والضريبة لا يطابقان الفاتورة الأصلية');
+      throw StateError(
+        l10n(
+          'إجمالي المرتجع والضريبة لا يطابقان الفاتورة الأصلية',
+          'Return total and tax do not match the original invoice',
+        ),
+      );
     }
   }
 
@@ -241,7 +267,14 @@ class SourceReturnPricingLoader {
                   ]),
             ))
             .getSingleOrNull();
-    if (sale == null) throw StateError('فاتورة البيع الأصلية غير متاحة');
+    if (sale == null) {
+      throw StateError(
+        l10n(
+          'فاتورة البيع الأصلية غير متاحة',
+          'Original sale invoice is unavailable',
+        ),
+      );
+    }
     final effective = await loadEffectiveSalePrices(_db, sale);
     return (
       discount: sale.discountAmount,
@@ -276,7 +309,14 @@ class SourceReturnPricingLoader {
                   row.status.isIn(['received', 'partially_returned']),
             ))
             .getSingleOrNull();
-    if (purchase == null) throw StateError('فاتورة الشراء الأصلية غير متاحة');
+    if (purchase == null) {
+      throw StateError(
+        l10n(
+          'فاتورة الشراء الأصلية غير متاحة',
+          'Original purchase invoice is unavailable',
+        ),
+      );
+    }
     final effective = await loadEffectivePurchasePrices(_db, purchase);
     return (
       discount: purchase.discountAmount,
@@ -301,6 +341,9 @@ class SourceReturnPricingLoader {
   }
 
   Never _unavailable() => throw StateError(
-    'بيانات الخصم أو الضريبة أو المرتجعات السابقة تحتاج مراجعة قبل حساب المرتجع المرتبط',
+    l10n(
+      'بيانات الخصم أو الضريبة أو المرتجعات السابقة تحتاج مراجعة قبل حساب المرتجع المرتبط',
+      'Discount, tax, or prior return data needs review before calculating the linked return',
+    ),
   );
 }

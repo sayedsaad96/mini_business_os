@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../domain/models/branch_pulse_summary.dart';
 import '../../domain/models/data_freshness.dart';
 
@@ -21,30 +25,11 @@ class OwnerBranchesView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     if (branches.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                AppIcons.store,
-                size: 64,
-                color: semantic.textFaint,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'لا توجد فروع مسجلة',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: semantic.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
+      return EmptyStateView(
+        icon: AppIcons.store,
+        title: strings.tr('لا توجد فروع مسجلة', 'No branches registered'),
       );
     }
 
@@ -65,127 +50,121 @@ class OwnerBranchesView extends StatelessWidget {
           DataFreshnessState.live => AppTone.success,
         };
         final statusLabel = switch (freshness.state) {
-          DataFreshnessState.local => 'حالة الاتصال غير معروفة',
-          DataFreshnessState.offline => 'غير متصل',
-          DataFreshnessState.incomplete => 'بيانات ناقصة',
-          DataFreshnessState.stale => 'متأخر',
-          DataFreshnessState.live => isOnline ? 'متصل' : 'غير متصل',
+          DataFreshnessState.local => strings.tr(
+            'حالة الاتصال غير معروفة',
+            'Connection status unknown',
+          ),
+          DataFreshnessState.offline => strings.tr('غير متصل', 'Offline'),
+          DataFreshnessState.incomplete => strings.tr(
+            'بيانات ناقصة',
+            'Incomplete data',
+          ),
+          DataFreshnessState.stale => strings.tr('متأخر', 'Stale'),
+          DataFreshnessState.live =>
+            isOnline
+                ? strings.tr('متصل', 'Online')
+                : strings.tr('غير متصل', 'Offline'),
         };
-        final (statusColor, statusContainer) = tone.resolveColors(context);
-        return Card(
-          elevation: 0,
-          child: InkWell(
-            onTap: onBranchSelected != null
-                ? () => onBranchSelected!(branch.branchId)
-                : null,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        return AppCard(
+          padding: const EdgeInsets.all(16),
+          onTap: onBranchSelected != null
+              ? () => onBranchSelected!(branch.branchId)
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Header: Branch Name & Online Status
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Header: Branch Name & Online Status
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: semantic.innerTile,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                AppIcons.store,
-                                size: 20,
-                                color: semantic.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Text(
-                                branch.branchName,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: semantic.textPrimary,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
-                            color: statusContainer,
-                            borderRadius: BorderRadius.circular(12),
+                            color: semantic.innerTile,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: statusColor,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  statusLabel,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: statusColor,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          child: Icon(
+                            AppIcons.store,
+                            size: 20,
+                            color: semantic.textSecondary,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            branch.branchName,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: semantic.textPrimary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: StatusPill(
+                      label: statusLabel,
+                      tone: tone,
+                      showDot: true,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
 
-                  // Sales & Shift Info Row
-                  Row(
+              if (branch.isIncomplete)
+                Text(
+                  strings.tr(
+                    'بانتظار أرقام مؤكدة من جهاز الفرع',
+                    'Waiting for confirmed branch totals',
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: semantic.innerTile,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Row(
                     children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'مبيعات اليوم',
+                              strings.todaySales,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 color: semantic.textSecondary,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              Money(branch.salesToday).formatted,
+                              strings.formatMoney(Money(branch.salesToday)),
                               style: TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: AppTypography.tabularFigures,
                                 color: semantic.textPrimary,
                               ),
                             ),
                             Text(
-                              '${branch.salesCountToday} فاتورة',
+                              strings.tr(
+                                '${branch.salesCountToday} فاتورة',
+                                '${branch.salesCountToday} invoices',
+                              ),
                               style: TextStyle(
-                                fontSize: 11,
-                                color: semantic.textFaint,
+                                fontSize: 11.5,
+                                color: semantic.textSecondary,
                               ),
                             ),
                           ],
@@ -196,20 +175,26 @@ class OwnerBranchesView extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'حالة الوردية',
+                              strings.tr('حالة الوردية', 'Shift Status'),
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 color: semantic.textSecondary,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               branch.hasActiveShift
-                                  ? 'الوردية مفتوحة (${branch.activeCashierName ?? "كاشير"})'
-                                  : 'لا توجد وردية نشطة',
+                                  ? strings.tr(
+                                      'الوردية مفتوحة (${branch.activeCashierName ?? "كاشير"})',
+                                      'Shift open (${branch.activeCashierName ?? "Cashier"})',
+                                    )
+                                  : strings.tr(
+                                      'لا توجد وردية نشطة',
+                                      'No active shift',
+                                    ),
                               style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
                                 color: branch.hasActiveShift
                                     ? semantic.success
                                     : semantic.textSecondary,
@@ -220,71 +205,88 @@ class OwnerBranchesView extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
 
-                  // Pending approvals warning
-                  if (branch.pendingApprovalsCount > 0) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: semantic.warningContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                        border: Border.all(
-                          color: semantic.warning.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            AppIcons.pending,
-                            size: 16,
+              if (freshness.state == DataFreshnessState.live &&
+                  branch.demandRequests != null && branch.demandAvailable != null && branch.demandRecoveredMinor != null) ...[
+                const SizedBox(height: 12),
+                Text(strings.tr('الطلبات الفائتة (كل الفترات)', 'Missed demand (all time)'),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: semantic.textPrimary)),
+                const SizedBox(height: 4),
+                Text(strings.tr(
+                  'الطلبات: ${branch.demandRequests} · متوفر الآن: ${branch.demandAvailable} · قيمة البيع المسترد: ${strings.formatMoney(Money(branch.demandRecoveredMinor!))}',
+                  'Requests: ${branch.demandRequests} · Available now: ${branch.demandAvailable} · Recovered sales: ${strings.formatMoney(Money(branch.demandRecoveredMinor!))}',
+                )),
+              ],
+
+              // Pending approvals warning
+              if (branch.pendingApprovalsCount > 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: semantic.warningContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                      color: semantic.warning.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(AppIcons.pending, size: 16, color: semantic.warning),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          strings.tr(
+                            '${branch.pendingApprovalsCount} طلبات بانتظار الموافقة',
+                            '${branch.pendingApprovalsCount} requests awaiting approval',
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
                             color: semantic.warning,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${branch.pendingApprovalsCount} طلبات بانتظار الموافقة',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: semantic.warning,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          '${freshness.label} • ${branch.businessTimeZone}',
-                          style: TextStyle(fontSize: 11, color: semantic.textFaint),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (branch.hasActiveShift)
-                        Text(
-                          'نقدية متوقعة: ${Money(branch.expectedDrawerCash).formatted}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: semantic.textSecondary,
-                          ),
-                        ),
                     ],
                   ),
+                ),
+              ],
+
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      '${freshness.localizedLabel(strings.isEnglish)} • ${branch.businessTimeZone}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: semantic.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (branch.hasActiveShift)
+                    Text(
+                      strings.tr(
+                        'نقدية متوقعة: ${strings.formatMoney(Money(branch.expectedDrawerCash))}',
+                        'Expected cash: ${strings.formatMoney(Money(branch.expectedDrawerCash))}',
+                      ),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: AppTypography.tabularFigures,
+                        color: semantic.textSecondary,
+                      ),
+                    ),
                 ],
               ),
-            ),
+            ],
           ),
         );
       },

@@ -117,10 +117,12 @@ class StaffAuthServiceImpl implements StaffAuthService {
               ))
               .get();
       if (shifts.any((shift) {
-        final ownerCanRecover = shift.status == 'open' && after.role == UserRole.owner;
-        final matchesStaff = shift.userId == userId ||
-            (shift.userId == null && ownerCanRecover);
-        final matchesDevice = shift.deviceId == scope.deviceId ||
+        final ownerCanRecover =
+            shift.status == 'open' && after.role == UserRole.owner;
+        final matchesStaff =
+            shift.userId == userId || (shift.userId == null && ownerCanRecover);
+        final matchesDevice =
+            shift.deviceId == scope.deviceId ||
             (shift.deviceId == null && shift.status == 'open');
         return !matchesStaff || !matchesDevice;
       })) {

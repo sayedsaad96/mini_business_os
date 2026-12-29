@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -56,7 +57,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
       merchantId ??= device?.merchantId;
       branchId ??= device?.branchId;
       if (merchantId == null || branchId == null) {
-        throw StateError('لم يتم تحديد فرع نشط');
+        throw StateError(l10n('لم يتم تحديد فرع نشط', 'No active branch selected'));
       }
       _merchantId = merchantId;
       _branchId = branchId;
@@ -98,8 +99,56 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     } catch (e) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
-        errorMessage: 'فشل تحميل بيانات فاتورة المشتريات: $e',
+        errorMessage: l10n(
+          'فشل تحميل بيانات فاتورة المشتريات: $e',
+          'Failed to load purchase invoice data: $e',
+        ),
       ));
+    }
+  }
+
+  Future<void> reloadSuppliers({String? selectSupplierId}) async {
+    final merchantId = _merchantId;
+    final branchId = _branchId;
+    if (merchantId == null || branchId == null || isClosed) return;
+    try {
+      final suppliers = await _partyRepo.getSuppliers(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      if (isClosed) return;
+      Supplier? nextSelected;
+      if (selectSupplierId != null && selectSupplierId.isNotEmpty) {
+        nextSelected = suppliers
+            .where((supplier) => supplier.id == selectSupplierId)
+            .firstOrNull;
+      }
+      nextSelected ??= state.selectedSupplier != null
+          ? suppliers
+                .where((supplier) => supplier.id == state.selectedSupplier!.id)
+                .firstOrNull
+          : null;
+      final updatedCart = nextSelected != null
+          ? state.cart.setSupplier(nextSelected.id, nextSelected.name)
+          : state.cart.copyWith(supplierId: '', supplierName: '');
+      emit(
+        state.copyWith(
+          suppliers: suppliers,
+          selectedSupplier: nextSelected,
+          clearSupplier: nextSelected == null,
+          cart: updatedCart,
+        ),
+      );
+    } catch (e) {
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'فشل تحديث قائمة الموردين: $e',
+            'Failed to reload suppliers: $e',
+          ),
+        ),
+      );
     }
   }
 
@@ -239,14 +288,20 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     if (merchantId == null || branchId == null) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
-        errorMessage: 'لم يتم تحديد فرع فاتورة المشتريات',
+        errorMessage: l10n(
+          'لم يتم تحديد فرع فاتورة المشتريات',
+          'Purchase invoice branch is not set',
+        ),
       ));
       return;
     }
     if (state.cart.isEmpty) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
-        errorMessage: 'الفاتورة فارغة، يرجى إضافة أصناف أولاً',
+        errorMessage: l10n(
+          'الفاتورة فارغة، يرجى إضافة أصناف أولاً',
+          'Invoice is empty. Please add items first',
+        ),
       ));
       return;
     }
@@ -256,7 +311,10 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
         (supplierId == null || supplierId.isEmpty)) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
-        errorMessage: 'يجب اختيار مورد لتسجيل فاتورة مشتريات آجلة أو دفع جزئي',
+        errorMessage: l10n(
+          'يجب اختيار مورد لتسجيل فاتورة مشتريات آجلة أو دفع جزئي',
+          'A supplier is required for credit or partial-payment purchase invoices',
+        ),
       ));
       return;
     }
@@ -264,7 +322,10 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     if (supplierId == null || supplierId.isEmpty) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
-        errorMessage: 'يرجى تحديد المورد قبل الحفظ',
+        errorMessage: l10n(
+          'يرجى تحديد المورد قبل الحفظ',
+          'Please select a supplier before saving',
+        ),
       ));
       return;
     }
@@ -273,7 +334,10 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     if (paid > Money.zero() && state.selectedMoneyAccount == null) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
-        errorMessage: 'يرجى اختيار حساب الخزينة/البنك لدفع المبلغ النقدي',
+        errorMessage: l10n(
+          'يرجى اختيار حساب الخزينة/البنك لدفع المبلغ النقدي',
+          'Please select a cash/bank account for the cash payment',
+        ),
       ));
       return;
     }
@@ -367,7 +431,10 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     } catch (e) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
-        errorMessage: 'فشل حفظ فاتورة المشتريات: $e',
+        errorMessage: l10n(
+          'فشل حفظ فاتورة المشتريات: $e',
+          'Failed to save purchase invoice: $e',
+        ),
       ));
     }
   }

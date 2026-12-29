@@ -2,6 +2,7 @@ import '../../../auth/domain/models/posting_approval_required.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/cash_shift.dart';
 import '../../domain/repositories/shift_repository.dart';
@@ -51,7 +52,10 @@ class ShiftCubit extends Cubit<ShiftState> {
       emit(
         state.copyWith(
           isLoading: false,
-          errorMessage: 'تعذر تحميل بيانات الوردية: $e',
+          errorMessage: l10n(
+            'تعذر تحميل بيانات الوردية: $e',
+            'Failed to load shift data: $e',
+          ),
         ),
       );
     }
@@ -91,7 +95,10 @@ class ShiftCubit extends Cubit<ShiftState> {
       emit(
         state.copyWith(
           isSubmitting: false,
-          errorMessage: 'فشل بدء الوردية: $e',
+          errorMessage: l10n(
+            'فشل بدء الوردية: $e',
+            'Failed to open shift: $e',
+          ),
         ),
       );
       return false;
@@ -107,7 +114,14 @@ class ShiftCubit extends Cubit<ShiftState> {
       );
       emit(state.copyWith(summary: summary));
     } catch (e) {
-      emit(state.copyWith(errorMessage: 'تعذر تحديث إجماليات الوردية: $e'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'تعذر تحديث إجماليات الوردية: $e',
+            'Failed to refresh shift totals: $e',
+          ),
+        ),
+      );
     }
   }
 
@@ -164,7 +178,10 @@ class ShiftCubit extends Cubit<ShiftState> {
       emit(
         state.copyWith(
           isSubmitting: false,
-          errorMessage: 'فشل إقفال الوردية: $e',
+          errorMessage: l10n(
+            'فشل إقفال الوردية: $e',
+            'Failed to close shift: $e',
+          ),
         ),
       );
       return null;

@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/return_enums.dart';
 import '../../domain/repositories/return_repository.dart';
 import 'returns_list_state.dart';
@@ -37,10 +38,15 @@ class ReturnsListCubit extends Cubit<ReturnsListState> {
         returns: list,
       ));
     } catch (e) {
-      emit(state.copyWith(
-        isLoading: false,
-        errorMessage: 'فشل تحميل سجل المرتجعات: $e',
-      ));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n(
+            'فشل تحميل سجل المرتجعات: $e',
+            'Failed to load returns history: $e',
+          ),
+        ),
+      );
     }
   }
 }

@@ -20,6 +20,23 @@ enum UserRole {
     }
   }
 
+  String get englishName {
+    switch (this) {
+      case UserRole.owner:
+        return 'Owner';
+      case UserRole.manager:
+        return 'Branch Manager';
+      case UserRole.cashier:
+        return 'Cashier / Sales';
+      case UserRole.accountant:
+        return 'Accountant';
+      case UserRole.viewer:
+        return 'Viewer / Investor';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
+
   int get hierarchyLevel {
     switch (this) {
       case UserRole.owner:

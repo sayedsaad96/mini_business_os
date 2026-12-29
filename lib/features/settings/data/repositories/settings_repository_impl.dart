@@ -4,10 +4,12 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../auth/domain/models/app_capability.dart';
 import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../domain/models/merchant_settings.dart';
 import '../../domain/repositories/settings_repository.dart';
+import '../services/profile_sync.dart';
 
 class SettingsRepositoryImpl implements SettingsRepository {
   SettingsRepositoryImpl(this._db, {this._authorizer});
@@ -78,15 +80,24 @@ class SettingsRepositoryImpl implements SettingsRepository {
     );
     final businessName = settings.businessName.trim();
     if (businessName.isEmpty) {
-      throw ArgumentError('اسم النشاط مطلوب');
+      throw ArgumentError(
+        l10n('اسم النشاط مطلوب', 'Business name is required'),
+      );
     }
     if (settings.defaultTaxRateBasisPoints < 0 ||
         settings.defaultTaxRateBasisPoints > 10000) {
-      throw ArgumentError('نسبة الضريبة يجب أن تكون بين 0% و 100%');
+      throw ArgumentError(
+        l10n(
+          'نسبة الضريبة يجب أن تكون بين 0% و 100%',
+          'Tax rate must be between 0% and 100%',
+        ),
+      );
     }
     final nextCurrency = settings.currency.trim().toUpperCase();
     if (nextCurrency.isEmpty) {
-      throw ArgumentError('رمز العملة مطلوب');
+      throw ArgumentError(
+        l10n('رمز العملة مطلوب', 'Currency code is required'),
+      );
     }
 
     return _db.transaction(() async {
@@ -98,11 +109,21 @@ class SettingsRepositoryImpl implements SettingsRepository {
         final hasPosted = await _hasPostedTransactions(settings.merchantId);
         if (hasPosted) {
           throw StateError(
-            'لا يمكن تغيير العملة بعد تسجيل معاملات مرحّلة',
+            l10n(
+              'لا يمكن تغيير العملة بعد تسجيل معاملات مرحّلة',
+              'Currency cannot be changed after posted transactions exist',
+            ),
           );
         }
       }
 
+      final oldSettings = await (_db.select(_db.merchantSettings)
+            ..where((r) => r.merchantId.equals(settings.merchantId))).getSingleOrNull();
+      final phone = _cleanOptional(settings.phone);
+      await ProfileSync(_db).enqueue(merchant.id,session?.userId,{
+        if (merchant.businessName != businessName) 'business_name':businessName,
+        if (oldSettings?.phone != phone) 'phone':phone,
+      });
       await (_db.update(_db.merchants)
             ..where((m) => m.id.equals(settings.merchantId)))
           .write(

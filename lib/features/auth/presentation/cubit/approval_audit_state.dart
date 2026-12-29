@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+
 import '../../domain/models/approval_action.dart';
 import '../../domain/models/approval_log_entry.dart';
 
@@ -25,7 +26,9 @@ class ApprovalAuditState extends Equatable {
     return ApprovalAuditState(
       logs: logs ?? this.logs,
       isLoading: isLoading ?? this.isLoading,
-      selectedFilter: clearFilter ? null : (selectedFilter ?? this.selectedFilter),
+      selectedFilter: clearFilter
+          ? null
+          : (selectedFilter ?? this.selectedFilter),
       errorMessage: errorMessage,
     );
   }

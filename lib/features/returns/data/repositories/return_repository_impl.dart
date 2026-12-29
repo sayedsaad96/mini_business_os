@@ -10,6 +10,7 @@ import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -30,7 +31,11 @@ import '../../domain/repositories/return_repository.dart';
 import '../services/return_posting.dart';
 import '../services/source_return_pricing_loader.dart';
 
+import '../../../commercial/domain/feature_access.dart';
+import '../../../inventory/domain/services/roll_allocation.dart';
+
 class ReturnRepositoryImpl implements ReturnRepository {
+  final CommercialScope? _rollScope;
   final AppDatabase _db;
   final SaleRepository _saleRepository;
   final ReturnPosting? _posting;
@@ -40,9 +45,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
     this._db,
     this._saleRepository,
     PostingAuthority authority,
-  ) : _posting = ReturnPosting(_db, authority);
+  ) : _rollScope = null, _posting = ReturnPosting(_db, authority);
 
-  ReturnRepositoryImpl.forTesting(this._db, this._saleRepository)
+  ReturnRepositoryImpl.forTesting(this._db, this._saleRepository, [this._rollScope])
     : _posting = null;
 
   @override
@@ -198,6 +203,19 @@ class ReturnRepositoryImpl implements ReturnRepository {
           item.quantity,
           multiplier: item.baseUnitMultiplier,
         );
+        if (item.sourceInvoiceItemId != null) {
+          await RollPosting(_db, _rollScope).restorePiece(
+            merchant: returnRecord.merchantId,
+            branch: returnRecord.branchId,
+            actor: posting?.actorId,
+            product: item.productId,
+            saleId: effectiveSaleId!,
+            itemId: item.sourceInvoiceItemId!,
+            returnItemId: item.id,
+            length: quantity,
+            damaged: item.condition != ReturnCondition.resaleable,
+          );
+        }
         final costCredit =
             item.condition == ReturnCondition.resaleable &&
                 allocatedValue != null &&
@@ -253,8 +271,14 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 createdByUserId: Value(posting?.actorId),
                 notes: Value(
                   item.condition == ReturnCondition.resaleable
-                      ? 'مرتجع مبيعات $returnNum - صنف سليم'
-                      : 'مرتجع مبيعات $returnNum - صنف تالف / هالك',
+                      ? l10n(
+                          'مرتجع مبيعات $returnNum - صنف سليم',
+                          'Sales return $returnNum - good item',
+                        )
+                      : l10n(
+                          'مرتجع مبيعات $returnNum - صنف تالف / هالك',
+                          'Sales return $returnNum - damaged item',
+                        ),
                 ),
               ),
             );
@@ -292,7 +316,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
       } else if (returnRecord.refundMethod == RefundMethod.customerBalance &&
           !returnRecord.totalAmount.isZero) {
         if (customer == null || customer.isWalkIn) {
-          throw StateError('رد الرصيد يحتاج عميلًا مسجّلًا لهذا الفرع');
+          throw StateError(
+            l10n(
+              'رد الرصيد يحتاج عميلًا مسجّلًا لهذا الفرع',
+              'Balance refund requires a registered customer in this branch',
+            ),
+          );
         }
         await _requireCreditAmount(returnRecord);
         final balance = MoneyAccountLedger.checkedMinorUnits(
@@ -321,7 +350,9 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 direction: 'credit',
                 amount: returnRecord.totalAmount.minorUnits,
                 referenceId: Value(returnRecord.id),
-                notes: Value('مرتجع مبيعات $returnNum'),
+                notes: Value(
+                  l10n('مرتجع مبيعات $returnNum', 'Sales return $returnNum'),
+                ),
               ),
             );
       }
@@ -530,7 +561,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 referenceType: const Value('return'),
                 referenceId: Value(returnRecord.id),
                 createdByUserId: Value(posting?.actorId),
-                notes: Value('مرتجع مشتريات للمورد $returnNum'),
+                notes: Value(
+                  l10n(
+                    'مرتجع مشتريات للمورد $returnNum',
+                    'Purchase return to supplier $returnNum',
+                  ),
+                ),
               ),
             );
       }
@@ -539,7 +575,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
       if (returnRecord.refundMethod == RefundMethod.customerBalance &&
           !returnRecord.totalAmount.isZero) {
         if (supplier == null) {
-          throw StateError('رد الرصيد يحتاج موردًا مسجّلًا لهذا الفرع');
+          throw StateError(
+            l10n(
+              'رد الرصيد يحتاج موردًا مسجّلًا لهذا الفرع',
+              'Balance refund requires a registered supplier in this branch',
+            ),
+          );
         }
         await _requireCreditAmount(returnRecord);
         final balance = MoneyAccountLedger.checkedMinorUnits(
@@ -568,7 +609,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 direction: 'debit',
                 amount: returnRecord.totalAmount.minorUnits,
                 referenceId: Value(returnRecord.id),
-                notes: Value('مرتجع مشتريات للمورد $returnNum'),
+                notes: Value(
+                  l10n(
+                    'مرتجع مشتريات للمورد $returnNum',
+                    'Purchase return to supplier $returnNum',
+                  ),
+                ),
               ),
             );
       } else if (returnRecord.refundMethod == RefundMethod.cash ||
@@ -648,7 +694,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
         returnRecord.branchId != newSale.branchId ||
         (returnRecord.partyId != null &&
             returnRecord.partyId != newSale.customerId)) {
-      throw StateError('الاستبدال يحتاج فرعًا وعميلًا واحدًا للمستندين');
+      throw StateError(
+        l10n(
+          'الاستبدال يحتاج فرعًا وعميلًا واحدًا للمستندين',
+          'Exchange requires the same branch and customer on both documents',
+        ),
+      );
     }
     final linkedReturn = returnRecord.copyWith(
       partyId: newSale.customerId,
@@ -800,14 +851,29 @@ class ReturnRepositoryImpl implements ReturnRepository {
   ) {
     final difference = settlement.netDifference;
     if (expectedNetDifference != null && expectedNetDifference != difference) {
-      throw StateError('تغيّر صافي الاستبدال. أعد تحميل الفاتورة الأصلية.');
+      throw StateError(
+        l10n(
+          'تغيّر صافي الاستبدال. أعد تحميل الفاتورة الأصلية.',
+          'Net exchange amount changed. Reload the original invoice.',
+        ),
+      );
     }
     if (!difference.isZero && (accountId == null || accountId.isEmpty)) {
-      throw StateError('اختر حساب تسوية فرق الاستبدال');
+      throw StateError(
+        l10n(
+          'اختر حساب تسوية فرق الاستبدال',
+          'Select an account to settle the exchange difference',
+        ),
+      );
     }
     if (!difference.isPositive) {
       if (payments.isNotEmpty) {
-        throw StateError('الاستبدال لا يتضمن دفعة واردة من العميل');
+        throw StateError(
+          l10n(
+            'الاستبدال لا يتضمن دفعة واردة من العميل',
+            'This exchange does not include an incoming customer payment',
+          ),
+        );
       }
       return;
     }
@@ -818,7 +884,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
         payment.saleId != replacement.id ||
         payment.merchantId != replacement.merchantId ||
         payment.branchId != replacement.branchId) {
-      throw StateError('دفعة الاستبدال يجب أن تساوي صافي الفرق');
+      throw StateError(
+        l10n(
+          'دفعة الاستبدال يجب أن تساوي صافي الفرق',
+          'Exchange payment must equal the net difference',
+        ),
+      );
     }
   }
 
@@ -854,7 +925,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
             direction: 'credit',
             amount: applied.minorUnits,
             referenceId: Value(record.id),
-            notes: const Value('تسوية دين الفاتورة الأصلية من رصيد الاستبدال'),
+            notes: Value(
+              l10n(
+                'تسوية دين الفاتورة الأصلية من رصيد الاستبدال',
+                'Original invoice balance settled from exchange credit',
+              ),
+            ),
             createdAt: Value(record.createdAt),
           ),
         );
@@ -880,7 +956,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ))
               .getSingleOrNull();
       if (sale == null) {
-        throw StateError('فاتورة المبيعات غير موجودة: $saleId');
+        throw StateError(
+          l10n(
+            'فاتورة المبيعات غير موجودة: $saleId',
+            'Sale invoice not found: $saleId',
+          ),
+        );
       }
       if (sale.status != 'cancelled') {
         await _ensureCancellationAllowed(
@@ -898,7 +979,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
               .get();
       Future<void> write(PostingContext? posting) async {
         if (sale.status == 'cancelled') {
-          throw StateError('الفاتورة ملغاة بالفعل: ${sale.invoiceNumber}');
+          throw StateError(
+            l10n(
+              'الفاتورة ملغاة بالفعل: ${sale.invoiceNumber}',
+              'Invoice is already cancelled: ${sale.invoiceNumber}',
+            ),
+          );
         }
         final customer = await BranchParties(_db)
             .customer(merchantId, branchId, sale.customerId, activeOnly: false);
@@ -914,13 +1000,18 @@ class ReturnRepositoryImpl implements ReturnRepository {
           ),
         );
 
+        await RollPosting(_db, _rollScope)
+            .cancelSale(merchantId, branchId, posting?.actorId, saleId);
         await _reverseStockMovements(
           merchantId: merchantId,
           branchId: branchId,
           invoiceId: saleId,
           referenceTypes: const ['sale_invoice', 'sale'],
           cancellationType: 'sale_cancellation',
-          notes: 'إلغاء فاتورة مبيعات ${sale.invoiceNumber}: $reason',
+          notes: l10n(
+            'إلغاء فاتورة مبيعات ${sale.invoiceNumber}: $reason',
+            'Cancel sale invoice ${sale.invoiceNumber}: $reason',
+          ),
           actorId: posting?.actorId,
         );
 
@@ -971,7 +1062,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
                   amount: sale.remainingAmount,
                   referenceId: Value(saleId),
                   notes: Value(
-                    'إلغاء فاتورة مبيعات ${sale.invoiceNumber} - تسوية المتبقي',
+                    l10n(
+                      'إلغاء فاتورة مبيعات ${sale.invoiceNumber} - تسوية المتبقي',
+                      'Cancel sale invoice ${sale.invoiceNumber} - remaining balance adjustment',
+                    ),
                   ),
                 ),
               );
@@ -1042,7 +1136,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ))
               .getSingleOrNull();
       if (purchase == null) {
-        throw StateError('فاتورة المشتريات غير موجودة: $purchaseId');
+        throw StateError(
+          l10n(
+            'فاتورة المشتريات غير موجودة: $purchaseId',
+            'Purchase invoice not found: $purchaseId',
+          ),
+        );
       }
       if (purchase.status != 'cancelled') {
         await _ensureCancellationAllowed(
@@ -1061,7 +1160,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
       Future<void> write(PostingContext? posting) async {
         if (purchase.status == 'cancelled') {
           throw StateError(
-            'فاتورة المشتريات ملغاة بالفعل: ${purchase.invoiceNumber}',
+            l10n(
+              'فاتورة المشتريات ملغاة بالفعل: ${purchase.invoiceNumber}',
+              'Purchase invoice is already cancelled: ${purchase.invoiceNumber}',
+            ),
           );
         }
         final supplier = await BranchParties(_db).supplier(
@@ -1090,7 +1192,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
           invoiceId: purchaseId,
           referenceTypes: const ['purchase_invoice', 'purchase'],
           cancellationType: 'purchase_cancellation',
-          notes: 'إلغاء فاتورة مشتريات ${purchase.invoiceNumber}: $reason',
+          notes: l10n(
+            'إلغاء فاتورة مشتريات ${purchase.invoiceNumber}: $reason',
+            'Cancel purchase invoice ${purchase.invoiceNumber}: $reason',
+          ),
           actorId: posting?.actorId,
         );
 
@@ -1141,7 +1246,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
                   amount: purchase.remainingAmount,
                   referenceId: Value(purchaseId),
                   notes: Value(
-                    'إلغاء فاتورة مشتريات ${purchase.invoiceNumber} - تسوية المتبقي',
+                    l10n(
+                      'إلغاء فاتورة مشتريات ${purchase.invoiceNumber} - تسوية المتبقي',
+                      'Cancel purchase invoice ${purchase.invoiceNumber} - remaining balance adjustment',
+                    ),
                   ),
                 ),
               );
@@ -1265,7 +1373,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
           row.branchId.equals(record.branchId))).getSingleOrNull();
       if (sale == null || sale.status == 'cancelled' ||
           (partyId != null && partyId != sale.customerId)) {
-        throw StateError('الفاتورة الأصلية أو عميلها غير متاح لهذا المرتجع');
+        throw StateError(
+          l10n(
+            'الفاتورة الأصلية أو عميلها غير متاح لهذا المرتجع',
+            'Original invoice or customer is unavailable for this return',
+          ),
+        );
       }
       partyId = sale.customerId;
       source = sale;
@@ -1287,7 +1400,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
           row.branchId.equals(record.branchId))).getSingleOrNull();
       if (purchase == null || purchase.status == 'cancelled' ||
           (partyId != null && partyId != purchase.supplierId)) {
-        throw StateError('الفاتورة الأصلية أو موردها غير متاح لهذا المرتجع');
+        throw StateError(
+          l10n(
+            'الفاتورة الأصلية أو موردها غير متاح لهذا المرتجع',
+            'Original invoice or supplier is unavailable for this return',
+          ),
+        );
       }
       partyId = purchase.supplierId;
       source = purchase;
@@ -1358,10 +1476,15 @@ class ReturnRepositoryImpl implements ReturnRepository {
         record.totalAmount.isPositive;
     final account = record.moneyAccountId;
     if (paying && (account == null || account.isEmpty)) {
-      throw StateError('اختر حساب رد المبلغ في هذا الفرع');
+      throw StateError(
+        l10n(
+          'اختر حساب رد المبلغ في هذا الفرع',
+          'Select a refund account in this branch',
+        ),
+      );
     }
     final description = action == saleExchangeAction
-        ? 'استبدال مبيعات'
+        ? l10n('استبدال مبيعات', 'Sales Exchange')
         : record.returnType.displayName;
     final number = source?['invoiceNumber'] as String?;
     final target = number == null ? description : '$description $number';
@@ -1489,7 +1612,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
                 ?item.taxAmount,
               ].any((money) => money.isNegative || money.currency != currency),
         )) {
-      throw ArgumentError('تفاصيل المرتجع غير صالحة للترحيل');
+      throw ArgumentError(
+        l10n(
+          'تفاصيل المرتجع غير صالحة للترحيل',
+          'Return details are invalid for posting',
+        ),
+      );
     }
     final total = items.fold(
       BigInt.zero,
@@ -1498,13 +1626,23 @@ class ReturnRepositoryImpl implements ReturnRepository {
     if (total != BigInt.from(record.subtotal.minorUnits) ||
         total + BigInt.from(record.taxAmount.minorUnits) !=
             BigInt.from(record.totalAmount.minorUnits)) {
-      throw StateError('إجمالي المرتجع لا يطابق قيمة البنود');
+      throw StateError(
+        l10n(
+          'إجمالي المرتجع لا يطابق قيمة البنود',
+          'Return total does not match the sum of item amounts',
+        ),
+      );
     }
     if (items.any((item) => item.taxAmount != null) &&
         items.fold(BigInt.zero, (sum, item) =>
             sum + BigInt.from(item.taxAmount?.minorUnits ?? 0)) !=
             BigInt.from(record.taxAmount.minorUnits)) {
-      throw StateError('ضريبة المرتجع لا تطابق مجموع ضريبة البنود');
+      throw StateError(
+        l10n(
+          'ضريبة المرتجع لا تطابق مجموع ضريبة البنود',
+          'Return tax does not match the sum of item taxes',
+        ),
+      );
     }
   }
 
@@ -1523,7 +1661,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
     required Future<void> Function(PostingContext) apply,
   }) async {
     if (reason.trim().isEmpty || amount < 0) {
-      throw ArgumentError('يلزم تحديد سبب إلغاء الفاتورة والتحقق من مبلغها');
+      throw ArgumentError(
+        l10n(
+          'يلزم تحديد سبب إلغاء الفاتورة والتحقق من مبلغها',
+          'A cancellation reason and verified invoice amount are required',
+        ),
+      );
     }
     final currency = await PaymentAllocator(_db).currencyFor(merchantId);
     final writer = _posting!;
@@ -1565,7 +1708,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
           ]),
           amountMinor: risk,
           currency: currency.code,
-          description: 'إلغاء فاتورة ${invoice['invoiceNumber']}',
+          description: l10n(
+            'إلغاء فاتورة ${invoice['invoiceNumber']}',
+            'Void invoice ${invoice['invoiceNumber']}',
+          ),
         ),
       ),
       accountIds: accountIds,
@@ -1591,7 +1737,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
     if (record.totalAmount.isZero) return;
     final accountId = record.moneyAccountId;
     if (accountId == null || record.totalAmount.isNegative) {
-      throw ArgumentError('أدخل مبلغ الرد الموجب واختر حسابًا من هذا الفرع');
+      throw ArgumentError(
+        l10n(
+          'أدخل مبلغ الرد الموجب واختر حسابًا من هذا الفرع',
+          'Enter a positive refund amount and select an account in this branch',
+        ),
+      );
     }
     await MoneyAccountLedger(_db).post(
       merchantId: record.merchantId,
@@ -1611,7 +1762,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
   Future<void> _requireCreditAmount(ReturnRecord record) async {
     if (record.totalAmount.isNegative ||
         record.totalAmount.currency != await PaymentAllocator(_db).currencyFor(record.merchantId)) {
-      throw ArgumentError('مبلغ رد الرصيد أو عملته غير مطابقان للنشاط');
+      throw ArgumentError(
+        l10n(
+          'مبلغ رد الرصيد أو عملته غير مطابقان للنشاط',
+          'Balance refund amount or currency does not match the business',
+        ),
+      );
     }
   }
 
@@ -1757,7 +1913,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
           ..limit(1))
         .getSingleOrNull();
     if (linkedRevision != null) {
-      throw StateError('لا يمكن إلغاء فاتورة لها تصحيح مسجّل');
+      throw StateError(
+        l10n(
+          'لا يمكن إلغاء فاتورة لها تصحيح مسجّل',
+          'Cannot cancel an invoice that has a recorded correction',
+        ),
+      );
     }
     await _ensureNoPurchasePriceCredit(
       merchantId,
@@ -1780,7 +1941,12 @@ class ReturnRepositoryImpl implements ReturnRepository {
               ..limit(1))
             .getSingleOrNull();
     if (linkedReturn != null) {
-      throw StateError('لا يمكن إلغاء فاتورة مرتبطة بمرتجع أو استبدال');
+      throw StateError(
+        l10n(
+          'لا يمكن إلغاء فاتورة مرتبطة بمرتجع أو استبدال',
+          'Cannot cancel an invoice linked to a return or exchange',
+        ),
+      );
     }
     final partyType = isSale ? 'customer' : 'supplier';
     final allocated =
@@ -1814,7 +1980,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
             .getSingleOrNull();
     if (allocated != null || legacyVoucher != null) {
       throw StateError(
-        'الفاتورة لها دفعة لاحقة. استخدم المرتجع أو التصحيح المرتبط.',
+        l10n(
+          'الفاتورة لها دفعة لاحقة. استخدم المرتجع أو التصحيح المرتبط.',
+          'This invoice has a subsequent payment. Use a linked return or correction.',
+        ),
       );
     }
   }
@@ -1865,7 +2034,10 @@ class ReturnRepositoryImpl implements ReturnRepository {
               .any(issueIds.contains),
     )) {
       throw StateError(
-        'الفاتورة مرتبطة بتصحيح سعر شراء. استخدم المرتجع المرتبط.',
+        l10n(
+          'الفاتورة مرتبطة بتصحيح سعر شراء. استخدم المرتجع المرتبط.',
+          'This invoice is linked to a purchase price correction. Use a linked return.',
+        ),
       );
     }
   }

@@ -4,7 +4,8 @@ import '../../../../core/money/money.dart';
 enum PurchasePaymentStatus {
   paid,
   partiallyPaid,
-  unpaid;
+  unpaid,
+  settledByReturn;
 
   String get arabicName {
     switch (this) {
@@ -14,8 +15,25 @@ enum PurchasePaymentStatus {
         return 'مدفوع جزئياً';
       case PurchasePaymentStatus.unpaid:
         return 'آجل بالكامل';
+      case PurchasePaymentStatus.settledByReturn:
+        return 'مسوى بالمرتجع';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case PurchasePaymentStatus.paid:
+        return 'Fully Paid';
+      case PurchasePaymentStatus.partiallyPaid:
+        return 'Partially Paid';
+      case PurchasePaymentStatus.unpaid:
+        return 'Unpaid (Credit)';
+      case PurchasePaymentStatus.settledByReturn:
+        return 'Settled by Return';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 }
 
 enum PurchasePaymentTerms {
@@ -51,6 +69,31 @@ enum PurchasePaymentTerms {
         return 'حساب مفتوح (آجل)';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case PurchasePaymentTerms.immediate:
+        return 'Immediate (Cash)';
+      case PurchasePaymentTerms.net7:
+        return 'Net 7 Days';
+      case PurchasePaymentTerms.net15:
+        return 'Net 15 Days';
+      case PurchasePaymentTerms.net30:
+        return 'Net 30 Days';
+      case PurchasePaymentTerms.net60:
+        return 'Net 60 Days';
+      case PurchasePaymentTerms.weekly:
+        return 'Weekly Installments';
+      case PurchasePaymentTerms.monthly:
+        return 'Monthly Installments';
+      case PurchasePaymentTerms.custom:
+        return 'Custom Installments';
+      case PurchasePaymentTerms.openCredit:
+        return 'Open Credit';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   DateTime? defaultDueDateFrom(DateTime issueDate) {
     switch (this) {
@@ -88,6 +131,19 @@ enum PurchaseStatus {
         return 'ملغي';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case PurchaseStatus.received:
+        return 'Received & Stocked';
+      case PurchaseStatus.ordered:
+        return 'Pending Purchase Order';
+      case PurchaseStatus.cancelled:
+        return 'Cancelled';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 }
 
 class PurchaseInvoice extends Equatable {
@@ -104,6 +160,7 @@ class PurchaseInvoice extends Equatable {
   final Money totalAmount;
   final Money paidAmount;
   final Money remainingAmount;
+  final Money returnedCreditAmount;
   final Money supplierBalanceCredit;
   final Money priceRefundAmount;
   final PurchasePaymentStatus paymentStatus;
@@ -130,6 +187,7 @@ class PurchaseInvoice extends Equatable {
     required this.totalAmount,
     this.paidAmount = const Money(0),
     this.remainingAmount = const Money(0),
+    this.returnedCreditAmount = const Money(0),
     this.supplierBalanceCredit = const Money(0),
     this.priceRefundAmount = const Money(0),
     this.paymentStatus = PurchasePaymentStatus.paid,
@@ -146,6 +204,22 @@ class PurchaseInvoice extends Equatable {
   bool get isFullyPaid => remainingAmount.isZero;
   bool get isCreditPurchase => remainingAmount > Money.zero();
 
+  static final RegExp _technicalRefPattern = RegExp(
+    r'^P-[0-9a-fA-F]+-[0-9a-fA-F]+-(\d+)-(\d+)$',
+  );
+
+  /// Short human-readable business reference for display and lookup.
+  /// Leaves non-posting references untouched.
+  String get displayReference {
+    final match = _technicalRefPattern.firstMatch(invoiceNumber);
+    if (match == null) return invoiceNumber;
+    final epoch = int.parse(match.group(1)!);
+    final seq = match.group(2)!.padLeft(4, '0');
+    return epoch == 1 ? 'PUR-$seq' : 'PUR-E$epoch-$seq';
+  }
+
+  bool get hasTechnicalReference => displayReference != invoiceNumber;
+
   PurchaseInvoice copyWith({
     String? id,
     String? merchantId,
@@ -160,6 +234,7 @@ class PurchaseInvoice extends Equatable {
     Money? totalAmount,
     Money? paidAmount,
     Money? remainingAmount,
+    Money? returnedCreditAmount,
     Money? supplierBalanceCredit,
     Money? priceRefundAmount,
     PurchasePaymentStatus? paymentStatus,
@@ -186,6 +261,7 @@ class PurchaseInvoice extends Equatable {
       totalAmount: totalAmount ?? this.totalAmount,
       paidAmount: paidAmount ?? this.paidAmount,
       remainingAmount: remainingAmount ?? this.remainingAmount,
+      returnedCreditAmount: returnedCreditAmount ?? this.returnedCreditAmount,
       supplierBalanceCredit: supplierBalanceCredit ?? this.supplierBalanceCredit,
       priceRefundAmount: priceRefundAmount ?? this.priceRefundAmount,
       paymentStatus: paymentStatus ?? this.paymentStatus,
@@ -215,6 +291,7 @@ class PurchaseInvoice extends Equatable {
         totalAmount,
         paidAmount,
         remainingAmount,
+        returnedCreditAmount,
         supplierBalanceCredit,
         priceRefundAmount,
         paymentStatus,

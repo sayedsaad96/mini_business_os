@@ -1,3 +1,4 @@
+import '../l10n/app_locale_state.dart';
 import '../quantity/stock_valuation.dart';
 import 'app_database.dart';
 import 'invoice_price_revision.dart';
@@ -217,5 +218,8 @@ BigInt _legacyInventoryCredit(
 }
 
 StateError _poolNeedsReview() => StateError(
-  'تعذّر التحقق من ترتيب أو تكلفة حركات البيع والاستلام من دفعات المخزون الأخرى',
+  l10n(
+    'تعذّر التحقق من ترتيب أو تكلفة حركات البيع والاستلام من دفعات المخزون الأخرى',
+    'Could not verify the order or cost of sales and receipts from other stock batches',
+  ),
 );

@@ -25,6 +25,19 @@ enum PurchasePaymentMode {
         return 'دفعة ومتبقي (دفع جزئي)';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case PurchasePaymentMode.cash:
+        return 'Cash (Immediate)';
+      case PurchasePaymentMode.credit:
+        return 'Credit (On Account)';
+      case PurchasePaymentMode.split:
+        return 'Partial Payment';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 }
 
 class PurchaseFormState extends Equatable {

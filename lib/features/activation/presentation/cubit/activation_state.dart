@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/activation_registration.dart';
 import '../../domain/models/business_preset.dart';
 
@@ -12,12 +13,15 @@ abstract class ActivationState extends Equatable {
 
 class ActivationInitial extends ActivationState {
   final BusinessPreset selectedPreset;
-  final String defaultDeviceName;
-
   const ActivationInitial({
     this.selectedPreset = BusinessPreset.garmentSupplies,
-    this.defaultDeviceName = 'جهاز الكاشير 1',
+    this.customDeviceName,
   });
+
+  final String? customDeviceName;
+
+  String get defaultDeviceName =>
+      customDeviceName ?? l10n('جهاز الكاشير 1', 'Cashier Device 1');
 
   ActivationInitial copyWith({
     BusinessPreset? selectedPreset,
@@ -25,18 +29,25 @@ class ActivationInitial extends ActivationState {
   }) {
     return ActivationInitial(
       selectedPreset: selectedPreset ?? this.selectedPreset,
-      defaultDeviceName: defaultDeviceName ?? this.defaultDeviceName,
+      customDeviceName: defaultDeviceName ?? customDeviceName,
     );
   }
 
   @override
-  List<Object?> get props => [selectedPreset, defaultDeviceName];
+  List<Object?> get props => [selectedPreset, customDeviceName];
 }
 
 class ActivationLoading extends ActivationState {
-  final String message;
+  final String? customMessage;
 
-  const ActivationLoading({this.message = 'جاري تفعيل الجهاز والربط بالفرع...'});
+  const ActivationLoading({String? message}) : customMessage = message;
+
+  String get message =>
+      customMessage ??
+      l10n(
+        'جاري تفعيل الجهاز والربط بالفرع...',
+        'Activating device and linking to branch...',
+      );
 
   @override
   List<Object?> get props => [message];

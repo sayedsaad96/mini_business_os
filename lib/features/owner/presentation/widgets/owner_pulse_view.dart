@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -8,6 +9,7 @@ import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/kpi_card.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../domain/models/owner_pulse_metrics.dart';
 import '../cubit/owner_pulse_cubit.dart';
 import '../cubit/owner_pulse_state.dart';
@@ -15,53 +17,43 @@ import '../cubit/owner_pulse_state.dart';
 class OwnerPulseView extends StatelessWidget {
   final VoidCallback? onTapDecisions;
 
-  const OwnerPulseView({
-    super.key,
-    this.onTapDecisions,
-  });
+  final Widget? tools;
+  const OwnerPulseView({super.key, this.onTapDecisions, this.tools});
 
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     return BlocBuilder<OwnerPulseCubit, OwnerPulseState>(
       builder: (context, state) {
         if (state.status == OwnerPulseStatus.initial ||
-            (state.status == OwnerPulseStatus.loading && state.metrics == null)) {
+            (state.status == OwnerPulseStatus.loading &&
+                state.metrics == null)) {
           return const Center(child: CircularProgressIndicator());
         }
 
         if (state.status == OwnerPulseStatus.error && state.metrics == null) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    AppIcons.cloudOff,
-                    size: 64,
-                    color: semantic.danger,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    state.errorMessage ?? 'حدث خطأ أثناء تحميل بيانات نبض المالك',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: () => context.read<OwnerPulseCubit>().refresh(),
-                    icon: const Icon(AppIcons.refresh),
-                    label: const Text('إعادة المحاولة'),
-                  ),
-                ],
-              ),
-            ),
+          return ErrorStateView(
+            message:
+                state.errorMessage ??
+                strings.tr(
+                  'حدث خطأ أثناء تحميل بيانات نبض المالك',
+                  'Error loading Owner Pulse data',
+                ),
+            onRetry: () => context.read<OwnerPulseCubit>().refresh(),
           );
         }
 
         final metrics = state.metrics!;
-        final pendingCount = metrics.branchSummaries.fold<int>(
+        final visible = metrics.branchSummaries.where(
+          (b) =>
+              state.selectedBranchId == null ||
+              b.branchId == state.selectedBranchId,
+        );
+        final missing = visible
+            .where((b) => b.isIncomplete || b.isStale)
+            .toList();
+        final pendingCount = visible.fold<int>(
           0,
           (sum, b) => sum + b.pendingApprovalsCount,
         );
@@ -70,149 +62,228 @@ class OwnerPulseView extends StatelessWidget {
           onRefresh: () => context.read<OwnerPulseCubit>().refresh(),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Branch filter chips (if multiple branches or default view)
-                if (metrics.branchSummaries.isNotEmpty) ...[
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8.0),
-                          child: ChoiceChip(
-                            label: const Text('كل الفروع'),
-                            selected: state.selectedBranchId == null,
-                            onSelected: (selected) {
-                              if (selected) {
-                                context.read<OwnerPulseCubit>().selectBranch(null);
-                              }
-                            },
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Align(
+              alignment: AlignmentDirectional.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ?tools,
+                    // 1. Branch filter chips (if multiple branches or default view)
+                    if (metrics.branchSummaries.isNotEmpty) ...[
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                end: 8.0,
+                              ),
+                              child: ChoiceChip(
+                                label: Text(
+                                  strings.tr('كل الفروع', 'All Branches'),
+                                ),
+                                selected: state.selectedBranchId == null,
+                                onSelected: (selected) {
+                                  if (selected) {
+                                    context
+                                        .read<OwnerPulseCubit>()
+                                        .selectBranch(null);
+                                  }
+                                },
+                              ),
+                            ),
+                            ...metrics.branchSummaries.map((b) {
+                              return Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  end: 8.0,
+                                ),
+                                child: ChoiceChip(
+                                  label: Text(b.branchName),
+                                  selected:
+                                      state.selectedBranchId == b.branchId,
+                                  onSelected: (selected) {
+                                    context
+                                        .read<OwnerPulseCubit>()
+                                        .selectBranch(
+                                          selected ? b.branchId : null,
+                                        );
+                                  },
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // 2. Stale/incomplete branch freshness warning
+                    if (missing.isNotEmpty) ...[
+                      Container(
+                        key: const Key('stale-branches-warning'),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: semantic.dangerContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          border: Border.all(
+                            color: semantic.danger.withValues(alpha: 0.25),
                           ),
                         ),
-                        ...metrics.branchSummaries.map((b) {
-                          return Padding(
-                            padding: const EdgeInsets.only(left: 8.0),
-                            child: ChoiceChip(
-                              label: Text(b.branchName),
-                              selected: state.selectedBranchId == b.branchId,
-                              onSelected: (selected) {
-                                context.read<OwnerPulseCubit>().selectBranch(
-                                      selected ? b.branchId : null,
-                                    );
-                              },
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: semantic.danger.withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                AppIcons.cloudOff,
+                                color: semantic.danger,
+                                size: 18,
+                              ),
                             ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                strings.tr(
+                                  'بيانات قديمة أو ناقصة من: ${missing.map((b) => b.branchName).join('، ')}',
+                                  'Stale or incomplete data from: ${missing.map((b) => b.branchName).join(', ')}',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: semantic.dangerOnContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
+                    // 3. Alert Banner ("محتاج انتباهك") if any pending decisions
+                    if (pendingCount > 0) ...[
+                      _buildAlertBanner(context, pendingCount),
+                    ],
+
+                    if (visible.any((b) => b.isIncomplete))
+                      Text(
+                        strings.tr(
+                          'لن تظهر الإجماليات حتى تصل أرقام كل الفروع المحددة.',
+                          'Totals will appear once all selected branches report.',
+                        ),
+                      )
+                    else ...[
+                      // 3. Hero Card: Today's Sales (مبيعات اليوم)
+                      _buildSalesHeroCard(context, metrics),
+                      const SizedBox(height: 16),
+
+                      // 4. Merchant Language Metrics Cards (المقبوض، ليا، عليا، الخزينة والبنك)
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final textScale = MediaQuery.textScalerOf(context).scale(1);
+                          final crossAxisCount = constraints.maxWidth > 900
+                              ? 4
+                              : (constraints.maxWidth >= 380 && textScale <= 1.3 ? 2 : 1);
+                          const gap = 12.0;
+                          final tileWidth =
+                              (constraints.maxWidth - (crossAxisCount - 1) * gap) /
+                              crossAxisCount;
+
+                          final cards = [
+                            KpiCard(
+                              label: strings.tr('المقبوض', 'Collected'),
+                              value: strings.formatMoney(
+                                Money(metrics.totalCollectionsToday),
+                              ),
+                              numericValue: metrics.totalCollectionsToday
+                                  .toDouble(),
+                              valueFormatter: (t) =>
+                                  strings.formatMoney(Money(t.round())),
+                              subtitle: strings.tr(
+                                'إجمالي التحصيل اليوم',
+                                'Total collections today',
+                              ),
+                              icon: AppIcons.credit,
+                              accentTone: AppTone.success,
+                            ),
+                            KpiCard(
+                              label: strings.tr('ليا', 'Receivables'),
+                              value: strings.formatMoney(
+                                Money(metrics.totalReceivables),
+                              ),
+                              numericValue: metrics.totalReceivables.toDouble(),
+                              valueFormatter: (t) =>
+                                  strings.formatMoney(Money(t.round())),
+                              subtitle: strings.tr(
+                                'مستحقات عند العملاء',
+                                'Owed by customers',
+                              ),
+                              icon: AppIcons.wallet,
+                              accentTone: AppTone.info,
+                            ),
+                            KpiCard(
+                              label: strings.tr('عليا', 'Payables'),
+                              value: strings.formatMoney(
+                                Money(metrics.totalPayables),
+                              ),
+                              numericValue: metrics.totalPayables.toDouble(),
+                              valueFormatter: (t) =>
+                                  strings.formatMoney(Money(t.round())),
+                              subtitle: strings.tr(
+                                'مستحقات للموردين',
+                                'Owed to suppliers',
+                              ),
+                              icon: AppIcons.purchases,
+                              accentTone: AppTone.danger,
+                            ),
+                            KpiCard(
+                              label: strings.tr(
+                                'نقدية الأدراج المتوقعة',
+                                'Expected Drawer Cash',
+                              ),
+                              value: strings.formatMoney(
+                                Money(metrics.totalCashInDrawers),
+                              ),
+                              numericValue: metrics.totalCashInDrawers
+                                  .toDouble(),
+                              valueFormatter: (t) =>
+                                  strings.formatMoney(Money(t.round())),
+                              subtitle: strings.tr(
+                                'الافتتاح + صافي حركات الدرج',
+                                'Opening + net drawer movements',
+                              ),
+                              icon: AppIcons.treasury,
+                              accentTone: AppTone.warning,
+                            ),
+                          ];
+
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              for (var i = 0; i < cards.length; i++)
+                                SizedBox(
+                                  width: tileWidth,
+                                  child: StaggeredEntrance(
+                                    index: i + 1,
+                                    child: cards[i],
+                                  ),
+                                ),
+                            ],
                           );
-                        }),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // 2. Stale/incomplete branch freshness warning
-                if (metrics.hasStaleOrIncompleteBranches) ...[
-                  Container(
-                    key: const Key('stale-branches-warning'),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: semantic.dangerContainer,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: semantic.danger.withValues(alpha: 0.35),
+                        },
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(AppIcons.cloudOff, color: semantic.danger, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'بيانات قديمة أو ناقصة من: ${metrics.staleBranchNames.join('، ')}',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: semantic.dangerOnContainer,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                // 3. Alert Banner ("محتاج انتباهك") if any pending decisions
-                if (pendingCount > 0) ...[
-                  _buildAlertBanner(context, pendingCount),
-                ],
-
-                // 3. Hero Card: Today's Sales (مبيعات اليوم)
-                _buildSalesHeroCard(context, metrics),
-                const SizedBox(height: 16),
-
-                // 4. Merchant Language Metrics Cards (المقبوض، ليا، عليا، الخزينة والبنك)
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isWide = constraints.maxWidth > 900;
-                    final crossAxisCount = isWide ? 4 : 2;
-
-                    final cards = [
-                      KpiCard(
-                        label: 'المقبوض',
-                        value: Money(metrics.totalCollectionsToday).formatted,
-                        numericValue: metrics.totalCollectionsToday.toDouble(),
-                        valueFormatter: (t) => Money(t.round()).formatted,
-                        subtitle: 'إجمالي التحصيل اليوم',
-                        icon: AppIcons.credit,
-                        accentTone: AppTone.success,
-                      ),
-                      KpiCard(
-                        label: 'ليا',
-                        value: Money(metrics.totalReceivables).formatted,
-                        numericValue: metrics.totalReceivables.toDouble(),
-                        valueFormatter: (t) => Money(t.round()).formatted,
-                        subtitle: 'مستحقات عند العملاء',
-                        icon: AppIcons.wallet,
-                        accentTone: AppTone.info,
-                      ),
-                      KpiCard(
-                        label: 'عليا',
-                        value: Money(metrics.totalPayables).formatted,
-                        numericValue: metrics.totalPayables.toDouble(),
-                        valueFormatter: (t) => Money(t.round()).formatted,
-                        subtitle: 'مستحقات للموردين',
-                        icon: AppIcons.purchases,
-                        accentTone: AppTone.danger,
-                      ),
-                      KpiCard(
-                        label: 'نقدية الأدراج المتوقعة',
-                        value: Money(metrics.totalCashInDrawers).formatted,
-                        numericValue: metrics.totalCashInDrawers.toDouble(),
-                        valueFormatter: (t) => Money(t.round()).formatted,
-                        subtitle: 'الافتتاح + صافي حركات الدرج',
-                        icon: AppIcons.treasury,
-                        accentTone: AppTone.warning,
-                      ),
-                    ];
-
-                    return GridView.count(
-                      crossAxisCount: crossAxisCount,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: isWide ? 1.4 : 1.25,
-                      children: [
-                        for (var i = 0; i < cards.length; i++)
-                          StaggeredEntrance(index: i + 1, child: cards[i]),
-                      ],
-                    );
-                  },
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
@@ -222,95 +293,126 @@ class OwnerPulseView extends StatelessWidget {
 
   Widget _buildAlertBanner(BuildContext context, int pendingCount) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     final (accent, container) = AppTone.warning.resolveColors(context);
+    final onContainer = AppTone.warning.resolveOnContainer(context);
+
+    final actionButton = onTapDecisions == null
+        ? null
+        : TextButton(
+            onPressed: onTapDecisions,
+            style: TextButton.styleFrom(
+              foregroundColor: onContainer,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  strings.tr('عرض القرارات', 'View Decisions'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(width: 4),
+                const Icon(AppIcons.chevronForward, size: 14),
+              ],
+            ),
+          );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: container,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: accent.withValues(alpha: 0.4),
-          width: 1.5,
-        ),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: accent.withValues(alpha: 0.3)),
+        boxShadow: AppShadows.subtle(Theme.of(context).brightness),
       ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              AppIcons.warning,
-              color: accent,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'محتاج انتباهك',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: accent,
-                  ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final textScale = MediaQuery.textScalerOf(context).scale(1);
+          final stackAction = constraints.maxWidth < 340 || textScale > 1.3;
+          final header = Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '$pendingCount قرارات بانتظار موافقتك',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: semantic.textPrimary,
-                  ),
+                child: Icon(AppIcons.warning, color: accent, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.tr('محتاج انتباهك', 'Needs Your Attention'),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: onContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      strings.tr(
+                        '$pendingCount قرارات بانتظار موافقتك',
+                        '$pendingCount decisions awaiting approval',
+                      ),
+                      style: TextStyle(fontSize: 13, color: semantic.textPrimary),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          if (onTapDecisions != null)
-            TextButton(
-              onPressed: onTapDecisions,
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'عرض القرارات',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(AppIcons.chevronForward, size: 12),
-                ],
+              if (!stackAction && actionButton != null) actionButton,
+            ],
+          );
+
+          if (!stackAction || actionButton == null) {
+            return header;
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              const SizedBox(height: 6),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: actionButton,
               ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 
   Widget _buildSalesHeroCard(BuildContext context, OwnerPulseMetrics metrics) {
-    final semantic = AppSemanticColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final strings = context.l10n;
 
     return StaggeredEntrance(
       index: 0,
       child: Container(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
-          color: semantic.successContainer,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          border: Border.all(
-            color: semantic.success.withValues(alpha: 0.35),
-            width: 1.5,
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: dark
+                ? const [Color(0xFF103F31), Color(0xFF0A2920)]
+                : const [Color(0xFF0A7A5A), Color(0xFF065F46)],
           ),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: dark ? 0.08 : 0.14),
+          ),
+          boxShadow: AppShadows.elevated(Theme.of(context).brightness),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -320,48 +422,61 @@ class OwnerPulseView extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'مبيعات اليوم',
+                    strings.todaySales,
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: semantic.successOnContainer.withValues(alpha: 0.75),
+                      color: Colors.white.withValues(alpha: 0.8),
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
-                    color: semantic.successOnContainer.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: AppRadius.pill,
                   ),
                   child: Text(
-                    '${metrics.salesCountToday} فواتير بيع',
-                    style: TextStyle(
+                    strings.tr(
+                      '${metrics.salesCountToday} فواتير بيع',
+                      '${metrics.salesCountToday} sale invoices',
+                    ),
+                    style: const TextStyle(
                       fontSize: 12,
-                      color: semantic.successOnContainer,
-                      fontWeight: FontWeight.w500,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
-              Money(metrics.totalSalesToday).formatted,
-              style: TextStyle(
-                fontSize: 32,
+              strings.formatMoney(Money(metrics.totalSalesToday)),
+              style: const TextStyle(
+                fontSize: 34,
                 fontWeight: FontWeight.w900,
-                color: semantic.successOnContainer,
-                letterSpacing: 0.5,
+                color: Colors.white,
+                fontFeatures: AppTypography.tabularFigures,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 14),
+            Divider(color: Colors.white.withValues(alpha: 0.16), height: 1),
+            const SizedBox(height: 12),
             Text(
-              'المصروفات اليوم: ${Money(metrics.totalExpensesToday).formatted}',
+              strings.tr(
+                'المصروفات اليوم: ${strings.formatMoney(Money(metrics.totalExpensesToday))}',
+                "Today's expenses: ${strings.formatMoney(Money(metrics.totalExpensesToday))}",
+              ),
               style: TextStyle(
-                fontSize: 12,
-                color: semantic.successOnContainer.withValues(alpha: 0.7),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: Colors.white.withValues(alpha: 0.78),
+                fontFeatures: AppTypography.tabularFigures,
               ),
             ),
           ],

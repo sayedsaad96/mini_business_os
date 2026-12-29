@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/owner_pulse_metrics.dart';
 import '../../domain/repositories/owner_remote_repository.dart';
 import 'owner_pulse_state.dart';
@@ -47,7 +48,11 @@ class OwnerPulseCubit extends Cubit<OwnerPulseState> {
               emit(
                 state.copyWith(
                   status: OwnerPulseStatus.error,
-                  errorMessage: 'تعذّر قراءة مؤشرات النشاط.',
+                  clearMetrics: true,
+                  errorMessage: l10n(
+                    'تعذّر قراءة مؤشرات النشاط.',
+                    'Unable to load business metrics.',
+                  ),
                   isRefreshing: false,
                 ),
               );
@@ -85,7 +90,11 @@ class OwnerPulseCubit extends Cubit<OwnerPulseState> {
         emit(
           state.copyWith(
             status: OwnerPulseStatus.error,
-            errorMessage: 'تعذّر قراءة مؤشرات النشاط.',
+            clearMetrics: true,
+            errorMessage: l10n(
+              'تعذّر قراءة مؤشرات النشاط.',
+              'Unable to load business metrics.',
+            ),
             isRefreshing: false,
           ),
         );

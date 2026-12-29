@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/models/checkout_approval_required.dart';
 import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../../inventory/domain/models/roll.dart';
 import '../../../parties/domain/models/customer.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/models/party_transaction.dart';
@@ -98,7 +100,7 @@ class PosCubit extends Cubit<PosState> {
       merchantId ??= device?.merchantId;
       branchId ??= device?.branchId;
       if (merchantId == null || branchId == null) {
-        throw StateError('لم يتم تحديد فرع نشط');
+        throw StateError(l10n('لم يتم تحديد فرع نشط', 'No active branch selected'));
       }
       _merchantId = merchantId;
       _branchId = branchId;
@@ -128,7 +130,12 @@ class PosCubit extends Cubit<PosState> {
       }
       final walkIn = customers.where((c) => c.isWalkIn).firstOrNull;
       if (walkIn == null) {
-        throw StateError('العميل النقدي العام غير متاح لهذا الفرع');
+        throw StateError(
+          l10n(
+            'العميل النقدي العام غير متاح لهذا الفرع',
+            'Walk-in customer is unavailable for this branch',
+          ),
+        );
       }
 
       final drawers = accounts.where((a) => a.type == MoneyAccountType.cash);
@@ -173,7 +180,10 @@ class PosCubit extends Cubit<PosState> {
       emit(
         state.copyWith(
           status: PosStatus.failure,
-          errorMessage: 'فشل تحميل بيانات نقطة البيع: $e',
+          errorMessage: l10n(
+            'فشل تحميل بيانات نقطة البيع: $e',
+            'Failed to load point of sale data: $e',
+          ),
         ),
       );
     }
@@ -266,7 +276,7 @@ class PosCubit extends Cubit<PosState> {
       emit(
         state.copyWith(
           loadingProducts: false,
-          errorMessage: 'فشل تحميل الأصناف: $e',
+          errorMessage: l10n('فشل تحميل الأصناف: $e', 'Failed to load items: $e'),
         ),
       );
     }
@@ -486,18 +496,32 @@ class PosCubit extends Cubit<PosState> {
     CheckoutApprovalPrompt? requestApproval,
   }) async {
     if (state.cart.isEmpty) {
-      emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
+      emit(state.copyWith(errorMessage: l10n('سلة المشتريات فارغة', 'Cart is empty')));
       return;
     }
 
     if (tenderedAmount < state.cart.total) {
-      emit(state.copyWith(errorMessage: 'المبلغ المستلم أقل من إجمالي الفاتورة'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'المبلغ المستلم أقل من إجمالي الفاتورة',
+            'Amount received is less than invoice total',
+          ),
+        ),
+      );
       return;
     }
 
     final drawer = state.defaultCashDrawer;
     if (drawer == null) {
-      emit(state.copyWith(errorMessage: 'لم يتم العثور على درج كاشير نشط'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'لم يتم العثور على درج كاشير نشط',
+            'No active cash drawer found',
+          ),
+        ),
+      );
       return;
     }
 
@@ -507,7 +531,14 @@ class PosCubit extends Cubit<PosState> {
     final mId = merchantId ?? _merchantId ?? drawer.merchantId;
     final bId = branchId ?? _branchId ?? drawer.branchId;
     if (bId == null) {
-      emit(state.copyWith(errorMessage: 'لم يتم تحديد فرع نقطة البيع'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'لم يتم تحديد فرع نقطة البيع',
+            'Point of sale branch is not set',
+          ),
+        ),
+      );
       return;
     }
 
@@ -542,7 +573,12 @@ class PosCubit extends Cubit<PosState> {
       moneyAccountId: drawer.id,
       amount: state.cart.total,
       paymentMethod: PaymentMethod.cash,
-      notes: change.isPositive ? 'تم دفع $tenderedAmount والباقي $change' : null,
+      notes: change.isPositive
+          ? l10n(
+              'تم دفع ${tenderedAmount.formatted} والباقي ${change.formatted}',
+              'Paid ${tenderedAmount.formatted}, change ${change.formatted}',
+            )
+          : null,
       createdAt: now,
     );
 
@@ -558,14 +594,21 @@ class PosCubit extends Cubit<PosState> {
     CheckoutApprovalPrompt? requestApproval,
   }) async {
     if (state.cart.isEmpty) {
-      emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
+      emit(state.copyWith(errorMessage: l10n('سلة المشتريات فارغة', 'Cart is empty')));
       return;
     }
 
     if (state.customers.any(
       (c) => c.id == state.cart.customerId && c.isWalkIn,
     )) {
-      emit(state.copyWith(errorMessage: 'لا يمكن البيع بالآجل للعميل النقدي العام. الرجاء اختيار عميل أولاً.'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'لا يمكن البيع بالآجل للعميل النقدي العام. الرجاء اختيار عميل أولاً.',
+            'Cannot sell on credit to a walk-in customer. Please select a customer first.',
+          ),
+        ),
+      );
       return;
     }
 
@@ -574,7 +617,14 @@ class PosCubit extends Cubit<PosState> {
     final mId = merchantId ?? _merchantId;
     final bId = branchId ?? _branchId;
     if (mId == null || bId == null) {
-      emit(state.copyWith(errorMessage: 'لم يتم تحديد فرع نقطة البيع'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'لم يتم تحديد فرع نقطة البيع',
+            'Point of sale branch is not set',
+          ),
+        ),
+      );
       return;
     }
 
@@ -616,15 +666,17 @@ class PosCubit extends Cubit<PosState> {
     CheckoutApprovalPrompt? requestApproval,
   }) async {
     if (state.cart.isEmpty) {
-      emit(state.copyWith(errorMessage: 'سلة المشتريات فارغة'));
+      emit(state.copyWith(errorMessage: l10n('سلة المشتريات فارغة', 'Cart is empty')));
       return;
     }
 
     if (payments.any((p) => p.paymentMethod == PaymentMethod.cheque)) {
       emit(
         state.copyWith(
-          errorMessage:
-              'لا يمكن تسجيل الشيك كتحصيل نقدي فوري؛ استخدم خانة الشيك المعلق',
+          errorMessage: l10n(
+            'لا يمكن تسجيل الشيك كتحصيل نقدي فوري؛ استخدم خانة الشيك المعلق',
+            'A cheque cannot be recorded as immediate cash; use the pending cheque section',
+          ),
         ),
       );
       return;
@@ -642,13 +694,23 @@ class PosCubit extends Cubit<PosState> {
       if (isWalkIn) {
         emit(
           state.copyWith(
-            errorMessage: 'تسجيل شيك معلق يتطلب اختيار عميل مسجل أولاً',
+            errorMessage: l10n(
+              'تسجيل شيك معلق يتطلب اختيار عميل مسجل أولاً',
+              'Recording a pending cheque requires selecting a registered customer first',
+            ),
           ),
         );
         return;
       }
       if (pendingCheque.chequeNumber.trim().isEmpty) {
-        emit(state.copyWith(errorMessage: 'يرجى إدخال رقم الشيك'));
+        emit(
+          state.copyWith(
+            errorMessage: l10n(
+              'يرجى إدخال رقم الشيك',
+              'Please enter the cheque number',
+            ),
+          ),
+        );
         return;
       }
       final bankExists = state.moneyAccounts.any(
@@ -657,13 +719,23 @@ class PosCubit extends Cubit<PosState> {
             a.type == MoneyAccountType.bank,
       );
       if (!bankExists) {
-        emit(state.copyWith(errorMessage: 'يرجى اختيار حساب بنكي صالح للشيك'));
+        emit(
+          state.copyWith(
+            errorMessage: l10n(
+              'يرجى اختيار حساب بنكي صالح للشيك',
+              'Please select a valid bank account for the cheque',
+            ),
+          ),
+        );
         return;
       }
       if (totalPaid + pendingCheque.amount > state.cart.total) {
         emit(
           state.copyWith(
-            errorMessage: 'مجموع المدفوعات والشيك أكبر من إجمالي الفاتورة',
+            errorMessage: l10n(
+              'مجموع المدفوعات والشيك أكبر من إجمالي الفاتورة',
+              'Total payments and cheque exceed invoice total',
+            ),
           ),
         );
         return;
@@ -671,13 +743,27 @@ class PosCubit extends Cubit<PosState> {
     }
 
     if (totalPaid > state.cart.total) {
-      emit(state.copyWith(errorMessage: 'مجموع المدفوعات أكبر من إجمالي الفاتورة'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'مجموع المدفوعات أكبر من إجمالي الفاتورة',
+            'Total payments exceed invoice total',
+          ),
+        ),
+      );
       return;
     }
 
     final remaining = state.cart.total - totalPaid;
     if (remaining.isPositive && isWalkIn) {
-      emit(state.copyWith(errorMessage: 'يوجد متبقي بالآجل. لا يمكن إبقاء متبقي للعميل النقدي العام.'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'يوجد متبقي بالآجل. لا يمكن إبقاء متبقي للعميل النقدي العام.',
+            'There is a remaining balance. A walk-in customer cannot have a balance due.',
+          ),
+        ),
+      );
       return;
     }
 
@@ -686,7 +772,14 @@ class PosCubit extends Cubit<PosState> {
     final mId = merchantId ?? _merchantId;
     final bId = branchId ?? _branchId;
     if (mId == null || bId == null) {
-      emit(state.copyWith(errorMessage: 'لم يتم تحديد فرع نقطة البيع'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'لم يتم تحديد فرع نقطة البيع',
+            'Point of sale branch is not set',
+          ),
+        ),
+      );
       return;
     }
 
@@ -752,7 +845,10 @@ class PosCubit extends Cubit<PosState> {
             direction: TransactionDirection.credit,
             moneyAccountId: pendingCheque.bankAccountId,
             referenceId: pendingCheque.chequeNumber.trim(),
-            notes: 'شيك معلق على فاتورة مبيعات #${state.lastCheckoutSaleId}',
+            notes: l10n(
+              'شيك معلق على فاتورة مبيعات #${state.lastCheckoutSaleId}',
+              'Pending cheque for sale invoice #${state.lastCheckoutSaleId}',
+            ),
             createdAt: now,
           ),
         );
@@ -760,8 +856,10 @@ class PosCubit extends Cubit<PosState> {
         if (!isClosed) {
           emit(
             state.copyWith(
-              errorMessage:
-                  'تم حفظ الفاتورة على الآجل ولكن تعذر تسجيل الشيك المعلق تلقائياً؛ يرجى تسجيله من شاشة الشيكات: $e',
+              errorMessage: l10n(
+                'تم حفظ الفاتورة على الآجل ولكن تعذر تسجيل الشيك المعلق تلقائياً؛ يرجى تسجيله من شاشة الشيكات: $e',
+                'Invoice saved on credit, but the pending cheque could not be recorded automatically. Please add it from the Cheques screen: $e',
+              ),
             ),
           );
         }
@@ -777,11 +875,30 @@ class PosCubit extends Cubit<PosState> {
     ));
   }
 
+  void selectRoll(CartItem line, RollSelection selection) {
+    if (!state.cart.items.contains(line) ||
+        state.status == PosStatus.checkingOut) {
+      return;
+    }
+    emit(state.copyWith(cart: state.cart.copyWith(items: [
+      for (final item in state.cart.items)
+        if (item.id != line.id)
+          item
+        else if (item.baseUnitMultiplier != 1)
+          item.copyWith(rollSelection: selection)
+        else
+          item.copyWith(
+            quantity: Quantity(selection.lengthRaw, scale: selection.scale),
+          ).copyWith(rollSelection: selection),
+    ])));
+  }
+
   List<SaleItem> _buildSaleItems(String saleId, DateTime createdAt) {
     return state.cart.items.map((item) {
       return SaleItem(
         id: _uuid.v4(),
         saleId: saleId,
+        rollSelection: item.rollSelection,
         productId: item.product.id,
         productName: item.product.name,
         productBarcode: item.product.barcode,
@@ -825,7 +942,12 @@ class PosCubit extends Cubit<PosState> {
           return;
         }
         if (!identical(reviewedCart, state.cart)) {
-          throw StateError('تغيّرت السلة. اطلب موافقة جديدة.');
+          throw StateError(
+            l10n(
+              'تغيّرت السلة. اطلب موافقة جديدة.',
+              'The cart changed. Request a new approval.',
+            ),
+          );
         }
         saleId = await post(approvalId);
       }
@@ -841,7 +963,14 @@ class PosCubit extends Cubit<PosState> {
       );
 
       final walkIn = updatedCustomers.where((c) => c.isWalkIn).firstOrNull;
-      if (walkIn == null) throw StateError('العميل النقدي العام غير متاح لهذا الفرع');
+      if (walkIn == null) {
+        throw StateError(
+          l10n(
+            'العميل النقدي العام غير متاح لهذا الفرع',
+            'Walk-in customer is unavailable for this branch',
+          ),
+        );
+      }
       if (isClosed) return;
       emit(
         state.copyWith(
@@ -862,7 +991,10 @@ class PosCubit extends Cubit<PosState> {
       if (isClosed) return;
       emit(state.copyWith(
         status: PosStatus.failure,
-        errorMessage: 'فشل إتمام عملية البيع: $e',
+        errorMessage: l10n(
+          'فشل إتمام عملية البيع: $e',
+          'Failed to complete sale: $e',
+        ),
       ));
     }
   }

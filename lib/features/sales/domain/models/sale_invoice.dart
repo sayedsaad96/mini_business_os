@@ -1,12 +1,15 @@
 import '../../../../core/money/money.dart';
 
 enum PaymentStatus {
-  paid('مدفوع بالكامل'),
-  partiallyPaid('مدفوع جزئياً (متبقي آجل)'),
-  unpaid('آجل بالكامل (غير مدفوع)');
+  paid('مدفوع بالكامل', 'Fully Paid'),
+  partiallyPaid('مدفوع جزئياً (متبقي آجل)', 'Partially Paid (Balance Due)'),
+  unpaid('آجل بالكامل (غير مدفوع)', 'Unpaid (Credit)');
 
   final String arabicName;
-  const PaymentStatus(this.arabicName);
+  final String englishName;
+  const PaymentStatus(this.arabicName, this.englishName);
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static PaymentStatus fromString(String value) {
     switch (value) {
@@ -33,12 +36,15 @@ enum PaymentStatus {
 }
 
 enum SaleStatus {
-  completed('مكتملة'),
-  cancelled('ملغاة'),
-  refunded('مسترجعة');
+  completed('مكتملة', 'Completed'),
+  cancelled('ملغاة', 'Cancelled'),
+  refunded('مسترجعة', 'Refunded');
 
   final String arabicName;
-  const SaleStatus(this.arabicName);
+  final String englishName;
+  const SaleStatus(this.arabicName, this.englishName);
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static SaleStatus fromString(String value) {
     switch (value) {

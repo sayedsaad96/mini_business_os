@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/repositories/expense_repository.dart';
 import 'expenses_list_state.dart';
 
@@ -49,7 +50,15 @@ class ExpensesListCubit extends Cubit<ExpensesListState> {
         totalAmount: total,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'تعذر تحميل قائمة المصروفات: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n(
+            'تعذر تحميل قائمة المصروفات: $e',
+            'Failed to load expenses: $e',
+          ),
+        ),
+      );
     }
   }
 
@@ -66,7 +75,14 @@ class ExpensesListCubit extends Cubit<ExpensesListState> {
       await _expenseRepo.deleteExpense(id);
       await loadExpenses();
     } catch (e) {
-      emit(state.copyWith(errorMessage: 'فشل حذف المصروف: $e'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'فشل حذف المصروف: $e',
+            'Failed to delete expense: $e',
+          ),
+        ),
+      );
     }
   }
 }

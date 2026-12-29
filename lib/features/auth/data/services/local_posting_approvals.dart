@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/checkout_approval_required.dart';
 import '../../domain/models/policy_limit.dart';
@@ -32,14 +33,24 @@ class LocalPostingApprovals {
     final grant = approvalId == null ? null : await _findGrant(approvalId);
     if (approvalId != null &&
         (grant == null || !_matches(grant, request, context, terms))) {
-      throw StateError('الموافقة لا تطابق العملية الحالية');
+      throw StateError(
+        l10n(
+          'الموافقة لا تطابق العملية الحالية',
+          'Approval does not match the current operation',
+        ),
+      );
     }
 
     if (grant != null && grant.consumedAtMillis != null) {
       if (!allowSaleReplay ||
           grant.consumedTransactionId != request.transactionId ||
           !await _saleExists(request.transactionId, context)) {
-        throw StateError('تم استخدام هذه الموافقة بالفعل');
+        throw StateError(
+          l10n(
+            'تم استخدام هذه الموافقة بالفعل',
+            'This approval has already been used',
+          ),
+        );
       }
       _requireSession(context);
       return true;
@@ -56,7 +67,12 @@ class LocalPostingApprovals {
         grant.policyRevision != requirement.policyRevision ||
         now < grant.createdAtMillis ||
         now >= grant.expiresAtMillis) {
-      throw StateError('انتهت صلاحية الموافقة أو تغيّرت شروط العملية');
+      throw StateError(
+        l10n(
+          'انتهت صلاحية الموافقة أو تغيّرت شروط العملية',
+          'Approval expired or operation terms changed',
+        ),
+      );
     }
     final reviewer = await _roleOf(grant.approverId, context);
     _requireReviewer(reviewer, grant.approverId, requirement);
@@ -75,7 +91,12 @@ class LocalPostingApprovals {
               ),
             );
     if (claimed != 1) {
-      throw StateError('تعذّر استخدام الموافقة على هذه العملية');
+      throw StateError(
+        l10n(
+          'تعذّر استخدام الموافقة على هذه العملية',
+          'Unable to consume approval for this operation',
+        ),
+      );
     }
     if (grant.emergencyReason != null) {
       await _recordEmergency(grant, DateTime.fromMillisecondsSinceEpoch(now));
@@ -95,7 +116,12 @@ class LocalPostingApprovals {
     final note = reason?.trim();
     if (request.approvalId != null ||
         (review.emergency && (note == null || note.isEmpty))) {
-      throw StateError('اذكر سبب الموافقة الطارئة');
+      throw StateError(
+        l10n(
+          'اذكر سبب الموافقة الطارئة',
+          'Provide a reason for the emergency approval',
+        ),
+      );
     }
     // Keep failed PIN attempts committed independently of the approval transaction.
     final approver = await _auth.verifyOverridePin(
@@ -103,7 +129,11 @@ class LocalPostingApprovals {
       pin: pin,
       minimumRole: review.requiredRole,
     );
-    if (approver == null) throw StateError('تعذّر التحقق من رمز المسؤول');
+    if (approver == null) {
+      throw StateError(
+        l10n('تعذّر التحقق من رمز المسؤول', 'Unable to verify supervisor PIN'),
+      );
+    }
 
     return _db.transaction(() async {
       _requireSession(context);
@@ -113,7 +143,12 @@ class LocalPostingApprovals {
           current.requiredRole != review.requiredRole ||
           current.emergency != review.emergency ||
           await _documentExists(request, context)) {
-        throw StateError('تغيّرت العملية أو شروطها. اطلب موافقة جديدة.');
+        throw StateError(
+          l10n(
+            'تغيّرت العملية أو شروطها. اطلب موافقة جديدة.',
+            'Operation or its terms changed. Request a new approval.',
+          ),
+        );
       }
       final reviewer = await _roleOf(approver.id, context);
       _requireReviewer(reviewer, approver.id, current);
@@ -167,13 +202,18 @@ class LocalPostingApprovals {
               },
               targetEntityId: request.transactionId,
               targetEntityDescription: switch (terms) {
-                ShiftCloseApprovalTerms() => 'إقفال الوردية',
+                ShiftCloseApprovalTerms() => l10n(
+                  'إقفال الوردية',
+                  'Shift Close',
+                ),
                 ExpenseApprovalTerms() => terms.categoryName,
                 ReturnApprovalTerms() => terms.description,
-                _ => 'فاتورة نقطة بيع',
+                _ => l10n('فاتورة نقطة بيع', 'POS Invoice'),
               },
               requestedValue: terms.amountMinor.toString(),
-              policyLimit: current.requiredRole.arabicName,
+              policyLimit: current.requiredRole.localizedName(
+                AppLocaleState.isEnglish,
+              ),
               status: emergency ? 'emergencyOverride' : 'approvedLocally',
               reason: Value(note),
               createdAt: Value(now),
@@ -220,7 +260,12 @@ class LocalPostingApprovals {
             request.merchantId != context.merchantId) ||
         (request.branchId != null && request.branchId != context.branchId) ||
         (request.sessionId != null && request.sessionId != context.sessionId)) {
-      throw StateError('بيانات العملية غير صالحة للتحقق من الموافقة');
+      throw StateError(
+        l10n(
+          'بيانات العملية غير صالحة للتحقق من الموافقة',
+          'Operation data is invalid for approval verification',
+        ),
+      );
     }
     return terms;
   }
@@ -256,7 +301,12 @@ class LocalPostingApprovals {
   ) async {
     if (role == UserRole.owner) return null;
     if (role == null || role == UserRole.viewer) {
-      throw StateError('لا يملك الموظف صلاحية إقفال الوردية');
+      throw StateError(
+        l10n(
+          'لا يملك الموظف صلاحية إقفال الوردية',
+          'Staff member does not have permission to close the shift',
+        ),
+      );
     }
     final actor = await _policies.getEffectivePolicyForUser(
       merchantId: context.merchantId,
@@ -264,7 +314,12 @@ class LocalPostingApprovals {
       role: role,
     );
     if (terms.currency != actor.maxShiftVariance.currency.code) {
-      throw StateError('عملة الوردية لا تطابق السياسة');
+      throw StateError(
+        l10n(
+          'عملة الوردية لا تطابق السياسة',
+          'Shift currency does not match the policy',
+        ),
+      );
     }
     if (terms.amountMinor <= actor.maxShiftVariance.minorUnits) return null;
     final manager = role == UserRole.cashier
@@ -280,7 +335,10 @@ class LocalPostingApprovals {
         ? UserRole.manager
         : UserRole.owner;
     return PostingApprovalRequired(
-      'يتطلب فرق الوردية موافقة المسؤول',
+      l10n(
+        'يتطلب فرق الوردية موافقة المسؤول',
+        'Shift variance requires supervisor approval',
+      ),
       request: request,
       context: context,
       requiredRole: reviewer,
@@ -312,10 +370,18 @@ class LocalPostingApprovals {
     if (role == UserRole.owner) return null;
     if (isInvoicePriceCreditAction(request.action)) {
       if (role != UserRole.manager) {
-        throw StateError('لا يملك الموظف صلاحية تصحيح سعر الفاتورة');
+        throw StateError(
+          l10n(
+            'لا يملك الموظف صلاحية تصحيح سعر الفاتورة',
+            'Staff member does not have permission to adjust invoice price',
+          ),
+        );
       }
       return PostingApprovalRequired(
-        'تخفيض سعر الفاتورة يحتاج موافقة المالك',
+        l10n(
+          'تخفيض سعر الفاتورة يحتاج موافقة المالك',
+          'Invoice price reduction requires owner approval',
+        ),
         request: request,
         context: context,
         requiredRole: UserRole.owner,
@@ -327,7 +393,12 @@ class LocalPostingApprovals {
     if (role == null ||
         role == UserRole.viewer ||
         (role == UserRole.accountant && request.action == saleExchangeAction)) {
-      throw StateError('لا يملك الموظف صلاحية تنفيذ هذه العملية');
+      throw StateError(
+        l10n(
+          'لا يملك الموظف صلاحية تنفيذ هذه العملية',
+          'Staff member does not have permission to perform this operation',
+        ),
+      );
     }
     final cancelling = _isVoid(request.action);
     bool allows(PolicyLimit policy) =>
@@ -340,7 +411,12 @@ class LocalPostingApprovals {
       role: role,
     );
     if (terms.currency != actor.maxRefundAmount.currency.code) {
-      throw StateError('عملة العملية لا تطابق سياسة رد المبالغ');
+      throw StateError(
+        l10n(
+          'عملة العملية لا تطابق سياسة رد المبالغ',
+          'Operation currency does not match the refund policy',
+        ),
+      );
     }
     if (allows(actor)) return null;
     final manager = role == UserRole.cashier
@@ -352,8 +428,12 @@ class LocalPostingApprovals {
     final reviewer = manager != null && allows(manager)
         ? UserRole.manager
         : UserRole.owner;
+    final reviewerName = reviewer.localizedName(AppLocaleState.isEnglish);
     return PostingApprovalRequired(
-      'تتطلب هذه العملية موافقة ${reviewer.arabicName}',
+      l10n(
+        'تتطلب هذه العملية موافقة $reviewerName',
+        'This operation requires $reviewerName approval',
+      ),
       request: request,
       context: context,
       requiredRole: reviewer,
@@ -384,7 +464,12 @@ class LocalPostingApprovals {
   ) async {
     if (role == UserRole.owner) return null;
     if (role == null || role == UserRole.viewer) {
-      throw StateError('لا يملك الموظف صلاحية تسجيل مصروف');
+      throw StateError(
+        l10n(
+          'لا يملك الموظف صلاحية تسجيل مصروف',
+          'Staff member does not have permission to record an expense',
+        ),
+      );
     }
     final actorPolicy = await _policies.getEffectivePolicyForUser(
       merchantId: context.merchantId,
@@ -392,7 +477,12 @@ class LocalPostingApprovals {
       role: role,
     );
     if (terms.currency != actorPolicy.maxExpenseAmount.currency.code) {
-      throw StateError('عملة المصروف لا تطابق سياسة الصرف');
+      throw StateError(
+        l10n(
+          'عملة المصروف لا تطابق سياسة الصرف',
+          'Expense currency does not match the expense policy',
+        ),
+      );
     }
     if (terms.amountMinor <= actorPolicy.maxExpenseAmount.minorUnits) {
       return null;
@@ -408,8 +498,14 @@ class LocalPostingApprovals {
             terms.amountMinor <= managerPolicy.maxExpenseAmount.minorUnits
         ? UserRole.manager
         : UserRole.owner;
+    final requiredRoleName = requiredRole.localizedName(
+      AppLocaleState.isEnglish,
+    );
     return PostingApprovalRequired(
-      'يتطلب هذا المصروف موافقة ${requiredRole.arabicName}',
+      l10n(
+        'يتطلب هذا المصروف موافقة $requiredRoleName',
+        'This expense requires $requiredRoleName approval',
+      ),
       request: request,
       context: context,
       requiredRole: requiredRole,
@@ -436,11 +532,21 @@ class LocalPostingApprovals {
     UserRole? role,
   ) async {
     if (!terms.catalogPricesKnown) {
-      throw StateError('تعذّر التحقق من سعر الصنف في دليل الفرع');
+      throw StateError(
+        l10n(
+          'تعذّر التحقق من سعر الصنف في دليل الفرع',
+          'Unable to verify item price in branch catalog',
+        ),
+      );
     }
     if (role == UserRole.owner) return null;
     if (role != UserRole.cashier && role != UserRole.manager) {
-      throw StateError('لا يملك الموظف صلاحية البيع');
+      throw StateError(
+        l10n(
+          'لا يملك الموظف صلاحية البيع',
+          'Staff member does not have permission to sell',
+        ),
+      );
     }
     // A normal catalog sale does not need to read commercial limits.
     if (!terms.priceChanged && terms.discountMinor == 0) return null;
@@ -524,7 +630,12 @@ class LocalPostingApprovals {
     if (id == requirement.context.actorId ||
         reviewer == null ||
         !reviewer.hasEqualOrGreaterAuthorityThan(requirement.requiredRole)) {
-      throw StateError('المسؤول غير مصرح له بمراجعة هذه العملية');
+      throw StateError(
+        l10n(
+          'المسؤول غير مصرح له بمراجعة هذه العملية',
+          'Supervisor is not authorized to review this operation',
+        ),
+      );
     }
   }
 
@@ -536,7 +647,12 @@ class LocalPostingApprovals {
         session.deviceId != context.deviceId ||
         session.merchantId != context.merchantId ||
         session.branchId != context.branchId) {
-      throw StateError('تغيّرت جلسة الموظف أثناء اعتماد العملية');
+      throw StateError(
+        l10n(
+          'تغيّرت جلسة الموظف أثناء اعتماد العملية',
+          'Staff session changed during operation approval',
+        ),
+      );
     }
   }
 

@@ -1,13 +1,21 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/design/app_colors.dart';
+import '../../../../app/app_strings.dart';
+import '../../../../app/locale_cubit.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
+import '../../../../core/ui/section_header.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../activation/data/services/commercial_client.dart';
+import '../../data/services/profile_sync.dart';
 import '../../domain/models/merchant_settings.dart';
 import '../../domain/repositories/settings_repository.dart';
 
@@ -32,6 +40,7 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
   final _logoPathController = TextEditingController();
 
   MerchantSettingsModel? _loaded;
+  Stream<String?>? _review;
   bool _loading = true;
   bool _saving = false;
   bool _taxesEnabled = false;
@@ -75,6 +84,9 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
       );
       if (!mounted) return;
       _loaded = settings;
+      if (getIt.isRegistered<CommercialClient>()) {
+        _review = ProfileSync(getIt<AppDatabase>()).watchState(merchant.id);
+      }
       _businessNameController.text = settings.businessName;
       _branchNameController.text = settings.branchName ?? '';
       _ownerNameController.text = settings.ownerName ?? '';
@@ -100,7 +112,10 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
         setState(() => _loading = false);
         showAppSnackBar(
           context,
-          'تعذر تحميل الإعدادات: $e',
+          context.tr(
+            'تعذر تحميل الإعدادات: $e',
+            'Unable to load settings: $e',
+          ),
           type: AppSnackBarType.error,
         );
       }
@@ -142,7 +157,10 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
       _loaded = updated;
       showAppSnackBar(
         context,
-        'تم حفظ إعدادات النشاط والضرائب بنجاح',
+        context.tr(
+          'تم حفظ إعدادات النشاط والضرائب بنجاح',
+          'Business and tax settings saved successfully',
+        ),
         type: AppSnackBarType.success,
       );
     } catch (e) {
@@ -154,88 +172,204 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
     }
   }
 
+  Widget _buildLanguageCard(BuildContext context) {
+    if (!getIt.isRegistered<LocaleCubit>()) return const SizedBox.shrink();
+    final localeCubit = getIt<LocaleCubit>();
+    final strings = context.l10n;
+    return BlocBuilder<LocaleCubit, Locale>(
+      bloc: localeCubit,
+      builder: (context, locale) {
+        final currentCode = locale.languageCode == 'en' ? 'en' : 'ar';
+        return AppCard(
+          key: const Key('settings-language-card'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionHeader(
+                title: strings.tr('لغة التطبيق', 'App Language'),
+              ),
+              Text(
+                strings.tr(
+                  'اختر لغة العرض واتجاه الواجهة',
+                  'Choose display language and layout direction',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SegmentedButton<String>(
+                key: const Key('settings-language-selector'),
+                segments: const [
+                  ButtonSegment<String>(
+                    value: 'ar',
+                    label: Text('العربية'),
+                    icon: Icon(Icons.language),
+                  ),
+                  ButtonSegment<String>(
+                    value: 'en',
+                    label: Text('English'),
+                    icon: Icon(Icons.translate),
+                  ),
+                ],
+                selected: {currentCode},
+                onSelectionChanged: (selection) {
+                  if (selection.isEmpty) return;
+                  localeCubit.setLocale(Locale(selection.first));
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('إعدادات النشاط والضرائب')),
+      appBar: AppBar(
+        title: AppBarTitle(
+          icon: AppIcons.settings,
+          title: strings.catSettings,
+          tone: AppTone.neutral,
+        ),
+      ),
       body: _loading
           ? const LoadingView(items: 5)
           : _loaded == null
-          ? const Center(child: Text('لا يوجد نشاط مفعّل لعرض إعداداته'))
-          : Form(
-              key: _formKey,
+          ? PageContainer(
+              maxWidth: 820,
               child: ListView(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 children: [
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'بيانات النشاط والفرع',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: semantic.textPrimary,
+                  if (getIt.isRegistered<LocaleCubit>()) ...[
+                    _buildLanguageCard(context),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                  Center(
+                    child: Text(
+                      strings.tr(
+                        'لا يوجد نشاط مفعّل لعرض إعداداته',
+                        'No activated business to show settings for',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : Form(
+              key: _formKey,
+              child: PageContainer(
+                maxWidth: 820,
+                child: ListView(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  children: [
+                    if (getIt.isRegistered<LocaleCubit>()) ...[
+                      _buildLanguageCard(context),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SectionHeader(
+                            title: strings.tr(
+                              'بيانات النشاط والفرع',
+                              'Business & Branch Details',
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
+                          if (_review != null)
+                            StreamBuilder<String?>(
+                              stream: _review,
+                              builder: (context, snapshot) {
+                                final text = switch (snapshot.data) {
+                                  'queued' => strings.tr('تم حفظ بيانات النشاط محليًا، في انتظار المزامنة.', 'Business details saved locally. Waiting for sync.'),
+                                  'pending' => strings.tr('تعديل بيانات النشاط بانتظار مراجعة الإدارة.', 'Business changes are pending review.'),
+                                  'conflict' => strings.tr('يوجد تعديل آخر على الخادم. تواصل مع الإدارة لمراجعته.', 'Conflicting business changes. Contact support for review.'),
+                                  'rejected' => strings.tr('رُفض التعديل. أعد فتح الصفحة لعرض البيانات المعتمدة.', 'Changes declined. Reopen this page to see the approved details.'),
+                                  'approved' => strings.tr('اعتمدت الإدارة التعديل.', 'Business changes approved.'),
+                                  _ => null,
+                                };
+                                return text == null ? const SizedBox.shrink() : Padding(
+                                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                                  child: Text(text),
+                                );
+                              },
+                            ),
                         TextFormField(
                           key: const Key('settings-business-name'),
                           controller: _businessNameController,
-                          decoration: const InputDecoration(
-                            labelText: 'اسم النشاط التجاري *',
-                            prefixIcon: Icon(AppIcons.store),
+                          decoration: InputDecoration(
+                            labelText: strings.tr(
+                              'اسم النشاط التجاري *',
+                              'Business name *',
+                            ),
+                            prefixIcon: const Icon(AppIcons.store),
                           ),
-                          validator: (v) =>
-                              v == null || v.trim().isEmpty ? 'مطلوب' : null,
+                          validator: (v) => v == null || v.trim().isEmpty
+                              ? strings.tr('مطلوب', 'Required')
+                              : null,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           controller: _branchNameController,
-                          decoration: const InputDecoration(
-                            labelText: 'اسم الفرع الحالي',
+                          decoration: InputDecoration(
+                            labelText: strings.tr(
+                              'اسم الفرع الحالي',
+                              'Current branch name',
+                            ),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           controller: _ownerNameController,
-                          decoration: const InputDecoration(
-                            labelText: 'اسم المالك',
+                          decoration: InputDecoration(
+                            labelText: strings.tr('اسم المالك', 'Owner name'),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           controller: _phoneController,
-                          decoration: const InputDecoration(
-                            labelText: 'هاتف النشاط',
+                          decoration: InputDecoration(
+                            labelText: strings.tr(
+                              'هاتف النشاط',
+                              'Business phone',
+                            ),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           controller: _addressController,
-                          decoration: const InputDecoration(
-                            labelText: 'العنوان',
+                          decoration: InputDecoration(
+                            labelText: strings.tr('العنوان', 'Address'),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           key: const Key('settings-currency'),
                           controller: _currencyController,
-                          decoration: const InputDecoration(
-                            labelText: 'العملة (مثل EGP أو SAR)',
-                            helperText:
-                                'يُمنع تغيير العملة بعد تسجيل أي معاملات مرحّلة',
+                          decoration: InputDecoration(
+                            labelText: strings.tr(
+                              'العملة (مثل EGP أو SAR)',
+                              'Currency (e.g. EGP or SAR)',
+                            ),
+                            helperText: strings.tr(
+                              'يُمنع تغيير العملة بعد تسجيل أي معاملات مرحّلة',
+                              'Currency cannot be changed after posted transactions exist',
+                            ),
                           ),
-                          validator: (v) =>
-                              v == null || v.trim().isEmpty ? 'مطلوب' : null,
+                          validator: (v) => v == null || v.trim().isEmpty
+                              ? strings.tr('مطلوب', 'Required')
+                              : null,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           controller: _logoPathController,
-                          decoration: const InputDecoration(
-                            labelText: 'مسار الشعار (اختياري)',
+                          decoration: InputDecoration(
+                            labelText: strings.tr(
+                              'مسار الشعار (اختياري)',
+                              'Logo path (optional)',
+                            ),
                           ),
                         ),
                       ],
@@ -246,20 +380,23 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'إعدادات الضرائب',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: semantic.textPrimary,
-                          ),
+                        SectionHeader(
+                          title: strings.tr('إعدادات الضرائب', 'Tax Settings'),
                         ),
                         SwitchListTile(
                           key: const Key('settings-taxes-enabled'),
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('تفعيل الضريبة على المسودات الجديدة'),
-                          subtitle: const Text(
-                            'لا تتأثر الفواتير المرحلة أو المرتجعات السابقة',
+                          title: Text(
+                            strings.tr(
+                              'تفعيل الضريبة على المسودات الجديدة',
+                              'Enable tax on new drafts',
+                            ),
+                          ),
+                          subtitle: Text(
+                            strings.tr(
+                              'لا تتأثر الفواتير المرحلة أو المرتجعات السابقة',
+                              'Posted invoices and previous returns are unaffected',
+                            ),
                           ),
                           value: _taxesEnabled,
                           onChanged: (v) => setState(() => _taxesEnabled = v),
@@ -270,13 +407,19 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          decoration: const InputDecoration(
-                            labelText: 'نسبة الضريبة الافتراضية (%)',
+                          decoration: InputDecoration(
+                            labelText: strings.tr(
+                              'نسبة الضريبة الافتراضية (%)',
+                              'Default tax rate (%)',
+                            ),
                           ),
                           validator: (v) {
                             final rate = double.tryParse(v?.trim() ?? '');
                             if (rate == null || rate < 0 || rate > 100) {
-                              return 'أدخل نسبة بين 0 و 100';
+                              return strings.tr(
+                                'أدخل نسبة بين 0 و 100',
+                                'Enter a rate between 0 and 100',
+                              );
                             }
                             return null;
                           },
@@ -284,21 +427,34 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           controller: _taxNumberController,
-                          decoration: const InputDecoration(
-                            labelText: 'الرقم الضريبي (اختياري)',
+                          decoration: InputDecoration(
+                            labelText: strings.tr(
+                              'الرقم الضريبي (اختياري)',
+                              'Tax number (optional)',
+                            ),
                           ),
                         ),
                         SwitchListTile(
                           key: const Key('settings-prices-include-tax'),
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('الأسعار شاملة الضريبة'),
+                          title: Text(
+                            strings.tr(
+                              'الأسعار شاملة الضريبة',
+                              'Prices include tax',
+                            ),
+                          ),
                           value: _pricesIncludeTax,
                           onChanged: (v) =>
                               setState(() => _pricesIncludeTax = v),
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('الأصناف الجديدة خاضعة للضريبة افتراضياً'),
+                          title: Text(
+                            strings.tr(
+                              'الأصناف الجديدة خاضعة للضريبة افتراضياً',
+                              'New items are taxable by default',
+                            ),
+                          ),
                           value: _defaultProductTaxable,
                           onChanged: (v) =>
                               setState(() => _defaultProductTaxable = v),
@@ -311,17 +467,20 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'سياسات المخزون والائتمان',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: semantic.textPrimary,
+                        SectionHeader(
+                          title: strings.tr(
+                            'سياسات المخزون والائتمان',
+                            'Inventory & Credit Policies',
                           ),
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
-                          title: const Text('السماح بالبيع بالسالب للمخزون'),
+                          title: Text(
+                            strings.tr(
+                              'السماح بالبيع بالسالب للمخزون',
+                              'Allow negative stock sales',
+                            ),
+                          ),
                           value: _allowNegativeStock,
                           onChanged: (v) =>
                               setState(() => _allowNegativeStock = v),
@@ -331,8 +490,11 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          decoration: const InputDecoration(
-                            labelText: 'حد الائتمان الافتراضي للعملاء (اختياري)',
+                          decoration: InputDecoration(
+                            labelText: strings.tr(
+                              'حد الائتمان الافتراضي للعملاء (اختياري)',
+                              'Default customer credit limit (optional)',
+                            ),
                           ),
                         ),
                       ],
@@ -343,9 +505,14 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                     key: const Key('settings-save-button'),
                     onPressed: _saving ? null : _save,
                     icon: const Icon(AppIcons.save),
-                    label: Text(_saving ? 'جاري الحفظ...' : 'حفظ الإعدادات'),
+                    label: Text(
+                      _saving
+                          ? strings.tr('جاري الحفظ...', 'Saving...')
+                          : strings.tr('حفظ الإعدادات', 'Save Settings'),
+                    ),
                   ),
                 ],
+                ),
               ),
             ),
     );

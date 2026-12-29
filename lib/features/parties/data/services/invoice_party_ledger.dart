@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/party_transaction.dart';
 
@@ -27,7 +28,7 @@ class InvoicePartyLedger {
         total.isNegative ||
         outstanding.isNegative ||
         outstanding > total) {
-      throw ArgumentError('قيمة الفاتورة لا تتطابق مع تسويتها والمتبقي عليها');
+      throw ArgumentError(l10n('قيمة الفاتورة لا تتطابق مع تسويتها والمتبقي عليها', 'Invoice total does not match its settlement and remaining balance'));
     }
     if (total.isZero) return;
 
@@ -60,7 +61,7 @@ class InvoicePartyLedger {
           customerInvoice
               ? TransactionDirection.debit
               : TransactionDirection.credit,
-          'فاتورة $invoiceNumber',
+          l10n('فاتورة $invoiceNumber', 'Invoice $invoiceNumber'),
         ),
         if (settled > 0)
           entry(
@@ -69,7 +70,7 @@ class InvoicePartyLedger {
             customerInvoice
                 ? TransactionDirection.credit
                 : TransactionDirection.debit,
-            'تسوية عند إصدار الفاتورة $invoiceNumber',
+            l10n('تسوية عند إصدار الفاتورة $invoiceNumber', 'Settlement at invoice $invoiceNumber issue'),
           ),
       ]),
     );

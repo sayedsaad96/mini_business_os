@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../auth/domain/models/checkout_approval_required.dart';
@@ -18,6 +19,7 @@ import '../../domain/models/return_item_record.dart';
 import '../../domain/models/return_record.dart';
 import '../../domain/models/source_return_pricing.dart';
 import '../../domain/repositories/return_repository.dart';
+import '../../../inventory/domain/models/roll.dart';
 import 'exchange_state.dart';
 
 class ExchangeCubit extends Cubit<ExchangeState> {
@@ -60,7 +62,12 @@ class ExchangeCubit extends Cubit<ExchangeState> {
       if (sourceSaleId != null) {
         final sale = await _saleRepo.getSaleById(sourceSaleId);
         if (sale == null || sale.merchantId != merchantId || sale.branchId != branchId) {
-          throw StateError('الفاتورة الأصلية غير متاحة في هذا الفرع');
+          throw StateError(
+            l10n(
+              'الفاتورة الأصلية غير متاحة في هذا الفرع',
+              'Original invoice is unavailable in this branch',
+            ),
+          );
         }
         customerId = sale.customerId;
         customerName = sale.customerName;
@@ -110,7 +117,15 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         selectedMoneyAccountId: defaultAccount?.id,
       ));
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'فشل تحميل بيانات الاستبدال: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n(
+            'فشل تحميل بيانات الاستبدال: $e',
+            'Failed to load exchange data: $e',
+          ),
+        ),
+      );
     }
   }
 
@@ -145,9 +160,23 @@ class ExchangeCubit extends Cubit<ExchangeState> {
       );
       emit(state.copyWith(cart: state.cart.copyWith(returnedItems: updated)));
     } on ArgumentError catch (error) {
-      emit(state.copyWith(errorMessage: 'كمية المرتجع غير صالحة: $error'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'كمية المرتجع غير صالحة: $error',
+            'Invalid return quantity: $error',
+          ),
+        ),
+      );
     } on StateError catch (error) {
-      emit(state.copyWith(errorMessage: 'كمية المرتجع غير صالحة: $error'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'كمية المرتجع غير صالحة: $error',
+            'Invalid return quantity: $error',
+          ),
+        ),
+      );
     }
   }
 
@@ -187,15 +216,25 @@ class ExchangeCubit extends Cubit<ExchangeState> {
     emit(state.copyWith(cart: state.cart.copyWith(replacementItems: updated)));
   }
 
-  void updateReplacementQuantity(int index, Quantity quantity) {
+  void updateReplacementQuantity(int index, Quantity quantity, {
+    RollSelection? roll,
+    SaleItem? expected,
+  }) {
     if (state.isSubmitting || isClosed) return;
     if (index < 0 || index >= state.cart.replacementItems.length) return;
     final updated = List<SaleItem>.from(state.cart.replacementItems);
     final current = updated[index];
-    final total = Money((current.unitPrice.minorUnits * quantity.toDouble()).round());
+    if (expected != null && current != expected) {
+      return;
+    }
+    final total = roll == null
+        ? Money((current.unitPrice.minorUnits * quantity.toDouble()).round())
+        : Money(current.unitPrice.minorUnits * quantity.rawValue ~/ quantity.scale,
+            currency: current.unitPrice.currency);
 
     updated[index] = SaleItem(
       id: current.id,
+      rollSelection: roll,
       saleId: current.saleId,
       productId: current.productId,
       productName: current.productName,
@@ -240,11 +279,25 @@ class ExchangeCubit extends Cubit<ExchangeState> {
   }) async {
     if (state.isSubmitting || isClosed) return;
     if (state.cart.returnedItems.isEmpty) {
-      emit(state.copyWith(errorMessage: 'يرجى تحديد الأصناف المراد إرجاعها'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'يرجى تحديد الأصناف المراد إرجاعها',
+            'Please select items to return',
+          ),
+        ),
+      );
       return;
     }
     if (state.cart.replacementItems.isEmpty) {
-      emit(state.copyWith(errorMessage: 'يرجى تحديد الأصناف البديلة'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'يرجى تحديد الأصناف البديلة',
+            'Please select replacement items',
+          ),
+        ),
+      );
       return;
     }
 
@@ -252,7 +305,14 @@ class ExchangeCubit extends Cubit<ExchangeState> {
     final netDiff = cart.netDifference;
     final accountId = state.selectedMoneyAccountId;
     if (!netDiff.isZero && !state.moneyAccounts.any((account) => account.id == accountId)) {
-      emit(state.copyWith(errorMessage: 'يرجى اختيار خزينة لتسوية الفارق'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'يرجى اختيار خزينة لتسوية الفارق',
+            'Please select an account to settle the difference',
+          ),
+        ),
+      );
       return;
     }
     final customerName = state.customerName;
@@ -284,7 +344,10 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         totalAmount: cart.returnTotal,
         refundMethod: RefundMethod.exchange,
         moneyAccountId: netDiff.isZero ? null : accountId,
-        notes: 'استبدال أصناف مع فاتورة $newSaleId',
+        notes: l10n(
+          'استبدال أصناف مع فاتورة $newSaleId',
+          'Item exchange with invoice $newSaleId',
+        ),
         createdAt: now,
       );
 
@@ -306,7 +369,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
             moneyAccountId: accountId!,
             amount: netDiff,
             paymentMethod: paymentMethod,
-            notes: 'سداد فارق استبدال',
+            notes: l10n('سداد فارق استبدال', 'Exchange difference payment'),
             createdAt: now,
           ),
         );
@@ -326,7 +389,10 @@ class ExchangeCubit extends Cubit<ExchangeState> {
         paidAmount: cart.replacementTotal,
         remainingAmount: const Money(0),
         paymentStatus: PaymentStatus.paid,
-        notes: 'فاتورة بديلة لعملية استبدال $returnId',
+        notes: l10n(
+          'فاتورة بديلة لعملية استبدال $returnId',
+          'Replacement invoice for exchange $returnId',
+        ),
         createdAt: now,
         updatedAt: now,
       );
@@ -334,6 +400,7 @@ class ExchangeCubit extends Cubit<ExchangeState> {
       final saleItemsWithSaleId = cart.replacementItems.map((si) {
         return SaleItem(
           id: si.id,
+          rollSelection: si.rollSelection,
           saleId: newSaleId,
           productId: si.productId,
           productName: si.productName,
@@ -396,7 +463,15 @@ class ExchangeCubit extends Cubit<ExchangeState> {
       ));
     } catch (e) {
       if (isClosed) return;
-      emit(state.copyWith(isSubmitting: false, errorMessage: 'فشل تنفيذ عملية الاستبدال: $e'));
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          errorMessage: l10n(
+            'فشل تنفيذ عملية الاستبدال: $e',
+            'Failed to complete exchange: $e',
+          ),
+        ),
+      );
     }
   }
 }

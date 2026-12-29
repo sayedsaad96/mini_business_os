@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/repositories/sale_repository.dart';
 import 'sales_state.dart';
 
@@ -38,7 +39,10 @@ class SalesCubit extends Cubit<SalesState> {
     } catch (e) {
       emit(state.copyWith(
         status: SalesStatus.error,
-        errorMessage: 'فشل تحميل سجل المبيعات: $e',
+        errorMessage: l10n(
+          'فشل تحميل سجل المبيعات: $e',
+          'Failed to load sales log: $e',
+        ),
       ));
     }
   }
@@ -81,7 +85,10 @@ class SalesCubit extends Cubit<SalesState> {
     } catch (e) {
       emit(state.copyWith(
         status: SalesStatus.error,
-        errorMessage: 'فشل تحميل تفاصيل الفاتورة: $e',
+        errorMessage: l10n(
+          'فشل تحميل تفاصيل الفاتورة: $e',
+          'Failed to load invoice details: $e',
+        ),
       ));
     }
   }

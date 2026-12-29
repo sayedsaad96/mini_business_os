@@ -3,13 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import '../design/app_colors.dart';
 import '../design/design_tokens.dart';
 
-/// Section title row with an optional trailing action, used to group
-/// content inside scrollable screens.
+/// Section title row with an optional subtitle and trailing action, used to
+/// group content inside scrollable screens.
 class SectionHeader extends StatelessWidget {
   final String title;
+  final String? subtitle;
   final Widget? trailing;
 
-  const SectionHeader({super.key, required this.title, this.trailing});
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -18,15 +24,32 @@ class SectionHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md, top: AppSpacing.xs),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: semantic.textPrimary,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: semantic.textPrimary,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: semantic.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           ?trailing,

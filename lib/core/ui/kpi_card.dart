@@ -8,7 +8,8 @@ import '../motion/motion.dart';
 /// Metric tile used on dashboards and report headers.
 ///
 /// Set [numericValue] to get a count-up on load; [accentTone] picks the
-/// semantic color pair for the icon tile and the value.
+/// semantic color pair for the icon tile. Set [emphasized] on the lead KPI
+/// to give it subtle border prominence and accent value ink.
 class KpiCard extends StatelessWidget {
   final String label;
   final String value;
@@ -22,6 +23,7 @@ class KpiCard extends StatelessWidget {
   final String? subtitle;
   final IconData? icon;
   final AppTone accentTone;
+  final bool emphasized;
 
   const KpiCard({
     super.key,
@@ -33,18 +35,21 @@ class KpiCard extends StatelessWidget {
     this.subtitle,
     this.icon,
     this.accentTone = AppTone.neutral,
+    this.emphasized = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final brightness = Theme.of(context).brightness;
     final (accent, container) = accentTone.resolveColors(context);
 
     final valueStyle = TextStyle(
-      fontSize: 18,
+      fontSize: 21,
       fontWeight: FontWeight.w800,
-      color: accent,
-      height: 1.3,
+      color: emphasized ? accent : semantic.textPrimary,
+      height: 1.25,
+      fontFeatures: AppTypography.tabularFigures,
     );
 
     final valueText = (numericValue != null && animateValue)
@@ -63,48 +68,57 @@ class KpiCard extends StatelessWidget {
           );
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: semantic.cardBackground,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: semantic.cardBorder),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(
+          color: emphasized ? accent.withValues(alpha: 0.28) : semantic.cardBorder,
+        ),
+        boxShadow: emphasized
+            ? AppShadows.elevated(brightness)
+            : AppShadows.subtle(brightness),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Text(
                   label,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: semantic.textSecondary,
                   ),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (icon != null)
+              if (icon != null) ...[
+                const SizedBox(width: AppSpacing.sm),
                 Container(
-                  padding: const EdgeInsets.all(6),
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     color: container,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
-                  child: Icon(icon, color: accent, size: 18),
+                  child: Icon(icon, color: accent, size: 19),
                 ),
+              ],
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.md),
           valueText,
           if (subtitle != null) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               subtitle!,
-              style: TextStyle(fontSize: 10, color: semantic.textFaint),
+              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ],

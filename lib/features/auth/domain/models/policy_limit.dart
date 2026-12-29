@@ -113,7 +113,8 @@ class PolicyLimit {
       maxRefundAmount: maxRefundAmount ?? this.maxRefundAmount,
       maxExpenseAmount: maxExpenseAmount ?? this.maxExpenseAmount,
       maxShiftVariance: maxShiftVariance ?? this.maxShiftVariance,
-      emergencyManagerCapPercent: emergencyManagerCapPercent ?? this.emergencyManagerCapPercent,
+      emergencyManagerCapPercent:
+          emergencyManagerCapPercent ?? this.emergencyManagerCapPercent,
       canEditPrice: canEditPrice ?? this.canEditPrice,
       canCancelInvoice: canCancelInvoice ?? this.canCancelInvoice,
       updatedAt: updatedAt ?? this.updatedAt,

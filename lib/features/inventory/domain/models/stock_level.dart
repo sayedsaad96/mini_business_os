@@ -8,6 +8,7 @@ class StockLevel extends Equatable {
   final String merchantId;
   final String branchId;
   final String productId;
+  final String? productName;
   final Quantity currentQuantity;
   final Money averageCost;
   final Money lastCost;
@@ -21,6 +22,7 @@ class StockLevel extends Equatable {
     required this.merchantId,
     required this.branchId,
     required this.productId,
+    this.productName,
     required this.currentQuantity,
     required this.averageCost,
     required this.lastCost,
@@ -44,6 +46,7 @@ class StockLevel extends Equatable {
         merchantId,
         branchId,
         productId,
+        productName,
         currentQuantity,
         averageCost,
         lastCost,

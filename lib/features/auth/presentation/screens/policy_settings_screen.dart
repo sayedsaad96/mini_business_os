@@ -1,32 +1,57 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
+import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
+import '../../domain/models/policy_input_validator.dart';
 import '../../domain/models/policy_limit.dart';
 import '../../domain/models/user_role.dart';
 import '../cubit/policy_settings_cubit.dart';
 import '../cubit/policy_settings_state.dart';
 
-class PolicySettingsScreen extends StatefulWidget {
+class PolicySettingsScreen extends StatelessWidget {
   final String merchantId;
 
-  const PolicySettingsScreen({
-    super.key,
-    required this.merchantId,
-  });
+  const PolicySettingsScreen({super.key, required this.merchantId});
 
   @override
-  State<PolicySettingsScreen> createState() => _PolicySettingsScreenState();
+  Widget build(BuildContext context) {
+    PolicySettingsCubit? existing;
+    try {
+      existing = context.read<PolicySettingsCubit>();
+    } catch (_) {}
+
+    final view = _PolicySettingsView(merchantId: merchantId);
+    if (existing != null) return view;
+
+    return BlocProvider<PolicySettingsCubit>(
+      create: (_) => getIt<PolicySettingsCubit>(),
+      child: view,
+    );
+  }
 }
 
-class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
+class _PolicySettingsView extends StatefulWidget {
+  final String merchantId;
+
+  const _PolicySettingsView({required this.merchantId});
+
+  @override
+  State<_PolicySettingsView> createState() => _PolicySettingsViewState();
+}
+
+class _PolicySettingsViewState extends State<_PolicySettingsView> {
+  final _formKey = GlobalKey<FormState>();
   // Cashier controllers
   final _cashierDiscountCtrl = TextEditingController();
   final _cashierRefundCtrl = TextEditingController();
@@ -55,21 +80,34 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
     if (_isInitialized) return;
     _isInitialized = true;
 
-    final cashier = policies[UserRole.cashier] ??
-        PolicyLimit.defaultsFor(merchantId: widget.merchantId, role: UserRole.cashier);
+    final cashier =
+        policies[UserRole.cashier] ??
+        PolicyLimit.defaultsFor(
+          merchantId: widget.merchantId,
+          role: UserRole.cashier,
+        );
+    String formatAmount(Money money) => money.minorUnits % 100 == 0
+        ? (money.minorUnits ~/ 100).toString()
+        : (money.minorUnits / 100).toStringAsFixed(2);
+
     _cashierDiscountCtrl.text = cashier.maxDiscountPercent.toString();
-    _cashierRefundCtrl.text = (cashier.maxRefundAmount.minorUnits ~/ 100).toString();
-    _cashierExpenseCtrl.text = (cashier.maxExpenseAmount.minorUnits ~/ 100).toString();
-    _cashierVarianceCtrl.text = (cashier.maxShiftVariance.minorUnits ~/ 100).toString();
+    _cashierRefundCtrl.text = formatAmount(cashier.maxRefundAmount);
+    _cashierExpenseCtrl.text = formatAmount(cashier.maxExpenseAmount);
+    _cashierVarianceCtrl.text = formatAmount(cashier.maxShiftVariance);
     _cashierCanEditPrice = cashier.canEditPrice;
     _cashierCanCancel = cashier.canCancelInvoice;
 
-    final manager = policies[UserRole.manager] ??
-        PolicyLimit.defaultsFor(merchantId: widget.merchantId, role: UserRole.manager);
+    final manager =
+        policies[UserRole.manager] ??
+        PolicyLimit.defaultsFor(
+          merchantId: widget.merchantId,
+          role: UserRole.manager,
+        );
     _managerDiscountCtrl.text = manager.maxDiscountPercent.toString();
-    _managerRefundCtrl.text = (manager.maxRefundAmount.minorUnits ~/ 100).toString();
-    _managerExpenseCtrl.text = (manager.maxExpenseAmount.minorUnits ~/ 100).toString();
-    _managerEmergencyCapCtrl.text = manager.emergencyManagerCapPercent.toString();
+    _managerRefundCtrl.text = formatAmount(manager.maxRefundAmount);
+    _managerExpenseCtrl.text = formatAmount(manager.maxExpenseAmount);
+    _managerEmergencyCapCtrl.text = manager.emergencyManagerCapPercent
+        .toString();
     _managerCanEditPrice = manager.canEditPrice;
     _managerCanCancel = manager.canCancelInvoice;
   }
@@ -88,51 +126,73 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
   }
 
   Future<void> _savePolicies() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
     final cubit = context.read<PolicySettingsCubit>();
+    final strings = context.l10n;
+    // Retain the IDs issued by sync and limits that this form doesn't edit.
+    PolicyLimit current(UserRole role) =>
+        cubit.state.policies[role] ??
+        PolicyLimit.defaultsFor(merchantId: widget.merchantId, role: role);
 
-    final cashierPolicy = PolicyLimit(
-      id: 'policy-cashier-${widget.merchantId}',
-      merchantId: widget.merchantId,
-      role: UserRole.cashier,
-      maxDiscountPercent: int.tryParse(_cashierDiscountCtrl.text.trim()) ?? 5,
-      maxRefundAmount: Money((int.tryParse(_cashierRefundCtrl.text.trim()) ?? 500) * 100),
-      maxExpenseAmount: Money((int.tryParse(_cashierExpenseCtrl.text.trim()) ?? 300) * 100),
-      maxShiftVariance: Money((int.tryParse(_cashierVarianceCtrl.text.trim()) ?? 100) * 100),
-      emergencyManagerCapPercent: 0,
+    final cashierPolicy = current(UserRole.cashier).copyWith(
+      maxDiscountPercent: parsePolicyPercent(_cashierDiscountCtrl.text),
+      maxRefundAmount: parsePolicyAmount(_cashierRefundCtrl.text),
+      maxExpenseAmount: parsePolicyAmount(_cashierExpenseCtrl.text),
+      maxShiftVariance: parsePolicyAmount(_cashierVarianceCtrl.text),
       canEditPrice: _cashierCanEditPrice,
       canCancelInvoice: _cashierCanCancel,
     );
 
-    final managerPolicy = PolicyLimit(
-      id: 'policy-manager-${widget.merchantId}',
-      merchantId: widget.merchantId,
-      role: UserRole.manager,
-      maxDiscountPercent: int.tryParse(_managerDiscountCtrl.text.trim()) ?? 10,
-      maxRefundAmount: Money((int.tryParse(_managerRefundCtrl.text.trim()) ?? 3000) * 100),
-      maxExpenseAmount: Money((int.tryParse(_managerExpenseCtrl.text.trim()) ?? 2000) * 100),
-      maxShiftVariance: const Money(50000),
-      emergencyManagerCapPercent: int.tryParse(_managerEmergencyCapCtrl.text.trim()) ?? 12,
+    final managerPolicy = current(UserRole.manager).copyWith(
+      maxDiscountPercent: parsePolicyPercent(_managerDiscountCtrl.text),
+      maxRefundAmount: parsePolicyAmount(_managerRefundCtrl.text),
+      maxExpenseAmount: parsePolicyAmount(_managerExpenseCtrl.text),
+      emergencyManagerCapPercent: parsePolicyPercent(
+        _managerEmergencyCapCtrl.text,
+      ),
       canEditPrice: _managerCanEditPrice,
       canCancelInvoice: _managerCanCancel,
     );
 
-    await cubit.savePolicy(cashierPolicy);
-    await cubit.savePolicy(managerPolicy);
+    final saved = await cubit.savePolicies([cashierPolicy, managerPolicy]);
 
-    if (mounted) {
+    if (!mounted) return;
+    if (saved) {
       showAppSnackBar(
         context,
-        'تم حفظ وتطبيق سياسات الصلاحيات بنجاح',
+        strings.tr(
+          'تم حفظ وتطبيق سياسات الصلاحيات بنجاح',
+          'Permission policies saved and applied successfully',
+        ),
         type: AppSnackBarType.success,
+      );
+    } else {
+      showAppSnackBar(
+        context,
+        cubit.state.errorMessage ??
+            strings.tr(
+              'فشل حفظ سياسات الصلاحيات. يرجى المحاولة مرة أخرى.',
+              'Failed to save permission policies. Please try again.',
+            ),
+        type: AppSnackBarType.error,
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final egpSuffix = strings.tr('ج.م', 'EGP');
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سياسات وحدود الصلاحيات'),
+        title: AppBarTitle(
+          icon: AppIcons.policy,
+          title: strings.tr(
+            'سياسات وحدود الصلاحيات',
+            'Permission Policies & Limits',
+          ),
+          tone: AppTone.info,
+        ),
         centerTitle: false,
       ),
       body: AppSwitcher(
@@ -144,130 +204,231 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
           },
           builder: (context, state) {
             if (state.isLoading && !_isInitialized) {
-              return const LoadingView(key: ValueKey('policy-loading'), items: 4);
+              return const LoadingView(
+                key: ValueKey('policy-loading'),
+                items: 4,
+              );
             }
 
             return SingleChildScrollView(
               key: const ValueKey('policy-content'),
               padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildSectionHeader(context, 'صلاحيات الكاشير', AppIcons.pointOfSale, AppTone.success),
-                  const SizedBox(height: AppSpacing.md),
-                  StaggeredEntrance(
-                    index: 0,
-                    child: AppCard(
-                      child: Column(
-                        children: [
-                          TextField(
-                            controller: _cashierDiscountCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'أقصى نسبة خصم مسموحة (%)',
-                              suffixText: '%',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            controller: _cashierRefundCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'أقصى رد نقدي لمرتجع دون موافقة (ج.م)',
-                              suffixText: 'ج.م',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            controller: _cashierExpenseCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'أقصى مصروف نقدي دون موافقة (ج.م)',
-                              suffixText: 'ج.م',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            controller: _cashierVarianceCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'أقصى عجز وردية مسموح به دون موافقة (ج.م)',
-                              suffixText: 'ج.م',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ],
+              child: PageContainer(
+                maxWidth: 820,
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildSectionHeader(
+                        context,
+                        strings.tr('صلاحيات الكاشير', 'Cashier Permissions'),
+                        AppIcons.pointOfSale,
+                        AppTone.success,
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-
-                  _buildSectionHeader(context, 'صلاحيات المدير', AppIcons.shield, AppTone.neutral),
-                  const SizedBox(height: AppSpacing.md),
-                  StaggeredEntrance(
-                    index: 1,
-                    child: AppCard(
-                      child: Column(
-                        children: [
-                          TextField(
-                            controller: _managerDiscountCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'سقف موافقة الخصم للمدير (%)',
-                              suffixText: '%',
-                              border: OutlineInputBorder(),
-                            ),
+                      const SizedBox(height: AppSpacing.md),
+                      StaggeredEntrance(
+                        index: 0,
+                        child: AppCard(
+                          child: Column(
+                            children: [
+                              TextFormField(
+                                controller: _cashierDiscountCtrl,
+                                keyboardType: TextInputType.number,
+                                validator: (v) => validatePolicyPercentField(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'أقصى نسبة خصم مسموحة (%)',
+                                    'Max allowed discount (%)',
+                                  ),
+                                  suffixText: '%',
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              TextFormField(
+                                controller: _cashierRefundCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                validator: (v) => validatePolicyAmountField(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'أقصى رد نقدي لمرتجع دون موافقة ($egpSuffix)',
+                                    'Max cash refund without approval ($egpSuffix)',
+                                  ),
+                                  suffixText: egpSuffix,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              TextFormField(
+                                controller: _cashierExpenseCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                validator: (v) => validatePolicyAmountField(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'أقصى مصروف نقدي دون موافقة ($egpSuffix)',
+                                    'Max cash expense without approval ($egpSuffix)',
+                                  ),
+                                  suffixText: egpSuffix,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              TextFormField(
+                                controller: _cashierVarianceCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                validator: (v) => validatePolicyAmountField(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'أقصى عجز وردية مسموح به دون موافقة ($egpSuffix)',
+                                    'Max shift variance without approval ($egpSuffix)',
+                                  ),
+                                  suffixText: egpSuffix,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            controller: _managerRefundCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'سقف موافقة المرتجع للمدير (ج.م)',
-                              suffixText: 'ج.م',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            controller: _managerExpenseCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'سقف موافقة المصروف للمدير (ج.م)',
-                              suffixText: 'ج.م',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            controller: _managerEmergencyCapCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'سقف الطوارئ للمدير (Emergency Cap %)',
-                              helperText: 'يسمح بتجاوز الخصم حتى هذه النسبة مع توثيق كطوارئ',
-                              suffixText: '%',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
+                      const SizedBox(height: AppSpacing.xl),
 
-                  FilledButton.icon(
-                    onPressed: _savePolicies,
-                    icon: const Icon(AppIcons.save, size: 18),
-                    label: const Text('حفظ السياسات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
+                      _buildSectionHeader(
+                        context,
+                        strings.tr('صلاحيات المدير', 'Manager Permissions'),
+                        AppIcons.shield,
+                        AppTone.neutral,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      StaggeredEntrance(
+                        index: 1,
+                        child: AppCard(
+                          child: Column(
+                            children: [
+                              TextFormField(
+                                controller: _managerDiscountCtrl,
+                                keyboardType: TextInputType.number,
+                                validator: (v) => validatePolicyPercentField(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'سقف موافقة الخصم للمدير (%)',
+                                    'Manager discount approval cap (%)',
+                                  ),
+                                  suffixText: '%',
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              TextFormField(
+                                controller: _managerRefundCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                validator: (v) => validatePolicyAmountField(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'سقف موافقة المرتجع للمدير ($egpSuffix)',
+                                    'Manager refund approval cap ($egpSuffix)',
+                                  ),
+                                  suffixText: egpSuffix,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              TextFormField(
+                                controller: _managerExpenseCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                validator: (v) => validatePolicyAmountField(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'سقف موافقة المصروف للمدير ($egpSuffix)',
+                                    'Manager expense approval cap ($egpSuffix)',
+                                  ),
+                                  suffixText: egpSuffix,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              TextFormField(
+                                controller: _managerEmergencyCapCtrl,
+                                keyboardType: TextInputType.number,
+                                validator: (v) => validatePolicyPercentField(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'سقف الطوارئ للمدير (%)',
+                                    'Manager emergency cap (%)',
+                                  ),
+                                  helperText: strings.tr(
+                                    'يسمح بتجاوز الخصم حتى هذه النسبة مع توثيق كطوارئ',
+                                    'Allows exceeding discount up to this percentage, logged as emergency',
+                                  ),
+                                  suffixText: '%',
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+
+                      FilledButton.icon(
+                        onPressed: state.isLoading || !_isInitialized
+                            ? null
+                            : _savePolicies,
+                        icon: const Icon(AppIcons.save, size: 18),
+                        label: Text(
+                          strings.tr('حفظ السياسات', 'Save Policies'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                    ],
                   ),
-                  const SizedBox(height: AppSpacing.xl),
-                ],
+                ),
               ),
             );
           },
@@ -276,7 +437,12 @@ class _PolicySettingsScreenState extends State<PolicySettingsScreen> {
     );
   }
 
-  Widget _buildSectionHeader(BuildContext context, String title, IconData icon, AppTone tone) {
+  Widget _buildSectionHeader(
+    BuildContext context,
+    String title,
+    IconData icon,
+    AppTone tone,
+  ) {
     final (accent, container) = tone.resolveColors(context);
     final semantic = AppSemanticColors.of(context);
 

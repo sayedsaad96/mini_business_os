@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/posting_accounts.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/posting/posting_gateway.dart';
 import '../../domain/models/return_item_record.dart';
@@ -46,7 +47,14 @@ class ReturnPosting {
                       row.consumedTransactionId.equals(draft.transactionId),
                 ))
                 .getSingleOrNull();
-        if (grant == null) throw StateError('الموافقة تخص جلسة ترحيل مختلفة');
+        if (grant == null) {
+          throw StateError(
+            l10n(
+              'الموافقة تخص جلسة ترحيل مختلفة',
+              'Approval belongs to a different posting session',
+            ),
+          );
+        }
       }
       await _gateway.post(draft, apply);
       return;

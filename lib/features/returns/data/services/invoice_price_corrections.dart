@@ -5,6 +5,7 @@ import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -86,7 +87,12 @@ class InvoicePriceCorrections {
         reason.isEmpty ||
         reason.length > 300 ||
         correction.previewId.isEmpty) {
-      throw ArgumentError('أدخل سبب التصحيح وراجع مبلغ التخفيض قبل الحفظ');
+      throw ArgumentError(
+        l10n(
+          'أدخل سبب التصحيح وراجع مبلغ التخفيض قبل الحفظ',
+          'Enter the correction reason and review the reduction amount before saving',
+        ),
+      );
     }
     final target = correction.target;
     final refundAccountId = correction.refundAccountId;
@@ -98,7 +104,9 @@ class InvoicePriceCorrections {
     );
     final purchase = target.kind == InvoiceKind.purchase;
     final kind = target.kind.name;
-    final invoiceDescription = purchase ? 'فاتورة شراء' : 'فاتورة بيع';
+    final invoiceDescription = purchase
+        ? l10n('فاتورة شراء', 'purchase invoice')
+        : l10n('فاتورة بيع', 'sale invoice');
     final partyType = purchase ? PartyType.supplier : PartyType.customer;
     final direction = purchase
         ? TransactionDirection.debit
@@ -126,11 +134,21 @@ class InvoicePriceCorrections {
           (plan.quote.previewId != correction.previewId ||
               plan.quote.previousRevisionId != correction.previousRevisionId)) {
         throw StateError(
-          'تغيّرت الفاتورة أو دفعاتها. راجع مبلغ التخفيض مرة أخرى',
+          l10n(
+            'تغيّرت الفاتورة أو دفعاتها. راجع مبلغ التخفيض مرة أخرى',
+            'The invoice or its payments changed. Review the reduction amount again',
+          ),
         );
       }
       final credit = plan?.change.credit ?? existing?.creditAmount;
-      if (credit == null) throw StateError('رقم التصحيح مستخدم لعملية أخرى');
+      if (credit == null) {
+        throw StateError(
+          l10n(
+            'رقم التصحيح مستخدم لعملية أخرى',
+            'This correction ID is already used by another operation',
+          ),
+        );
+      }
       final quotedAccountCredit = purchase
           ? plan?.quote.supplierBalanceCredit
           : plan?.quote.customerBalanceCredit;
@@ -154,16 +172,31 @@ class InvoicePriceCorrections {
             currency: correction.unitPrice.currency,
           );
       final description = [
-        'تخفيض سعر $invoiceDescription $invoiceNumber',
+        l10n(
+          'تخفيض سعر $invoiceDescription $invoiceNumber',
+          'Price reduction on $invoiceDescription $invoiceNumber',
+        ),
         if (plan != null && plan.quote.installmentAdjustments.isNotEmpty)
-          'تعديل ${plan.quote.installmentAdjustments.length} من الأقساط المتبقية',
+          l10n(
+            'تعديل ${plan.quote.installmentAdjustments.length} من الأقساط المتبقية',
+            'Adjusted ${plan.quote.installmentAdjustments.length} remaining installment(s)',
+          ),
         if (plan?.quote.soldCostPriceCredit case final cost?
             when cost.isPositive)
-          'تخفيض تكلفة البضاعة المباعة ${cost.formatArabic()}',
+          l10n(
+            'تخفيض تكلفة البضاعة المباعة ${cost.formatted}',
+            'COGS reduction ${cost.formatted}',
+          ),
         if (accountCredit.isPositive)
-          '${purchase ? 'رصيد على حساب المورد' : 'رصيد للعميل'} ${accountCredit.formatArabic()}',
+          l10n(
+            '${purchase ? 'رصيد على حساب المورد' : 'رصيد للعميل'} ${accountCredit.formatted}',
+            '${purchase ? 'Supplier balance credit' : 'Customer balance credit'} ${accountCredit.formatted}',
+          ),
         if (refundAmount.isPositive)
-          '${purchase ? 'استرداد' : 'ردّ'} ${refundAmount.formatArabic()} ${purchase ? 'إلى' : 'من'} ${plan?.refund?.account.name ?? refundAccountId}',
+          l10n(
+            '${purchase ? 'استرداد' : 'ردّ'} ${refundAmount.formatted} ${purchase ? 'إلى' : 'من'} ${plan?.refund?.account.name ?? refundAccountId}',
+            '${purchase ? 'Refund received' : 'Refund paid'} ${refundAmount.formatted} ${purchase ? 'to' : 'from'} ${plan?.refund?.account.name ?? refundAccountId}',
+          ),
       ].join(' · ');
       final request = PostingRequest(
         transactionId: transactionId,
@@ -202,7 +235,14 @@ class InvoicePriceCorrections {
         draft: request,
         accountIds: [?refundAccountId],
         apply: (context) async {
-          if (plan == null) throw StateError('إيصال ترحيل التصحيح غير متاح');
+          if (plan == null) {
+            throw StateError(
+              l10n(
+                'إيصال ترحيل التصحيح غير متاح',
+                'Correction posting receipt is unavailable',
+              ),
+            );
+          }
           final now = DateTime.now();
           final row = await _db
               .into(_db.invoiceRevisions)
@@ -258,7 +298,10 @@ class InvoicePriceCorrections {
                   amount: credit,
                   referenceId: Value(row.id),
                   notes: Value(
-                    'تصحيح سعر $invoiceDescription ${plan.source.invoiceNumber}',
+                    l10n(
+                      'تصحيح سعر $invoiceDescription ${plan.source.invoiceNumber}',
+                      'Price correction on $invoiceDescription ${plan.source.invoiceNumber}',
+                    ),
                   ),
                   createdAt: Value(now),
                 ),
@@ -310,7 +353,12 @@ class InvoicePriceCorrections {
             );
             if (released >
                 BigInt.from((accountCredit + refundAmount).minorUnits)) {
-              throw StateError('التخصيصات المحررة تتجاوز فرق السعر المسدّد');
+              throw StateError(
+                l10n(
+                  'التخصيصات المحررة تتجاوز فرق السعر المسدّد',
+                  'Released allocations exceed the paid price difference',
+                ),
+              );
             }
           }
           final revaluation = await plan.revaluation?.post(_db, row, now);
@@ -360,11 +408,21 @@ class InvoicePriceCorrections {
   ) {
     if ((target.kind == InvoiceKind.purchase && customerCredit) ||
         (target.kind == InvoiceKind.sale && supplierCredit)) {
-      throw ArgumentError('طريقة تسوية فرق السعر لا تناسب نوع الفاتورة');
+      throw ArgumentError(
+        l10n(
+          'طريقة تسوية فرق السعر لا تناسب نوع الفاتورة',
+          'Price difference settlement method does not match the invoice type',
+        ),
+      );
     }
     if (refundAccountId != null &&
         (customerCredit || supplierCredit || refundAccountId.trim().isEmpty)) {
-      throw ArgumentError('اختر طريقة واحدة لتسوية فرق السعر وحدد حساب الرد');
+      throw ArgumentError(
+        l10n(
+          'اختر طريقة واحدة لتسوية فرق السعر وحدد حساب الرد',
+          'Choose one method to settle the price difference and specify the refund account',
+        ),
+      );
     }
   }
 
@@ -373,7 +431,9 @@ class InvoicePriceCorrections {
     String sessionId,
   ) {
     if (target.invoiceId.trim().isEmpty) {
-      throw StateError('اختر فاتورة للتصحيح');
+      throw StateError(
+        l10n('اختر فاتورة للتصحيح', 'Select an invoice to correct'),
+      );
     }
     return _authority.authorizeInvoicePricePreview(
       merchantId: target.merchantId,
@@ -425,7 +485,12 @@ class InvoicePriceCorrections {
               ..limit(1))
             .getSingleOrNull();
     if (linked != null) {
-      throw StateError('راجع المرتجعات المرتبطة قبل تصحيح سعر الفاتورة');
+      throw StateError(
+        l10n(
+          'راجع المرتجعات المرتبطة قبل تصحيح سعر الفاتورة',
+          'Review linked returns before correcting the invoice price',
+        ),
+      );
     }
     final allocator = PaymentAllocator(_db);
     final scope = (
@@ -439,7 +504,12 @@ class InvoicePriceCorrections {
       target.invoiceId,
     );
     if (unitPrice.currency != debt.outstanding.currency) {
-      throw StateError('لا يوجد متبقٍ مؤكد بنفس العملة لتخفيضه');
+      throw StateError(
+        l10n(
+          'لا يوجد متبقٍ مؤكد بنفس العملة لتخفيضه',
+          'No confirmed remaining balance in the same currency to reduce',
+        ),
+      );
     }
     await SourceReturnPricingLoader(_db).load(
       merchantId: target.merchantId,
@@ -473,8 +543,14 @@ class InvoicePriceCorrections {
       if (!balanceCredit.isPositive && refundAccountId == null) {
         throw StateError(
           purchase
-              ? 'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب المورد أو استرداده.'
-              : 'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب العميل أو ردّه.',
+              ? l10n(
+                  'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب المورد أو استرداده.',
+                  'Reduction exceeds the remaining balance. Choose to credit the supplier account or refund it.',
+                )
+              : l10n(
+                  'التخفيض يتجاوز المتبقي. اختر إضافة الفرق إلى حساب العميل أو ردّه.',
+                  'Reduction exceeds the remaining balance. Choose to credit the customer account or refund it.',
+                ),
         );
       }
       final payments = await _verifyIssuedPayments(
@@ -497,7 +573,10 @@ class InvoicePriceCorrections {
     if (refundAccountId != null) {
       if (!excess.isPositive) {
         throw StateError(
-          'التخفيض يغطيه المتبقي. اختر تسوية المبلغ المتبقي فقط.',
+          l10n(
+            'التخفيض يغطيه المتبقي. اختر تسوية المبلغ المتبقي فقط.',
+            'The remaining balance covers the reduction. Choose remaining balance settlement only.',
+          ),
         );
       }
       refund = await InvoicePriceRefund.prepare(
@@ -630,13 +709,23 @@ class InvoicePriceCorrections {
           payment['branchId'] != target.branchId ||
           amount is! int ||
           amount <= 0) {
-        throw StateError('حركات دفع الفاتورة تحتاج مراجعة قبل إضافة الرصيد');
+        throw StateError(
+          l10n(
+            'حركات دفع الفاتورة تحتاج مراجعة قبل إضافة الرصيد',
+            'Invoice payment movements need review before adding credit',
+          ),
+        );
       }
       paid += BigInt.from(amount);
     }
     if (paid != BigInt.from(issuedPaid) ||
         paid + BigInt.from(issuedOutstanding) != BigInt.from(issuedTotal)) {
-      throw StateError('المدفوعات عند إصدار الفاتورة لا تطابق المبلغ المسجّل');
+      throw StateError(
+        l10n(
+          'المدفوعات عند إصدار الفاتورة لا تطابق المبلغ المسجّل',
+          'Payments recorded when the invoice was issued do not match the stored amount',
+        ),
+      );
     }
     return payments;
   }
@@ -661,7 +750,12 @@ class InvoicePriceCorrections {
                 ))
                 .getSingleOrNull();
         if (sale == null) {
-          throw StateError('فاتورة البيع غير متاحة للتصحيح المالي');
+          throw StateError(
+            l10n(
+              'فاتورة البيع غير متاحة للتصحيح المالي',
+              'Sale invoice is not available for financial correction',
+            ),
+          );
         }
         final customer = await parties.customer(
           sale.merchantId,
@@ -669,7 +763,12 @@ class InvoicePriceCorrections {
           sale.customerId,
         );
         if (customer.isWalkIn) {
-          throw StateError('تصحيح السعر الآجل يحتاج عميلًا مسجّلًا');
+          throw StateError(
+            l10n(
+              'تصحيح السعر الآجل يحتاج عميلًا مسجّلًا',
+              'Credit price correction requires a registered customer',
+            ),
+          );
         }
         final effective = await loadEffectiveSalePrices(_db, sale);
         return (
@@ -693,7 +792,12 @@ class InvoicePriceCorrections {
                 ))
                 .getSingleOrNull();
         if (purchase == null) {
-          throw StateError('فاتورة الشراء غير متاحة للتصحيح المالي');
+          throw StateError(
+            l10n(
+              'فاتورة الشراء غير متاحة للتصحيح المالي',
+              'Purchase invoice is not available for financial correction',
+            ),
+          );
         }
         final supplier = await parties.supplier(
           purchase.merchantId,

@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_router.dart';
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -12,6 +14,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/search_field.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../../core/ui/status_pill.dart';
@@ -38,14 +41,82 @@ class _PurchasesListScreenView extends StatefulWidget {
   State<_PurchasesListScreenView> createState() => _PurchasesListScreenViewState();
 }
 
-class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
+class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
+    with RouteAware {
   final TextEditingController _searchController = TextEditingController();
   int _selectedDateFilterIndex = 0; // 0: All, 1: Today, 2: This Week, 3: This Month
+  ModalRoute<void>? _subscribedRoute;
+  bool _reloadingFromPush = false;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+  }
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    final isEscape = event.logicalKey == LogicalKeyboardKey.escape;
+    final isAltLeft =
+        event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+        HardwareKeyboard.instance.isAltPressed;
+    if (!isEscape && !isAltLeft) return false;
+    _goBackOrHome(context);
+    return true;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != _subscribedRoute) {
+      if (_subscribedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      if (route != null) {
+        appRouteObserver.subscribe(this, route);
+      }
+    }
+  }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
+    if (_subscribedRoute != null) {
+      appRouteObserver.unsubscribe(this);
+      _subscribedRoute = null;
+    }
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didPopNext() {
+    if (!_reloadingFromPush && mounted) {
+      context.read<PurchasesCubit>().loadPurchases();
+    }
+  }
+
+  void _goBackOrHome(BuildContext context) {
+    if (Navigator.of(context).canPop()) {
+      context.pop();
+    } else {
+      context.go('/home');
+    }
+  }
+
+  Future<void> _pushAndReload(BuildContext context, String location) async {
+    _reloadingFromPush = true;
+    try {
+      await context.push(location);
+      if (context.mounted) {
+        await context.read<PurchasesCubit>().loadPurchases();
+      }
+    } finally {
+      _reloadingFromPush = false;
+    }
   }
 
   void _applyDateFilter(int index) {
@@ -71,12 +142,35 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
 
   @override
   Widget build(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('سجل فواتير المشتريات والتوريدات'),
+        leading: canPop
+            ? null
+            : IconButton(
+                key: const Key('purchases-return-home-button'),
+                tooltip: context.l10n.backToHome,
+                icon: const Icon(AppIcons.home),
+                onPressed: () => context.go('/home'),
+              ),
+        title: AppBarTitle(
+          icon: AppIcons.purchases,
+          title: context.tr(
+            'سجل فواتير المشتريات والتوريدات',
+            'Purchase Invoices & Supplies',
+          ),
+          tone: AppTone.info,
+        ),
         actions: [
+          if (canPop)
+            IconButton(
+              key: const Key('purchases-home-action'),
+              tooltip: context.l10n.backToHome,
+              icon: const Icon(AppIcons.home),
+              onPressed: () => context.go('/home'),
+            ),
           IconButton(
-            tooltip: 'تحديث',
+            tooltip: context.tr('تحديث', 'Refresh'),
             icon: const Icon(AppIcons.refresh),
             onPressed: () => context.read<PurchasesCubit>().loadPurchases(),
           ),
@@ -84,25 +178,31 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(AppIcons.cart),
-        label: const Text('فاتورة مشتريات جديدة'),
-        onPressed: () => context.push('/purchases/new'),
+        label: Text(
+          context.tr('فاتورة مشتريات جديدة', 'New Purchase Invoice'),
+        ),
+        onPressed: () => _pushAndReload(context, '/purchases/new'),
       ),
-      body: BlocBuilder<PurchasesCubit, PurchasesState>(
-        builder: (context, state) {
-          Widget content;
-          if (state.status == PurchasesStatus.loading && state.purchases.isEmpty) {
-            content = const KeyedSubtree(
-              key: ValueKey('loading'),
-              child: LoadingView(items: 6),
-            );
-          } else {
-            content = KeyedSubtree(
-              key: const ValueKey('content'),
-              child: _buildContent(context, state),
-            );
-          }
-          return AppSwitcher(child: content);
-        },
+      body: PageContainer(
+        maxWidth: 1080,
+        child: BlocBuilder<PurchasesCubit, PurchasesState>(
+          builder: (context, state) {
+            Widget content;
+            if (state.status == PurchasesStatus.loading &&
+                state.purchases.isEmpty) {
+              content = const KeyedSubtree(
+                key: ValueKey('loading'),
+                child: LoadingView(items: 6),
+              );
+            } else {
+              content = KeyedSubtree(
+                key: const ValueKey('content'),
+                child: _buildContent(context, state),
+              );
+            }
+            return AppSwitcher(child: content);
+          },
+        ),
       ),
     );
   }
@@ -123,7 +223,7 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
             children: [
               SearchField(
                 controller: _searchController,
-                hintText: 'بحث برقم الفاتورة أو اسم المورد...',
+                hintText: context.tr('بحث برقم الفاتورة أو اسم المورد...', 'Search by invoice number or supplier...'),
                 onChanged: (q) => context.read<PurchasesCubit>().search(q),
               ),
               const SizedBox(height: 8),
@@ -131,13 +231,13 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _buildFilterChip('الكل', 0),
+                    _buildFilterChip(context.tr('الكل', 'All'), 0),
                     const SizedBox(width: 8),
-                    _buildFilterChip('اليوم', 1),
+                    _buildFilterChip(context.tr('اليوم', 'Today'), 1),
                     const SizedBox(width: 8),
-                    _buildFilterChip('هذا الأسبوع', 2),
+                    _buildFilterChip(context.tr('هذا الأسبوع', 'This Week'), 2),
                     const SizedBox(width: 8),
-                    _buildFilterChip('هذا الشهر', 3),
+                    _buildFilterChip(context.tr('هذا الشهر', 'This Month'), 3),
                   ],
                 ),
               ),
@@ -153,8 +253,8 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
               Expanded(
                 child: _buildMetricCard(
                   context,
-                  'إجمالي المشتريات',
-                  totalPurchases.formatted,
+                  context.tr('إجمالي المشتريات', 'Total Purchases'),
+                  context.formatMoney(totalPurchases),
                   semantic.info,
                 ),
               ),
@@ -162,8 +262,8 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
               Expanded(
                 child: _buildMetricCard(
                   context,
-                  'المسدد نقداً',
-                  totalPaid.formatted,
+                  context.tr('المسدد نقداً', 'Paid'),
+                  context.formatMoney(totalPaid),
                   semantic.success,
                 ),
               ),
@@ -171,8 +271,8 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
               Expanded(
                 child: _buildMetricCard(
                   context,
-                  'آجل للموردين',
-                  totalRemaining.formatted,
+                  context.tr('آجل للموردين', 'Supplier Dues'),
+                  context.formatMoney(totalRemaining),
                   semantic.danger,
                 ),
               ),
@@ -185,12 +285,15 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
           child: state.purchases.isEmpty
               ? EmptyStateView(
                   icon: AppIcons.purchases,
-                  title: 'لا توجد فواتير مشتريات مسجلة',
-                  hint: 'سجّل أول فاتورة توريد لمتابعة المشتريات ومستحقات الموردين',
+                  title: context.tr('لا توجد فواتير مشتريات مسجلة', 'No purchase invoices recorded'),
+                  hint: context.tr(
+                    'سجّل أول فاتورة توريد لمتابعة المشتريات ومستحقات الموردين',
+                    'Record your first supply invoice to track purchases and supplier dues',
+                  ),
                   action: FilledButton.icon(
                     icon: const Icon(AppIcons.cart),
-                    label: const Text('تسجيل أول فاتورة مشتريات'),
-                    onPressed: () => context.push('/purchases/new'),
+                    label: Text(context.tr('تسجيل أول فاتورة مشتريات', 'Record First Purchase Invoice')),
+                    onPressed: () => _pushAndReload(context, '/purchases/new'),
                   ),
                 )
               : ListView.separated(
@@ -222,20 +325,39 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
   Widget _buildMetricCard(BuildContext context, String label, String value, Color accent) {
     final semantic = AppSemanticColors.of(context);
     return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: semantic.textSecondary),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               value,
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: accent),
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                fontFeatures: AppTypography.tabularFigures,
+                color: accent,
+              ),
             ),
           ),
         ],
@@ -249,12 +371,13 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
       PurchasePaymentStatus.paid => AppTone.success,
       PurchasePaymentStatus.partiallyPaid => AppTone.warning,
       PurchasePaymentStatus.unpaid => AppTone.danger,
+      PurchasePaymentStatus.settledByReturn => AppTone.info,
     };
 
-    final dateStr = DateFormat('yyyy/MM/dd - hh:mm a').format(purchase.createdAt);
+    final dateStr = context.l10n.formatDateTime(purchase.createdAt);
 
     return AppCard(
-      onTap: () => context.push('/purchases/${purchase.id}'),
+      onTap: () => _pushAndReload(context, '/purchases/${purchase.id}'),
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -269,19 +392,19 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
                       child: Tooltip(
                         message: purchase.invoiceNumber,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: semantic.infoContainer,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: AppRadius.pill,
                           ),
                           child: Text(
-                            purchase.invoiceNumber,
+                            purchase.displayReference,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w700,
                               color: semantic.info,
-                              fontSize: 13,
+                              fontSize: 12.5,
                             ),
                           ),
                         ),
@@ -303,31 +426,36 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
               ),
               const SizedBox(width: 8),
               StatusPill(
-                label: purchase.paymentStatus.arabicName,
+                label: purchase.paymentStatus.localizedName(context.isEnglish),
                 tone: statusTone,
+                showDot: true,
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             children: [
               Icon(AppIcons.purchases, size: 16, color: semantic.textSecondary),
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  purchase.supplierName ?? 'مورد غير محدد',
+                  purchase.supplierName ?? context.tr('مورد غير محدد', 'Unspecified Supplier'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
                     color: semantic.textPrimary,
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
-                purchase.totalAmount.formatted,
+                context.formatMoney(purchase.totalAmount),
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w800,
                   fontSize: 16,
+                  fontFeatures: AppTypography.tabularFigures,
                   color: semantic.info,
                 ),
               ),
@@ -340,10 +468,14 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> {
               Text(dateStr, style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
               if (purchase.remainingAmount > Money.zero())
                 Text(
-                  'متبقي: ${purchase.remainingAmount.formatted}',
+                  context.tr(
+                    'متبقي: ${context.formatMoney(purchase.remainingAmount)}',
+                    'Due: ${context.formatMoney(purchase.remainingAmount)}',
+                  ),
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: AppTypography.tabularFigures,
                     color: semantic.danger,
                   ),
                 ),

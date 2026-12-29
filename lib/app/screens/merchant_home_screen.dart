@@ -1,3 +1,5 @@
+import '../../features/owner/presentation/widgets/opportunities_view.dart';
+import '../../features/commercial/presentation/commercial_tools.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,20 +17,29 @@ import '../../core/ui/kpi_card.dart';
 import '../../core/ui/loading_view.dart';
 import '../../core/ui/section_header.dart';
 import '../../features/activation/domain/repositories/activation_repository.dart';
+import '../../features/activation/presentation/widgets/subscription_monitor.dart';
 import '../../features/auth/domain/models/app_capability.dart';
 import '../../features/auth/domain/services/staff_access_authorizer.dart';
 import '../../features/auth/domain/services/staff_auth_service.dart';
 import '../../features/auth/presentation/cubit/staff_auth_cubit.dart';
 import '../../features/auth/presentation/cubit/staff_auth_state.dart';
+import '../../features/auth/presentation/dialogs/staff_switch_dialog.dart';
 import '../../features/auth/presentation/widgets/active_staff_badge.dart';
 import '../../core/time/business_time_zone.dart';
 import '../../features/reports/domain/repositories/report_repository.dart';
+import '../../features/shifts/domain/models/cash_shift.dart';
+import '../../features/shifts/domain/repositories/shift_repository.dart';
 import '../../features/sync/presentation/cubit/sync_cubit.dart';
 import '../../features/sync/presentation/widgets/sync_status_badge.dart';
 import '../../features/owner/presentation/widgets/app_mode_switcher.dart';
+import '../../features/sync/presentation/widgets/operator_messages_banner.dart';
+import '../app_router.dart';
 import '../app_strings.dart';
 import '../locale_cubit.dart';
 import '../theme_cubit.dart';
+import '../widgets/home_core_actions.dart';
+import '../widgets/home_operations_directory.dart';
+import '../widgets/home_shift_status_bar.dart';
 
 /// Merchant operational home: today's pulse, the five core actions and the
 /// operations catalog. Data loads once per visit (pull to refresh).
@@ -39,13 +50,19 @@ class MerchantHomeScreen extends StatefulWidget {
   State<MerchantHomeScreen> createState() => _MerchantHomeScreenState();
 }
 
-class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
+class _MerchantHomeScreenState extends State<MerchantHomeScreen>
+    with RouteAware {
   Merchant? _merchant;
   Branch? _branch;
+  CashShift? _activeShift;
+  DateTime? _lastLoadedAt;
   Map<String, Money>? _pulse;
-  List<String>? _attention;
+  _AttentionData? _attention;
   bool _pulseLoading = true;
   bool _canViewReportsPulse = false;
+  bool _isSidebarVisible = true;
+  ModalRoute<void>? _subscribedRoute;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -53,8 +70,40 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     _load();
   }
 
-  Future<void> _load() async {
-    if (mounted) setState(() => _pulseLoading = true);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != _subscribedRoute) {
+      if (_subscribedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      if (route != null) {
+        appRouteObserver.subscribe(this, route);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_subscribedRoute != null) {
+      appRouteObserver.unsubscribe(this);
+      _subscribedRoute = null;
+    }
+    super.dispose();
+  }
+
+  @override
+  void didPopNext() {
+    _load(silent: true);
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    final generation = ++_loadGeneration;
+    if (mounted && (!silent || _pulse == null)) {
+      setState(() => _pulseLoading = true);
+    }
     Merchant? merchant;
     Branch? branch;
     try {
@@ -67,7 +116,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     } catch (_) {
       // Home still renders with generic identity when lookup fails.
     }
-    if (!mounted) return;
+    if (!mounted || generation != _loadGeneration) return;
     final canViewReports = branch != null &&
         getIt<StaffAccessAuthorizer>().canAccess(
           AppCapability.viewReports,
@@ -79,12 +128,23 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       _canViewReportsPulse = canViewReports;
     });
 
+    CashShift? activeShift;
+    if (branch != null && getIt.isRegistered<ShiftRepository>()) {
+      try {
+        activeShift = await getIt<ShiftRepository>().getActiveShift(branch.id);
+      } catch (_) {
+        activeShift = null;
+      }
+    }
+
     final pulse = canViewReports ? await _loadPulseData(merchant, branch) : null;
     final attention = canViewReports ? await _loadAttention(merchant, branch) : null;
-    if (!mounted) return;
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
+      _activeShift = activeShift;
       _pulse = pulse;
       _attention = attention;
+      _lastLoadedAt = DateTime.now();
       _pulseLoading = false;
     });
   }
@@ -96,9 +156,16 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.of(context).size.width;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
     final isDesktop = width >= 800;
     final useCompactRail = isDesktop && (width < 1000 || textScale > 1.3);
     final useCompactFab = width < 360 || textScale > 1.3;
+
+    final auth = getIt<StaffAuthService>();
+    final authorizer = getIt<StaffAccessAuthorizer>();
+    final unlocked = !auth.isLocked && auth.activeSession != null;
+    bool allowed(AppCapability capability) =>
+        !unlocked || authorizer.canAccess(capability, branchId: _branch?.id);
 
     final merchant = _merchant;
     final branch = _branch;
@@ -109,7 +176,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       tooltip: strings.toggleThemeTooltip,
       onPressed: () => context.read<ThemeCubit>().toggle(),
       icon: AnimatedSwitcher(
-        duration: AppDurations.base,
+        duration: disableAnimations ? Duration.zero : AppDurations.base,
         transitionBuilder: (child, animation) => FadeTransition(
           opacity: animation,
           child: ScaleTransition(scale: animation, child: child),
@@ -123,12 +190,34 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     );
 
     Widget languageToggle() => getIt.isRegistered<LocaleCubit>()
-        ? TextButton(
-            key: const Key('language-toggle-button'),
-            onPressed: () => getIt<LocaleCubit>().toggle(),
-            child: Text(
-              strings.languageToggleLabel,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const Key('language-toggle-button'),
+                borderRadius: AppRadius.pill,
+                onTap: () => getIt<LocaleCubit>().toggle(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: semantic.cardBackground,
+                    borderRadius: AppRadius.pill,
+                    border: Border.all(color: semantic.cardBorder),
+                  ),
+                  child: Text(
+                    strings.languageToggleLabel,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      color: semantic.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
             ),
           )
         : const SizedBox.shrink();
@@ -137,39 +226,77 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       onRefresh: _load,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SectionHeader(title: strings.ownerPulseHeading),
-            _buildPulseCards(isDesktop, strings),
-            const SizedBox(height: AppSpacing.xl),
-            RepaintBoundary(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SectionHeader(title: strings.coreActionsHeading),
-                  _buildCoreActionButtons(context, isDesktop, strings),
-                ],
-              ),
+        padding: EdgeInsets.all(isDesktop ? AppSpacing.xl : AppSpacing.lg),
+        child: Align(
+          alignment: AlignmentDirectional.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const OperatorMessagesBanner(),
+                const SubscriptionNotice(),
+                if (branch != null)
+                  HomeShiftStatusBar(
+                    activeShift: _activeShift,
+                    isLoading: _pulseLoading && _lastLoadedAt == null,
+                    lastRefreshedAt: _lastLoadedAt,
+                    canManageShifts: allowed(AppCapability.manageShifts),
+                    onManageShift: () => context.push('/shifts'),
+                  ),
+                SectionHeader(title: strings.ownerPulseHeading),
+                _buildPulseCards(isDesktop, strings),
+                const SizedBox(height: AppSpacing.xl),
+                RepaintBoundary(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SectionHeader(title: strings.coreActionsHeading),
+                      HomeCoreActions(
+                        canCreateSale: allowed(AppCapability.createSale),
+                        canRecordReceipt: allowed(AppCapability.recordReceipt),
+                        canCreatePurchase: allowed(
+                          AppCapability.createPurchase,
+                        ),
+                        canRecordDisbursement: allowed(
+                          AppCapability.recordDisbursement,
+                        ),
+                        canCreateExpense: allowed(AppCapability.createExpense),
+                        onSell: () => context.push('/pos'),
+                        onCollect: () => context.push('/receipts/new'),
+                        onBuy: () => context.push('/purchases/new'),
+                        onPay: () => context.push('/disbursements/new'),
+                        onSpend: () => context.push('/expenses/new'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                _AttentionCard(
+                  signals: _attention,
+                  restricted: !_canViewReportsPulse,
+                  isLoading: _pulseLoading,
+                  onRetry: _load,
+                  strings: strings,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const CommercialTools(),
+                const OwnerTools(),
+                const SizedBox(height: AppSpacing.xl),
+                RepaintBoundary(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SectionHeader(title: strings.catalogHeading),
+                      HomeOperationsDirectory(
+                        entries: _authorizedEntries(strings),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.xl),
-            RepaintBoundary(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SectionHeader(title: strings.catalogHeading),
-                  _buildCatalogAndInventoryCards(context, strings),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            _AttentionCard(
-              signals: _attention,
-              restricted: !_canViewReportsPulse,
-              strings: strings,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -177,79 +304,151 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     final scaffold = Builder(
       builder: (sheetOpenerContext) => Scaffold(
         appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          automaticallyImplyLeading: false,
+          leading: isDesktop
+              ? IconButton(
+                  key: const Key('desktop-sidebar-toggle'),
+                  tooltip: _isSidebarVisible
+                      ? strings.hideSidebarTooltip
+                      : strings.showSidebarTooltip,
+                  onPressed: () =>
+                      setState(() => _isSidebarVisible = !_isSidebarVisible),
+                  icon: AnimatedSwitcher(
+                    duration: disableAnimations
+                        ? Duration.zero
+                        : AppDurations.fast,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(scale: animation, child: child),
+                    ),
+                    child: Icon(
+                      key: ValueKey(_isSidebarVisible),
+                      _isSidebarVisible ? AppIcons.menuOpen : AppIcons.menu,
+                      size: 20,
+                    ),
+                  ),
+                )
+              : null,
+          title: Row(
             children: [
-              Text(
-                titleText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 16,
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.topStart,
+                    end: AlignmentDirectional.bottomEnd,
+                    colors: dark
+                        ? const [Color(0xFF2DD4A0), Color(0xFF0A7A5A)]
+                        : const [Color(0xFF0A7A5A), Color(0xFF065F46)],
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  AppIcons.store,
+                  size: 18,
+                  color: dark ? const Color(0xFF052E22) : Colors.white,
                 ),
               ),
-              Text(
-                subtitleText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      titleText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5,
+                      ),
+                    ),
+                    Text(
+                      subtitleText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: semantic.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          toolbarHeight: MediaQuery.textScalerOf(context).scale(56),
+          toolbarHeight: MediaQuery.textScalerOf(context).scale(60),
           actions: [
             if (textScale <= 1.3) languageToggle(),
             themeToggle(),
             if (isDesktop && textScale <= 1.3) ...[
-              if (merchant != null)
+              if (merchant != null) ...[
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
+                  constraints: BoxConstraints(
+                    maxWidth: width >= 1100 ? 280 : 230,
+                  ),
                   child: ActiveStaffBadge(
                     merchantId: merchant.id,
                     branchId: branch?.id,
                   ),
                 ),
-              if (merchant != null)
+                const SizedBox(width: 6),
+              ],
+              if (merchant != null) ...[
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 132),
+                  constraints: const BoxConstraints(maxWidth: 140),
                   child: SyncStatusBadge(
                     merchantId: merchant.id,
                     branchId: branch?.id,
                   ),
                 ),
-              if (width >= 1100)
+                const SizedBox(width: 6),
+              ],
+              if (width >= 1180)
                 Container(
                   margin: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                    horizontal: 6,
+                    vertical: 10,
                   ),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
+                    horizontal: 11,
+                    vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: semantic.innerTile,
-                    borderRadius: BorderRadius.circular(999),
+                    color: semantic.successContainer,
+                    borderRadius: AppRadius.pill,
+                    border: Border.all(
+                      color: semantic.success.withValues(alpha: 0.2),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(AppIcons.success, color: semantic.success, size: 12),
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: semantic.success,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         strings.branchLocalConnected,
                         style: TextStyle(
-                          color: semantic.textSecondary,
-                          fontSize: 12,
+                          color: semantic.successOnContainer,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
                   ),
                 ),
               const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
+                padding: EdgeInsetsDirectional.only(start: 4, end: 12),
                 child: AppModeSwitcher(isOwnerMode: false),
               ),
             ] else
@@ -261,30 +460,43 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
                   isScrollControlled: true,
                   builder: (sheetContext) => SafeArea(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        0,
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          Text(
+                            strings.storeActionsTooltip,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: semantic.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
                           if (merchant != null)
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: ActiveStaffBadge(
-                                merchantId: merchant.id,
-                                branchId: branch?.id,
-                              ),
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.sm,
+                              children: [
+                                ActiveStaffBadge(
+                                  merchantId: merchant.id,
+                                  branchId: branch?.id,
+                                ),
+                                if (getIt.isRegistered<SyncCubit>())
+                                  SyncStatusBadge(
+                                    merchantId: merchant.id,
+                                    branchId: branch?.id,
+                                    cubit: sheetOpenerContext.read<SyncCubit>(),
+                                  ),
+                              ],
                             ),
-                          if (merchant != null &&
-                              getIt.isRegistered<SyncCubit>())
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: SyncStatusBadge(
-                                merchantId: merchant.id,
-                                branchId: branch?.id,
-                                cubit: sheetOpenerContext.read<SyncCubit>(),
-                              ),
-                            ),
-                          const SizedBox(height: AppSpacing.sm),
+                          const SizedBox(height: AppSpacing.md),
                           AppModeSwitcher(
                             isOwnerMode: false,
                             onToggle: () {
@@ -292,19 +504,18 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
                               context.go('/owner');
                             },
                           ),
-                          ListTile(
-                            leading: Icon(
-                              dark ? AppIcons.lightMode : AppIcons.darkMode,
-                            ),
-                            title: Text(
-                              dark ? strings.lightMode : strings.darkMode,
-                            ),
+                          const SizedBox(height: AppSpacing.sm),
+                          const Divider(),
+                          const SizedBox(height: AppSpacing.xs),
+                          _SheetMenuTile(
+                            icon: dark ? AppIcons.lightMode : AppIcons.darkMode,
+                            title: dark ? strings.lightMode : strings.darkMode,
                             onTap: () => context.read<ThemeCubit>().toggle(),
                           ),
                           if (getIt.isRegistered<LocaleCubit>())
-                            ListTile(
-                              leading: const Icon(Icons.language),
-                              title: Text(strings.switchLanguageMenu),
+                            _SheetMenuTile(
+                              icon: Icons.language,
+                              title: strings.switchLanguageMenu,
                               onTap: () {
                                 getIt<LocaleCubit>().toggle();
                                 Navigator.pop(sheetContext);
@@ -322,8 +533,11 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildDesktopSidebar(context, strings, compact: useCompactRail),
-                  const VerticalDivider(width: 1),
+                  _buildCollapsibleDesktopSidebar(
+                    context,
+                    strings,
+                    compact: useCompactRail,
+                  ),
                   Expanded(child: mainScrollView),
                 ],
               )
@@ -369,6 +583,59 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
 
   Widget _buildPulseCards(bool isDesktop, AppStrings strings) {
     if (!_canViewReportsPulse) {
+      final auth = getIt<StaffAuthService>();
+      final isLocked = auth.isLocked || auth.activeSession == null;
+      final merchant = _merchant;
+      final branch = _branch;
+      if (isLocked && merchant != null && branch != null) {
+        final semantic = AppSemanticColors.of(context);
+        return AppCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    AppIcons.lock,
+                    size: 20,
+                    color: semantic.textSecondary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      strings.signInForPulse,
+                      style: TextStyle(color: semantic.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              FilledButton.icon(
+                key: const Key('home-sign-in-button'),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => BlocProvider.value(
+                    value: getIt<StaffAuthCubit>(),
+                    child: StaffSwitchDialog(
+                      merchantId: merchant.id,
+                      branchId: branch.id,
+                    ),
+                  ),
+                ),
+                icon: const Icon(AppIcons.login, size: 18),
+                label: Text(
+                  strings.signInButtonLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
       return Text(strings.signInForPulse);
     }
     final pulse = _pulse;
@@ -384,16 +651,19 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       required Money money,
       required IconData icon,
       required AppTone tone,
+      bool emphasized = false,
     }) {
       return StaggeredEntrance(
         index: index,
         child: KpiCard(
           label: label,
-          value: money.formatArabic(),
+          value: strings.formatMoney(money),
           numericValue: money.majorUnits,
-          valueFormatter: (t) => Money.fromMajor(t).formatArabic(),
+          valueFormatter: (t) =>
+              strings.formatMoney(Money.fromMajor(t, currency: money.currency)),
           icon: icon,
           accentTone: tone,
+          emphasized: emphasized,
         ),
       );
     }
@@ -405,13 +675,14 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         money: pulse['sales']!,
         icon: AppIcons.pointOfSale,
         tone: AppTone.success,
+        emphasized: true,
       ),
       moneyCard(
         index: 1,
         label: strings.todayCollections,
         money: pulse['collections']!,
         icon: AppIcons.wallet,
-        tone: AppTone.success,
+        tone: AppTone.info,
       ),
       moneyCard(
         index: 2,
@@ -431,14 +702,15 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns =
-            isDesktop && MediaQuery.textScalerOf(context).scale(1) <= 1.3
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        final columns = isDesktop && textScale <= 1.3
             ? 4
-            : (constraints.maxWidth >= 600 ? 2 : 1);
-        final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
+            : (constraints.maxWidth >= 340 && textScale <= 1.3 ? 2 : 1);
+        const gap = 12.0;
+        final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
         return Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: gap,
+          runSpacing: gap,
           children: cards
               .map((card) => SizedBox(width: width, child: card))
               .toList(),
@@ -474,7 +746,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     }
   }
 
-  Future<List<String>?> _loadAttention(
+  Future<_AttentionData?> _loadAttention(
     Merchant? merchant,
     Branch? branch,
   ) async {
@@ -493,110 +765,24 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
           debts.receivables0To30 +
           debts.receivables31To60 +
           debts.receivables60Plus;
-      return [
-        if (inventory.outOfStockCount > 0)
-          '${inventory.outOfStockCount} صنف نفد من المخزون',
-        if (inventory.lowStockCount > 0)
-          '${inventory.lowStockCount} صنف تحت حد الطلب',
-        if (overdue.isPositive) 'مستحقات متأخرة: ${overdue.formatArabic()}',
-      ];
+      return _AttentionData(
+        outOfStockCount: inventory.outOfStockCount,
+        lowStockCount: inventory.lowStockCount,
+        overdueAmount: overdue,
+      );
     } catch (_) {
       return null;
     }
   }
-  // ---------- The 5 core actions ----------
-
-  Widget _buildCoreActionButtons(
-    BuildContext context,
-    bool isDesktop,
-    AppStrings strings,
-  ) {
-    final auth = getIt<StaffAuthService>();
-    final authorizer = getIt<StaffAccessAuthorizer>();
-    final unlocked = !auth.isLocked && auth.activeSession != null;
-    bool allowed(AppCapability capability) =>
-        !unlocked || authorizer.canAccess(capability, branchId: _branch?.id);
-
-    final actions = [
-      _CoreActionTile(
-        index: 0,
-        title: strings.soldTitle,
-        subtitle: strings.soldSubtitle,
-        icon: AppIcons.pointOfSale,
-        tone: AppTone.success,
-        enabled: allowed(AppCapability.createSale),
-        onTap: () => context.push('/pos'),
-      ),
-      _CoreActionTile(
-        index: 1,
-        title: strings.boughtTitle,
-        subtitle: strings.boughtSubtitle,
-        icon: AppIcons.import,
-        tone: AppTone.info,
-        enabled: allowed(AppCapability.createPurchase),
-        onTap: () => context.push('/purchases/new'),
-      ),
-      _CoreActionTile(
-        index: 2,
-        title: strings.collectedTitle,
-        subtitle: strings.collectedSubtitle,
-        icon: AppIcons.moneyIn,
-        tone: AppTone.success,
-        enabled: allowed(AppCapability.recordReceipt),
-        onTap: () => context.push('/receipts/new'),
-      ),
-      _CoreActionTile(
-        index: 3,
-        title: strings.paidTitle,
-        subtitle: strings.paidSubtitle,
-        icon: AppIcons.moneyOut,
-        tone: AppTone.warning,
-        enabled: allowed(AppCapability.recordDisbursement),
-        onTap: () => context.push('/disbursements/new'),
-      ),
-      _CoreActionTile(
-        index: 4,
-        title: strings.spentTitle,
-        subtitle: strings.spentSubtitle,
-        icon: AppIcons.expenses,
-        tone: AppTone.danger,
-        enabled: allowed(AppCapability.createExpense),
-        onTap: () => context.push('/expenses/new'),
-      ),
-    ];
-
-    if (isDesktop && MediaQuery.textScalerOf(context).scale(1) <= 1.3) {
-      return Row(
-        children: actions
-            .map(
-              (a) => Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: a,
-                ),
-              ),
-            )
-            .toList(),
-      );
-    }
-    return Column(
-      children: actions
-          .map(
-            (a) => Padding(padding: const EdgeInsets.only(bottom: 8), child: a),
-          )
-          .toList(),
-    );
-  }
-
   // ---------- Operations catalog ----------
 
-  List<_NavEntry> _authorizedEntries(AppStrings strings) {
+  List<HomeNavEntry> _authorizedEntries(AppStrings strings) {
     final auth = getIt<StaffAuthService>();
     final authorizer = getIt<StaffAccessAuthorizer>();
     final unlocked = !auth.isLocked && auth.activeSession != null;
 
     final allEntries = [
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catProducts,
         sidebarLabel: strings.sideProducts,
         subtitle: strings.catProductsSub,
@@ -605,7 +791,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.products,
         tone: AppTone.success,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catInventory,
         sidebarLabel: strings.sideInventory,
         subtitle: strings.catInventorySub,
@@ -614,7 +800,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.inventory,
         tone: AppTone.info,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catParties,
         sidebarLabel: strings.sideParties,
         subtitle: strings.catPartiesSub,
@@ -623,7 +809,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.customers,
         tone: AppTone.warning,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catPurchases,
         sidebarLabel: strings.sidePurchases,
         subtitle: strings.catPurchasesSub,
@@ -632,7 +818,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.cheques,
         tone: AppTone.info,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catExpenses,
         sidebarLabel: strings.sideExpenses,
         subtitle: strings.catExpensesSub,
@@ -641,7 +827,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.expenses,
         tone: AppTone.danger,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catShifts,
         sidebarLabel: strings.sideShifts,
         subtitle: strings.catShiftsSub,
@@ -650,7 +836,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.shifts,
         tone: AppTone.neutral,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catReturns,
         sidebarLabel: strings.sideReturns,
         subtitle: strings.catReturnsSub,
@@ -659,7 +845,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.returns,
         tone: AppTone.danger,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catStaff,
         sidebarLabel: strings.sideStaff,
         subtitle: strings.catStaffSub,
@@ -668,7 +854,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.staff,
         tone: AppTone.neutral,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catReports,
         sidebarLabel: strings.sideReports,
         subtitle: strings.catReportsSub,
@@ -677,7 +863,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.reports,
         tone: AppTone.info,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catBackup,
         sidebarLabel: strings.sideBackup,
         subtitle: strings.catBackupSub,
@@ -686,7 +872,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         icon: AppIcons.backup,
         tone: AppTone.success,
       ),
-      _NavEntry(
+      HomeNavEntry(
         title: strings.catSettings,
         sidebarLabel: strings.sideSettings,
         subtitle: strings.catSettingsSub,
@@ -703,6 +889,46 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
         : allEntries;
   }
 
+  Widget _buildCollapsibleDesktopSidebar(
+    BuildContext context,
+    AppStrings strings, {
+    required bool compact,
+  }) {
+    final semantic = AppSemanticColors.of(context);
+    final disableAnimations = MediaQuery.of(context).disableAnimations;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(
+        begin: _isSidebarVisible ? 1.0 : 0.0,
+        end: _isSidebarVisible ? 1.0 : 0.0,
+      ),
+      duration: disableAnimations ? Duration.zero : AppDurations.base,
+      curve: AppCurves.move,
+      child: SizedBox(
+        height: double.infinity,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildDesktopSidebar(context, strings, compact: compact),
+            VerticalDivider(width: 1, color: semantic.gridDivider),
+          ],
+        ),
+      ),
+      builder: (context, value, child) {
+        if (value == 0.0 && !_isSidebarVisible) {
+          return const SizedBox.shrink();
+        }
+        return ClipRect(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            widthFactor: value,
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildDesktopSidebar(
     BuildContext context,
     AppStrings strings, {
@@ -715,54 +941,156 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     bool allowed(AppCapability c) =>
         !unlocked || authorizer.canAccess(c, branchId: _branch?.id);
 
-    final items = [
+    final authorized = _authorizedEntries(strings);
+    final dailyItems = [
       (icon: AppIcons.home, label: strings.navHome, route: '/home', active: true),
       if (allowed(AppCapability.createSale))
         (icon: AppIcons.pointOfSale, label: strings.catPos, route: '/pos', active: false),
       if (allowed(AppCapability.viewSales))
         (icon: AppIcons.sales, label: strings.catSales, route: '/sales', active: false),
-      for (final entry in _authorizedEntries(strings))
-        (icon: entry.icon, label: entry.sidebarLabel, route: entry.route, active: false),
     ];
+
+    const managementRoutes = HomeOperationsDirectory.managementRoutes;
+    final operationItems = [
+      for (final entry in authorized)
+        if (!managementRoutes.contains(entry.route))
+          (icon: entry.icon, label: entry.sidebarLabel, route: entry.route, active: false),
+    ];
+    final managementItems = [
+      for (final entry in authorized)
+        if (managementRoutes.contains(entry.route))
+          (icon: entry.icon, label: entry.sidebarLabel, route: entry.route, active: false),
+    ];
+
+    Widget buildNavItem(({IconData icon, String label, String route, bool active}) item) {
+      if (compact) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 10),
+          child: Tooltip(
+            message: item.label,
+            child: Material(
+              color: item.active ? semantic.successContainer : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: item.active ? null : () => context.push(item.route),
+                child: SizedBox(
+                  height: 44,
+                  child: Center(
+                    child: Icon(
+                      item.icon,
+                      size: 20,
+                      color: item.active ? semantic.success : semantic.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: Material(
+          color: item.active ? semantic.successContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: item.active ? null : () => context.push(item.route),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                children: [
+                  Icon(
+                    item.icon,
+                    size: 19,
+                    color: item.active
+                        ? semantic.success
+                        : semantic.textSecondary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight:
+                            item.active ? FontWeight.w700 : FontWeight.w500,
+                        color: item.active
+                            ? semantic.successOnContainer
+                            : semantic.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget groupHeader(String label) => Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: semantic.textSecondary,
+            ),
+          ),
+        );
+
+    final dailyLabel = strings.isEnglish ? 'Daily' : 'يومي';
+    final operationsLabel = strings.isEnglish ? 'Operations' : 'العمليات';
+    final managementLabel = strings.isEnglish ? 'Management' : 'الإدارة';
 
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.25,
       child: Material(
         key: const Key('desktop-sidebar'),
-        color: semantic.cardBackground,
+        color: semantic.surfaceSubtle,
         child: SizedBox(
-          width: compact ? 64 : 216,
+          width: compact ? 72 : 236,
           child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             children: [
-              for (final item in items)
-                compact
-                    ? IconButton(
-                        tooltip: item.label,
-                        icon: Icon(
-                          item.icon,
-                          color: item.active
-                              ? Theme.of(context).colorScheme.secondary
-                              : semantic.textSecondary,
-                        ),
-                        onPressed: item.active
-                            ? null
-                            : () => context.push(item.route),
-                      )
-                    : ListTile(
-                        dense: true,
-                        selected: item.active,
-                        leading: Icon(item.icon, size: 20),
-                        title: Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        onTap: item.active
-                            ? null
-                            : () => context.push(item.route),
-                      ),
+              if (dailyItems.isNotEmpty) ...[
+                if (!compact) groupHeader(dailyLabel),
+                for (final item in dailyItems) buildNavItem(item),
+              ],
+              if (operationItems.isNotEmpty) ...[
+                if (!compact)
+                  groupHeader(operationsLabel)
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Divider(color: semantic.gridDivider),
+                  ),
+                for (final item in operationItems) buildNavItem(item),
+              ],
+              if (managementItems.isNotEmpty) ...[
+                if (!compact)
+                  groupHeader(managementLabel)
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Divider(color: semantic.gridDivider),
+                  ),
+                for (final item in managementItems) buildNavItem(item),
+              ],
             ],
           ),
         ),
@@ -787,7 +1115,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       required VoidCallback? onTap,
     }) {
       final color = active
-          ? Theme.of(context).colorScheme.secondary
+          ? semantic.success
           : (onTap == null ? semantic.textFaint : semantic.textSecondary);
       return Expanded(
         child: InkWell(
@@ -797,13 +1125,32 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, color: color, size: 20),
-                const SizedBox(height: 2),
+                AnimatedContainer(
+                  duration: MediaQuery.of(context).disableAnimations
+                      ? Duration.zero
+                      : AppDurations.fast,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? semantic.successContainer
+                        : Colors.transparent,
+                    borderRadius: AppRadius.pill,
+                  ),
+                  child: Icon(icon, color: color, size: 20),
+                ),
+                const SizedBox(height: 3),
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: color, fontWeight: active ? FontWeight.w700 : FontWeight.w500),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: active ? semantic.textPrimary : color,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  ),
                 ),
               ],
             ),
@@ -814,13 +1161,15 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
 
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
-      child: Material(
+      child: DecoratedBox(
         key: const Key('mobile-bottom-nav'),
-        color: semantic.cardBackground,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: semantic.cardBorder)),
-          ),
+        decoration: BoxDecoration(
+          color: semantic.cardBackground,
+          border: Border(top: BorderSide(color: semantic.gridDivider)),
+          boxShadow: AppShadows.subtle(Theme.of(context).brightness),
+        ),
+        child: Material(
+          color: Colors.transparent,
           child: SafeArea(
             top: false,
             child: Row(
@@ -864,11 +1213,11 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     bool allowed(AppCapability c) =>
         !unlocked || authorizer.canAccess(c, branchId: _branch?.id);
     final actions = [
-      (title: strings.soldTitle, sub: strings.soldSubtitle, icon: AppIcons.pointOfSale, route: '/pos', cap: AppCapability.createSale),
-      (title: strings.boughtTitle, sub: strings.boughtSubtitle, icon: AppIcons.import, route: '/purchases/new', cap: AppCapability.createPurchase),
-      (title: strings.collectedTitle, sub: strings.collectedSubtitle, icon: AppIcons.moneyIn, route: '/receipts/new', cap: AppCapability.recordReceipt),
-      (title: strings.paidTitle, sub: strings.paidSubtitle, icon: AppIcons.moneyOut, route: '/disbursements/new', cap: AppCapability.recordDisbursement),
-      (title: strings.spentTitle, sub: strings.spentSubtitle, icon: AppIcons.expenses, route: '/expenses/new', cap: AppCapability.createExpense),
+      (title: strings.soldTitle, sub: strings.soldSubtitle, icon: AppIcons.pointOfSale, tone: AppTone.success, route: '/pos', cap: AppCapability.createSale),
+      (title: strings.boughtTitle, sub: strings.boughtSubtitle, icon: AppIcons.import, tone: AppTone.info, route: '/purchases/new', cap: AppCapability.createPurchase),
+      (title: strings.collectedTitle, sub: strings.collectedSubtitle, icon: AppIcons.moneyIn, tone: AppTone.success, route: '/receipts/new', cap: AppCapability.recordReceipt),
+      (title: strings.paidTitle, sub: strings.paidSubtitle, icon: AppIcons.moneyOut, tone: AppTone.warning, route: '/disbursements/new', cap: AppCapability.recordDisbursement),
+      (title: strings.spentTitle, sub: strings.spentSubtitle, icon: AppIcons.expenses, tone: AppTone.danger, route: '/expenses/new', cap: AppCapability.createExpense),
     ].where((a) => allowed(a.cap)).toList();
 
     showModalBottomSheet<void>(
@@ -876,18 +1225,24 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       builder: (sheetCtx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
           children: [
             Text(
               strings.quickActionsTitle,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: AppSpacing.sm),
             for (final a in actions)
-              ListTile(
-                leading: Icon(a.icon),
-                title: Text(a.title),
-                subtitle: Text(a.sub),
+              _SheetMenuTile(
+                icon: a.icon,
+                tone: a.tone,
+                title: a.title,
+                subtitle: a.sub,
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   context.push(a.route);
@@ -906,26 +1261,41 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       builder: (sheetCtx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
           children: [
+            Text(
+              strings.navMore,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             for (final entry in entries)
-              ListTile(
-                leading: Icon(entry.icon),
-                title: Text(entry.title),
+              _SheetMenuTile(
+                icon: entry.icon,
+                tone: entry.tone,
+                title: entry.title,
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   context.push(entry.route);
                 },
               ),
-            if (getIt.isRegistered<LocaleCubit>())
-              ListTile(
-                leading: const Icon(Icons.language),
-                title: Text(strings.switchLanguageMenu),
+            if (getIt.isRegistered<LocaleCubit>()) ...[
+              const SizedBox(height: AppSpacing.xs),
+              const Divider(),
+              const SizedBox(height: AppSpacing.xs),
+              _SheetMenuTile(
+                icon: Icons.language,
+                title: strings.switchLanguageMenu,
                 onTap: () {
                   getIt<LocaleCubit>().toggle();
                   Navigator.pop(sheetCtx);
                 },
               ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             AppModeSwitcher(
               isOwnerMode: false,
@@ -939,256 +1309,202 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       ),
     );
   }
-
-  Widget _buildCatalogAndInventoryCards(
-    BuildContext context,
-    AppStrings strings,
-  ) {
-    final entries = _authorizedEntries(strings);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth >= 900
-            ? 3
-            : (constraints.maxWidth >= 600 ? 2 : 1);
-        final itemWidth = crossAxisCount == 1
-            ? constraints.maxWidth
-            : (constraints.maxWidth - (crossAxisCount - 1) * 10) /
-                  crossAxisCount;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (var i = 0; i < entries.length; i++)
-              SizedBox(
-                width: itemWidth,
-                child: StaggeredEntrance(
-                  index: i,
-                  child: _NavCard(entry: entries[i]),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
 }
 
-class _NavEntry {
-  final String title;
-  final String sidebarLabel;
-  final String subtitle;
-  final String route;
-  final AppCapability capability;
+class _SheetMenuTile extends StatelessWidget {
   final IconData icon;
-  final AppTone tone;
-
-  const _NavEntry({
-    required this.title,
-    required this.sidebarLabel,
-    required this.subtitle,
-    required this.route,
-    required this.capability,
-    required this.icon,
-    required this.tone,
-  });
-}
-
-/// Card in the operations grid: tinted icon tile + title + hint + chevron.
-class _NavCard extends StatelessWidget {
-  final _NavEntry entry;
-
-  const _NavCard({required this.entry});
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = AppSemanticColors.of(context);
-    final (accent, container) = entry.tone.resolveColors(context);
-
-    return AppCard(
-      onTap: () => context.push(entry.route),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: container,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Icon(entry.icon, color: accent, size: 24),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  entry.title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: semantic.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  entry.subtitle,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: semantic.textSecondary,
-                    height: 1.5,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Icon(AppIcons.chevronForward, size: 16, color: semantic.textFaint),
-        ],
-      ),
-    );
-  }
-}
-
-/// One of the five core money actions; visually stronger than nav cards.
-class _CoreActionTile extends StatelessWidget {
-  final int index;
   final String title;
-  final String subtitle;
-  final IconData icon;
+  final String? subtitle;
   final AppTone tone;
-  final bool enabled;
   final VoidCallback onTap;
 
-  const _CoreActionTile({
-    required this.index,
-    required this.title,
-    required this.subtitle,
+  const _SheetMenuTile({
     required this.icon,
-    required this.tone,
-    this.enabled = true,
+    required this.title,
+    this.subtitle,
+    this.tone = AppTone.neutral,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final semantic = AppSemanticColors.of(context);
     final (accent, container) = tone.resolveColors(context);
-
-    return StaggeredEntrance(
-      index: index,
-      child: Opacity(
-        opacity: enabled ? 1 : 0.45,
-        child: AppCard(
-          onTap: enabled ? onTap : null,
-          borderColor: enabled
-              ? accent.withValues(alpha: 0.35)
-              : semantic.cardBorder,
-          child: Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: container,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(icon, color: accent, size: 23),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: accent,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: semantic.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                enabled ? AppIcons.chevronForward : Icons.lock_outline,
-                size: 15,
-                color: semantic.textFaint,
-              ),
-            ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: ListTile(
+        leading: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: container,
+            shape: BoxShape.circle,
           ),
+          child: Icon(icon, size: 18, color: accent),
         ),
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+        subtitle: subtitle != null
+            ? Text(subtitle!, style: const TextStyle(fontSize: 12))
+            : null,
+        trailing: Icon(AppIcons.chevronForward, size: 15, color: AppSemanticColors.of(context).textFaint),
+        onTap: onTap,
       ),
     );
   }
 }
 
-/// Decision-inbox placeholder strip; amber tone adapts to dark mode.
+class _AttentionData {
+  final int outOfStockCount;
+  final int lowStockCount;
+  final Money overdueAmount;
+
+  const _AttentionData({
+    required this.outOfStockCount,
+    required this.lowStockCount,
+    required this.overdueAmount,
+  });
+
+  List<String> formatSignals(AppStrings strings) => [
+    if (outOfStockCount > 0)
+      strings.tr(
+        '$outOfStockCount صنف نفد من المخزون',
+        '$outOfStockCount out of stock',
+      ),
+    if (lowStockCount > 0)
+      strings.tr(
+        '$lowStockCount صنف تحت حد الطلب',
+        '$lowStockCount low stock',
+      ),
+    if (overdueAmount.isPositive)
+      strings.tr(
+        'مستحقات متأخرة: ${strings.formatMoney(overdueAmount)}',
+        'Overdue receivables: ${strings.formatMoney(overdueAmount)}',
+      ),
+  ];
+}
+
+/// Decision-inbox summary strip: amber highlight when exceptions exist,
+/// calm soft emerald-neutral treatment when everything is clear.
 class _AttentionCard extends StatelessWidget {
-  final List<String>? signals;
+  final _AttentionData? signals;
   final bool restricted;
+  final bool isLoading;
+  final VoidCallback? onRetry;
   final AppStrings strings;
   const _AttentionCard({
     required this.signals,
     required this.strings,
     this.restricted = false,
+    this.isLoading = false,
+    this.onRetry,
   });
 
   @override
   Widget build(BuildContext context) {
-    final (accent, container) = AppTone.warning.resolveColors(context);
     final semantic = AppSemanticColors.of(context);
+    final formattedSignals = signals?.formatSignals(strings);
+    final pendingLoad = !restricted && isLoading && formattedSignals == null;
+    final loadFailed = !restricted && !isLoading && formattedSignals == null;
+    final isClear =
+        !restricted && formattedSignals != null && formattedSignals.isEmpty;
+    final tone = pendingLoad
+        ? AppTone.neutral
+        : (isClear ? AppTone.success : AppTone.warning);
+    final (accent, container) = tone.resolveColors(context);
 
     return AppCard(
-      background: container,
-      borderColor: container,
-      child: Row(
-        children: [
-          Icon(AppIcons.info, color: accent, size: 26),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  strings.decisionInboxTitle,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: semantic.textPrimary,
-                  ),
+      padding: EdgeInsets.zero,
+      borderColor: accent.withValues(alpha: 0.22),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: const BorderRadiusDirectional.horizontal(
+                  start: Radius.circular(AppRadius.lg),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  restricted
-                      ? strings.attentionRestricted
-                      : signals == null
-                      ? strings.attentionLoadFailed
-                      : signals!.isEmpty
-                      ? strings.attentionEmpty
-                      : signals!.join(' • '),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: semantic.textSecondary,
-                    height: 1.6,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: container,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      child: pendingLoad
+                          ? Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: accent,
+                              ),
+                            )
+                          : Icon(
+                              isClear ? AppIcons.success : AppIcons.info,
+                              color: accent,
+                              size: 20,
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            strings.decisionInboxTitle,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
+                              color: semantic.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            restricted
+                                ? strings.attentionRestricted
+                                : pendingLoad
+                                ? strings.tr(
+                                    'جاري تحميل تنبيهات المخزون والمستحقات...',
+                                    'Loading stock and receivable alerts...',
+                                  )
+                                : (loadFailed || formattedSignals == null)
+                                ? strings.attentionLoadFailed
+                                : formattedSignals.isEmpty
+                                ? strings.attentionEmpty
+                                : formattedSignals.join(' • '),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: semantic.textSecondary,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (loadFailed && onRetry != null)
+                      TextButton.icon(
+                        onPressed: onRetry,
+                        icon: const Icon(AppIcons.refresh, size: 16),
+                        label: Text(strings.tr('إعادة', 'Retry')),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,16 +1,23 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../core/config/activation_mode.dart';
 import '../core/database/app_database.dart';
+import '../core/database/migrations/database_migration_exception.dart';
+import '../core/design/app_icons.dart';
 import '../core/di/injection.dart';
 import '../features/activation/domain/repositories/activation_repository.dart';
+import '../features/activation/data/repositories/activation_repository_impl.dart';
+import '../features/activation/presentation/screens/subscription_restricted_screen.dart';
 import '../features/activation/presentation/screens/activation_screen.dart';
 import '../features/products/presentation/screens/products_list_screen.dart';
 import '../features/products/presentation/screens/product_form_screen.dart';
 import '../features/inventory/presentation/screens/inventory_screen.dart';
 import '../features/parties/domain/models/party_transaction.dart';
 import '../features/parties/presentation/screens/parties_list_screen.dart';
+import '../features/parties/presentation/screens/cheques_screen.dart';
 import '../features/parties/presentation/screens/customer_form_screen.dart';
 import '../features/parties/presentation/screens/supplier_form_screen.dart';
 import '../features/parties/presentation/screens/party_detail_screen.dart';
@@ -31,8 +38,11 @@ import '../features/returns/presentation/screens/exchange_screen.dart';
 import '../features/auth/presentation/screens/staff_management_screen.dart';
 import '../features/auth/presentation/screens/policy_settings_screen.dart';
 import '../features/auth/presentation/screens/approval_audit_screen.dart';
+import '../features/auth/presentation/cubit/approval_audit_cubit.dart';
+import '../features/auth/presentation/cubit/policy_settings_cubit.dart';
 import '../features/auth/presentation/cubit/staff_auth_cubit.dart';
 import '../features/auth/presentation/cubit/staff_auth_state.dart';
+import '../features/auth/presentation/cubit/staff_management_cubit.dart';
 import '../features/auth/presentation/dialogs/staff_switch_dialog.dart';
 import '../features/auth/domain/services/staff_auth_service.dart';
 import '../features/auth/domain/services/staff_access_authorizer.dart';
@@ -42,8 +52,43 @@ import '../features/reports/presentation/screens/reports_dashboard_screen.dart';
 import '../features/backup/presentation/screens/backup_recovery_screen.dart';
 import '../features/settings/presentation/screens/merchant_settings_screen.dart';
 import '../features/owner/presentation/widgets/owner_shell_screen.dart';
+import 'app_strings.dart';
 import 'screens/merchant_home_screen.dart';
 import 'screens/splash_screen.dart';
+
+final RouteObserver<ModalRoute<void>> appRouteObserver =
+    RouteObserver<ModalRoute<void>>();
+
+Future<String?> _redirectProduction(GoRouterState state) async {
+  final location = state.uri.path;
+  if (!getIt.isRegistered<ActivationRepository>()) {
+    return location == '/activation' ? null : '/activation';
+  }
+  bool authorized;
+  try {
+    authorized = await getIt<ActivationRepository>().isSessionAuthorized();
+  } on DatabaseMigrationException {
+    return location == '/' ? null : '/';
+  } catch (_) {
+    authorized = false;
+  }
+  if (!authorized) {
+    final repository = getIt<ActivationRepository>();
+    var restricted = false;
+    try {
+      restricted = repository is SubscriptionRestrictionRepository &&
+          await (repository as SubscriptionRestrictionRepository).isSubscriptionRestricted();
+    } catch (_) {
+      restricted = false;
+    }
+    final destination = restricted ? '/subscription-restricted' : '/activation';
+    return location == destination ? null : destination;
+  }
+  if (location == '/activation' || location == '/subscription-restricted') {
+    return '/home';
+  }
+  return null;
+}
 
 GoRouter createAppRouter({
   String initialLocation = '/',
@@ -51,10 +96,15 @@ GoRouter createAppRouter({
 }) {
   return GoRouter(
     initialLocation: initialLocation,
+    observers: [appRouteObserver],
+    refreshListenable: getIt.isRegistered<ActivationRepository>()
+        ? getIt<ActivationRepository>().statusChanges
+        : null,
     redirect: (context, state) {
-      if (buildActivationMode.allowsDemo && activationMode.allowsDemo) return null;
-      final location = state.uri.path;
-      return location == '/activation' ? null : '/activation';
+      if (buildActivationMode.allowsDemo && activationMode.allowsDemo) {
+        return null;
+      }
+      return _redirectProduction(state);
     },
     routes: [
       GoRoute(
@@ -66,6 +116,10 @@ GoRouter createAppRouter({
         builder: (context, state) => ActivationScreen(mode: activationMode),
       ),
       GoRoute(
+        path: '/subscription-restricted',
+        builder: (context, state) => const SubscriptionRestrictedScreen(),
+      ),
+      GoRoute(
         path: '/home',
         builder: (context, state) => const MerchantHomeScreen(),
       ),
@@ -73,7 +127,8 @@ GoRouter createAppRouter({
         path: '/products',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewProducts,
-          prompt: 'سجّل الدخول لعرض الأصناف',
+          promptAr: 'سجّل الدخول لعرض الأصناف',
+          promptEn: 'Sign in to view products',
           builder: (_) => const ProductsListScreen(),
         ),
       ),
@@ -81,7 +136,8 @@ GoRouter createAppRouter({
         path: '/products/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.manageProducts,
-          prompt: 'سجّل الدخول بحساب مخوّل لإدارة الأصناف',
+          promptAr: 'سجّل الدخول بحساب مخوّل لإدارة الأصناف',
+          promptEn: 'Sign in with an authorized account to manage products',
           builder: (_) => const ProductFormScreen(),
         ),
       ),
@@ -89,7 +145,8 @@ GoRouter createAppRouter({
         path: '/inventory',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewInventory,
-          prompt: 'سجّل الدخول لعرض المخزون',
+          promptAr: 'سجّل الدخول لعرض المخزون',
+          promptEn: 'Sign in to view inventory',
           builder: (_) => const InventoryScreen(),
         ),
       ),
@@ -97,7 +154,8 @@ GoRouter createAppRouter({
         path: '/parties',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewParties,
-          prompt: 'سجّل الدخول لعرض العملاء والموردين',
+          promptAr: 'سجّل الدخول لعرض العملاء والموردين',
+          promptEn: 'Sign in to view customers and suppliers',
           builder: (_) => const PartiesListScreen(),
         ),
       ),
@@ -105,7 +163,8 @@ GoRouter createAppRouter({
         path: '/parties/customers/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.manageParties,
-          prompt: 'سجّل الدخول بحساب مخوّل لإدارة العملاء',
+          promptAr: 'سجّل الدخول بحساب مخوّل لإدارة العملاء',
+          promptEn: 'Sign in with an authorized account to manage customers',
           builder: (_) => const CustomerFormScreen(),
         ),
       ),
@@ -113,8 +172,31 @@ GoRouter createAppRouter({
         path: '/parties/suppliers/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.manageParties,
-          prompt: 'سجّل الدخول بحساب مخوّل لإدارة الموردين',
+          promptAr: 'سجّل الدخول بحساب مخوّل لإدارة الموردين',
+          promptEn: 'Sign in with an authorized account to manage suppliers',
           builder: (_) => const SupplierFormScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/parties/customers/:id',
+        redirect: (context, state) =>
+            '/parties/details/customer/${state.pathParameters['id'] ?? ''}',
+      ),
+      GoRoute(
+        path: '/parties/suppliers/:id',
+        redirect: (context, state) =>
+            '/parties/details/supplier/${state.pathParameters['id'] ?? ''}',
+      ),
+      GoRoute(
+        path: '/cheques',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.viewParties,
+          promptAr: 'سجّل الدخول لعرض وإدارة الشيكات',
+          promptEn: 'Sign in to view and manage cheques',
+          builder: (session) => ChequesScreen(
+            merchantId: session.merchantId,
+            branchId: session.branchId,
+          ),
         ),
       ),
       GoRoute(
@@ -124,7 +206,8 @@ GoRouter createAppRouter({
           final partyId = state.pathParameters['id'] ?? '';
           return _StaffAccessScreen(
             capability: AppCapability.viewParties,
-            prompt: 'سجّل الدخول لعرض تفاصيل الحساب',
+            promptAr: 'سجّل الدخول لعرض تفاصيل الحساب',
+            promptEn: 'Sign in to view account details',
             builder: (_) => PartyDetailScreen(
               partyId: partyId,
               partyType: typeStr == 'supplier' ? PartyType.supplier : PartyType.customer,
@@ -136,7 +219,8 @@ GoRouter createAppRouter({
         path: '/pos',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.createSale,
-          prompt: 'سجّل الدخول لفتح نقطة البيع',
+          promptAr: 'سجّل الدخول لفتح نقطة البيع',
+          promptEn: 'Sign in to open Point of Sale',
           builder: (_) => const PosScreen(),
         ),
       ),
@@ -144,7 +228,8 @@ GoRouter createAppRouter({
         path: '/sales',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewSales,
-          prompt: 'سجّل الدخول لعرض المبيعات',
+          promptAr: 'سجّل الدخول لعرض المبيعات',
+          promptEn: 'Sign in to view sales',
           builder: (_) => const SalesListScreen(),
         ),
       ),
@@ -152,7 +237,8 @@ GoRouter createAppRouter({
         path: '/sales/:id',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewSales,
-          prompt: 'سجّل الدخول لعرض تفاصيل الفاتورة',
+          promptAr: 'سجّل الدخول لعرض تفاصيل الفاتورة',
+          promptEn: 'Sign in to view invoice details',
           builder: (_) => SaleDetailScreen(
             saleId: state.pathParameters['id'] ?? '',
           ),
@@ -162,7 +248,8 @@ GoRouter createAppRouter({
         path: '/purchases',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewPurchases,
-          prompt: 'سجّل الدخول لعرض المشتريات',
+          promptAr: 'سجّل الدخول لعرض المشتريات',
+          promptEn: 'Sign in to view purchases',
           builder: (_) => const PurchasesListScreen(),
         ),
       ),
@@ -170,7 +257,8 @@ GoRouter createAppRouter({
         path: '/purchases/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.createPurchase,
-          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل المشتريات',
+          promptAr: 'سجّل الدخول بحساب مخوّل لتسجيل المشتريات',
+          promptEn: 'Sign in with an authorized account to record purchases',
           builder: (_) => const PurchaseFormScreen(),
         ),
       ),
@@ -178,7 +266,8 @@ GoRouter createAppRouter({
         path: '/purchases/:id',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewPurchases,
-          prompt: 'سجّل الدخول لعرض تفاصيل فاتورة الشراء',
+          promptAr: 'سجّل الدخول لعرض تفاصيل فاتورة الشراء',
+          promptEn: 'Sign in to view purchase invoice details',
           builder: (_) => PurchaseDetailScreen(
             purchaseId: state.pathParameters['id'] ?? '',
           ),
@@ -188,7 +277,8 @@ GoRouter createAppRouter({
         path: '/receipts/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.recordReceipt,
-          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل سند قبض',
+          promptAr: 'سجّل الدخول بحساب مخوّل لتسجيل سند قبض',
+          promptEn: 'Sign in with an authorized account to record a receipt voucher',
           builder: (_) => ReceiptVoucherScreen(
             initialCustomerId: state.uri.queryParameters['customerId'],
           ),
@@ -198,7 +288,8 @@ GoRouter createAppRouter({
         path: '/disbursements/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.recordDisbursement,
-          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل سند صرف',
+          promptAr: 'سجّل الدخول بحساب مخوّل لتسجيل سند صرف',
+          promptEn: 'Sign in with an authorized account to record a payment voucher',
           builder: (_) => DisbursementVoucherScreen(
             initialSupplierId: state.uri.queryParameters['supplierId'],
           ),
@@ -208,7 +299,8 @@ GoRouter createAppRouter({
         path: '/expenses',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewExpenses,
-          prompt: 'سجّل الدخول لعرض المصروفات',
+          promptAr: 'سجّل الدخول لعرض المصروفات',
+          promptEn: 'Sign in to view expenses',
           builder: (session) {
             final authorizer = getIt<StaffAccessAuthorizer>();
             return ExpensesListScreen(
@@ -226,7 +318,8 @@ GoRouter createAppRouter({
         path: '/expenses/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.createExpense,
-          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل المصروفات',
+          promptAr: 'سجّل الدخول بحساب مخوّل لتسجيل المصروفات',
+          promptEn: 'Sign in with an authorized account to record expenses',
           builder: (_) => const ExpenseFormScreen(),
         ),
       ),
@@ -234,7 +327,8 @@ GoRouter createAppRouter({
         path: '/shifts',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.manageShifts,
-          prompt: 'سجّل الدخول لإدارة الوردية',
+          promptAr: 'سجّل الدخول لإدارة الوردية',
+          promptEn: 'Sign in to manage shifts',
           builder: (_) => const CashShiftScreen(),
         ),
       ),
@@ -242,7 +336,8 @@ GoRouter createAppRouter({
         path: '/returns',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewReturns,
-          prompt: 'سجّل الدخول لعرض المرتجعات',
+          promptAr: 'سجّل الدخول لعرض المرتجعات',
+          promptEn: 'Sign in to view returns',
           builder: (_) => const ReturnsListScreen(),
         ),
       ),
@@ -250,7 +345,8 @@ GoRouter createAppRouter({
         path: '/returns/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.createReturn,
-          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل المرتجعات',
+          promptAr: 'سجّل الدخول بحساب مخوّل لتسجيل المرتجعات',
+          promptEn: 'Sign in with an authorized account to record returns',
           builder: (_) => ReturnFormScreen(
             saleId: state.uri.queryParameters['saleId'],
             purchaseId: state.uri.queryParameters['purchaseId'],
@@ -261,7 +357,8 @@ GoRouter createAppRouter({
         path: '/exchanges/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.createExchange,
-          prompt: 'سجّل الدخول بحساب مخوّل لتسجيل الاستبدال',
+          promptAr: 'سجّل الدخول بحساب مخوّل لتسجيل الاستبدال',
+          promptEn: 'Sign in with an authorized account to record exchanges',
           builder: (_) => ExchangeScreen(saleId: state.uri.queryParameters['saleId']),
         ),
       ),
@@ -269,9 +366,18 @@ GoRouter createAppRouter({
         path: '/staff',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.manageStaff,
-          prompt: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
-          builder: (session) => StaffManagementScreen(
-            merchantId: session.merchantId, branchId: session.branchId,
+          promptAr: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
+          promptEn: 'Sign in with the owner account to open this page',
+          builder: (session) => BlocProvider<StaffManagementCubit>(
+            create: (_) => getIt<StaffManagementCubit>()
+              ..loadStaff(
+                merchantId: session.merchantId,
+                branchId: session.branchId,
+              ),
+            child: StaffManagementScreen(
+              merchantId: session.merchantId,
+              branchId: session.branchId,
+            ),
           ),
         ),
       ),
@@ -279,17 +385,30 @@ GoRouter createAppRouter({
         path: '/staff/policies',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.managePolicies,
-          prompt: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
-          builder: (session) => PolicySettingsScreen(merchantId: session.merchantId),
+          promptAr: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
+          promptEn: 'Sign in with the owner account to open this page',
+          builder: (session) => BlocProvider<PolicySettingsCubit>(
+            create: (_) => getIt<PolicySettingsCubit>(),
+            child: PolicySettingsScreen(merchantId: session.merchantId),
+          ),
         ),
       ),
       GoRoute(
         path: '/staff/audit',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewAuditLogs,
-          prompt: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
-          builder: (session) => ApprovalAuditScreen(
-            merchantId: session.merchantId, branchId: session.branchId,
+          promptAr: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
+          promptEn: 'Sign in with the owner account to open this page',
+          builder: (session) => BlocProvider<ApprovalAuditCubit>(
+            create: (_) => getIt<ApprovalAuditCubit>()
+              ..loadLogs(
+                merchantId: session.merchantId,
+                branchId: session.branchId,
+              ),
+            child: ApprovalAuditScreen(
+              merchantId: session.merchantId,
+              branchId: session.branchId,
+            ),
           ),
         ),
       ),
@@ -297,7 +416,8 @@ GoRouter createAppRouter({
         path: '/reports',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewReports,
-          prompt: 'سجّل الدخول بحساب مخوّل لعرض التقارير',
+          promptAr: 'سجّل الدخول بحساب مخوّل لعرض التقارير',
+          promptEn: 'Sign in with an authorized account to view reports',
           builder: (_) => const ReportsDashboardScreen(),
         ),
       ),
@@ -305,7 +425,8 @@ GoRouter createAppRouter({
         path: '/backup',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.manageBackupRestore,
-          prompt: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
+          promptAr: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
+          promptEn: 'Sign in with the owner account to open this page',
           builder: (_) => const BackupRecoveryScreen(),
         ),
       ),
@@ -313,7 +434,8 @@ GoRouter createAppRouter({
         path: '/settings',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.manageSettings,
-          prompt: 'سجّل الدخول بحساب المالك لتعديل إعدادات النشاط',
+          promptAr: 'سجّل الدخول بحساب المالك لتعديل إعدادات النشاط',
+          promptEn: 'Sign in with the owner account to edit business settings',
           builder: (_) => const MerchantSettingsScreen(),
         ),
       ),
@@ -337,7 +459,8 @@ GoRouter appRouter = createAppRouter();
 
 Widget _ownerAccess(Widget Function(StaffSession) builder) => _StaffAccessScreen(
   capability: AppCapability.viewOwnerControl,
-  prompt: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
+  promptAr: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
+  promptEn: 'Sign in with the owner account to open this page',
   builder: builder,
 );
 
@@ -351,12 +474,14 @@ Widget _ownerShell(StaffSession session, int tab) => OwnerShellScreen(
 class _StaffAccessScreen extends StatefulWidget {
   const _StaffAccessScreen({
     required this.capability,
-    required this.prompt,
+    required this.promptAr,
+    required this.promptEn,
     required this.builder,
   });
 
   final AppCapability capability;
-  final String prompt;
+  final String promptAr;
+  final String promptEn;
   final Widget Function(StaffSession) builder;
 
   @override
@@ -393,7 +518,8 @@ class _StaffAccessScreenState extends State<_StaffAccessScreen> {
               key: ValueKey('${auth.activeUser?.id}:${state.isLocked}:${widget.capability.name}'),
               cubit: cubit,
               device: device,
-              prompt: widget.prompt,
+              promptAr: widget.promptAr,
+              promptEn: widget.promptEn,
               isLocked: state.isLocked,
             );
           },
@@ -403,20 +529,20 @@ class _StaffAccessScreenState extends State<_StaffAccessScreen> {
   }
 }
 
-const _revokedSessionMessage = StaffAccessAuthorizer.revokedStaffMessage;
-
 class _LockedOrLogin extends StatefulWidget {
   const _LockedOrLogin({
     super.key,
     required this.cubit,
     required this.device,
-    required this.prompt,
+    required this.promptAr,
+    required this.promptEn,
     required this.isLocked,
   });
 
   final StaffAuthCubit cubit;
   final Device? device;
-  final String prompt;
+  final String promptAr;
+  final String promptEn;
   final bool isLocked;
 
   @override
@@ -456,8 +582,32 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
     );
   }
 
+  AppBar _buildAppBar(BuildContext context, String title) {
+    final canPop = Navigator.of(context).canPop();
+    return AppBar(
+      title: Text(title),
+      leading: canPop
+          ? null
+          : BackButton(
+              key: const Key('locked-return-home-back'),
+              onPressed: () => context.go('/home'),
+            ),
+    );
+  }
+
+  Widget _returnHomeButton(BuildContext context) {
+    return OutlinedButton.icon(
+      key: const Key('locked-return-home-button'),
+      onPressed: () => context.go('/home'),
+      icon: const Icon(AppIcons.home, size: 18),
+      label: Text(context.l10n.backToHome),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final canPop = Navigator.of(context).canPop();
     return FutureBuilder<({bool revoked, bool mustChangePin})>(
       future: _status,
       builder: (context, snapshot) {
@@ -465,7 +615,7 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
         final mustChangePin = snapshot.data?.mustChangePin ?? false;
         if (revoked) {
           return Scaffold(
-            appBar: AppBar(title: const Text('تسجيل الدخول')),
+            appBar: _buildAppBar(context, strings.signIn),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -474,9 +624,11 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
                   children: [
                     const Icon(Icons.block, size: 48),
                     const SizedBox(height: 16),
-                    const Text(
-                      _revokedSessionMessage,
-                      key: Key('revoked-session-message'),
+                    Text(
+                      StaffAccessAuthorizer.localizedRevokedStaffMessage(
+                        strings.isEnglish,
+                      ),
+                      key: const Key('revoked-session-message'),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 20),
@@ -487,14 +639,15 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
                       children: [
                         FilledButton(
                           onPressed: widget.cubit.lockSession,
-                          child: const Text('قفل الجلسة'),
+                          child: Text(strings.lockSession),
                         ),
                         OutlinedButton(
                           onPressed: widget.device == null
                               ? null
                               : _switchUser,
-                          child: const Text('تبديل المستخدم'),
+                          child: Text(strings.switchUser),
                         ),
+                        if (!canPop) _returnHomeButton(context),
                       ],
                     ),
                   ],
@@ -505,7 +658,10 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
         }
         if (mustChangePin) {
           return Scaffold(
-            appBar: AppBar(title: const Text('تغيير رمز PIN')),
+            appBar: _buildAppBar(
+              context,
+              strings.tr('تغيير رمز PIN', 'Change PIN'),
+            ),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -514,17 +670,32 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
                   children: [
                     const Icon(Icons.password, size: 48),
                     const SizedBox(height: 16),
-                    const Text(
-                      StaffAccessAuthorizer.mustChangePinMessage,
-                      key: Key('must-change-pin-message'),
+                    Text(
+                      StaffAccessAuthorizer.localizedMustChangePinMessage(
+                        strings.isEnglish,
+                      ),
+                      key: const Key('must-change-pin-message'),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: widget.device == null || widget.device!.branchId == null
-                          ? null
-                          : _switchUser,
-                      child: const Text('تبديل المستخدم وتغيير الرمز'),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        FilledButton(
+                          onPressed: widget.device == null || widget.device!.branchId == null
+                              ? null
+                              : _switchUser,
+                          child: Text(
+                            strings.tr(
+                              'تبديل المستخدم وتغيير الرمز',
+                              'Switch User & Change PIN',
+                            ),
+                          ),
+                        ),
+                        if (!canPop) _returnHomeButton(context),
+                      ],
                     ),
                   ],
                 ),
@@ -535,7 +706,7 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
         final activeUser = getIt<StaffAuthService>().activeUser;
         final deniedWhileSignedIn = !widget.isLocked && activeUser != null;
         return Scaffold(
-          appBar: AppBar(title: const Text('تسجيل الدخول')),
+          appBar: _buildAppBar(context, strings.signIn),
           body: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -545,20 +716,37 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
                   if (deniedWhileSignedIn) ...[
                     const Icon(Icons.lock_outline, size: 48),
                     const SizedBox(height: 12),
-                    const Text(
-                      StaffAccessAuthorizer.accessDeniedMessage,
-                      key: Key('access-denied-message'),
+                    Text(
+                      StaffAccessAuthorizer.localizedAccessDeniedMessage(
+                        strings.isEnglish,
+                      ),
+                      key: const Key('access-denied-message'),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
                   ],
-                  Text(widget.prompt, textAlign: TextAlign.center),
+                  Text(
+                    strings.tr(widget.promptAr, widget.promptEn),
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: widget.device == null || widget.device!.branchId == null
-                        ? null
-                        : _switchUser,
-                    child: Text(deniedWhileSignedIn ? 'تبديل المستخدم' : 'تسجيل الدخول'),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      FilledButton(
+                        onPressed: widget.device == null || widget.device!.branchId == null
+                            ? null
+                            : _switchUser,
+                        child: Text(
+                          deniedWhileSignedIn
+                              ? strings.switchUser
+                              : strings.signIn,
+                        ),
+                      ),
+                      if (!canPop) _returnHomeButton(context),
+                    ],
                   ),
                 ],
               ),

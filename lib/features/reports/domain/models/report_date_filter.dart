@@ -28,6 +28,25 @@ extension ReportDateFilterTypeX on ReportDateFilterType {
         return 'فترة مخصصة';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case ReportDateFilterType.today:
+        return 'Today';
+      case ReportDateFilterType.yesterday:
+        return 'Yesterday';
+      case ReportDateFilterType.thisWeek:
+        return 'This Week';
+      case ReportDateFilterType.thisMonth:
+        return 'This Month';
+      case ReportDateFilterType.lastMonth:
+        return 'Last Month';
+      case ReportDateFilterType.custom:
+        return 'Custom Range';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 }
 
 class ReportDateRange extends Equatable {

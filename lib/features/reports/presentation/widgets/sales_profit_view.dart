@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../domain/models/sales_report.dart';
 import 'report_kpi_card.dart';
@@ -17,28 +19,26 @@ class SalesProfitView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: PageContainer(
+        maxWidth: 1120,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           // 1. Overview KPIs
-          GridView.count(
-            crossAxisCount: isDesktop ? 4 : 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: AppSpacing.md,
-            mainAxisSpacing: AppSpacing.md,
-            childAspectRatio: isDesktop ? 2.2 : 1.5,
+          ReportKpiGrid(
             children: [
               StaggeredEntrance(
                 index: 0,
                 child: ReportKpiCard(
-                  title: 'صافي المبيعات',
-                  value: report.netSales.formatted,
-                  subtitle: 'الإجمالي: ${report.grossSales.formatted}',
+                  title: context.tr('صافي المبيعات', 'Net Sales'),
+                  value: context.formatMoney(report.netSales),
+                  subtitle: context.tr(
+                    'الإجمالي: ${context.formatMoney(report.grossSales)}',
+                    'Gross: ${context.formatMoney(report.grossSales)}',
+                  ),
                   icon: AppIcons.profit,
                   accentColor: semantic.success,
                 ),
@@ -46,9 +46,12 @@ class SalesProfitView extends StatelessWidget {
               StaggeredEntrance(
                 index: 1,
                 child: ReportKpiCard(
-                  title: 'إجمالي الخصومات',
-                  value: report.totalDiscounts.formatted,
-                  subtitle: 'عدد الفواتير: ${report.invoicesCount}',
+                  title: context.tr('إجمالي الخصومات', 'Total Discounts'),
+                  value: context.formatMoney(report.totalDiscounts),
+                  subtitle: context.tr(
+                    'عدد الفواتير: ${report.invoicesCount}',
+                    'Invoices: ${report.invoicesCount}',
+                  ),
                   icon: AppIcons.discount,
                   accentColor: semantic.warning,
                 ),
@@ -56,9 +59,9 @@ class SalesProfitView extends StatelessWidget {
               StaggeredEntrance(
                 index: 2,
                 child: ReportKpiCard(
-                  title: 'إجمالي المرتجعات',
-                  value: report.totalRefunds.formatted,
-                  subtitle: 'قيمة المستردات',
+                  title: context.tr('إجمالي المرتجعات', 'Total Refunds'),
+                  value: context.formatMoney(report.totalRefunds),
+                  subtitle: context.tr('قيمة المستردات', 'Refunded value'),
                   icon: AppIcons.returns,
                   accentColor: semantic.danger,
                 ),
@@ -66,9 +69,9 @@ class SalesProfitView extends StatelessWidget {
               StaggeredEntrance(
                 index: 3,
                 child: ReportKpiCard(
-                  title: 'متوسط الفاتورة',
-                  value: report.averageInvoiceValue.formatted,
-                  subtitle: 'عند الإصدار',
+                  title: context.tr('متوسط الفاتورة', 'Average Invoice'),
+                  value: context.formatMoney(report.averageInvoiceValue),
+                  subtitle: context.tr('عند الإصدار', 'At issue'),
                   icon: AppIcons.reports,
                   accentColor: semantic.textPrimary,
                 ),
@@ -77,12 +80,22 @@ class SalesProfitView extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.md),
-            child: Text('صافي ضريبة المبيعات ${report.netTax.formatted}'),
+            child: Text(
+              context.tr(
+                'صافي ضريبة المبيعات ${context.formatMoney(report.netTax)}',
+                'Net sales tax ${context.formatMoney(report.netTax)}',
+              ),
+            ),
           ),
           if (report.salePriceCredits.isPositive)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.md),
-              child: Text('تخفيضات أسعار البيع: ${report.salePriceCredits.formatted}'),
+              child: Text(
+                context.tr(
+                  'تخفيضات أسعار البيع: ${context.formatMoney(report.salePriceCredits)}',
+                  'Sale price adjustments: ${context.formatMoney(report.salePriceCredits)}',
+                ),
+              ),
             ),
           const SizedBox(height: AppSpacing.lg),
 
@@ -95,9 +108,9 @@ class SalesProfitView extends StatelessWidget {
                   children: [
                     Icon(AppIcons.star, color: semantic.warning, size: 20),
                     const SizedBox(width: AppSpacing.sm),
-                    const Text(
-                      'الأصناف الأكثر مبيعاً وتحقيقاً للإيرادات',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    Text(
+                      context.tr('الأصناف الأكثر مبيعاً وتحقيقاً للإيرادات', 'Top Selling Products'),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                   ],
                 ),
@@ -105,7 +118,7 @@ class SalesProfitView extends StatelessWidget {
                 if (report.topProducts.isEmpty)
                   EmptyStateView(
                     icon: AppIcons.sales,
-                    title: 'لا توجد بيانات مبيعات مسجلة في هذه الفترة',
+                    title: context.tr('لا توجد بيانات مبيعات مسجلة في هذه الفترة', 'No sales recorded in this period'),
                   )
                 else
                   ListView.separated(
@@ -134,12 +147,20 @@ class SalesProfitView extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                         subtitle: Text(
-                          'الكمية: ${item.quantitySold.toDisplayString()} ${item.unitName} • الربح التقديري: ${item.estimatedProfit.formatted}',
+                          context.tr(
+                            'الكمية: ${item.quantitySold.toDisplayString()} ${item.unitName} • الربح التقديري: ${context.formatMoney(item.estimatedProfit)}',
+                            'Qty: ${item.quantitySold.toDisplayString()} ${item.unitName} • Est. profit: ${context.formatMoney(item.estimatedProfit)}',
+                          ),
                           style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                         ),
                         trailing: Text(
-                          item.totalRevenue.formatted,
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.success),
+                          context.formatMoney(item.totalRevenue),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            fontFeatures: AppTypography.tabularFigures,
+                            color: semantic.success,
+                          ),
                         ),
                       );
                     },
@@ -163,14 +184,22 @@ class SalesProfitView extends StatelessWidget {
                         children: [
                           Icon(AppIcons.category, color: semantic.textPrimary, size: 18),
                           const SizedBox(width: AppSpacing.sm),
-                          const Text('حسب التصنيف', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          Text(
+                            context.tr('حسب التصنيف', 'By Category'),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
                         ],
                       ),
                       const Divider(height: 16),
                       if (report.salesByCategory.isEmpty)
                         Padding(
                           padding: const EdgeInsets.all(AppSpacing.lg),
-                          child: Center(child: Text('لا توجد مبيعات', style: TextStyle(fontSize: 12, color: semantic.textSecondary))),
+                          child: Center(
+                            child: Text(
+                              context.tr('لا توجد مبيعات', 'No sales'),
+                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                            ),
+                          ),
                         )
                       else
                         ...report.salesByCategory.map((c) => Padding(
@@ -179,7 +208,7 @@ class SalesProfitView extends StatelessWidget {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(c.categoryName, style: const TextStyle(fontSize: 12)),
-                                  Text(c.totalRevenue.formatted, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                  Text(context.formatMoney(c.totalRevenue), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, fontFeatures: AppTypography.tabularFigures)),
                                 ],
                               ),
                             )),
@@ -199,14 +228,22 @@ class SalesProfitView extends StatelessWidget {
                         children: [
                           Icon(AppIcons.badge, color: semantic.textPrimary, size: 18),
                           const SizedBox(width: AppSpacing.sm),
-                          const Text('أداء الكاشير', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          Text(
+                            context.tr('أداء الكاشير', 'Cashier Performance'),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
                         ],
                       ),
                       const Divider(height: 16),
                       if (report.salesByStaff.isEmpty)
                         Padding(
                           padding: const EdgeInsets.all(AppSpacing.lg),
-                          child: Center(child: Text('لا توجد مبيعات', style: TextStyle(fontSize: 12, color: semantic.textSecondary))),
+                          child: Center(
+                            child: Text(
+                              context.tr('لا توجد مبيعات', 'No sales'),
+                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                            ),
+                          ),
                         )
                       else
                         ...report.salesByStaff.map((s) => Padding(
@@ -215,7 +252,7 @@ class SalesProfitView extends StatelessWidget {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(s.staffName, style: const TextStyle(fontSize: 12)),
-                                  Text(s.totalRevenue.formatted, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                  Text(context.formatMoney(s.totalRevenue), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, fontFeatures: AppTypography.tabularFigures)),
                                 ],
                               ),
                             )),
@@ -226,6 +263,7 @@ class SalesProfitView extends StatelessWidget {
             ],
           ),
         ],
+        ),
       ),
     );
   }

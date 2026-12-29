@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/currency.dart';
 
 import '../../../../core/money/money.dart';
@@ -33,7 +34,7 @@ class PartiesCubit extends Cubit<PartiesState> {
       }
 
       if (merchantId == null || branchId == null) {
-        throw StateError('لم يتم تحديد فرع نشط');
+        throw StateError(l10n('لم يتم تحديد فرع نشط', 'No active branch selected'));
       }
       final customers = await _partyRepo.getCustomers(
         merchantId: merchantId,
@@ -94,7 +95,7 @@ class PartiesCubit extends Cubit<PartiesState> {
         ),
       );
     } catch (e) {
-      emit(PartiesError('فشل تحميل بيانات الأطراف والحسابات: $e'));
+      emit(PartiesError(l10n('فشل تحميل بيانات الأطراف والحسابات: $e', 'Failed to load parties and accounts: $e')));
     }
   }
 
@@ -161,7 +162,8 @@ class PartiesCubit extends Cubit<PartiesState> {
       );
       await loadParties(merchantId: customer.merchantId, branchId: branchId);
     } catch (e) {
-      emit(PartiesError('فشل حفظ بيانات العميل: $e'));
+      emit(PartiesError(l10n('فشل حفظ بيانات العميل: $e', 'Failed to save customer details: $e')));
+      rethrow;
     }
   }
 
@@ -180,7 +182,8 @@ class PartiesCubit extends Cubit<PartiesState> {
       );
       await loadParties(merchantId: supplier.merchantId, branchId: branchId);
     } catch (e) {
-      emit(PartiesError('فشل حفظ بيانات المورد: $e'));
+      emit(PartiesError(l10n('فشل حفظ بيانات المورد: $e', 'Failed to save supplier details: $e')));
+      rethrow;
     }
   }
 
@@ -192,7 +195,7 @@ class PartiesCubit extends Cubit<PartiesState> {
         branchId: account.branchId,
       );
     } catch (e) {
-      emit(PartiesError('فشل حفظ بيانات الحساب النقدي: $e'));
+      emit(PartiesError(l10n('فشل حفظ بيانات الحساب النقدي: $e', 'Failed to save cash account details: $e')));
     }
   }
 
@@ -213,7 +216,7 @@ class PartiesCubit extends Cubit<PartiesState> {
       );
       await loadPartyTransactions(transaction.partyId, transaction.partyType);
     } catch (e) {
-      emit(PartiesError('فشل تسجيل الحركة المالية: $e'));
+      emit(PartiesError(l10n('فشل تسجيل الحركة المالية: $e', 'Failed to record financial transaction: $e')));
       rethrow;
     }
   }
@@ -275,7 +278,7 @@ class PartiesCubit extends Cubit<PartiesState> {
         );
       }
     } catch (e) {
-      emit(PartiesError('فشل تحميل كشف الحساب: $e'));
+      emit(PartiesError(l10n('فشل تحميل كشف الحساب: $e', 'Failed to load account statement: $e')));
     }
   }
 }

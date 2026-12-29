@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../domain/models/sync_event.dart';
 import '../cubit/sync_cubit.dart';
 import '../cubit/sync_state.dart';
@@ -31,16 +33,20 @@ class SyncStatusBadge extends StatelessWidget {
     return BlocBuilder<SyncCubit, SyncState>(
       bloc: effectiveCubit,
       builder: (context, state) {
-        return InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => _openSyncSheet(context, effectiveCubit),
-          child: _buildBadgeContent(context, state),
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: AppRadius.pill,
+            onTap: () => _openSyncSheet(context, effectiveCubit),
+            child: _buildBadgeContent(context, state),
+          ),
         );
       },
     );
   }
 
   Widget _buildBadgeContent(BuildContext context, SyncState state) {
+    final strings = context.l10n;
     final AppTone tone;
     IconData icon;
     String label;
@@ -50,43 +56,52 @@ class SyncStatusBadge extends StatelessWidget {
       tone = AppTone.danger;
       icon = AppIcons.warning;
       label = state.pendingCount > 0
-          ? '${state.pendingCount} معلق'
-          : 'خطأ مزامنة';
+          ? strings.tr(
+              '${state.pendingCount} معلق',
+              '${state.pendingCount} pending',
+            )
+          : strings.tr('خطأ مزامنة', 'Sync Error');
     } else if (state.isSyncing) {
       tone = AppTone.warning;
       icon = AppIcons.sync;
-      label = 'مزامنة...';
+      label = strings.tr('مزامنة...', 'Syncing...');
       showSpinner = true;
     } else if (!state.isOnline) {
       tone = AppTone.neutral;
       icon = AppIcons.cloudOff;
       label = state.pendingCount > 0
-          ? '${state.pendingCount} معلق'
-          : 'غير متصل';
+          ? strings.tr(
+              '${state.pendingCount} معلق',
+              '${state.pendingCount} pending',
+            )
+          : strings.tr('غير متصل', 'Offline');
     } else if (state.hasPendingEvents) {
       tone = AppTone.info;
       icon = AppIcons.sync;
-      label = '${state.pendingCount} معلق';
+      label = strings.tr(
+        '${state.pendingCount} معلق',
+        '${state.pendingCount} pending',
+      );
     } else if (state.lastSyncedAt == null &&
         state.status != SyncStatus.success) {
       tone = AppTone.neutral;
       icon = AppIcons.sync;
-      label = 'لم تتم المزامنة';
+      label = strings.tr('لم تتم المزامنة', 'Not synced');
     } else {
       // Healthy synced
       tone = AppTone.success;
       icon = AppIcons.success;
-      label = 'متزامن';
+      label = strings.tr('متزامن', 'Synced');
     }
 
     final (fg, bg) = tone.resolveColors(context);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: fg.withValues(alpha: 0.3)),
+        borderRadius: AppRadius.pill,
+        border: Border.all(color: fg.withValues(alpha: 0.22)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -98,7 +113,7 @@ class SyncStatusBadge extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2, color: fg),
             )
           else
-            Icon(icon, size: 15, color: fg),
+            Icon(icon, size: 14, color: fg),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -106,8 +121,8 @@ class SyncStatusBadge extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
                 color: fg,
               ),
             ),

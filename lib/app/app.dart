@@ -1,8 +1,12 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/di/injection.dart';
+import '../core/config/activation_mode.dart';
+import '../features/activation/data/services/commercial_client.dart';
+import '../features/activation/presentation/widgets/subscription_monitor.dart';
 import '../features/auth/presentation/cubit/staff_auth_cubit.dart';
 import 'app_router.dart';
+import 'app_strings.dart';
 import 'app_theme.dart';
 import 'locale_cubit.dart';
 import 'theme_cubit.dart';
@@ -13,16 +17,19 @@ class MiniBusinessOSApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    MaterialApp app(ThemeMode mode, Locale locale) => MaterialApp.router(
-          title: 'Mini Business OS',
+    Widget app(ThemeMode mode, Locale locale) => AppLocaleScope(
           locale: locale,
-          supportedLocales: const [Locale('ar'), Locale('en')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: mode,
-          routerConfig: router ?? appRouter,
+          child: MaterialApp.router(
+            title: 'Mini Business OS',
+            locale: locale,
+            supportedLocales: const [Locale('ar'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: mode,
+            routerConfig: router ?? appRouter,
+          ),
         );
 
     Widget buildWithLocale(ThemeMode mode) =>
@@ -55,6 +62,9 @@ class MiniBusinessOSApp extends StatelessWidget {
         value: getIt<StaffAuthCubit>(),
         child: content,
       );
+    }
+    if (!buildActivationMode.allowsDemo && getIt.isRegistered<CommercialClient>()) {
+      return SubscriptionMonitor(child:content);
     }
     return content;
   }

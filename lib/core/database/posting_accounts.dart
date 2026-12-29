@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../l10n/app_locale_state.dart';
 import '../posting/posting_context.dart';
 import 'app_database.dart';
 
@@ -24,7 +25,12 @@ class PostingAccounts {
             ))
             .get();
     if (accounts.length != ids.length) {
-      throw StateError('أحد حسابات العملية غير متاح في هذا الفرع');
+      throw StateError(
+        l10n(
+          'أحد حسابات العملية غير متاح في هذا الفرع',
+          'One of the transaction accounts is unavailable in this branch',
+        ),
+      );
     }
     if (!accounts.any((account) => account.type == 'cash')) return null;
 
@@ -41,7 +47,12 @@ class PostingAccounts {
         open.status != 'open' ||
         open.userId != posting.actorId ||
         open.deviceId != posting.deviceId) {
-      throw StateError('يلزم وجود وردية نقدية مفتوحة للموظف على هذا الجهاز');
+      throw StateError(
+        l10n(
+          'يلزم وجود وردية نقدية مفتوحة للموظف على هذا الجهاز',
+          'An open cash shift for this staff member is required on this device',
+        ),
+      );
     }
     return open.id;
   }

@@ -1,4 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/user_role.dart';
 import '../../domain/repositories/staff_repository.dart';
 import 'staff_management_state.dart';
@@ -7,7 +9,7 @@ class StaffManagementCubit extends Cubit<StaffManagementState> {
   final StaffRepository _staffRepository;
 
   StaffManagementCubit(this._staffRepository)
-      : super(const StaffManagementState());
+    : super(const StaffManagementState());
 
   Future<void> loadStaff({
     required String merchantId,
@@ -24,7 +26,15 @@ class StaffManagementCubit extends Cubit<StaffManagementState> {
       if (!isClosed) emit(state.copyWith(staff: list, isLoading: false));
     } catch (e) {
       if (!isClosed) {
-        emit(state.copyWith(isLoading: false, errorMessage: 'فشل تحميل فريق العمل: $e'));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            errorMessage: l10n(
+              'فشل تحميل فريق العمل: $e',
+              'Failed to load staff: $e',
+            ),
+          ),
+        );
       }
     }
   }
@@ -49,7 +59,15 @@ class StaffManagementCubit extends Cubit<StaffManagementState> {
       emit(state.copyWith(isSuccess: true));
       return true;
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'فشل إضافة الموظف: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n(
+            'فشل إضافة الموظف: $e',
+            'Failed to add staff member: $e',
+          ),
+        ),
+      );
       return false;
     }
   }
@@ -75,7 +93,15 @@ class StaffManagementCubit extends Cubit<StaffManagementState> {
       emit(state.copyWith(isSuccess: true));
       return true;
     } catch (e) {
-      emit(state.copyWith(isLoading: false, errorMessage: 'فشل تعديل الموظف: $e'));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: l10n(
+            'فشل تعديل الموظف: $e',
+            'Failed to update staff member: $e',
+          ),
+        ),
+      );
       return false;
     }
   }
@@ -88,7 +114,14 @@ class StaffManagementCubit extends Cubit<StaffManagementState> {
       await _staffRepository.setStaffPin(id: id, newPin: newPin);
       return true;
     } catch (e) {
-      emit(state.copyWith(errorMessage: 'فشل إعادة ضبط رمز PIN: $e'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'فشل إعادة ضبط رمز PIN: $e',
+            'Failed to reset PIN: $e',
+          ),
+        ),
+      );
       return false;
     }
   }
@@ -107,11 +140,21 @@ class StaffManagementCubit extends Cubit<StaffManagementState> {
         role: role,
         newPin: newPin,
       );
-      if (!isClosed) await loadStaff(merchantId: merchantId, branchId: branchId);
+      if (!isClosed) {
+        await loadStaff(merchantId: merchantId, branchId: branchId);
+      }
       return true;
     } catch (e) {
       if (!isClosed) {
-        emit(state.copyWith(isLoading: false, errorMessage: 'فشل إعادة تسجيل الموظف: $e'));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            errorMessage: l10n(
+              'فشل إعادة تسجيل الموظف: $e',
+              'Failed to re-enroll staff member: $e',
+            ),
+          ),
+        );
       }
       return false;
     }

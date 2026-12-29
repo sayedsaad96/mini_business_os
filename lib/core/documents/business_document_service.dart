@@ -1,11 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../l10n/app_locale_state.dart';
 import '../money/money.dart';
+import 'document_text.dart';
 import '../../features/parties/domain/models/party_transaction.dart';
 import '../../features/purchases/domain/models/purchase_invoice.dart';
 import '../../features/purchases/domain/models/purchase_item.dart';
@@ -45,16 +46,12 @@ class OfflineThermalPrinterService implements ReceiptPrinterService {
 
   @override
   Future<PrinterOutcome> printReceipt(Uint8List escPosBytes) async {
-    if (!connected) {
-      return PrinterOutcome(
-        status: PrinterOutcomeStatus.printerDisconnected,
-        message: 'الطابعة الحرارية غير متصلة حالياً. يمكنك تصدير أو مشاركة PDF.',
-        bytes: escPosBytes,
-      );
-    }
     return PrinterOutcome(
-      status: PrinterOutcomeStatus.printed,
-      message: 'تم إرسال الإيصال إلى الطابعة الحرارية',
+      status: PrinterOutcomeStatus.printerDisconnected,
+      message: l10n(
+        'الطابعة الحرارية غير متصلة حالياً. يمكنك تصدير أو مشاركة PDF.',
+        'Thermal printer is disconnected. You can export or share a PDF instead.',
+      ),
       bytes: escPosBytes,
     );
   }
@@ -147,7 +144,7 @@ class EscPosReceiptBuilder {
     writeLine('--------------------------------');
     bytes.addAll(const [0x1B, 0x61, 0x00]); // Left align
     writeLine('#${doc.documentNumber}  [${doc.docType}]');
-    writeLine(DateFormat('yyyy-MM-dd HH:mm').format(doc.issuedAt));
+    writeLine(formatLocalizedDateTime24(doc.issuedAt, dateSeparator: '-'));
     if (doc.partyName != null && doc.partyName!.isNotEmpty) {
       writeLine('Party: ${doc.partyName!}');
     }
@@ -157,23 +154,23 @@ class EscPosReceiptBuilder {
     writeLine('--------------------------------');
     for (final line in doc.lines) {
       writeLine(
-        '${line.name} (${line.quantityDisplay} ${line.unit})  ${line.lineTotal.formatted}',
+        '${line.name} (${line.quantityDisplay} ${line.unit})  ${line.lineTotal.formatEnglish()}',
       );
     }
     writeLine('--------------------------------');
-    writeLine('Subtotal: ${doc.subtotal.formatted}');
+    writeLine('Subtotal: ${doc.subtotal.formatEnglish()}');
     if (doc.discountAmount.isPositive) {
-      writeLine('Discount: -${doc.discountAmount.formatted}');
+      writeLine('Discount: -${doc.discountAmount.formatEnglish()}');
     }
     if (doc.taxAmount.isPositive) {
-      writeLine('Tax: ${doc.taxAmount.formatted}');
+      writeLine('Tax: ${doc.taxAmount.formatEnglish()}');
     }
-    writeLine('TOTAL: ${doc.totalAmount.formatted}');
+    writeLine('TOTAL: ${doc.totalAmount.formatEnglish()}');
     if (doc.paidAmount != null) {
-      writeLine('Paid: ${doc.paidAmount!.formatted}');
+      writeLine('Paid: ${doc.paidAmount!.formatEnglish()}');
     }
     if (doc.remainingAmount != null && doc.remainingAmount!.isPositive) {
-      writeLine('Due: ${doc.remainingAmount!.formatted}');
+      writeLine('Due: ${doc.remainingAmount!.formatEnglish()}');
     }
     writeLine('QR: ${doc.qrReference}');
     bytes.addAll(const [0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x00]); // Feed & cut
@@ -186,10 +183,16 @@ class EscPosReceiptBuilder {
 class BusinessDocumentService {
   const BusinessDocumentService();
 
-  static Future<pw.Font> _loadFont([pw.Font? override]) async {
-    if (override != null) return override;
-    final data = await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
-    return pw.Font.ttf(data);
+  /// The bundled Cairo faces. Bold text is drawn with the real bold face:
+  /// a single regular face leaves bold Arabic to the engine's default font,
+  /// which has no Arabic glyphs.
+  static Future<({pw.Font regular, pw.Font bold})> _loadFonts(
+    pw.Font? override,
+  ) async {
+    if (override != null) return (regular: override, bold: override);
+    final regular = await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
+    final bold = await rootBundle.load('assets/fonts/Cairo-Bold.ttf');
+    return (regular: pw.Font.ttf(regular), bold: pw.Font.ttf(bold));
   }
 
   BusinessDocumentSnapshot saleSnapshot({
@@ -199,40 +202,52 @@ class BusinessDocumentService {
     String businessName = 'Mini Business OS',
     String? branchName,
     String? taxNumber,
-  }) => BusinessDocumentSnapshot(
-    docType: 'sale',
-    branchId: sale.branchId,
-    businessName: businessName,
-    branchName: branchName,
-    taxNumber: taxNumber,
-    documentNumber: sale.invoiceNumber,
-    issuedAt: sale.createdAt,
-    partyName: sale.customerName,
-    lines: [
-      for (final item in items)
-        DocumentLineItem(
-          name: item.productName,
-          unit: item.unitName,
-          quantityDisplay: item.quantity.toDisplayString(),
-          unitPrice: item.unitPrice,
-          lineTotal: item.totalPrice,
-          taxAmount: item.lineTaxAmount,
-        ),
-    ],
-    subtotal: sale.subtotal,
-    discountAmount: sale.discountAmount,
-    taxAmount: sale.taxAmount,
-    totalAmount: sale.totalAmount,
-    paidAmount: sale.paidAmount,
-    remainingAmount: sale.remainingAmount,
-    paymentSummary: payments.isEmpty
-        ? null
-        : payments
-              .map((p) => '${p.paymentMethod.arabicName}: ${p.amount.formatted}')
-              .join(' | '),
-    notes: sale.notes,
-    isCancelled: sale.status == SaleStatus.cancelled,
-  );
+    DocumentLanguage? language,
+  }) {
+    final isEn =
+        (language ??
+            (AppLocaleState.isEnglish
+                ? DocumentLanguage.english
+                : DocumentLanguage.arabic)) ==
+        DocumentLanguage.english;
+    return BusinessDocumentSnapshot(
+      docType: 'sale',
+      branchId: sale.branchId,
+      businessName: businessName,
+      branchName: branchName,
+      taxNumber: taxNumber,
+      documentNumber: sale.invoiceNumber,
+      issuedAt: sale.createdAt,
+      partyName: sale.customerName,
+      lines: [
+        for (final item in items)
+          DocumentLineItem(
+            name: item.productName,
+            unit: item.unitName,
+            quantityDisplay: item.quantity.toDisplayString(),
+            unitPrice: item.unitPrice,
+            lineTotal: item.totalPrice,
+            taxAmount: item.lineTaxAmount,
+          ),
+      ],
+      subtotal: sale.subtotal,
+      discountAmount: sale.discountAmount,
+      taxAmount: sale.taxAmount,
+      totalAmount: sale.totalAmount,
+      paidAmount: sale.paidAmount,
+      remainingAmount: sale.remainingAmount,
+      paymentSummary: payments.isEmpty
+          ? null
+          : payments
+                .map(
+                  (p) =>
+                      '${p.paymentMethod.localizedName(isEn)}: ${p.amount.formatLocalized(isEn)}',
+                )
+                .join(' | '),
+      notes: sale.notes,
+      isCancelled: sale.status == SaleStatus.cancelled,
+    );
+  }
 
   BusinessDocumentSnapshot purchaseSnapshot({
     required PurchaseInvoice purchase,
@@ -305,45 +320,74 @@ class BusinessDocumentService {
   Future<Uint8List> buildPdf(
     BusinessDocumentSnapshot doc, {
     DocumentPaperFormat format = DocumentPaperFormat.a4,
-    DocumentLanguage language = DocumentLanguage.arabic,
+    DocumentLanguage? language,
     pw.Font? fontOverride,
   }) async {
-    final font = await _loadFont(fontOverride);
-    final isRtl = language == DocumentLanguage.arabic;
+    final fonts = await _loadFonts(fontOverride);
+    final effectiveLanguage =
+        language ??
+        (AppLocaleState.isEnglish
+            ? DocumentLanguage.english
+            : DocumentLanguage.arabic);
+    final isRtl = effectiveLanguage == DocumentLanguage.arabic;
+    final isEn = !isRtl;
     final pageFormat = format == DocumentPaperFormat.thermal80mm
-        ? const PdfPageFormat(80 * PdfPageFormat.mm, 240 * PdfPageFormat.mm, marginAll: 6 * PdfPageFormat.mm)
+        ? const PdfPageFormat(
+            80 * PdfPageFormat.mm,
+            240 * PdfPageFormat.mm,
+            marginAll: 6 * PdfPageFormat.mm,
+          )
         : PdfPageFormat.a4;
-    final titleFontSize = format == DocumentPaperFormat.thermal80mm ? 11.0 : 16.0;
+    final titleFontSize = format == DocumentPaperFormat.thermal80mm
+        ? 11.0
+        : 16.0;
     final bodyFontSize = format == DocumentPaperFormat.thermal80mm ? 7.5 : 10.0;
     final qrSize = format == DocumentPaperFormat.thermal80mm ? 64.0 : 88.0;
 
     String tr(String ar, String en) => isRtl ? ar : en;
+    String fmt(Money money) => money.formatLocalized(isEn);
+    pw.Widget txt(String text, pw.TextStyle style) =>
+        documentText(text, style: style, rtlDocument: isRtl);
+    pw.Widget summary(
+      String label,
+      String value,
+      double size, {
+      bool bold = false,
+    }) => _summaryRow(label, value, size, rtlDocument: isRtl, bold: bold);
 
     final document = pw.Document();
     document.addPage(
       pw.MultiPage(
         pageFormat: pageFormat,
         textDirection: isRtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-        theme: pw.ThemeData.withFont(base: font),
+        theme: pw.ThemeData.withFont(
+          base: fonts.regular,
+          bold: fonts.bold,
+          italic: fonts.regular,
+          boldItalic: fonts.bold,
+        ),
         build: (_) => [
           pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              pw.Text(
+              txt(
                 doc.businessName,
-                style: pw.TextStyle(fontSize: titleFontSize, fontWeight: pw.FontWeight.bold),
+                pw.TextStyle(
+                  fontSize: titleFontSize,
+                  fontWeight: pw.FontWeight.bold,
+                ),
               ),
               if (doc.branchName != null && doc.branchName!.isNotEmpty)
-                pw.Text(doc.branchName!, style: pw.TextStyle(fontSize: bodyFontSize)),
+                txt(doc.branchName!, pw.TextStyle(fontSize: bodyFontSize)),
               if (doc.taxNumber != null && doc.taxNumber!.isNotEmpty)
-                pw.Text(
+                txt(
                   '${tr('الرقم الضريبي', 'Tax No')}: ${doc.taxNumber}',
-                  style: pw.TextStyle(fontSize: bodyFontSize - 1),
+                  pw.TextStyle(fontSize: bodyFontSize - 1),
                 ),
               if (doc.isCancelled)
-                pw.Text(
+                txt(
                   tr('*** مستند ملغى ***', '*** VOIDED ***'),
-                  style: pw.TextStyle(
+                  pw.TextStyle(
                     fontSize: bodyFontSize,
                     color: PdfColors.red700,
                     fontWeight: pw.FontWeight.bold,
@@ -355,20 +399,20 @@ class BusinessDocumentService {
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text(
+              txt(
                 '${tr('رقم', 'No')}: ${doc.documentNumber}',
-                style: pw.TextStyle(fontSize: bodyFontSize),
+                pw.TextStyle(fontSize: bodyFontSize),
               ),
-              pw.Text(
-                DateFormat('yyyy/MM/dd HH:mm').format(doc.issuedAt),
-                style: pw.TextStyle(fontSize: bodyFontSize - 1),
+              txt(
+                formatLocalizedDateTime24(doc.issuedAt),
+                pw.TextStyle(fontSize: bodyFontSize - 1),
               ),
             ],
           ),
           if (doc.partyName != null && doc.partyName!.isNotEmpty)
-            pw.Text(
+            txt(
               '${tr('الطرف', 'Party')}: ${doc.partyName}',
-              style: pw.TextStyle(fontSize: bodyFontSize),
+              pw.TextStyle(fontSize: bodyFontSize),
             ),
           pw.SizedBox(height: 6),
           pw.Divider(),
@@ -379,49 +423,61 @@ class BusinessDocumentService {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Expanded(
-                    child: pw.Text(
+                    child: txt(
                       '${line.name} (${line.quantityDisplay} ${line.unit})',
-                      style: pw.TextStyle(fontSize: bodyFontSize),
+                      pw.TextStyle(fontSize: bodyFontSize),
                     ),
                   ),
                   pw.SizedBox(width: 6),
-                  pw.Text(
-                    line.lineTotal.formatted,
-                    style: pw.TextStyle(fontSize: bodyFontSize),
+                  txt(
+                    fmt(line.lineTotal),
+                    pw.TextStyle(fontSize: bodyFontSize),
                   ),
                 ],
               ),
             ),
           pw.Divider(),
-          _summaryRow(tr('المجموع الفرعي', 'Subtotal'), doc.subtotal.formatted, bodyFontSize),
+          summary(
+            tr('المجموع الفرعي', 'Subtotal'),
+            fmt(doc.subtotal),
+            bodyFontSize,
+          ),
           if (doc.discountAmount.isPositive)
-            _summaryRow(tr('الخصم', 'Discount'), '-${doc.discountAmount.formatted}', bodyFontSize),
+            summary(
+              tr('الخصم', 'Discount'),
+              '-${fmt(doc.discountAmount)}',
+              bodyFontSize,
+            ),
           if (doc.taxAmount.isPositive)
-            _summaryRow(tr('الضريبة', 'Tax'), doc.taxAmount.formatted, bodyFontSize),
-          _summaryRow(
+            summary(tr('الضريبة', 'Tax'), fmt(doc.taxAmount), bodyFontSize),
+          summary(
             tr('الإجمالي', 'Total'),
-            doc.totalAmount.formatted,
+            fmt(doc.totalAmount),
             bodyFontSize + 1,
             bold: true,
           ),
           if (doc.paidAmount != null)
-            _summaryRow(tr('المدفوع', 'Paid'), doc.paidAmount!.formatted, bodyFontSize),
+            summary(tr('المدفوع', 'Paid'), fmt(doc.paidAmount!), bodyFontSize),
           if (doc.remainingAmount != null && doc.remainingAmount!.isPositive)
-            _summaryRow(tr('المتبقي', 'Balance Due'), doc.remainingAmount!.formatted, bodyFontSize),
+            summary(
+              tr('المتبقي', 'Balance Due'),
+              fmt(doc.remainingAmount!),
+              bodyFontSize,
+            ),
           if (doc.paymentSummary != null && doc.paymentSummary!.isNotEmpty)
             pw.Padding(
               padding: const pw.EdgeInsets.only(top: 4),
-              child: pw.Text(
+              child: txt(
                 doc.paymentSummary!,
-                style: pw.TextStyle(fontSize: bodyFontSize - 1),
+                pw.TextStyle(fontSize: bodyFontSize - 1),
               ),
             ),
           if (doc.notes != null && doc.notes!.isNotEmpty)
             pw.Padding(
               padding: const pw.EdgeInsets.only(top: 4),
-              child: pw.Text(
+              child: txt(
                 '${tr('ملاحظات', 'Notes')}: ${doc.notes}',
-                style: pw.TextStyle(fontSize: bodyFontSize - 1),
+                pw.TextStyle(fontSize: bodyFontSize - 1),
               ),
             ),
           pw.SizedBox(height: 10),
@@ -431,13 +487,16 @@ class BusinessDocumentService {
               data: doc.qrReference,
               width: qrSize,
               height: qrSize,
+              // A QR code has no caption; asking for one embeds the engine's
+              // non-Unicode fallback font next to the Cairo faces.
+              drawText: false,
             ),
           ),
           pw.SizedBox(height: 4),
           pw.Center(
-            child: pw.Text(
+            child: txt(
               doc.documentNumber,
-              style: pw.TextStyle(fontSize: bodyFontSize - 2),
+              pw.TextStyle(fontSize: bodyFontSize - 2),
             ),
           ),
         ],
@@ -453,9 +512,15 @@ class BusinessDocumentService {
     required String partyId,
     required Money currentBalance,
     required List<PartyTransaction> transactions,
-    DocumentLanguage language = DocumentLanguage.arabic,
+    DocumentLanguage? language,
     pw.Font? fontOverride,
   }) {
+    final effectiveLanguage =
+        language ??
+        (AppLocaleState.isEnglish
+            ? DocumentLanguage.english
+            : DocumentLanguage.arabic);
+    final isEn = effectiveLanguage == DocumentLanguage.english;
     final snapshot = BusinessDocumentSnapshot(
       docType: 'statement',
       branchId: branchId,
@@ -466,8 +531,11 @@ class BusinessDocumentService {
       lines: [
         for (final tx in transactions)
           DocumentLineItem(
-            name: '${tx.transactionType.arabicName} (${DateFormat('yyyy/MM/dd').format(tx.createdAt)})',
-            unit: tx.direction == TransactionDirection.debit ? 'مدين' : 'دائن',
+            name:
+                '${tx.transactionType.localizedName(isEn)} (${formatLocalizedDate(tx.createdAt)})',
+            unit: tx.direction == TransactionDirection.debit
+                ? (isEn ? 'Debit' : 'مدين')
+                : (isEn ? 'Credit' : 'دائن'),
             quantityDisplay: '',
             unitPrice: tx.amount,
             lineTotal: tx.amount,
@@ -481,32 +549,31 @@ class BusinessDocumentService {
     return buildPdf(
       snapshot,
       format: DocumentPaperFormat.a4,
-      language: language,
+      language: effectiveLanguage,
       fontOverride: fontOverride,
     );
   }
 
-  pw.Widget _summaryRow(String label, String value, double size, {bool bold = false}) =>
-      pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 1),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(
-              label,
-              style: pw.TextStyle(
-                fontSize: size,
-                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-              ),
-            ),
-            pw.Text(
-              value,
-              style: pw.TextStyle(
-                fontSize: size,
-                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
-      );
+  pw.Widget _summaryRow(
+    String label,
+    String value,
+    double size, {
+    required bool rtlDocument,
+    bool bold = false,
+  }) {
+    final style = pw.TextStyle(
+      fontSize: size,
+      fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+    );
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 1),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          documentText(label, style: style, rtlDocument: rtlDocument),
+          documentText(value, style: style, rtlDocument: rtlDocument),
+        ],
+      ),
+    );
+  }
 }

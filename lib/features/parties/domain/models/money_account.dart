@@ -17,9 +17,24 @@ enum MoneyAccountType {
       case MoneyAccountType.wallet:
         return 'محفظة إلكترونية (إنستاباي / كاش)';
       case MoneyAccountType.posTerminal:
-        return 'ماكينة نقاط بيع (POS)';
+        return 'ماكينة نقاط بيع';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case MoneyAccountType.cash:
+        return 'Cash Drawer';
+      case MoneyAccountType.bank:
+        return 'Bank Account';
+      case MoneyAccountType.wallet:
+        return 'E-Wallet (InstaPay / Cash)';
+      case MoneyAccountType.posTerminal:
+        return 'POS Terminal';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static MoneyAccountType fromString(String val) {
     switch (val) {

@@ -29,6 +29,19 @@ enum ShiftStatus {
         return 'مقفلة';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case ShiftStatus.open:
+        return 'Open (Active)';
+      case ShiftStatus.closePendingApproval:
+        return 'Pending Approval';
+      case ShiftStatus.closed:
+        return 'Closed';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 }
 
 /// Immutable domain entity representing a Cash Drawer Shift (وردية الخزينة).

@@ -1,9 +1,12 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/ui/app_snack_bar.dart';
@@ -41,22 +44,31 @@ class ManagerOverrideDialog extends StatefulWidget {
 
   factory ManagerOverrideDialog.forCheckout(CheckoutApprovalRequired review) {
     final terms = review.request.checkoutTerms!;
+    final isEn = AppLocaleState.isEnglish;
+    final roleName = review.requiredRole.localizedName(isEn);
     return ManagerOverrideDialog(
-      merchantId: review.context.merchantId, branchId: review.context.branchId,
+      merchantId: review.context.merchantId,
+      branchId: review.context.branchId,
       requestedByUserId: review.context.actorId,
       action: ApprovalAction(
-        type: terms.discountMinor > 0 ? ApprovalActionType.discount : ApprovalActionType.priceOverride,
-        targetEntityId: review.request.transactionId, targetEntityDescription: 'فاتورة نقطة البيع',
+        type: terms.discountMinor > 0
+            ? ApprovalActionType.discount
+            : ApprovalActionType.priceOverride,
+        targetEntityId: review.request.transactionId,
+        targetEntityDescription: l10n('فاتورة نقطة البيع', 'POS Invoice'),
         requestedAmount: Money(terms.discountMinor),
       ),
-      policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
-      requiredRole: review.requiredRole, isEmergencyCapApplicable: review.emergency,
+      policyLimitDescription: l10n('اعتماد $roleName', '$roleName approval'),
+      requiredRole: review.requiredRole,
+      isEmergencyCapApplicable: review.emergency,
       postingApproval: review,
     );
   }
 
   factory ManagerOverrideDialog.forExpense(PostingApprovalRequired review) {
     final terms = review.request.expenseTerms!;
+    final isEn = AppLocaleState.isEnglish;
+    final roleName = review.requiredRole.localizedName(isEn);
     return ManagerOverrideDialog(
       merchantId: review.context.merchantId,
       branchId: review.context.branchId,
@@ -67,7 +79,7 @@ class ManagerOverrideDialog extends StatefulWidget {
         targetEntityDescription: terms.categoryName,
         requestedAmount: Money(terms.amountMinor),
       ),
-      policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
+      policyLimitDescription: l10n('اعتماد $roleName', '$roleName approval'),
       requiredRole: review.requiredRole,
       postingApproval: review,
     );
@@ -76,30 +88,45 @@ class ManagerOverrideDialog extends StatefulWidget {
   factory ManagerOverrideDialog.forShift(PostingApprovalRequired review) {
     final terms = review.request.shiftCloseTerms!;
     return ManagerOverrideDialog(
-      merchantId: review.context.merchantId, branchId: review.context.branchId,
+      merchantId: review.context.merchantId,
+      branchId: review.context.branchId,
       requestedByUserId: review.context.actorId,
-      action: ApprovalAction(type: ApprovalActionType.shiftVariance, targetEntityId: review.request.transactionId,
-        targetEntityDescription: 'إقفال الوردية', requestedAmount: Money(terms.amountMinor)),
-      policyLimitDescription: 'اعتماد المسؤول', requiredRole: review.requiredRole, postingApproval: review,
+      action: ApprovalAction(
+        type: ApprovalActionType.shiftVariance,
+        targetEntityId: review.request.transactionId,
+        targetEntityDescription: l10n('إقفال الوردية', 'Shift Close'),
+        requestedAmount: Money(terms.amountMinor),
+      ),
+      policyLimitDescription: l10n('اعتماد المسؤول', 'Supervisor approval'),
+      requiredRole: review.requiredRole,
+      postingApproval: review,
     );
   }
 
   factory ManagerOverrideDialog.forReturn(PostingApprovalRequired review) {
     final terms = review.request.returnTerms!;
-    final voiding = review.request.action == saleVoidAction || review.request.action == purchaseVoidAction;
+    final voiding =
+        review.request.action == saleVoidAction ||
+        review.request.action == purchaseVoidAction;
+    final isEn = AppLocaleState.isEnglish;
+    final roleName = review.requiredRole.localizedName(isEn);
     return ManagerOverrideDialog(
-      merchantId: review.context.merchantId, branchId: review.context.branchId,
+      merchantId: review.context.merchantId,
+      branchId: review.context.branchId,
       requestedByUserId: review.context.actorId,
       action: ApprovalAction(
         type: isInvoicePriceCreditAction(review.request.action)
             ? ApprovalActionType.priceOverride
-            : (voiding ? ApprovalActionType.cancellation : ApprovalActionType.refund),
+            : (voiding
+                  ? ApprovalActionType.cancellation
+                  : ApprovalActionType.refund),
         targetEntityId: review.request.transactionId,
         targetEntityDescription: terms.description,
         requestedAmount: Money(terms.amountMinor),
       ),
-      policyLimitDescription: 'اعتماد ${review.requiredRole.arabicName}',
-      requiredRole: review.requiredRole, postingApproval: review,
+      policyLimitDescription: l10n('اعتماد $roleName', '$roleName approval'),
+      requiredRole: review.requiredRole,
+      postingApproval: review,
     );
   }
 
@@ -109,9 +136,45 @@ class ManagerOverrideDialog extends StatefulWidget {
 
 class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
   final _reasonController = TextEditingController();
+  final _reasonFocusNode = FocusNode();
   String _enteredPin = '';
   String? _errorMessage;
   bool _isVerifying = false;
+
+  String? _digitFromKey(LogicalKeyboardKey key) {
+    if (key == LogicalKeyboardKey.digit0 || key == LogicalKeyboardKey.numpad0) return '0';
+    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) return '1';
+    if (key == LogicalKeyboardKey.digit2 || key == LogicalKeyboardKey.numpad2) return '2';
+    if (key == LogicalKeyboardKey.digit3 || key == LogicalKeyboardKey.numpad3) return '3';
+    if (key == LogicalKeyboardKey.digit4 || key == LogicalKeyboardKey.numpad4) return '4';
+    if (key == LogicalKeyboardKey.digit5 || key == LogicalKeyboardKey.numpad5) return '5';
+    if (key == LogicalKeyboardKey.digit6 || key == LogicalKeyboardKey.numpad6) return '6';
+    if (key == LogicalKeyboardKey.digit7 || key == LogicalKeyboardKey.numpad7) return '7';
+    if (key == LogicalKeyboardKey.digit8 || key == LogicalKeyboardKey.numpad8) return '8';
+    if (key == LogicalKeyboardKey.digit9 || key == LogicalKeyboardKey.numpad9) return '9';
+    return null;
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      Navigator.pop(context, widget.postingApproval == null ? false : null);
+      return KeyEventResult.handled;
+    }
+    if (_reasonFocusNode.hasFocus || _isVerifying) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.backspace) {
+      _onBackspace();
+      return KeyEventResult.handled;
+    }
+    final digit = _digitFromKey(event.logicalKey);
+    if (digit != null) {
+      _onKeyTap(digit);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   void _onKeyTap(String digit) {
     if (_enteredPin.length < 4) {
@@ -138,12 +201,21 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
   Future<void> _submitApproval() async {
     if (_isVerifying) return;
     setState(() => _isVerifying = true);
+    final isEn = context.isEnglish;
     final auth = getIt<StaffAuthService>();
     final session = auth.activeSession;
-    final validOperator = session != null && session.merchantId == widget.merchantId &&
-        session.branchId == widget.branchId && session.userId == widget.requestedByUserId;
+    final validOperator =
+        session != null &&
+        session.merchantId == widget.merchantId &&
+        session.branchId == widget.branchId &&
+        session.userId == widget.requestedByUserId;
     if (!validOperator) {
-      _showPinError('جلسة الموظف غير متاحة للموافقة');
+      _showPinError(
+        context.tr(
+          'جلسة الموظف غير متاحة للموافقة',
+          'Staff session is unavailable for approval',
+        ),
+      );
       return;
     }
 
@@ -151,11 +223,18 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
       final review = widget.postingApproval;
       if (review != null) {
         final approvalId = await getIt<LocalPostingApprovals>().approve(
-          review, pin: _enteredPin, reason: _reasonController.text,
+          review,
+          pin: _enteredPin,
+          reason: _reasonController.text,
         );
         if (!mounted) return;
         if (!identical(auth.activeSession, session)) {
-          _showPinError('تغيّرت جلسة الموظف أثناء الموافقة');
+          _showPinError(
+            context.tr(
+              'تغيّرت جلسة الموظف أثناء الموافقة',
+              'Staff session changed during approval',
+            ),
+          );
           return;
         }
         Navigator.pop(context, approvalId);
@@ -168,15 +247,28 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
       );
       if (!mounted) return;
       if (!identical(auth.activeSession, session)) {
-        _showPinError('تغيّرت جلسة الموظف أثناء الموافقة');
+        _showPinError(
+          context.tr(
+            'تغيّرت جلسة الموظف أثناء الموافقة',
+            'Staff session changed during approval',
+          ),
+        );
         return;
       }
       if (manager == null) {
-        _showPinError('رمز PIN غير صحيح أو ليس لديه رتبة ${widget.requiredRole.arabicName}');
+        final requiredRoleName = widget.requiredRole.localizedName(isEn);
+        _showPinError(
+          context.tr(
+            'رمز PIN غير صحيح أو ليس لديه رتبة $requiredRoleName',
+            'Incorrect PIN or insufficient role ($requiredRoleName required)',
+          ),
+        );
         return;
       }
       final apprRepo = getIt<ApprovalRepository>();
-      final status = widget.isEmergencyCapApplicable ? 'emergencyOverride' : 'approvedLocally';
+      final status = widget.isEmergencyCapApplicable
+          ? 'emergencyOverride'
+          : 'approvedLocally';
       await apprRepo.recordApprovalLog(
         merchantId: widget.merchantId,
         branchId: widget.branchId,
@@ -185,29 +277,47 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
         actionType: widget.action.type,
         targetEntityId: widget.action.targetEntityId,
         targetEntityDescription: widget.action.targetEntityDescription,
-        requestedValue: widget.action.formattedValue,
+        requestedValue: widget.action.localizedFormattedValue(isEn),
         policyLimit: widget.policyLimitDescription,
         status: status,
-        reason: _reasonController.text.trim().isNotEmpty ? _reasonController.text.trim() : null,
+        reason: _reasonController.text.trim().isNotEmpty
+            ? _reasonController.text.trim()
+            : null,
       );
 
       if (!mounted) return;
       if (!identical(auth.activeSession, session)) {
-        _showPinError('تغيّرت جلسة الموظف أثناء الموافقة');
+        _showPinError(
+          context.tr(
+            'تغيّرت جلسة الموظف أثناء الموافقة',
+            'Staff session changed during approval',
+          ),
+        );
         return;
       }
       Navigator.pop(context, true);
+      final managerRoleName = manager.role.localizedName(isEn);
       showAppSnackBar(
         context,
-        'تم اعتماد العملية بواسطة ${manager.name} (${manager.role.arabicName})',
+        context.tr(
+          'تم اعتماد العملية بواسطة ${manager.name} ($managerRoleName)',
+          'Approved by ${manager.name} ($managerRoleName)',
+        ),
         type: AppSnackBarType.success,
       );
     } on PinTemporarilyBlocked catch (error) {
-      _showPinError(pinCooldownMessage(error.retryAfter));
+      if (!mounted) return;
+      _showPinError(pinCooldownMessage(error.retryAfter, isEnglish: isEn));
     } on StateError catch (error) {
       _showPinError(error.message.toString());
     } catch (_) {
-      _showPinError('تعذر إتمام الموافقة، يرجى المحاولة مرة أخرى');
+      if (!mounted) return;
+      _showPinError(
+        context.tr(
+          'تعذر إتمام الموافقة، يرجى المحاولة مرة أخرى',
+          'Unable to complete approval. Please try again',
+        ),
+      );
     }
   }
 
@@ -222,6 +332,7 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
 
   @override
   void dispose() {
+    _reasonFocusNode.dispose();
     _reasonController.dispose();
     super.dispose();
   }
@@ -229,13 +340,23 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
-    final (warningAccent, warningContainer) = AppTone.warning.resolveColors(context);
+    final strings = context.l10n;
+    final (warningAccent, warningContainer) = AppTone.warning.resolveColors(
+      context,
+    );
+    final requiredRoleName = widget.requiredRole.localizedName(
+      strings.isEnglish,
+    );
 
-    return Dialog(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
       child: SingleChildScrollView(
         child: Container(
           width: 400,
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -255,19 +376,38 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(widget.requiredRole == UserRole.owner ? 'موافقة المالك' : 'موافقة واعتماد المدير',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        Text('تتجاوز العملية حد الصلاحية الحالية', style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
+                        Text(
+                          widget.requiredRole == UserRole.owner
+                              ? strings.tr('موافقة المالك', 'Owner Approval')
+                              : strings.tr(
+                                  'موافقة واعتماد المدير',
+                                  'Manager Approval',
+                                ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Text(
+                          strings.tr(
+                            'تتجاوز العملية حد الصلاحية الحالية',
+                            'This action exceeds the current permission limit',
+                          ),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: semantic.textSecondary,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const Divider(height: 20),
+              const Divider(height: 16),
 
               // Details Card
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: semantic.innerTile,
                   borderRadius: BorderRadius.circular(10),
@@ -281,29 +421,59 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                       children: [
                         Expanded(
                           child: Text(
-                            'العملية: ${widget.action.formattedValue}',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.danger),
+                            strings.tr(
+                              'العملية: ${widget.action.localizedFormattedValue(strings.isEnglish)}',
+                              'Action: ${widget.action.localizedFormattedValue(strings.isEnglish)}',
+                            ),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: semantic.danger,
+                            ),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: semantic.infoContainer,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
-                            'مطلوب: ${widget.requiredRole.arabicName}',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: semantic.infoOnContainer),
+                            strings.tr(
+                              'مطلوب: $requiredRoleName',
+                              'Required: $requiredRoleName',
+                            ),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: semantic.infoOnContainer,
+                            ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(widget.action.targetEntityDescription, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
+                    Text(
+                      widget.action.targetEntityDescription,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: semantic.textSecondary,
+                      ),
+                    ),
                     const SizedBox(height: 4),
-                    Text(widget.policyLimitDescription, style: TextStyle(fontSize: 12, color: semantic.textSecondary, fontWeight: FontWeight.w500)),
+                    Text(
+                      widget.policyLimitDescription,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: semantic.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -315,16 +485,29 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                   decoration: BoxDecoration(
                     color: semantic.warningContainer,
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: semantic.warning.withValues(alpha: 0.3)),
+                    border: Border.all(
+                      color: semantic.warning.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      Icon(AppIcons.info, color: semantic.warningOnContainer, size: 16),
+                      Icon(
+                        AppIcons.info,
+                        color: semantic.warningOnContainer,
+                        size: 16,
+                      ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'تجاوز طوارئ مصرح للمدير (Emergency Cap) - سيتم توثيق الحالة للتدقيق.',
-                          style: TextStyle(fontSize: 11, color: semantic.warningOnContainer, fontWeight: FontWeight.bold),
+                          strings.tr(
+                            'تجاوز طوارئ مصرح للمدير - سيتم توثيق الحالة للتدقيق.',
+                            'Authorized manager emergency override - this will be logged for audit.',
+                          ),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: semantic.warningOnContainer,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ],
@@ -332,21 +515,40 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                 ),
               ],
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               TextField(
                 controller: _reasonController,
+                focusNode: _reasonFocusNode,
                 enabled: !_isVerifying,
                 decoration: InputDecoration(
-                  labelText: widget.postingApproval != null && widget.isEmergencyCapApplicable
-                      ? 'سبب الموافقة الطارئة (مطلوب)' : 'ملاحظة الموافقة (اختياري)',
+                  labelText:
+                      widget.postingApproval != null &&
+                          widget.isEmergencyCapApplicable
+                      ? strings.tr(
+                          'سبب الموافقة الطارئة (مطلوب)',
+                          'Emergency approval reason (required)',
+                        )
+                      : strings.tr(
+                          'ملاحظة الموافقة (اختياري)',
+                          'Approval note (optional)',
+                        ),
                 ),
               ),
 
-              const SizedBox(height: 16),
-              const Center(
-                child: Text('أدخل رمز PIN للمدير / المالك:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+              const SizedBox(height: 12),
+              Center(
+                child: Text(
+                  strings.tr(
+                    'أدخل رمز PIN للمدير / المالك:',
+                    'Enter manager / owner PIN:',
+                  ),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
 
               // PIN dots
               Row(
@@ -359,9 +561,13 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                     height: 14,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: isFilled ? semantic.textPrimary : Colors.transparent,
+                      color: isFilled
+                          ? semantic.textPrimary
+                          : Colors.transparent,
                       border: Border.all(
-                        color: isFilled ? semantic.textPrimary : semantic.textFaint,
+                        color: isFilled
+                            ? semantic.textPrimary
+                            : semantic.textFaint,
                         width: 2,
                       ),
                     ),
@@ -374,78 +580,126 @@ class _ManagerOverrideDialogState extends State<ManagerOverrideDialog> {
                 Text(
                   _errorMessage!,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: semantic.danger, fontSize: 12, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: semantic.danger,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               if (_isVerifying)
-                const Center(child: Padding(padding: EdgeInsets.all(8.0), child: CircularProgressIndicator()))
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(8.0),
+                    child: CircularProgressIndicator(),
+                  ),
+                )
               else
                 _buildNumericKeypad(semantic),
 
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
               TextButton(
-                onPressed: () => Navigator.pop(context, widget.postingApproval == null ? false : null),
+                onPressed: () => Navigator.pop(
+                  context,
+                  widget.postingApproval == null ? false : null,
+                ),
                 style: TextButton.styleFrom(
                   foregroundColor: semantic.textSecondary,
                 ),
-                child: const Text('إلغاء التجاوز'),
+                child: Text(strings.tr('إلغاء التجاوز', 'Cancel Override')),
               ),
             ],
           ),
         ),
       ),
+    ),
     );
   }
 
   Widget _buildNumericKeypad(AppSemanticColors semantic) {
-    return Column(
-      children: [
-        for (var row = 0; row < 3; row++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
+    final strings = context.l10n;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const horizontalMargin = 6.0;
+        final rawWidth =
+            (constraints.maxWidth - (horizontalMargin * 2 * 3)) / 3;
+        final buttonWidth = rawWidth.clamp(44.0, 64.0).floorToDouble();
+        return Column(
+          children: [
+            for (var row = 0; row < 3; row++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var col = 1; col <= 3; col++)
+                      _buildKeyButton(
+                        '${row * 3 + col}',
+                        semantic,
+                        width: buttonWidth,
+                        horizontalMargin: horizontalMargin,
+                      ),
+                  ],
+                ),
+              ),
+            Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                for (var col = 1; col <= 3; col++)
-                  _buildKeyButton('${row * 3 + col}', semantic),
+                Container(
+                  width: buttonWidth,
+                  height: 48,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: horizontalMargin,
+                  ),
+                ),
+                _buildKeyButton(
+                  '0',
+                  semantic,
+                  width: buttonWidth,
+                  horizontalMargin: horizontalMargin,
+                ),
+                Container(
+                  width: buttonWidth,
+                  height: 48,
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: horizontalMargin,
+                  ),
+                  child: IconButton(
+                    tooltip: strings.tr('مسح رقم', 'Backspace'),
+                    icon: const Icon(AppIcons.backspace),
+                    onPressed: _isVerifying ? null : _onBackspace,
+                  ),
+                ),
               ],
             ),
-          ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const SizedBox(width: 58, height: 42),
-            _buildKeyButton('0', semantic),
-            Container(
-              width: 58,
-              height: 42,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              child: IconButton(
-                icon: const Icon(AppIcons.backspace, size: 20),
-                onPressed: _onBackspace,
-              ),
-            ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 
-  Widget _buildKeyButton(String label, AppSemanticColors semantic) {
+  Widget _buildKeyButton(
+    String label,
+    AppSemanticColors semantic, {
+    double width = 64,
+    double horizontalMargin = 6,
+  }) {
     return Container(
-      width: 58,
-      height: 42,
-      margin: const EdgeInsets.symmetric(horizontal: 4),
+      width: width,
+      height: 48,
+      margin: EdgeInsets.symmetric(horizontal: horizontalMargin),
       child: OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          padding: EdgeInsets.zero,
-        ),
-        onPressed: () => _onKeyTap(label),
+        style: OutlinedButton.styleFrom(padding: EdgeInsets.zero),
+        onPressed: _isVerifying ? null : () => _onKeyTap(label),
         child: Text(
           label,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: semantic.textPrimary),
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: semantic.textPrimary,
+          ),
         ),
       ),
     );

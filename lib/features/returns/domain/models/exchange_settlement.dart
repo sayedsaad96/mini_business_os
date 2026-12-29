@@ -1,3 +1,4 @@
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 
 class ExchangeSettlement {
@@ -17,7 +18,9 @@ class ExchangeSettlement {
           replacementTotal,
           sourceOutstanding,
         ].any((amount) => amount.isNegative)) {
-      throw ArgumentError('قيم تسوية الاستبدال غير صالحة');
+      throw ArgumentError(
+        l10n('قيم تسوية الاستبدال غير صالحة', 'Invalid exchange settlement values'),
+      );
     }
   }
 

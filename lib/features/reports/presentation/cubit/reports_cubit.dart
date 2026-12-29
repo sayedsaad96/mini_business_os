@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../data/services/csv_export_service.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
@@ -169,7 +170,10 @@ class ReportsCubit extends Cubit<ReportsState> {
     } catch (e) {
       emit(state.copyWith(
         isLoading: false,
-        errorMessage: 'تعذر تحميل التقرير: ${e.toString()}',
+        errorMessage: l10n(
+          'تعذر تحميل التقرير: ${e.toString()}',
+          'Failed to load report: ${e.toString()}',
+        ),
       ));
     }
   }

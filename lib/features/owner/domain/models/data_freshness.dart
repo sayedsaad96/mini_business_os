@@ -1,3 +1,5 @@
+import '../../../../core/l10n/app_locale_state.dart';
+
 enum DataFreshnessState { live, stale, incomplete, offline, local }
 
 class DataFreshness {
@@ -78,45 +80,57 @@ class DataFreshness {
     return diff.inSeconds < 60;
   }
 
-  String get label {
+  String get label => localizedLabel(AppLocaleState.isEnglish);
+
+  String localizedLabel(bool isEnglish) {
     switch (state) {
       case DataFreshnessState.local:
-        return 'بيانات محلية';
+        return isEnglish ? 'Local data' : 'بيانات محلية';
       case DataFreshnessState.offline:
         if (lastSyncedAt != null) {
-          return 'غير متصل • آخر مزامنة ${_formatTime(lastSyncedAt!)}';
+          final time = formatLocalizedTime(lastSyncedAt!, isEnglish: isEnglish);
+          return isEnglish
+              ? 'Offline • Last synced $time'
+              : 'غير متصل • آخر مزامنة $time';
         }
-        return 'الفرع غير متصل';
+        return isEnglish ? 'Branch offline' : 'الفرع غير متصل';
       case DataFreshnessState.incomplete:
+        if (isEnglish) {
+          return incompleteBranchCount > 1
+              ? 'Incomplete data ($incompleteBranchCount branches)'
+              : 'Incomplete data';
+        }
         return incompleteBranchCount > 1
             ? 'بيانات ناقصة ($incompleteBranchCount فروع)'
             : 'بيانات ناقصة';
       case DataFreshnessState.stale:
         if (lastSyncedAt != null) {
-          return 'متأخر • آخر مزامنة ${_formatTime(lastSyncedAt!)}';
+          final time = formatLocalizedTime(lastSyncedAt!, isEnglish: isEnglish);
+          return isEnglish
+              ? 'Delayed • Last synced $time'
+              : 'متأخر • آخر مزامنة $time';
         }
-        return 'بيانات غير حديثة';
+        return isEnglish ? 'Stale data' : 'بيانات غير حديثة';
       case DataFreshnessState.live:
-        if (lastSyncedAt == null) return 'لم تتم المزامنة بعد';
+        if (lastSyncedAt == null) {
+          return isEnglish ? 'Not synced yet' : 'لم تتم المزامنة بعد';
+        }
         final diff = DateTime.now().difference(lastSyncedAt!);
         if (diff.inSeconds < 60) {
-          return 'محدث الآن';
+          return isEnglish ? 'Updated now' : 'محدث الآن';
         } else if (diff.inMinutes < 60) {
           final mins = diff.inMinutes;
+          if (isEnglish) {
+            return mins == 1 ? '1 min ago' : '$mins mins ago';
+          }
           if (mins == 1) return 'منذ دقيقة واحدة';
           if (mins == 2) return 'منذ دقيقتين';
           if (mins >= 3 && mins <= 10) return 'منذ $mins دقائق';
           return 'منذ $mins دقيقة';
         } else {
-          return 'آخر مزامنة ${_formatTime(lastSyncedAt!)}';
+          final time = formatLocalizedTime(lastSyncedAt!, isEnglish: isEnglish);
+          return isEnglish ? 'Last synced $time' : 'آخر مزامنة $time';
         }
     }
-  }
-
-  static String _formatTime(DateTime dt) {
-    final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
-    final period = dt.hour >= 12 ? 'م' : 'ص';
-    final minute = dt.minute.toString().padLeft(2, '0');
-    return '$hour:$minute $period';
   }
 }

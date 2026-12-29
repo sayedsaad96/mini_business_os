@@ -13,6 +13,7 @@ import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/posting_accounts.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
@@ -31,10 +32,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   final PostingGateway? _postingGateway;
   static const _uuid = Uuid();
 
-  PurchaseRepositoryImpl(this._db, PostingGateway postingGateway)
+  final Future<void> Function(PurchaseInvoice, Iterable<String>)? onReceipt;
+
+  PurchaseRepositoryImpl(this._db, PostingGateway postingGateway, {this.onReceipt})
       : _postingGateway = postingGateway;
 
-  PurchaseRepositoryImpl.forTesting(this._db) : _postingGateway = null;
+  PurchaseRepositoryImpl.forTesting(this._db) : _postingGateway = null, onReceipt = null;
 
   @override
   Future<String> receivePurchase({
@@ -70,6 +73,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         payment.referenceNumber, payment.notes,
       ],
     ]))).toString();
+    var posted = false;
     final receipt = await gateway.post(
       PostingRequest(
         transactionId: purchase.id,
@@ -89,9 +93,17 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         );
         await _receive(purchase.copyWith(invoiceNumber: number), purchaseItems,
           purchasePayments, context: context);
+        posted = true;
         return _purchaseCommit(purchase);
       },
     );
+    if (posted && purchase.status == PurchaseStatus.received && onReceipt != null) {
+      try {
+        await onReceipt!(purchase, purchaseItems.map((item) => item.productId).toSet());
+      } catch (_) {
+        // A missed notification cannot undo a committed stock receipt.
+      }
+    }
     return receipt.transactionId;
   }
 
@@ -166,7 +178,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         final stockRow = stock.level;
         final baseQuantity = stock.normalize(item.quantity, multiplier: item.baseUnitMultiplier);
         if (!baseQuantity.isPositive) {
-          throw ArgumentError('كمية الشراء يجب أن تكون أكبر من صفر');
+          throw ArgumentError(
+            l10n(
+              'كمية الشراء يجب أن تكون أكبر من صفر',
+              'Purchase quantity must be greater than zero',
+            ),
+          );
         }
         final existingStock = stock.product.trackStock ? stock.onHand
             : Quantity.zero(scale: baseQuantity.scale);
@@ -255,7 +272,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 referenceType: const Value('purchase_invoice'),
                 referenceId: Value(purchase.id),
                 createdByUserId: Value(context?.actorId),
-                notes: Value('فاتورة مشتريات #$invoiceNum'),
+                notes: Value(
+                  l10n(
+                    'فاتورة مشتريات #$invoiceNum',
+                    'Purchase invoice #$invoiceNum',
+                  ),
+                ),
                 createdAt: Value(purchase.createdAt),
               ),
             );
@@ -491,11 +513,16 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     final active = entry.status == 'received' || entry.status == 'partially_returned';
     final remaining = active ? settlement?.outstanding(entry.remainingAmount) ?? entry.remainingAmount : 0;
     final paid = settlement?.paid(entry.paidAmount) ?? entry.paidAmount;
+    final returnedCredit = MoneyAccountLedger.checkedMinorUnits(
+      settlement?.credited ?? BigInt.zero,
+    );
     final credit = MoneyAccountLedger.checkedMinorUnits(settlement?.priceCredit ?? BigInt.zero);
     final taxCredit = MoneyAccountLedger.checkedMinorUnits(settlement?.taxCredit ?? BigInt.zero);
     final paymentStatus = switch (entry.paymentStatus) {
       'unpaid' => PurchasePaymentStatus.unpaid,
       'partially_paid' || 'partiallyPaid' => PurchasePaymentStatus.partiallyPaid,
+      'settled_by_return' || 'settledByReturn' =>
+        PurchasePaymentStatus.settledByReturn,
       _ => PurchasePaymentStatus.paid,
     };
     return PurchaseInvoice(
@@ -512,6 +539,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       totalAmount: Money(entry.totalAmount - credit),
       paidAmount: Money(paid),
       remainingAmount: Money(remaining),
+      returnedCreditAmount: Money(returnedCredit),
       supplierBalanceCredit: Money(MoneyAccountLedger.checkedMinorUnits(
         settlement?.supplierBalanceCredit ?? BigInt.zero,
       )),
@@ -520,7 +548,13 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       )),
       paymentStatus: !active || settlement == null
           ? paymentStatus
-          : remaining == 0 ? PurchasePaymentStatus.paid : paid > 0 ? PurchasePaymentStatus.partiallyPaid : PurchasePaymentStatus.unpaid,
+          : remaining == 0
+          ? (returnedCredit > 0 && paid == 0
+                ? PurchasePaymentStatus.settledByReturn
+                : PurchasePaymentStatus.paid)
+          : paid > 0
+          ? PurchasePaymentStatus.partiallyPaid
+          : PurchasePaymentStatus.unpaid,
       paymentTerms: PurchasePaymentTerms.values.firstWhere(
         (e) => e.name == entry.paymentTerms,
         orElse: () => PurchasePaymentTerms.immediate,
@@ -570,17 +604,32 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     if (!quote.matches(subtotal: invoice.subtotal.minorUnits,
         taxAmount: invoice.taxAmount.minorUnits, total: invoice.totalAmount.minorUnits) ||
         [invoice.subtotal, invoice.taxAmount, invoice.discountAmount].any((amount) => amount.currency != currency)) {
-      throw StateError('إجمالي الشراء أو ضريبته لا يطابق حساب البنود');
+      throw StateError(
+        l10n(
+          'إجمالي الشراء أو ضريبته لا يطابق حساب البنود',
+          'Purchase total or tax does not match line item calculations',
+        ),
+      );
     }
     for (final item in items) {
       if (!item.quantity.isPositive || item.quantity.scale <= 0 ||
           [item.unitCost, item.discountAmount, item.totalCost].any((amount) => amount.isNegative || amount.currency != currency)) {
-        throw StateError('مبالغ أو كمية بند الشراء غير صالحة');
+        throw StateError(
+          l10n(
+            'مبالغ أو كمية بند الشراء غير صالحة',
+            'Purchase line amount or quantity is invalid',
+          ),
+        );
       }
       final extended = BigInt.from(item.unitCost.minorUnits) *
           BigInt.from(item.quantity.rawValue) ~/ BigInt.from(item.quantity.scale);
       if (extended - BigInt.from(item.discountAmount.minorUnits) != BigInt.from(item.totalCost.minorUnits)) {
-        throw StateError('سعر بند الشراء لا يطابق الكمية والخصم');
+        throw StateError(
+          l10n(
+            'سعر بند الشراء لا يطابق الكمية والخصم',
+            'Purchase line price does not match quantity and discount',
+          ),
+        );
       }
     }
   }

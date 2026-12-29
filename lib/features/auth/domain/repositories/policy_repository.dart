@@ -27,5 +27,8 @@ abstract class PolicyRepository {
 
   Future<void> savePolicy(PolicyLimit policy);
 
+  /// Saves the complete set as one transaction.
+  Future<void> savePolicies(List<PolicyLimit> policies);
+
   Future<List<PolicyLimit>> getAllPolicies({required String merchantId});
 }

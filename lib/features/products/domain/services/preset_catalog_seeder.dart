@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../activation/domain/models/business_preset.dart';
 import '../models/category.dart';
 import '../models/unit.dart';
@@ -29,19 +30,47 @@ class PresetCatalogSeeder {
     }
   }
 
+  static Unit _unit(
+    String merchantId,
+    String nameAr,
+    String nameEn,
+    String symbolAr,
+    String symbolEn,
+    int scale,
+  ) => Unit(
+    id: _uuid.v4(),
+    merchantId: merchantId,
+    name: l10n(nameAr, nameEn),
+    symbol: l10n(symbolAr, symbolEn),
+    scale: scale,
+  );
+
+  static Category _cat(
+    String merchantId,
+    String nameAr,
+    String nameEn,
+    String descAr,
+    String descEn,
+  ) => Category(
+    id: _uuid.v4(),
+    merchantId: merchantId,
+    name: l10n(nameAr, nameEn),
+    description: l10n(descAr, descEn),
+  );
+
   static PresetSeedData _clothingData(String merchantId) {
     final units = [
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'قطعة', symbol: 'قطعة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'علبة', symbol: 'علبة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'دستة', symbol: 'دستة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'كرتونة', symbol: 'كرتونة', scale: 1),
+      _unit(merchantId, 'قطعة', 'Piece', 'قطعة', 'pc', 1),
+      _unit(merchantId, 'علبة', 'Box', 'علبة', 'box', 1),
+      _unit(merchantId, 'دستة', 'Dozen', 'دستة', 'dz', 1),
+      _unit(merchantId, 'كرتونة', 'Carton', 'كرتونة', 'ctn', 1),
     ];
 
     final categories = [
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'رجالي', description: 'قمصان، بناطيل، بدل'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'حريمي', description: 'فساتين، عبايات، بلوزات'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'أطفال', description: 'ملابس أطفال وأولادي'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'إكسسوارات وأحذية', description: 'أحذية، أحزمة، إيشاربات'),
+      _cat(merchantId, 'رجالي', 'Men', 'قمصان، بناطيل، بدل', 'Shirts, trousers, suits'),
+      _cat(merchantId, 'حريمي', 'Women', 'فساتين، عبايات، بلوزات', 'Dresses, abayas, blouses'),
+      _cat(merchantId, 'أطفال', 'Kids', 'ملابس أطفال وأولادي', 'Kids and boys apparel'),
+      _cat(merchantId, 'إكسسوارات وأحذية', 'Accessories & Shoes', 'أحذية، أحزمة، إيشاربات', 'Shoes, belts, scarves'),
     ];
 
     return PresetSeedData(units: units, categories: categories);
@@ -49,25 +78,25 @@ class PresetCatalogSeeder {
 
   static PresetSeedData _garmentSuppliesData(String merchantId) {
     final units = [
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'قطعة', symbol: 'قطعة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'متر', symbol: 'م', scale: 1000),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'بكرة', symbol: 'بكرة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'كونة', symbol: 'كونة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'علبة', symbol: 'علبة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'دستة', symbol: 'دستة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'كرتونة', symbol: 'كرتونة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'ثوب', symbol: 'ثوب', scale: 1000),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'باكو', symbol: 'باكو', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'ياردة', symbol: 'ياردة', scale: 1000),
+      _unit(merchantId, 'قطعة', 'Piece', 'قطعة', 'pc', 1),
+      _unit(merchantId, 'متر', 'Meter', 'م', 'm', 1000),
+      _unit(merchantId, 'بكرة', 'Spool', 'بكرة', 'spool', 1),
+      _unit(merchantId, 'كونة', 'Cone', 'كونة', 'cone', 1),
+      _unit(merchantId, 'علبة', 'Box', 'علبة', 'box', 1),
+      _unit(merchantId, 'دستة', 'Dozen', 'دستة', 'dz', 1),
+      _unit(merchantId, 'كرتونة', 'Carton', 'كرتونة', 'ctn', 1),
+      _unit(merchantId, 'ثوب', 'Roll', 'ثوب', 'roll', 1000),
+      _unit(merchantId, 'باكو', 'Pack', 'باكو', 'pk', 1),
+      _unit(merchantId, 'ياردة', 'Yard', 'ياردة', 'yd', 1000),
     ];
 
     final categories = [
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'خيوط وأسلاك خياطة', description: 'خيوط بوليستر، حرير، تطريز، وسرفلة'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'أزرار وكباسين', description: 'أزرار قمصان، بدل، كباسين معدن وبلاستيك'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'سحابات ومفردات', description: 'سحابات عظم، نحاس، مسحوبة وجرارات'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'أقمشة وبطانات وفازلين', description: 'أقمشة، فازلين حشو، بطانات ستان وجوخ'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'كلف ودانتيل وشرائط', description: 'شرائط ستان، كلف تطريز، قيطان وأستك'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'مستلزمات وإكسسوارات خياطة', description: 'مقصات، إبر ماكينات، طباشير، دبابيس وورق بترون'),
+      _cat(merchantId, 'خيوط وأسلاك خياطة', 'Sewing Threads', 'خيوط بوليستر، حرير، تطريز، وسرفلة', 'Polyester, silk, embroidery and overlock threads'),
+      _cat(merchantId, 'أزرار وكباسين', 'Buttons & Snaps', 'أزرار قمصان، بدل، كباسين معدن وبلاستيك', 'Shirt and suit buttons, metal and plastic snaps'),
+      _cat(merchantId, 'سحابات ومفردات', 'Zippers & Sliders', 'سحابات عظم، نحاس، مسحوبة وجرارات', 'Molded, brass, invisible zippers and sliders'),
+      _cat(merchantId, 'أقمشة وبطانات وفازلين', 'Fabrics & Linings', 'أقمشة، فازلين حشو، بطانات ستان وجوخ', 'Fabrics, interlining, satin and felt linings'),
+      _cat(merchantId, 'كلف ودانتيل وشرائط', 'Lace & Ribbons', 'شرائط ستان، كلف تطريز، قيطان وأستك', 'Satin ribbons, lace trims, cords and elastic'),
+      _cat(merchantId, 'مستلزمات وإكسسوارات خياطة', 'Sewing Accessories', 'مقصات، إبر ماكينات، طباشير، دبابيس وورق بترون', 'Scissors, machine needles, chalk, pins and pattern paper'),
     ];
 
     return PresetSeedData(units: units, categories: categories);
@@ -75,20 +104,20 @@ class PresetCatalogSeeder {
 
   static PresetSeedData _supermarketData(String merchantId) {
     final units = [
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'قطعة', symbol: 'قطعة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'كيلو', symbol: 'كجم', scale: 1000),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'كرتونة', symbol: 'كرتونة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'علبة', symbol: 'علبة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'لتر', symbol: 'لتر', scale: 1000),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'كيس', symbol: 'كيس', scale: 1),
+      _unit(merchantId, 'قطعة', 'Piece', 'قطعة', 'pc', 1),
+      _unit(merchantId, 'كيلو', 'Kilogram', 'كجم', 'kg', 1000),
+      _unit(merchantId, 'كرتونة', 'Carton', 'كرتونة', 'ctn', 1),
+      _unit(merchantId, 'علبة', 'Box', 'علبة', 'box', 1),
+      _unit(merchantId, 'لتر', 'Liter', 'لتر', 'L', 1000),
+      _unit(merchantId, 'كيس', 'Bag', 'كيس', 'bag', 1),
     ];
 
     final categories = [
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'معلبات ومواد غذائية', description: 'بقوليات، زيوت، سكر، أرز، تونة'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'ألبان وأجبان', description: 'حليب، جبن، زبادي، زبدة'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'مشروبات وعصائر', description: 'مياه معدنية، عصائر، مشروبات غازية'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'منظفات وعناية منزلية', description: 'مساحيق غسيل، صابون، مطهرات'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'بسكويت ومقرمشات وحلويات', description: 'شيبس، شوكولاتة، بسكويت'),
+      _cat(merchantId, 'معلبات ومواد غذائية', 'Pantry & Canned Goods', 'بقوليات، زيوت، سكر، أرز، تونة', 'Grains, oils, sugar, rice, tuna'),
+      _cat(merchantId, 'ألبان وأجبان', 'Dairy & Cheese', 'حليب، جبن، زبادي، زبدة', 'Milk, cheese, yogurt, butter'),
+      _cat(merchantId, 'مشروبات وعصائر', 'Beverages & Juices', 'مياه معدنية، عصائر، مشروبات غازية', 'Water, juices, soft drinks'),
+      _cat(merchantId, 'منظفات وعناية منزلية', 'Cleaning & Home Care', 'مساحيق غسيل، صابون، مطهرات', 'Detergents, soap, disinfectants'),
+      _cat(merchantId, 'بسكويت ومقرمشات وحلويات', 'Snacks & Sweets', 'شيبس، شوكولاتة، بسكويت', 'Chips, chocolate, biscuits'),
     ];
 
     return PresetSeedData(units: units, categories: categories);
@@ -96,15 +125,15 @@ class PresetCatalogSeeder {
 
   static PresetSeedData _generalTradeData(String merchantId) {
     final units = [
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'قطعة', symbol: 'قطعة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'علبة', symbol: 'علبة', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'طرد', symbol: 'طرد', scale: 1),
-      Unit(id: _uuid.v4(), merchantId: merchantId, name: 'كرتونة', symbol: 'كرتونة', scale: 1),
+      _unit(merchantId, 'قطعة', 'Piece', 'قطعة', 'pc', 1),
+      _unit(merchantId, 'علبة', 'Box', 'علبة', 'box', 1),
+      _unit(merchantId, 'طرد', 'Parcel', 'طرد', 'pkg', 1),
+      _unit(merchantId, 'كرتونة', 'Carton', 'كرتونة', 'ctn', 1),
     ];
 
     final categories = [
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'عام', description: 'أصناف عامة متنوعة'),
-      Category(id: _uuid.v4(), merchantId: merchantId, name: 'إكسسوارات ومستلزمات', description: 'مستلزمات عامة'),
+      _cat(merchantId, 'عام', 'General', 'أصناف عامة متنوعة', 'General mixed items'),
+      _cat(merchantId, 'إكسسوارات ومستلزمات', 'Accessories & Supplies', 'مستلزمات عامة', 'General supplies'),
     ];
 
     return PresetSeedData(units: units, categories: categories);

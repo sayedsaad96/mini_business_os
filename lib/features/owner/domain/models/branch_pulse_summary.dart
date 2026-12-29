@@ -4,8 +4,11 @@ class BranchPulseSummary {
   final String branchId;
   final String branchName;
   final int salesToday;
+  final int? collectionsToday, expensesToday, cashVarianceToday, profitToday;
+  final DateTime? businessDate;
   final int salesCountToday;
   final int expectedDrawerCash;
+  final int? demandRequests, demandAvailable, demandRecoveredMinor;
   final String businessTimeZone;
   final String? activeCashierName;
   final bool hasActiveShift;
@@ -19,8 +22,16 @@ class BranchPulseSummary {
     required this.branchId,
     required this.branchName,
     required this.salesToday,
+    this.collectionsToday,
+    this.expensesToday,
+    this.cashVarianceToday,
+    this.profitToday,
+    this.businessDate,
     required this.salesCountToday,
     this.expectedDrawerCash = 0,
+    this.demandRequests,
+    this.demandAvailable,
+    this.demandRecoveredMinor,
     this.businessTimeZone = 'Africa/Cairo',
     this.activeCashierName,
     this.hasActiveShift = false,
@@ -51,8 +62,16 @@ class BranchPulseSummary {
     String? branchId,
     String? branchName,
     int? salesToday,
+    int? collectionsToday,
+    int? expensesToday,
+    int? cashVarianceToday,
+    int? profitToday,
+    DateTime? businessDate,
     int? salesCountToday,
     int? expectedDrawerCash,
+    int? demandRequests,
+    int? demandAvailable,
+    int? demandRecoveredMinor,
     String? businessTimeZone,
     String? activeCashierName,
     bool? hasActiveShift,
@@ -66,8 +85,16 @@ class BranchPulseSummary {
       branchId: branchId ?? this.branchId,
       branchName: branchName ?? this.branchName,
       salesToday: salesToday ?? this.salesToday,
+      collectionsToday: collectionsToday ?? this.collectionsToday,
+      expensesToday: expensesToday ?? this.expensesToday,
+      cashVarianceToday: cashVarianceToday ?? this.cashVarianceToday,
+      profitToday: profitToday ?? this.profitToday,
+      businessDate: businessDate ?? this.businessDate,
       salesCountToday: salesCountToday ?? this.salesCountToday,
       expectedDrawerCash: expectedDrawerCash ?? this.expectedDrawerCash,
+      demandRequests: demandRequests ?? this.demandRequests,
+      demandAvailable: demandAvailable ?? this.demandAvailable,
+      demandRecoveredMinor: demandRecoveredMinor ?? this.demandRecoveredMinor,
       businessTimeZone: businessTimeZone ?? this.businessTimeZone,
       activeCashierName: activeCashierName ?? this.activeCashierName,
       hasActiveShift: hasActiveShift ?? this.hasActiveShift,

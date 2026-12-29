@@ -37,6 +37,7 @@ class ApprovalLogEntry {
     this.resolvedAt,
   });
 
-  bool get isApproved => status == 'approvedLocally' || status == 'emergencyOverride';
+  bool get isApproved =>
+      status == 'approvedLocally' || status == 'emergencyOverride';
   bool get isEmergency => status == 'emergencyOverride';
 }

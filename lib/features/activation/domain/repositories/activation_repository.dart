@@ -1,10 +1,23 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../../core/database/app_database.dart';
 import '../models/business_preset.dart';
 
 /// Contract for checking and activating merchant operational devices.
 abstract class ActivationRepository {
+  /// Notifies listeners (such as the app router) when activation or
+  /// entitlement authorization state changes.
+  Listenable get statusChanges;
+
+  /// Triggers router/listeners to re-evaluate [isSessionAuthorized].
+  void notifyStatusChanged();
+
   /// Checks whether this local device is bound to an active merchant and branch.
   Future<bool> isDeviceActivated();
+
+  /// Checks whether this device is enrolled and holds a currently valid,
+  /// non-revoked session entitlement suitable for production routing.
+  Future<bool> isSessionAuthorized();
 
   /// Gets the currently activated local device record.
   Future<Device?> getActiveDevice();

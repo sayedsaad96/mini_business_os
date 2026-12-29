@@ -1,3 +1,4 @@
+import '../../../../core/l10n/app_locale_state.dart';
 import 'posting_approval_required.dart';
 
 class CheckoutApprovalRequired extends PostingApprovalRequired {
@@ -7,5 +8,10 @@ class CheckoutApprovalRequired extends PostingApprovalRequired {
     required super.requiredRole,
     required super.policyRevision,
     required super.emergency,
-  }) : super('يتطلب هذا البيع موافقة ${requiredRole.arabicName}');
+  }) : super(
+         l10n(
+           'يتطلب هذا البيع موافقة ${requiredRole.arabicName}',
+           'This sale requires ${requiredRole.englishName} approval',
+         ),
+       );
 }

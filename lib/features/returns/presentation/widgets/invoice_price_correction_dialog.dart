@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:uuid/uuid.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
@@ -40,7 +40,6 @@ class _InvoicePriceCorrectionDialogState
     extends State<InvoicePriceCorrectionDialog> {
   final _price = TextEditingController();
   final _reason = TextEditingController();
-  final _installmentDateFormat = DateFormat('yyyy/MM/dd');
   InvoicePriceCorrectionQuote? _quote;
   InvoicePriceCorrection? _pending;
   String? _approvalId;
@@ -51,7 +50,7 @@ class _InvoicePriceCorrectionDialogState
   bool _loadingAccounts = false;
   List<MoneyAccount> _accounts = [];
   String? _refundAccountId;
-  String? _error;
+  String Function(AppStrings)? _error;
 
   @override
   void dispose() {
@@ -87,11 +86,21 @@ class _InvoicePriceCorrectionDialogState
             )
             .toList();
         if (_accounts.isEmpty) {
-          _error = 'لا توجد حسابات نقدية أو بنكية نشطة لهذا الفرع';
+          _error = (s) => s.tr(
+            'لا توجد حسابات نقدية أو بنكية نشطة لهذا الفرع',
+            'No active cash or bank accounts in this branch',
+          );
         }
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'تعذر تحميل الحسابات: $e');
+      if (mounted) {
+        setState(
+          () => _error = (s) => s.tr(
+            'تعذر تحميل الحسابات: $e',
+            'Failed to load accounts: $e',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loadingAccounts = false);
     }
@@ -100,7 +109,12 @@ class _InvoicePriceCorrectionDialogState
   Future<void> _preview() async {
     if (_busy || !widget.canSubmit()) return;
     if (_refundExcess && _refundAccountId == null) {
-      setState(() => _error = 'اختر حساباً لاسترداد الفرق');
+      setState(
+        () => _error = (s) => s.tr(
+          'اختر حساباً لاسترداد الفرق',
+          'Select an account to refund the difference',
+        ),
+      );
       return;
     }
     late Money price;
@@ -114,7 +128,12 @@ class _InvoicePriceCorrectionDialogState
         throw ArgumentError();
       }
     } on ArgumentError {
-      setState(() => _error = 'أدخل سعراً صحيحاً أقل من سعر الوحدة الحالي');
+      setState(
+        () => _error = (s) => s.tr(
+          'أدخل سعراً صحيحاً أقل من سعر الوحدة الحالي',
+          'Enter a valid price lower than the current unit price',
+        ),
+      );
       return;
     }
     setState(() {
@@ -143,7 +162,11 @@ class _InvoicePriceCorrectionDialogState
             );
       if (mounted && widget.canSubmit()) setState(() => _quote = quote);
     } catch (e) {
-      if (mounted) setState(() => _error = 'تعذرت المعاينة: $e');
+      if (mounted) {
+        setState(
+          () => _error = (s) => s.tr('تعذرت المعاينة: $e', 'Preview failed: $e'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -154,7 +177,12 @@ class _InvoicePriceCorrectionDialogState
     if (_busy || quote == null || !widget.canSubmit()) return;
     final reason = _reason.text.trim();
     if (reason.isEmpty) {
-      setState(() => _error = 'يرجى إدخال سبب التخفيض');
+      setState(
+        () => _error = (s) => s.tr(
+          'يرجى إدخال سبب التخفيض',
+          'Please enter the reduction reason',
+        ),
+      );
       return;
     }
     _pending ??= InvoicePriceCorrection(
@@ -193,7 +221,14 @@ class _InvoicePriceCorrectionDialogState
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() => _error = 'تعذر حفظ التخفيض: $e');
+      if (mounted) {
+        setState(
+          () => _error = (s) => s.tr(
+            'تعذر حفظ التخفيض: $e',
+            'Failed to save reduction: $e',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -202,11 +237,17 @@ class _InvoicePriceCorrectionDialogState
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     final quote = _quote;
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
-          title: Text('تخفيض سعر ${widget.productName}'),
+          title: Text(
+            strings.tr(
+              'تخفيض سعر ${widget.productName}',
+              'Reduce Price: ${widget.productName}',
+            ),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -219,8 +260,8 @@ class _InvoicePriceCorrectionDialogState
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'سعر الوحدة الجديد',
+                  decoration: InputDecoration(
+                    labelText: strings.tr('سعر الوحدة الجديد', 'New Unit Price'),
                   ),
                   onChanged: (_) => setState(() {
                     _quote = null;
@@ -233,8 +274,11 @@ class _InvoicePriceCorrectionDialogState
                   controller: _reason,
                   enabled: !_busy,
                   maxLength: 300,
-                  decoration: const InputDecoration(
-                    labelText: 'سبب التخفيض (مطلوب)',
+                  decoration: InputDecoration(
+                    labelText: strings.tr(
+                      'سبب التخفيض (مطلوب)',
+                      'Reduction Reason (Required)',
+                    ),
                   ),
                   onChanged: (_) {
                     _pending = null;
@@ -244,7 +288,12 @@ class _InvoicePriceCorrectionDialogState
                 if (widget.target.kind == InvoiceKind.sale) ...[
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('إضافة الفرق إلى حساب العميل'),
+                    title: Text(
+                      strings.tr(
+                        'إضافة الفرق إلى حساب العميل',
+                        'Credit difference to customer account',
+                      ),
+                    ),
                     value: _creditCustomerBalance,
                     onChanged: _busy
                         ? null
@@ -263,7 +312,12 @@ class _InvoicePriceCorrectionDialogState
                 if (widget.target.kind == InvoiceKind.purchase)
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('إضافة الفرق إلى حساب المورد'),
+                    title: Text(
+                      strings.tr(
+                        'إضافة الفرق إلى حساب المورد',
+                        'Credit difference to supplier account',
+                      ),
+                    ),
                     value: _creditSupplierBalance,
                     onChanged: _busy
                         ? null
@@ -282,8 +336,14 @@ class _InvoicePriceCorrectionDialogState
                   contentPadding: EdgeInsets.zero,
                   title: Text(
                     widget.target.kind == InvoiceKind.sale
-                        ? 'استرداد الفرق من حساب نقدي أو بنكي'
-                        : 'استرداد الفرق من المورد',
+                        ? strings.tr(
+                            'استرداد الفرق من حساب نقدي أو بنكي',
+                            'Refund difference from cash or bank account',
+                          )
+                        : strings.tr(
+                            'استرداد الفرق من المورد',
+                            'Receive refund from supplier',
+                          ),
                   ),
                   value: _refundExcess,
                   onChanged: _busy || _loadingAccounts
@@ -309,15 +369,15 @@ class _InvoicePriceCorrectionDialogState
                           isExpanded: true,
                           decoration: InputDecoration(
                             labelText: widget.target.kind == InvoiceKind.sale
-                                ? 'حساب الاسترداد'
-                                : 'حساب الاستلام',
+                                ? strings.tr('حساب الاسترداد', 'Refund Account')
+                                : strings.tr('حساب الاستلام', 'Receiving Account'),
                           ),
                           items: _accounts
                               .map(
                                 (account) => DropdownMenuItem(
                                   value: account.id,
                                   child: Text(
-                                    '${account.name} (${account.type.arabicName})',
+                                    '${account.name} (${account.type.localizedName(strings.isEnglish)})',
                                   ),
                                 ),
                               )
@@ -333,80 +393,147 @@ class _InvoicePriceCorrectionDialogState
                         ),
                 TextButton(
                   onPressed: _busy || _loadingAccounts ? null : _preview,
-                  child: const Text('معاينة التخفيض'),
+                  child: Text(strings.tr('معاينة التخفيض', 'Preview Reduction')),
                 ),
                 if (quote != null) ...[
-                  _amount('السعر قبل', quote.originalUnitPrice),
-                  _amount('السعر بعد', quote.newUnitPrice),
-                  _amount('تخفيض الصافي', quote.netCredit),
-                  _amount('تخفيض الضريبة', quote.taxCredit),
-                  _amount('إجمالي التخفيض', quote.creditAmount),
+                  _amount(
+                    strings,
+                    strings.tr('السعر قبل', 'Price Before'),
+                    quote.originalUnitPrice,
+                  ),
+                  _amount(
+                    strings,
+                    strings.tr('السعر بعد', 'Price After'),
+                    quote.newUnitPrice,
+                  ),
+                  _amount(
+                    strings,
+                    strings.tr('تخفيض الصافي', 'Net Reduction'),
+                    quote.netCredit,
+                  ),
+                  _amount(
+                    strings,
+                    strings.tr('تخفيض الضريبة', 'Tax Reduction'),
+                    quote.taxCredit,
+                  ),
+                  _amount(
+                    strings,
+                    strings.tr('إجمالي التخفيض', 'Total Reduction'),
+                    quote.creditAmount,
+                  ),
                   if (widget.target.kind == InvoiceKind.sale) ...[
                     _amount(
-                      'تخفيض المبلغ المتبقي',
+                      strings,
+                      strings.tr(
+                        'تخفيض المبلغ المتبقي',
+                        'Remaining Balance Reduction',
+                      ),
                       quote.creditAmount -
                           quote.customerBalanceCredit -
                           quote.refundAmount,
                     ),
                     if (_refundExcess)
                       _amount(
-                        'المسترد من ${quote.refundAccountName ?? 'الحساب المختار'}',
+                        strings,
+                        strings.tr(
+                          'المسترد من ${quote.refundAccountName ?? 'الحساب المختار'}',
+                          'Refunded from ${quote.refundAccountName ?? 'selected account'}',
+                        ),
                         quote.refundAmount,
                       ),
                     if (quote.customerBalanceCredit.isPositive)
                       _amount(
-                        'المضاف إلى حساب العميل',
+                        strings,
+                        strings.tr(
+                          'المضاف إلى حساب العميل',
+                          'Credited to customer account',
+                        ),
                         quote.customerBalanceCredit,
                       ),
                   ],
                   if (widget.target.kind == InvoiceKind.purchase) ...[
                     _amount(
-                      'تخفيض المبلغ المتبقي',
+                      strings,
+                      strings.tr(
+                        'تخفيض المبلغ المتبقي',
+                        'Remaining Balance Reduction',
+                      ),
                       quote.creditAmount -
                           quote.supplierBalanceCredit -
                           quote.refundAmount,
                     ),
                     if (_refundExcess)
                       _amount(
-                        'المستلم في ${quote.refundAccountName ?? 'الحساب المختار'}',
+                        strings,
+                        strings.tr(
+                          'المستلم في ${quote.refundAccountName ?? 'الحساب المختار'}',
+                          'Received in ${quote.refundAccountName ?? 'selected account'}',
+                        ),
                         quote.refundAmount,
                       ),
                     if (quote.supplierBalanceCredit.isPositive)
                       _amount(
-                        'المضاف إلى حساب المورد',
+                        strings,
+                        strings.tr(
+                          'المضاف إلى حساب المورد',
+                          'Credited to supplier account',
+                        ),
                         quote.supplierBalanceCredit,
                       ),
                   ],
-                  _amount('المتبقي بعد التخفيض', quote.remainingAfter),
+                  _amount(
+                    strings,
+                    strings.tr('المتبقي بعد التخفيض', 'Remaining After Reduction'),
+                    quote.remainingAfter,
+                  ),
                   if (quote.soldCostPriceCredit case final soldCost?
                       when soldCost.isPositive) ...[
                     _amount(
-                      'تخفيض قيمة المخزون المتبقي',
+                      strings,
+                      strings.tr(
+                        'تخفيض قيمة المخزون المتبقي',
+                        'Remaining Inventory Value Reduction',
+                      ),
                       quote.inventoryPriceCredit!,
                     ),
-                    _amount('تخفيض تكلفة البضاعة المباعة', soldCost),
+                    _amount(
+                      strings,
+                      strings.tr('تخفيض تكلفة البضاعة المباعة', 'COGS Reduction'),
+                      soldCost,
+                    ),
                   ],
                   if (quote.installmentAdjustments.isNotEmpty) ...[
                     const Divider(),
                     Text(
-                      'الأقساط المتأثرة',
+                      strings.tr('الأقساط المتأثرة', 'Affected Installments'),
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                     for (final installment in quote.installmentAdjustments) ...[
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
-                          'استحقاق ${_installmentDateFormat.format(installment.dueDate)}',
+                          strings.tr(
+                            'استحقاق ${strings.formatDate(installment.dueDate)}',
+                            'Due ${strings.formatDate(installment.dueDate)}',
+                          ),
                         ),
                       ),
-                      _amount('المتبقي قبل', installment.previousOutstanding),
-                      _amount('المتبقي بعد', installment.remainingAfter),
+                      _amount(
+                        strings,
+                        strings.tr('المتبقي قبل', 'Remaining Before'),
+                        installment.previousOutstanding,
+                      ),
+                      _amount(
+                        strings,
+                        strings.tr('المتبقي بعد', 'Remaining After'),
+                        installment.remainingAfter,
+                      ),
                     ],
                   ],
                 ],
                 if (_error != null)
                   Text(
-                    _error!,
+                    _error!(strings),
                     style: TextStyle(color: semantic.danger),
                   ),
                 if (_busy) const Center(child: CircularProgressIndicator()),
@@ -416,24 +543,24 @@ class _InvoicePriceCorrectionDialogState
           actions: [
             TextButton(
               onPressed: _busy ? null : () => Navigator.pop(context),
-              child: const Text('تراجع'),
+              child: Text(strings.cancel),
             ),
             FilledButton(
               onPressed: _busy || quote == null ? null : _submit,
-              child: const Text('تأكيد التخفيض'),
+              child: Text(strings.tr('تأكيد التخفيض', 'Confirm Reduction')),
             ),
           ],
       ),
     );
   }
 
-  Widget _amount(String label, Money amount) => Padding(
+  Widget _amount(AppStrings strings, String label, Money amount) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Flexible(child: Text(label)),
-        Text(amount.formatArabic()),
+        Text(strings.formatMoney(amount)),
       ],
     ),
   );

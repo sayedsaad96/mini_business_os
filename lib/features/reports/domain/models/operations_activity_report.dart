@@ -29,6 +29,21 @@ class StockMovementSummary extends Equatable {
     _ => movementType,
   };
 
+  String get englishLabel => switch (movementType) {
+    'sale' => 'Sales',
+    'purchase' => 'Purchases',
+    'sale_return' => 'Sales Return',
+    'purchase_return' => 'Purchase Return',
+    'opening' => 'Opening Balance',
+    'adjustment' => 'Stock Adjustment',
+    'damaged' || 'damage' => 'Damaged',
+    'stock_count' => 'Stock Count',
+    'cancellation' => 'Cancellation',
+    _ => movementType,
+  };
+
+  String localizedLabel(bool isEnglish) => isEnglish ? englishLabel : arabicLabel;
+
   @override
   List<Object?> get props => [movementType, count, totalQuantity, totalValue];
 }
@@ -54,6 +69,16 @@ class AccountBalanceSnapshot extends Equatable {
     _ => type,
   };
 
+  String get englishType => switch (type) {
+    'cash' => 'Cash / Drawer',
+    'bank' => 'Bank Account',
+    'wallet' => 'E-Wallet',
+    'instapay' => 'InstaPay',
+    _ => type,
+  };
+
+  String localizedType(bool isEnglish) => isEnglish ? englishType : arabicType;
+
   @override
   List<Object?> get props => [id, name, type, balance];
 }
@@ -76,6 +101,17 @@ class ChequeStatusSummary extends Equatable {
     'cancelled' => 'ملغى',
     _ => status,
   };
+
+  String get englishStatus => switch (status) {
+    'pending' => 'Pending',
+    'cleared' => 'Cleared',
+    'reversed' => 'Reversed',
+    'cancelled' => 'Cancelled',
+    _ => status,
+  };
+
+  String localizedStatus(bool isEnglish) =>
+      isEnglish ? englishStatus : arabicStatus;
 
   @override
   List<Object?> get props => [status, count, totalAmount];

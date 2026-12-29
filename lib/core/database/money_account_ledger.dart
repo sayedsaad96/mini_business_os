@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../l10n/app_locale_state.dart';
 import 'app_database.dart';
 
 /// Posts a signed movement and updates the branch account balance atomically.
@@ -15,7 +16,12 @@ class MoneyAccountLedger {
 
   static int checkedMinorUnits(BigInt value) {
     if (value < -_int64Limit || value >= _int64Limit) {
-      throw RangeError('المبلغ يتجاوز الحد المدعوم للحساب');
+      throw RangeError(
+        l10n(
+          'المبلغ يتجاوز الحد المدعوم للحساب',
+          'Amount exceeds the supported account limit',
+        ),
+      );
     }
     return value.toInt();
   }
@@ -91,12 +97,22 @@ class MoneyAccountLedger {
         kind.isEmpty ||
         kind == 'legacy_checkpoint' ||
         (signedAmount == 0 && kind != 'opening')) {
-      throw ArgumentError('حركة الحساب تحتاج معرّفًا ومبلغًا صالحًا');
+      throw ArgumentError(
+        l10n(
+          'حركة الحساب تحتاج معرّفًا ومبلغًا صالحًا',
+          'Account movement requires a valid identifier and amount',
+        ),
+      );
     }
     final opening = kind == 'opening';
     final reversingCheque = kind == chequeReversal;
     if (reversingCheque != (reversesChequePaymentId != null)) {
-      throw ArgumentError('عكس الشيك يتطلب مرجع حركة التصفية');
+      throw ArgumentError(
+        l10n(
+          'عكس الشيك يتطلب مرجع حركة التصفية',
+          'Cheque reversal requires the original clearance movement reference',
+        ),
+      );
     }
     final account =
         await (_db.select(_db.moneyAccounts)..where(
@@ -115,13 +131,23 @@ class MoneyAccountLedger {
         (!opening && !reversingCheque && !account.isActive) ||
         branch == null ||
         branch.status != 'active') {
-      throw StateError('الحساب غير متاح للترحيل في هذا الفرع');
+      throw StateError(
+        l10n(
+          'الحساب غير متاح للترحيل في هذا الفرع',
+          'This account is not available for posting in this branch',
+        ),
+      );
     }
     final merchant = await (_db.select(
       _db.merchants,
     )..where((m) => m.id.equals(merchantId))).getSingle();
     if (currency != null && merchant.currency != currency) {
-      throw StateError('عملة الحركة لا تطابق عملة الحساب');
+      throw StateError(
+        l10n(
+          'عملة الحركة لا تطابق عملة الحساب',
+          'Movement currency does not match the account currency',
+        ),
+      );
     }
     if (reversesChequePaymentId != null) {
       final original =
@@ -137,7 +163,12 @@ class MoneyAccountLedger {
       if (original == null ||
           original.signedAmount != -signedAmount ||
           original.currency != merchant.currency) {
-        throw StateError('حركة عكس الشيك لا تطابق التصفية الأصلية');
+        throw StateError(
+          l10n(
+            'حركة عكس الشيك لا تطابق التصفية الأصلية',
+            'Cheque reversal movement does not match the original clearance',
+          ),
+        );
       }
     }
     final nextBalance = checkedMinorUnits(
@@ -155,7 +186,12 @@ class MoneyAccountLedger {
               ..limit(1))
             .getSingleOrNull();
     if (opening && (prior != null || account.currentBalance != 0)) {
-      throw StateError('الرصيد الافتتاحي للحساب سبق تسجيله');
+      throw StateError(
+        l10n(
+          'الرصيد الافتتاحي للحساب سبق تسجيله',
+          'Opening balance for this account has already been recorded',
+        ),
+      );
     }
     if (!opening && prior == null) {
       // This is the balance carried forward when the ledger first sees a

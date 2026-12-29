@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../domain/models/inventory_valuation_report.dart';
 import 'report_kpi_card.dart';
 
@@ -26,31 +28,29 @@ class _InventoryReportViewState extends State<InventoryReportView> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
     final report = widget.report;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: PageContainer(
+        maxWidth: 1120,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           // 1. Inventory KPIs
-          GridView.count(
-            crossAxisCount: isDesktop ? 4 : 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: AppSpacing.md,
-            mainAxisSpacing: AppSpacing.md,
-            childAspectRatio: isDesktop ? 2.2 : 1.5,
+          ReportKpiGrid(
             children: [
               StaggeredEntrance(
                 index: 0,
                 child: ReportKpiCard(
-                  title: 'قيمة المخزون بسعر الشراء',
-                  value: report.totalCostValue.formatted,
+                  title: context.tr('قيمة المخزون بسعر الشراء', 'Inventory Value at Cost'),
+                  value: context.formatMoney(report.totalCostValue),
                   subtitle: report.hasEstimatedValuation
-                      ? 'يتضمن أرصدة تحتاج مراجعة'
-                      : 'رأس المال المقيّد (${report.totalUniqueProducts} صنف)',
+                      ? context.tr('يتضمن أرصدة تحتاج مراجعة', 'Includes balances needing review')
+                      : context.tr(
+                          'رأس المال المقيّد (${report.totalUniqueProducts} صنف)',
+                          'Tied-up capital (${report.totalUniqueProducts} items)',
+                        ),
                   icon: AppIcons.products,
                   accentColor: semantic.textPrimary,
                 ),
@@ -58,9 +58,9 @@ class _InventoryReportViewState extends State<InventoryReportView> {
               StaggeredEntrance(
                 index: 1,
                 child: ReportKpiCard(
-                  title: 'القيمة البيعية للمخزون',
-                  value: report.totalRetailValue.formatted,
-                  subtitle: 'إجمالي القيمة المتوقعة',
+                  title: context.tr('القيمة البيعية للمخزون', 'Inventory Retail Value'),
+                  value: context.formatMoney(report.totalRetailValue),
+                  subtitle: context.tr('إجمالي القيمة المتوقعة', 'Total expected value'),
                   icon: AppIcons.store,
                   accentColor: semantic.success,
                 ),
@@ -68,9 +68,9 @@ class _InventoryReportViewState extends State<InventoryReportView> {
               StaggeredEntrance(
                 index: 2,
                 child: ReportKpiCard(
-                  title: 'هامش الربح المتوقع',
-                  value: report.potentialGrossProfit.formatted,
-                  subtitle: 'عند بيع المخزون بالكامل',
+                  title: context.tr('هامش الربح المتوقع', 'Potential Gross Profit'),
+                  value: context.formatMoney(report.potentialGrossProfit),
+                  subtitle: context.tr('عند بيع المخزون بالكامل', 'If all stock is sold'),
                   icon: AppIcons.profit,
                   accentColor: semantic.info,
                 ),
@@ -78,11 +78,11 @@ class _InventoryReportViewState extends State<InventoryReportView> {
               StaggeredEntrance(
                 index: 3,
                 child: ReportKpiCard(
-                  title: 'أصناف تحتاج إعادة طلب',
-                  value: '${report.lowStockCount} صنف',
+                  title: context.tr('أصناف تحتاج إعادة طلب', 'Items Needing Reorder'),
+                  value: context.tr('${report.lowStockCount} صنف', '${report.lowStockCount} items'),
                   subtitle: report.outOfStockCount > 0
-                      ? '${report.outOfStockCount} صنف نافد تماماً'
-                      : 'لا توجد أصناف نافدة',
+                      ? context.tr('${report.outOfStockCount} صنف نافد تماماً', '${report.outOfStockCount} out of stock')
+                      : context.tr('لا توجد أصناف نافدة', 'No out-of-stock items'),
                   icon: AppIcons.warning,
                   accentColor: report.outOfStockCount > 0 ? semantic.danger : semantic.warning,
                 ),
@@ -103,9 +103,9 @@ class _InventoryReportViewState extends State<InventoryReportView> {
                       children: [
                         Icon(AppIcons.warning, color: semantic.warning, size: 20),
                         const SizedBox(width: AppSpacing.sm),
-                        const Text(
-                          'تنبيهات النواقص وإعادة الطلب',
-                          style: TextStyle(
+                        Text(
+                          context.tr('تنبيهات النواقص وإعادة الطلب', 'Low Stock & Reorder Alerts'),
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                           ),
@@ -119,7 +119,7 @@ class _InventoryReportViewState extends State<InventoryReportView> {
                         borderRadius: AppRadius.pill,
                       ),
                       child: Text(
-                        '${report.lowStockItems.length} تنبيه',
+                        context.tr('${report.lowStockItems.length} تنبيه', '${report.lowStockItems.length} alerts'),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -139,7 +139,7 @@ class _InventoryReportViewState extends State<InventoryReportView> {
                           Icon(AppIcons.success, color: semantic.success, size: 40),
                           const SizedBox(height: AppSpacing.sm),
                           Text(
-                            'المخزون في وضع صحي ممتاز!',
+                            context.tr('المخزون في وضع صحي ممتاز!', 'Inventory is healthy!'),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
@@ -148,7 +148,7 @@ class _InventoryReportViewState extends State<InventoryReportView> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'لا توجد منتجات منخفضة عن حد إعادة الطلب',
+                            context.tr('لا توجد منتجات منخفضة عن حد إعادة الطلب', 'No products are below reorder level'),
                             style: TextStyle(
                               fontSize: 12,
                               color: semantic.textSecondary,
@@ -185,7 +185,12 @@ class _InventoryReportViewState extends State<InventoryReportView> {
                                   _visibleCount += _pageSize;
                                 }),
                                 icon: const Icon(AppIcons.expand, size: 16),
-                                label: Text('عرض المزيد (${remaining.toString()} متبقٍ)'),
+                                label: Text(
+                                  context.tr(
+                                    'عرض المزيد (${remaining.toString()} متبقٍ)',
+                                    'Show more (${remaining.toString()} remaining)',
+                                  ),
+                                ),
                               ),
                             ),
                         ],
@@ -196,6 +201,7 @@ class _InventoryReportViewState extends State<InventoryReportView> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -235,7 +241,10 @@ class _InventoryReportViewState extends State<InventoryReportView> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'سعر التكلفة: ${item.costPrice.formatted} • سعر البيع: ${item.retailPrice.formatted}',
+                                    context.tr(
+                                      'سعر التكلفة: ${context.formatMoney(item.costPrice)} • سعر البيع: ${context.formatMoney(item.retailPrice)}',
+                                      'Cost: ${context.formatMoney(item.costPrice)} • Retail: ${context.formatMoney(item.retailPrice)}',
+                                    ),
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: semantic.textSecondary,
@@ -255,7 +264,7 @@ class _InventoryReportViewState extends State<InventoryReportView> {
                                   ),
                                   child: Text(
                                     isOut
-                                        ? 'نافد'
+                                        ? context.tr('نافد', 'Out of stock')
                                         : '${item.currentStock.toDisplayString()} ${item.unitName}',
                                     style: TextStyle(
                                       fontSize: 11,
@@ -266,7 +275,10 @@ class _InventoryReportViewState extends State<InventoryReportView> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'حد الطلب: ${item.reorderLevel.toDisplayString()} ${item.unitName}',
+                                  context.tr(
+                                    'حد الطلب: ${item.reorderLevel.toDisplayString()} ${item.unitName}',
+                                    'Reorder: ${item.reorderLevel.toDisplayString()} ${item.unitName}',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 10,
                                     color: semantic.textSecondary,

@@ -5,6 +5,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/money_account_ledger.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/time/business_time_zone.dart';
@@ -72,7 +73,7 @@ class PaymentAllocator {
 
   Future<Currency> currencyFor(String merchantId) async =>
       await findCurrency(merchantId) ??
-      (throw StateError('عملة النشاط غير متاحة للتخصيص'));
+      (throw StateError(l10n('عملة النشاط غير متاحة للتخصيص', 'Business currency is not available for allocation')));
 
   Future<Currency?> findCurrency(String merchantId) async {
     final merchant = await (_db.select(
@@ -83,7 +84,7 @@ class PaymentAllocator {
       'USD' => Currency.usd,
       'SAR' => Currency.sar,
       null => null,
-      _ => throw StateError('عملة النشاط غير متاحة للتخصيص'),
+      _ => throw StateError(l10n('عملة النشاط غير متاحة للتخصيص', 'Business currency is not available for allocation')),
     };
   }
 
@@ -96,7 +97,7 @@ class PaymentAllocator {
         scope.partyId,
       );
       if (customer.isWalkIn) {
-        throw StateError('العميل النقدي العام لا يقبل تخصيص دفعات');
+        throw StateError(l10n('العميل النقدي العام لا يقبل تخصيص دفعات', 'Walk-in cash customer does not accept payment allocations'));
       }
     } else {
       await parties.supplier(scope.merchantId, scope.branchId, scope.partyId);
@@ -324,15 +325,15 @@ class PaymentAllocator {
       ],
       readsFrom: {_db.sales, _db.purchases},
     ).getSingleOrNull();
-    if (source == null) throw StateError('الفاتورة غير متاحة للتحقق من التسوية');
+    if (source == null) throw StateError(l10n('الفاتورة غير متاحة للتحقق من التسوية', 'Invoice is not available to verify settlement'));
     final issuedOutstanding = source.read<int>('remaining_amount');
     if (issuedOutstanding < 0) {
-      throw StateError('رصيد الفاتورة عند الإصدار يحتاج مراجعة');
+      throw StateError(l10n('رصيد الفاتورة عند الإصدار يحتاج مراجعة', 'Invoice balance at issuance requires review'));
     }
     if (issuedOutstanding > 0) {
       final cutoff = await _legacyPaymentCutoff(scope);
       if (cutoff != null && !source.read<DateTime>('created_at').isAfter(cutoff)) {
-        throw StateError('دفعات الفاتورة السابقة تحتاج مراجعة قبل التصحيح');
+        throw StateError(l10n('دفعات الفاتورة السابقة تحتاج مراجعة قبل التصحيح', 'Previous invoice payments require review before correction'));
       }
     }
     final settlements = await invoiceSettlements(scope.partyType, [invoiceId]);
@@ -367,10 +368,10 @@ class PaymentAllocator {
     if (schedule == null) return null;
     if (schedule.partyId != scope.partyId ||
         schedule.currency != outstanding.currency.code) {
-      throw StateError('بيانات الطرف أو العملة في جدول الأقساط تحتاج مراجعة');
+      throw StateError(l10n('بيانات الطرف أو العملة في جدول الأقساط تحتاج مراجعة', 'Party or currency data in the payment schedule requires review'));
     }
     if (reduction > outstanding) {
-      throw StateError('تخفيض فاتورة الأقساط متاح حتى قيمة المتبقي المؤكد');
+      throw StateError(l10n('تخفيض فاتورة الأقساط متاح حتى قيمة المتبقي المؤكد', 'Scheduled invoice reduction is allowed only up to the confirmed remaining balance'));
     }
     final installments =
         await (_db.select(_db.paymentScheduleItems)
@@ -407,7 +408,7 @@ class PaymentAllocator {
           row.currency != schedule.currency ||
           (installmentId != null &&
               !installmentAmounts.containsKey(installmentId))) {
-        throw StateError('تخصيصات الأقساط المسجلة تحتاج مراجعة قبل التصحيح');
+        throw StateError(l10n('تخصيصات الأقساط المسجلة تحتاج مراجعة قبل التصحيح', 'Recorded installment allocations require review before correction'));
       }
       if (installmentId != null) {
         allocated.update(
@@ -429,7 +430,7 @@ class PaymentAllocator {
               entry.value.isNegative ||
               entry.value > installmentAmounts[entry.key]!,
         )) {
-      throw StateError('جدول الأقساط المسجل يحتاج مراجعة قبل التصحيح');
+      throw StateError(l10n('جدول الأقساط المسجل يحتاج مراجعة قبل التصحيح', 'Recorded installment schedule requires review before correction'));
     }
     final before = _projectInstallments(
       installments,
@@ -445,7 +446,7 @@ class PaymentAllocator {
           }))[invoiceId]
         : null;
     if (BigInt.from(uncovered) > (reopened?.amount ?? BigInt.zero)) {
-      throw StateError('الأقساط المتاحة لا تغطي المتبقي المؤكد على الفاتورة');
+      throw StateError(l10n('الأقساط المتاحة لا تغطي المتبقي المؤكد على الفاتورة', 'Available installments do not cover the confirmed remaining invoice balance'));
     }
     final after = {
       for (final entry in _projectInstallments(
@@ -782,25 +783,28 @@ class PaymentAllocator {
                   s.invoiceId.equals(invoiceId),
             ))
             .getSingleOrNull();
-    if (existing != null) throw StateError('تمت جدولة هذه الفاتورة بالفعل');
+    if (existing != null) throw StateError(l10n('تمت جدولة هذه الفاتورة بالفعل', 'This invoice is already scheduled'));
     final target = (await _targets(
       scope,
       currency,
     )).where((target) => target.invoiceId == invoiceId).singleOrNull;
     if (target == null) {
-      throw StateError('الفاتورة غير متاحة للجدولة لهذا الطرف');
+      throw StateError(l10n('الفاتورة غير متاحة للجدولة لهذا الطرف', 'Invoice is not available for scheduling for this party'));
     }
     var total = BigInt.zero;
     for (final installment in installments) {
       if (!installment.amount.isPositive ||
           installment.amount.currency != currency) {
-        throw ArgumentError('مبلغ القسط أو عملته غير صالحين');
+        throw ArgumentError(l10n('مبلغ القسط أو عملته غير صالحين', 'Installment amount or currency is invalid'));
       }
       total += BigInt.from(installment.amount.minorUnits);
     }
     if (total != BigInt.from(target.outstanding.minorUnits)) {
       throw ArgumentError(
-        'إجمالي الأقساط يجب أن يساوي المبلغ المتبقي على الفاتورة',
+        l10n(
+          'إجمالي الأقساط يجب أن يساوي المبلغ المتبقي على الفاتورة',
+          'Total installments must equal the remaining balance on the invoice',
+        ),
       );
     }
     final zone = installments.any((draft) => draft.calendarDate)
@@ -859,7 +863,7 @@ class PaymentAllocator {
           amount.currency != voucher.amount.currency ||
           amount.minorUnits > available ||
           amount.minorUnits > remaining) {
-        throw StateError('التخصيص يتجاوز المتبقي أو يخص فاتورة أو عملة أخرى');
+        throw StateError(l10n('التخصيص يتجاوز المتبقي أو يخص فاتورة أو عملة أخرى', 'Allocation exceeds the remaining balance or belongs to another invoice or currency'));
       }
       open[key] = available - amount.minorUnits;
       remaining -= amount.minorUnits;
@@ -1060,7 +1064,7 @@ class PaymentAllocator {
       release -= portion;
     }
     if (release != BigInt.zero) {
-      throw StateError('سجل تخصيص الفاتورة غير متوازن');
+      throw StateError(l10n('سجل تخصيص الفاتورة غير متوازن', 'Invoice allocation ledger is unbalanced'));
     }
     await _db.batch((batch) => batch.insertAll(allocations, corrections));
     return corrections;

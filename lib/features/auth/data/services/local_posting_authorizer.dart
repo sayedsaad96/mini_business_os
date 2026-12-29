@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/branch_membership.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../activation/domain/models/device_licence.dart';
 import '../../../activation/domain/services/device_licence_store.dart';
+import '../../domain/models/app_capability.dart';
 import '../../../sync/domain/models/device_sync_status.dart';
 import '../../domain/models/staff_session.dart';
 import '../../domain/models/user_role.dart';
@@ -32,34 +35,65 @@ class LocalPostingAuthorizer
   final DeviceLicenceStore? _licenceStore;
   final DeviceLicenceVerifier? _licenceVerifier;
   static const _invoiceRevisionHistory = 'invoice.revisions.read';
-  static const _licenceRequiredMessage =
-      'ترخيص الجهاز مطلوب للترحيل. وصّل الجهاز بالإنترنت لتجديد الترخيص.';
-  static const _licenceUnverifiableMessage =
-      'تعذّر التحقق من ترخيص الجهاز. وصّل الجهاز بالإنترنت للتجديد أو حدّث التطبيق.';
-  static const _ownerDeviceMessage =
-      'جهاز اقتران المالك غير مصرح له بترحيل العمليات التشغيلية.';
-  static const _disabledStaffMessage =
-      'تم إيقاف صلاحية هذا المستخدم. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.';
-  static const _mustChangePinMessage =
-      'يلزم تغيير رمز PIN المؤقت قبل متابعة العمل';
-  static const _disabledDeviceMessage =
-      'تم إيقاف صلاحية هذا الجهاز. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.';
-  static const _recoveryRequiredMessage =
-      'انتهت صلاحية جلسة الكتابة على هذا الجهاز. شغّل المزامنة لاستعادة العمليات قبل تنفيذ عمليات جديدة.';
-  static const _staleEpochMessage =
-      'تغيّرت صلاحية الكتابة على هذا الجهاز. شغّل المزامنة لتحديث الترخيص.';
-  static const _clockRollbackMessage =
-      'ساعة الجهاز غير متوافقة مع وقت الخادم. صحّح وقت الجهاز ثم أعد المحاولة.';
-  static const _untrustedStatusMessage =
-      'تعذّر التحقق من حالة الجهاز الموثوقة. شغّل المزامنة ثم أعد المحاولة.';
-  static const _restoreReconciliationRequiredMessage =
-      'تمت استعادة نسخة احتياطية لهذا الفرع السحابي. يلزم الاتصال بالخادم وإتمام المصالحة السحابية قبل تسجيل عمليات جديدة (القراءة والتصدير متاحان فقط).';
+  static String get _licenceRequiredMessage => l10n(
+    'ترخيص الجهاز مطلوب للترحيل. وصّل الجهاز بالإنترنت لتجديد الترخيص.',
+    'A device licence is required to post. Connect to the internet to renew it.',
+  );
+  static String get _licenceUnverifiableMessage => l10n(
+    'تعذّر التحقق من ترخيص الجهاز. وصّل الجهاز بالإنترنت للتجديد أو حدّث التطبيق.',
+    'Unable to verify the device licence. Connect to the internet to renew or update the app.',
+  );
+  static String get _ownerDeviceMessage => l10n(
+    'جهاز اقتران المالك غير مصرح له بترحيل العمليات التشغيلية.',
+    'Owner pairing device is not authorized to post operational transactions.',
+  );
+  static String get _disabledStaffMessage => l10n(
+    'تم إيقاف صلاحية هذا المستخدم. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.',
+    'This user access has been disabled. Past transactions are saved, and new ones cannot be recorded.',
+  );
+  static String get _mustChangePinMessage => l10n(
+    'يلزم تغيير رمز PIN المؤقت قبل متابعة العمل',
+    'You must change the temporary PIN before continuing',
+  );
+  static String get _disabledDeviceMessage => l10n(
+    'تم إيقاف صلاحية هذا الجهاز. تم حفظ العمليات السابقة، ولا يمكن تنفيذ عمليات جديدة.',
+    'This device access has been disabled. Past transactions are saved, and new ones cannot be recorded.',
+  );
+  static String get _recoveryRequiredMessage => l10n(
+    'انتهت صلاحية جلسة الكتابة على هذا الجهاز. شغّل المزامنة لاستعادة العمليات قبل تنفيذ عمليات جديدة.',
+    'Write session expired on this device. Run sync to recover before recording new transactions.',
+  );
+  static String get _staleEpochMessage => l10n(
+    'تغيّرت صلاحية الكتابة على هذا الجهاز. شغّل المزامنة لتحديث الترخيص.',
+    'Write authority changed on this device. Run sync to refresh the licence.',
+  );
+  static String get _clockRollbackMessage => l10n(
+    'ساعة الجهاز غير متوافقة مع وقت الخادم. صحّح وقت الجهاز ثم أعد المحاولة.',
+    'Device clock is out of sync with the server. Fix the device time and try again.',
+  );
+  static String get _untrustedStatusMessage => l10n(
+    'تعذّر التحقق من حالة الجهاز الموثوقة. شغّل المزامنة ثم أعد المحاولة.',
+    'Unable to verify trusted device status. Run sync and try again.',
+  );
+  static String get _restoreReconciliationRequiredMessage => l10n(
+    'تمت استعادة نسخة احتياطية لهذا الفرع السحابي. يلزم الاتصال بالخادم وإتمام المصالحة السحابية قبل تسجيل عمليات جديدة (القراءة والتصدير متاحان فقط).',
+    'A backup was restored for this cloud branch. Reconnect to complete cloud reconciliation before posting new transactions (read and export only).',
+  );
+  static String get _expiredLicenceMessage => l10n(
+    'انتهت صلاحية ترخيص الجهاز أو مهلة العمل دون اتصال. وصّل الجهاز بالإنترنت للتجديد أو جدّد الاشتراك.',
+    'Device licence or offline grace period expired. Connect to the internet or renew the subscription.',
+  );
   static const _clockTolerance = Duration(minutes: 5);
 
   @override
   String captureSession() =>
       _auth.activeSession?.id ??
-      (throw StateError('سجّل الدخول إلى جلسة الموظف أولًا'));
+      (throw StateError(
+        l10n(
+          'سجّل الدخول إلى جلسة الموظف أولًا',
+          'Sign in to a staff session first',
+        ),
+      ));
 
   Future<PostingContext> authorizeInvoiceRevisionHistory({
     required String merchantId,
@@ -152,6 +186,10 @@ class LocalPostingAuthorizer
       shiftOpenAction ||
       purchaseReceiveAction ||
       stockCountPostAction => request.approvalId == null,
+      _
+          when unapprovedPostingActions.contains(request.action) ||
+              isChequePostingAction(request.action) =>
+        request.approvalId == null,
       invoiceNotesCorrectionAction ||
       branchBusinessTimeChangeAction ||
       historicalReturnPriceCreditAction =>
@@ -159,7 +197,12 @@ class LocalPostingAuthorizer
       _ => false,
     };
     if (!supported) {
-      throw StateError('هذا الإجراء يحتاج سياسة ترحيل معتمدة');
+      throw StateError(
+        l10n(
+          'هذا الإجراء يحتاج سياسة ترحيل معتمدة',
+          'This action requires an approved posting policy',
+        ),
+      );
     }
   }
 
@@ -179,7 +222,12 @@ class LocalPostingAuthorizer
         (branchId != null && session.branchId != branchId) ||
         (cashierId != null && session.userId != cashierId) ||
         (deviceId != null && session.deviceId != deviceId)) {
-      throw StateError('جلسة الموظف لا تطابق العملية أو الفرع');
+      throw StateError(
+        l10n(
+          'جلسة الموظف لا تطابق العملية أو الفرع',
+          'Staff session does not match the operation or branch',
+        ),
+      );
     }
     final membership = await _db
         .customSelect(
@@ -189,22 +237,9 @@ class LocalPostingAuthorizer
              u.must_change_pin
       FROM users u
       JOIN branches b ON b.id = ? AND b.merchant_id = u.merchant_id AND b.status = 'active'
-      JOIN devices d ON d.branch_id = b.id AND d.merchant_id = b.merchant_id AND d.is_active = 1
+      JOIN devices d ON d.branch_id = b.id AND d.merchant_id = u.merchant_id AND d.is_active = 1
       WHERE u.id = ? AND u.merchant_id = ? AND d.id = ?
-        AND (
-          EXISTS (
-            SELECT 1 FROM user_branch_memberships m
-            WHERE m.user_id = u.id AND m.merchant_id = u.merchant_id AND m.branch_id = b.id
-          )
-          OR (
-            NOT EXISTS (
-              SELECT 1 FROM user_branch_memberships m
-              WHERE m.user_id = u.id AND m.merchant_id = u.merchant_id
-            )
-            AND u.branch_id IS NOT NULL
-            AND u.branch_id = b.id
-          )
-        )
+        AND ${branchMembershipSql(user: 'u', branch: 'b.id', merchant: 'u.merchant_id')}
         AND (SELECT COUNT(*) FROM devices WHERE is_active = 1) = 1
       ''',
           variables: [
@@ -229,35 +264,35 @@ class LocalPostingAuthorizer
         (membership.data['must_change_pin'] as int? ?? 0) == 1) {
       throw StateError(_mustChangePinMessage);
     }
-    final allowedRoles = switch (action) {
+    // Roles come from the same capability matrix the routes and screens use.
+    // Only actions without a capability of their own keep an explicit set.
+    final capability = capabilityForPostingAction(action);
+    final explicitRoles = switch (action) {
       _invoiceRevisionHistory => UserRole.values,
-      expenseReverseAction ||
-      branchBusinessTimeChangeAction ||
       historicalReturnPriceCreditAction => const {UserRole.owner},
       invoiceNotesCorrectionAction ||
       salePriceCreditAction ||
-      stockCountPostAction ||
-      purchasePriceCreditAction => const {UserRole.owner, UserRole.manager},
-      expenseRecordAction ||
-      purchaseReceiveAction ||
-      shiftOpenAction ||
-      saleReturnAction ||
-      purchaseReturnAction ||
-      saleVoidAction ||
-      purchaseVoidAction => const {
-        UserRole.owner,
-        UserRole.manager,
-        UserRole.cashier,
-        UserRole.accountant,
-      },
-      _ => const {UserRole.owner, UserRole.manager, UserRole.cashier},
+      purchasePriceCreditAction ||
+      stockCountPostAction => const {UserRole.owner, UserRole.manager},
+      _ => const <UserRole>{},
     };
-    if (membership == null ||
-        !allowedRoles.any(
-          (role) => role.name == membership.read<String>('role'),
-        )) {
+    final role = UserRole.values
+        .where(
+          (candidate) => candidate.name == membership?.read<String>('role'),
+        )
+        .firstOrNull;
+    final allowed =
+        membership != null &&
+        role != null &&
+        (capability != null
+            ? capabilitiesForRole(role).contains(capability)
+            : explicitRoles.contains(role));
+    if (!allowed) {
       throw StateError(
-        'الموظف أو الجهاز غير مصرح له بهذه العملية في هذا الفرع',
+        l10n(
+          'الموظف أو الجهاز غير مصرح له بهذه العملية في هذا الفرع',
+          'Staff member or device is not authorized for this action in this branch',
+        ),
       );
     }
     final writerEpoch = await _licensedWriterEpoch(session);
@@ -318,21 +353,23 @@ class LocalPostingAuthorizer
     if (licence.merchantId != session.merchantId ||
         licence.branchId != session.branchId ||
         licence.deviceId != session.deviceId) {
-      throw StateError('ترخيص الجهاز لا يطابق جلسة العمل الحالية.');
+      throw StateError(
+        l10n(
+          'ترخيص الجهاز لا يطابق جلسة العمل الحالية.',
+          'Device licence does not match the current session.',
+        ),
+      );
     }
     if (!licence.isUsableAt(DateTime.now())) {
-      throw StateError(
-        'انتهت صلاحية ترخيص الجهاز أو مهلة العمل دون اتصال. '
-        'وصّل الجهاز بالإنترنت للتجديد أو جدّد الاشتراك.',
-      );
+      throw StateError(_expiredLicenceMessage);
     }
     return licence.writerEpoch;
   }
 
   Future<String?> _readSyncMeta(String key) async {
-    final row = await (_db.select(_db.syncMeta)
-          ..where((table) => table.key.equals(key)))
-        .getSingleOrNull();
+    final row = await (_db.select(
+      _db.syncMeta,
+    )..where((table) => table.key.equals(key))).getSingleOrNull();
     return row?.value;
   }
 
@@ -376,10 +413,7 @@ class LocalPostingAuthorizer
           throw StateError(_staleEpochMessage);
         }
         if (!status.entitlementGraceOpen) {
-          throw StateError(
-            'انتهت صلاحية ترخيص الجهاز أو مهلة العمل دون اتصال. '
-            'وصّل الجهاز بالإنترنت للتجديد أو جدّد الاشتراك.',
-          );
+          throw StateError(_expiredLicenceMessage);
         }
       }
     }
@@ -393,9 +427,7 @@ class LocalPostingAuthorizer
       throw StateError(_clockRollbackMessage);
     }
     if (serverTime != null &&
-        DateTime.now().toUtc().isBefore(
-          serverTime.subtract(_clockTolerance),
-        )) {
+        DateTime.now().toUtc().isBefore(serverTime.subtract(_clockTolerance))) {
       throw StateError(_clockRollbackMessage);
     }
   }
@@ -409,7 +441,12 @@ class LocalPostingAuthorizer
         session.deviceId != context.deviceId ||
         session.branchId != context.branchId ||
         session.merchantId != context.merchantId) {
-      throw StateError('تغيّرت جلسة الموظف أثناء العملية');
+      throw StateError(
+        l10n(
+          'تغيّرت جلسة الموظف أثناء العملية',
+          'Staff session changed during the operation',
+        ),
+      );
     }
   }
 }

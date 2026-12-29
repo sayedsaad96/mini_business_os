@@ -7,20 +7,20 @@ class AppTheme {
 
   // Primary Merchant Palette (light values; dark variants live in the
   // semantic extension below and in [darkTheme]).
-  static const Color slatePrimary = Color(0xFF0F172A);
+  static const Color slatePrimary = Color(0xFF14171A);
   static const Color navyPrimary = slatePrimary;
-  static const Color slateSecondary = Color(0xFF334155);
-  static const Color emeraldAction = Color(0xFF059669);
-  static const Color emeraldLight = Color(0xFFECFDF5);
-  static const Color amberWarning = Color(0xFFD97706);
-  static const Color amberLight = Color(0xFFFFFBEB);
-  static const Color roseDanger = Color(0xFFE11D48);
-  static const Color roseLight = Color(0xFFFFF1F2);
-  static const Color surfaceLight = Color(0xFFF8FAFC);
+  static const Color slateSecondary = Color(0xFF525860);
+  static const Color emeraldAction = Color(0xFF0A7A5A);
+  static const Color emeraldLight = Color(0xFFE6F5EF);
+  static const Color amberWarning = Color(0xFFB45309);
+  static const Color amberLight = Color(0xFFFEF6E4);
+  static const Color roseDanger = Color(0xFFC81E3A);
+  static const Color roseLight = Color(0xFFFDECEF);
+  static const Color surfaceLight = Color(0xFFF6F5F1);
 
   // Dark equivalents of the legacy constants.
-  static const Color surfaceDark = Color(0xFF020617);
-  static const Color emeraldDark = Color(0xFF34D399);
+  static const Color surfaceDark = Color(0xFF0E1114);
+  static const Color emeraldDark = Color(0xFF2DD4A0);
 
   static const String fontFamily = 'Cairo';
 
@@ -36,16 +36,16 @@ class AppTheme {
       secondaryText: semantic.textSecondary,
       faintText: semantic.textFaint,
       inputFill: const Color(0xFFFFFFFF),
-      appbarBackground: const Color(0xFFFFFFFF),
+      appbarBackground: surfaceLight,
       dialogBackground: const Color(0xFFFFFFFF),
       snackBarBackground: slatePrimary,
-      snackBarForeground: const Color(0xFFF8FAFC),
-      inversePrimaryText: const Color(0xFFF8FAFC),
+      snackBarForeground: const Color(0xFFF6F5F1),
+      inversePrimaryText: const Color(0xFFF6F5F1),
       actionBackground: emeraldAction,
       actionForeground: Colors.white,
-      buttonBorder: const Color(0xFFCBD5E1),
-      chipSelectedBackground: emeraldLight,
-      chipSelectedForeground: const Color(0xFF065F46),
+      buttonBorder: const Color(0xFFDDD8CC),
+      chipSelectedBackground: semantic.successContainer,
+      chipSelectedForeground: semantic.successOnContainer,
     );
   }
 
@@ -60,17 +60,17 @@ class AppTheme {
       primaryText: semantic.textPrimary,
       secondaryText: semantic.textSecondary,
       faintText: semantic.textFaint,
-      inputFill: const Color(0xFF0F172A),
-      appbarBackground: const Color(0xFF0F172A),
-      dialogBackground: const Color(0xFF1E293B),
-      snackBarBackground: const Color(0xFFF1F5F9),
-      snackBarForeground: const Color(0xFF0F172A),
-      inversePrimaryText: const Color(0xFF0F172A),
+      inputFill: const Color(0xFF181D23),
+      appbarBackground: surfaceDark,
+      dialogBackground: const Color(0xFF1C2229),
+      snackBarBackground: const Color(0xFFF3F4F6),
+      snackBarForeground: const Color(0xFF14171A),
+      inversePrimaryText: const Color(0xFF14171A),
       actionBackground: emeraldDark,
-      actionForeground: const Color(0xFF022C22),
-      buttonBorder: const Color(0xFF334155),
-      chipSelectedBackground: const Color(0xFF064E3B),
-      chipSelectedForeground: const Color(0xFFA7F3D0),
+      actionForeground: const Color(0xFF052E22),
+      buttonBorder: const Color(0xFF2D3540),
+      chipSelectedBackground: semantic.successContainer,
+      chipSelectedForeground: semantic.successOnContainer,
     );
   }
 
@@ -98,9 +98,9 @@ class AppTheme {
     final isLight = brightness == Brightness.light;
 
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: isLight ? slatePrimary : const Color(0xFF38BDF8),
+      seedColor: isLight ? emeraldAction : emeraldDark,
       brightness: brightness,
-      primary: isLight ? slatePrimary : const Color(0xFF38BDF8),
+      primary: isLight ? slatePrimary : emeraldDark,
       secondary: isLight ? emeraldAction : emeraldDark,
       surface: scaffoldBackground,
     );
@@ -126,10 +126,11 @@ class AppTheme {
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0,
+        shape: Border(bottom: BorderSide(color: semantic.gridDivider)),
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 17,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w800,
           color: primaryText,
         ),
         iconTheme: IconThemeData(color: secondaryText),
@@ -140,17 +141,19 @@ class AppTheme {
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: cardBorder),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          elevation: 0,
+          minimumSize: const Size(0, 46),
           backgroundColor: actionBackground,
           foregroundColor: actionForeground,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: TextStyle(
+          textStyle: const TextStyle(
             fontFamily: fontFamily,
             fontWeight: FontWeight.w700,
             fontSize: 15,
@@ -159,11 +162,13 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
+          elevation: 0,
+          minimumSize: const Size(0, 46),
           backgroundColor: actionBackground,
           foregroundColor: actionForeground,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: TextStyle(
+          textStyle: const TextStyle(
             fontFamily: fontFamily,
             fontWeight: FontWeight.w700,
             fontSize: 15,
@@ -172,23 +177,24 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
           foregroundColor: primaryText,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           side: BorderSide(color: buttonBorder),
-          textStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: isLight ? emeraldAction : emeraldDark,
-          textStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: inputFill,
-        hintStyle: TextStyle(color: faintText, fontSize: 13),
+        hintStyle: TextStyle(color: secondaryText, fontSize: 13),
         labelStyle: TextStyle(color: secondaryText, fontSize: 13),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
@@ -201,7 +207,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: isLight ? emeraldAction : emeraldDark, width: 2),
+          borderSide: BorderSide(color: isLight ? emeraldAction : emeraldDark, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -209,15 +215,16 @@ class AppTheme {
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: semantic.danger, width: 2),
+          borderSide: BorderSide(color: semantic.danger, width: 1.8),
         ),
-        prefixIconColor: faintText,
-        suffixIconColor: faintText,
+        prefixIconColor: secondaryText,
+        suffixIconColor: secondaryText,
       ),
       chipTheme: ChipThemeData(
         backgroundColor: cardBackground,
         side: BorderSide(color: cardBorder),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
         labelStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 12.5,
@@ -228,7 +235,7 @@ class AppTheme {
         secondaryLabelStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 12.5,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: chipSelectedForeground,
         ),
         showCheckmark: false,
@@ -236,20 +243,27 @@ class AppTheme {
       tabBarTheme: TabBarThemeData(
         labelColor: primaryText,
         unselectedLabelColor: secondaryText,
-        labelStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700, fontSize: 14),
-        unselectedLabelStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w500, fontSize: 14),
+        labelStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700, fontSize: 14),
+        unselectedLabelStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w500, fontSize: 14),
+        indicator: UnderlineTabIndicator(
+          borderSide: BorderSide(
+            color: isLight ? emeraldAction : emeraldDark,
+            width: 2.5,
+          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+        ),
         indicatorColor: isLight ? emeraldAction : emeraldDark,
-        dividerColor: Colors.transparent,
+        dividerColor: semantic.gridDivider,
         overlayColor: WidgetStateProperty.all(Colors.transparent),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: dialogBackground,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 17,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w800,
           color: primaryText,
         ),
         contentTextStyle: TextStyle(
@@ -268,7 +282,7 @@ class AppTheme {
           fontWeight: FontWeight.w600,
           color: snackBarForeground,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
       bottomSheetTheme: BottomSheetThemeData(
@@ -279,7 +293,7 @@ class AppTheme {
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         showDragHandle: true,
-        dragHandleColor: faintText,
+        dragHandleColor: faintText.withValues(alpha: 0.6),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: secondaryText,
@@ -287,8 +301,9 @@ class AppTheme {
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: scaffoldBackground,
-        indicatorColor: chipSelectedBackground,
+        backgroundColor: semantic.surfaceSubtle,
+        indicatorColor: semantic.successContainer,
+        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         selectedIconTheme: IconThemeData(color: isLight ? emeraldAction : emeraldDark),
         unselectedIconTheme: IconThemeData(color: secondaryText),
         selectedLabelTextStyle: TextStyle(
@@ -302,8 +317,25 @@ class AppTheme {
           color: secondaryText,
         ),
       ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: cardBackground,
+        elevation: 0,
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: isLight ? emeraldAction : emeraldDark,
+        unselectedItemColor: secondaryText,
+        selectedLabelStyle: const TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: appbarBackground,
+        backgroundColor: cardBackground,
         indicatorColor: chipSelectedBackground,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -326,7 +358,7 @@ class AppTheme {
         foregroundColor: actionForeground,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         elevation: 2,
-        extendedTextStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700, fontSize: 14),
+        extendedTextStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700, fontSize: 14),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: isLight ? emeraldAction : emeraldDark,
@@ -382,10 +414,10 @@ class AppTheme {
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: isLight ? slatePrimary : const Color(0xFF334155),
+          color: isLight ? slatePrimary : const Color(0xFF272E38),
           borderRadius: BorderRadius.circular(8),
         ),
-        textStyle: TextStyle(fontFamily: fontFamily, fontSize: 12, color: const Color(0xFFF8FAFC)),
+        textStyle: const TextStyle(fontFamily: fontFamily, fontSize: 12, color: Color(0xFFF6F5F1)),
         waitDuration: const Duration(milliseconds: 450),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(

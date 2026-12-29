@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -10,9 +11,11 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/search_field.dart';
 import '../../../../core/ui/section_header.dart';
 import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../domain/models/product.dart';
 import '../cubit/products_cubit.dart';
 import '../cubit/products_state.dart';
@@ -49,11 +52,15 @@ class _ProductsListViewState extends State<_ProductsListView> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('المنتجات والأصناف (Products)'),
+        title: AppBarTitle(
+          icon: AppIcons.products,
+          title: context.tr('المنتجات والأصناف', 'Products & Items'),
+          tone: AppTone.success,
+        ),
         actions: [
           IconButton(
             icon: const Icon(AppIcons.refresh),
-            tooltip: 'تحديث القائمة',
+            tooltip: context.tr('تحديث القائمة', 'Refresh list'),
             onPressed: () => context.read<ProductsCubit>().loadProducts(),
           ),
         ],
@@ -66,12 +73,14 @@ class _ProductsListViewState extends State<_ProductsListView> {
           }
         },
         icon: const Icon(AppIcons.add),
-        label: const Text('إضافة صنف جديد'),
+        label: Text(context.tr('إضافة صنف جديد', 'Add New Product')),
       ),
-      body: Column(
-        children: [
-          _buildSearchAndFilters(context),
-          Expanded(
+      body: PageContainer(
+        maxWidth: 1080,
+        child: Column(
+          children: [
+            _buildSearchAndFilters(context),
+            Expanded(
             child: BlocBuilder<ProductsCubit, ProductsState>(
               builder: (context, state) {
                 Widget content;
@@ -90,9 +99,14 @@ class _ProductsListViewState extends State<_ProductsListView> {
                   );
                 } else if (state is ProductsLoaded) {
                   if (state.products.isEmpty && state.reviewProducts.isEmpty) {
+                    final hasActiveFilter = state.selectedCategoryId != null ||
+                        state.searchQuery.trim().isNotEmpty;
                     content = KeyedSubtree(
-                      key: const ValueKey('empty'),
-                      child: _buildEmptyState(context),
+                      key: ValueKey(hasActiveFilter ? 'empty-filtered' : 'empty'),
+                      child: _buildEmptyState(
+                        context,
+                        hasActiveFilter: hasActiveFilter,
+                      ),
                     );
                   } else {
                     content = KeyedSubtree(
@@ -110,8 +124,11 @@ class _ProductsListViewState extends State<_ProductsListView> {
                             );
                           }
                           if (index == state.products.length) {
-                            return const SectionHeader(
-                              title: 'أصناف تحتاج إلى مراجعة الفرع (للقراءة فقط)',
+                            return SectionHeader(
+                              title: context.tr(
+                                'أصناف تحتاج إلى مراجعة الفرع (للقراءة فقط)',
+                                'Products needing branch review (read-only)',
+                              ),
                             );
                           }
                           return StaggeredEntrance(
@@ -132,7 +149,8 @@ class _ProductsListViewState extends State<_ProductsListView> {
               },
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -144,7 +162,10 @@ class _ProductsListViewState extends State<_ProductsListView> {
         children: [
           SearchField(
             controller: _searchController,
-            hintText: 'ابحث بالاسم أو الباركود...',
+            hintText: context.tr(
+              'ابحث بالاسم أو الباركود...',
+              'Search by name or barcode...',
+            ),
             onChanged: (val) => context.read<ProductsCubit>().search(val),
           ),
           const SizedBox(height: 10),
@@ -161,7 +182,7 @@ class _ProductsListViewState extends State<_ProductsListView> {
                 child: Row(
                   children: [
                     FilterChip(
-                      label: const Text('الكل'),
+                      label: Text(context.tr('الكل', 'All')),
                       selected: isAll,
                       onSelected: (_) => context.read<ProductsCubit>().filterByCategory(null),
                     ),
@@ -193,18 +214,20 @@ class _ProductsListViewState extends State<_ProductsListView> {
     final (accent, container) = AppTone.success.resolveColors(context);
 
     return AppCard(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
                   color: container,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-                child: Icon(AppIcons.products, color: accent, size: 22),
+                child: Icon(AppIcons.products, color: accent, size: 21),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -213,9 +236,11 @@ class _ProductsListViewState extends State<_ProductsListView> {
                   children: [
                     Text(
                       product.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5,
                         color: semantic.textPrimary,
                       ),
                     ),
@@ -223,26 +248,37 @@ class _ProductsListViewState extends State<_ProductsListView> {
                       const SizedBox(height: 2),
                       Text(
                         product.categoryName!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                       ),
                     ],
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    product.defaultSellingPrice.formatArabic(),
+                    context.formatMoney(product.defaultSellingPrice),
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w800,
                       fontSize: 16,
+                      fontFeatures: AppTypography.tabularFigures,
                       color: semantic.success,
                     ),
                   ),
                   Text(
-                    'التكلفة: ${product.purchaseCost.formatArabic()}',
-                    style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                    context.tr(
+                      'التكلفة: ${context.formatMoney(product.purchaseCost)}',
+                      'Cost: ${context.formatMoney(product.purchaseCost)}',
+                    ),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontFeatures: AppTypography.tabularFigures,
+                      color: semantic.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -251,45 +287,32 @@ class _ProductsListViewState extends State<_ProductsListView> {
           const SizedBox(height: 10),
           Divider(height: 1, color: semantic.gridDivider),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: semantic.innerTile,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
+              StatusPill(
+                label: context.tr(
                   'الوحدة: ${product.baseUnit.name}',
-                  style: TextStyle(fontSize: 11, color: semantic.textPrimary),
+                  'Unit: ${product.baseUnit.name}',
                 ),
+                tone: AppTone.neutral,
               ),
-              if (product.barcode != null) ...[
-                const SizedBox(width: 8),
-                Row(
-                  children: [
-                    Icon(AppIcons.qrCode, size: 14, color: semantic.textSecondary),
-                    const SizedBox(width: 4),
-                    Text(
-                      product.barcode!,
-                      style: TextStyle(fontSize: 11, color: semantic.textSecondary),
-                    ),
-                  ],
+              if (product.barcode != null)
+                StatusPill(
+                  label: product.barcode!,
+                  icon: AppIcons.qrCode,
+                  tone: AppTone.neutral,
                 ),
-              ],
-              const Spacer(),
-              if (product.packagingUnits.isNotEmpty) ...[
-                Flexible(
-                  child: Text(
+              if (product.packagingUnits.isNotEmpty)
+                StatusPill(
+                  label: context.tr(
                     'عبوة: ${product.packagingUnits.first.unit.name} (${product.packagingUnits.first.conversionFactor})',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: semantic.success,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    'Pack: ${product.packagingUnits.first.unit.name} (${product.packagingUnits.first.conversionFactor})',
                   ),
+                  tone: AppTone.success,
                 ),
-              ],
             ],
           ),
         ],
@@ -297,11 +320,40 @@ class _ProductsListViewState extends State<_ProductsListView> {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context) {
+  Widget _buildEmptyState(BuildContext context, {bool hasActiveFilter = false}) {
+    if (hasActiveFilter) {
+      return EmptyStateView(
+        icon: AppIcons.search,
+        title: context.tr(
+          'لا توجد أصناف مطابقة للفلتر أو البحث',
+          'No matching products',
+        ),
+        hint: context.tr(
+          'جرّب تغيير كلمة البحث أو إعادة ضبط الفلتر لعرض كل الأصناف',
+          'Try a different search term or reset filters to view all products',
+        ),
+        action: OutlinedButton.icon(
+          onPressed: () {
+            _searchController.clear();
+            final cubit = context.read<ProductsCubit>();
+            cubit.search('');
+            cubit.filterByCategory(null);
+          },
+          icon: const Icon(AppIcons.close),
+          label: Text(context.tr('إعادة ضبط الفلتر', 'Reset Filters')),
+        ),
+      );
+    }
     return EmptyStateView(
       icon: AppIcons.products,
-      title: 'لا توجد أصناف مسجلة حتى الآن',
-      hint: 'اضغط على زر "إضافة صنف جديد" لبدء بناء كتالوج الأصناف',
+      title: context.tr(
+        'لا توجد أصناف مسجلة حتى الآن',
+        'No products added yet',
+      ),
+      hint: context.tr(
+        'اضغط على زر "إضافة صنف جديد" لبدء بناء كتالوج الأصناف',
+        'Tap "Add New Product" to start building your catalog',
+      ),
       action: FilledButton.icon(
         onPressed: () async {
           await context.push('/products/new');
@@ -310,7 +362,7 @@ class _ProductsListViewState extends State<_ProductsListView> {
           }
         },
         icon: const Icon(AppIcons.add),
-        label: const Text('إضافة صنفك الأول'),
+        label: Text(context.tr('إضافة صنفك الأول', 'Add Your First Product')),
       ),
     );
   }

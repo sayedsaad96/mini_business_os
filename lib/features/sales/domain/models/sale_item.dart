@@ -2,7 +2,10 @@ import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 
+import '../../../inventory/domain/models/roll.dart';
+
 class SaleItem {
+  final RollSelection? rollSelection;
   final String id;
   final String saleId;
   final String productId;
@@ -28,6 +31,7 @@ class SaleItem {
 
   const SaleItem({
     required this.id,
+    this.rollSelection,
     required this.saleId,
     required this.productId,
     required this.productName,

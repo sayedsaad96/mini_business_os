@@ -2,14 +2,21 @@ import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/backup_manifest.dart';
 import '../../domain/repositories/backup_repository.dart';
+import '../../../sync/domain/models/operator_control_models.dart';
+import '../../../sync/domain/services/operator_control_service.dart';
 import 'backup_state.dart';
 
 class BackupCubit extends Cubit<BackupState> {
   final BackupRepository _backupRepository;
 
-  BackupCubit(this._backupRepository) : super(BackupState.initial());
+  /// Receives the export milestone; absent in tests that never sync.
+  final OperatorControlService? _telemetry;
+
+  BackupCubit(this._backupRepository, {this._telemetry})
+    : super(BackupState.initial());
 
   Future<void> loadBackupsHistory(String merchantId) async {
     try {
@@ -38,7 +45,10 @@ class BackupCubit extends Cubit<BackupState> {
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.error,
-          errorMessage: 'فشل تحميل سجل النسخ الاحتياطية: $e',
+          errorMessage: l10n(
+            'فشل تحميل سجل النسخ الاحتياطية: $e',
+            'Failed to load backup history: $e',
+          ),
         ),
       );
     }
@@ -78,20 +88,26 @@ class BackupCubit extends Cubit<BackupState> {
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.success,
-          successMessage:
-              'تم إنشاء النسخة الاحتياطية بنجاح وحفظها في التخزين المحلي',
+          successMessage: l10n(
+            'تم إنشاء النسخة الاحتياطية بنجاح وحفظها في التخزين المحلي',
+            'Backup created and saved to local storage successfully',
+          ),
           lastSavedFilePath: filePath,
           backupsHistory: manifests,
           lastBackupDate: latestDate,
         ),
       );
 
+      _telemetry?.track(TelemetryEventNames.backupExported);
       return filePath;
     } catch (e) {
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.error,
-          errorMessage: 'فشل إنشاء النسخة الاحتياطية: $e',
+          errorMessage: l10n(
+            'فشل إنشاء النسخة الاحتياطية: $e',
+            'Failed to create backup: $e',
+          ),
         ),
       );
       return null;
@@ -124,8 +140,11 @@ class BackupCubit extends Cubit<BackupState> {
         _emitWhenOpen(
           state.copyWith(
             status: BackupStatus.error,
-            errorMessage:
-                validation.errorMessage ?? 'ملف النسخة الاحتياطية غير صالح',
+            errorMessage: validation.errorMessage ??
+                l10n(
+                  'ملف النسخة الاحتياطية غير صالح',
+                  'Invalid backup file',
+                ),
             activeValidation: validation,
           ),
         );
@@ -144,7 +163,10 @@ class BackupCubit extends Cubit<BackupState> {
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.error,
-          errorMessage: 'الملف غير صالح أو تالف: $e',
+          errorMessage: l10n(
+            'الملف غير صالح أو تالف: $e',
+            'File is invalid or corrupted: $e',
+          ),
         ),
       );
     }
@@ -161,8 +183,11 @@ class BackupCubit extends Cubit<BackupState> {
         state.copyWith(status: BackupStatus.inspecting, clearActive: true),
       );
       if (await file.length() > BackupRepository.maxFileBytes) {
-        throw const FormatException(
-          'حجم ملف النسخة الاحتياطية أكبر من الحد المسموح',
+        throw FormatException(
+          l10n(
+            'حجم ملف النسخة الاحتياطية أكبر من الحد المسموح',
+            'Backup file size exceeds the allowed limit',
+          ),
         );
       }
       final content = await file.readAsString();
@@ -177,7 +202,10 @@ class BackupCubit extends Cubit<BackupState> {
         state.copyWith(
           status: BackupStatus.error,
           clearActive: true,
-          errorMessage: 'فشل قراءة ملف النسخة الاحتياطية: $e',
+          errorMessage: l10n(
+            'فشل قراءة ملف النسخة الاحتياطية: $e',
+            'Failed to read backup file: $e',
+          ),
         ),
       );
     }
@@ -198,7 +226,10 @@ class BackupCubit extends Cubit<BackupState> {
         _emitWhenOpen(
           state.copyWith(
             status: BackupStatus.error,
-            errorMessage: 'لم يتم العثور على ملف النسخة الاحتياطية على القرص',
+            errorMessage: l10n(
+              'لم يتم العثور على ملف النسخة الاحتياطية على القرص',
+              'Backup file not found on disk',
+            ),
           ),
         );
         return;
@@ -213,7 +244,10 @@ class BackupCubit extends Cubit<BackupState> {
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.error,
-          errorMessage: 'فشل قراءة النسخة الاحتياطية: $e',
+          errorMessage: l10n(
+            'فشل قراءة النسخة الاحتياطية: $e',
+            'Failed to read backup: $e',
+          ),
         ),
       );
     }
@@ -230,18 +264,25 @@ class BackupCubit extends Cubit<BackupState> {
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.error,
-          errorMessage: 'لا توجد حزمة نسخة احتياطية محددة للاستعادة',
+          errorMessage: l10n(
+            'لا توجد حزمة نسخة احتياطية محددة للاستعادة',
+            'No backup package selected for restore',
+          ),
         ),
       );
       return false;
     }
 
     if (!validation.canRestore || !validation.isMerchantMatch) {
+      final reason = validation.errorMessage ??
+          l10n('فشل التحقق من صحة الملف', 'File validation failed');
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.error,
-          errorMessage:
-              'لا يمكن الاستعادة: ${validation.errorMessage ?? "فشل التحقق من صحة الملف"}',
+          errorMessage: l10n(
+            'لا يمكن الاستعادة: $reason',
+            'Cannot restore: $reason',
+          ),
         ),
       );
       return false;
@@ -275,8 +316,14 @@ class BackupCubit extends Cubit<BackupState> {
         state.copyWith(
           status: BackupStatus.success,
           successMessage: reconciliationPending
-              ? 'تمت استعادة البيانات في وضع القراءة فقط حتى إتمام المصالحة السحابية.'
-              : 'تمت استعادة كافة البيانات بنجاح وأمان',
+              ? l10n(
+                  'تمت استعادة البيانات في وضع القراءة فقط حتى إتمام المصالحة السحابية.',
+                  'Data restored in read-only mode until cloud reconciliation completes.',
+                )
+              : l10n(
+                  'تمت استعادة كافة البيانات بنجاح وأمان',
+                  'All data restored safely and successfully',
+                ),
           safetySnapshotPath: safetyPath,
           backupsHistory: manifests,
           lastBackupDate: latestDate,
@@ -290,7 +337,10 @@ class BackupCubit extends Cubit<BackupState> {
       _emitWhenOpen(
         state.copyWith(
           status: BackupStatus.error,
-          errorMessage: 'فشل استعادة البيانات: $e',
+          errorMessage: l10n(
+            'فشل استعادة البيانات: $e',
+            'Failed to restore data: $e',
+          ),
         ),
       );
       return false;

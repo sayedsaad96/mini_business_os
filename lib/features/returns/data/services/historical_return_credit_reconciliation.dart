@@ -6,6 +6,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/historical_stock_return_evidence.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/posting/posting_gateway.dart';
@@ -24,15 +25,17 @@ class HistoricalReturnCreditQuote {
   final BigInt accountingUnits;
   final Currency currency;
 
-  String get formattedAmount {
+  String localizedAmount(bool isEnglish) {
     final scale = BigInt.from(currency.scaleFactor * 100);
     final whole = accountingUnits ~/ scale;
     final fraction = (accountingUnits % scale).toString().padLeft(
       currency.decimalDigits + 2,
       '0',
     );
-    return '$whole.$fraction ${currency.symbolArabic}';
+    return '$whole.$fraction ${currency.localizedSymbol(isEnglish)}';
   }
+
+  String get formattedAmount => localizedAmount(AppLocaleState.isEnglish);
 }
 
 typedef _Reconciliation = ({
@@ -81,7 +84,12 @@ class HistoricalReturnCreditReconciliation {
   }) => _db.transaction(() async {
     final explanation = reason.trim();
     if (explanation.isEmpty || previewId.isEmpty) {
-      throw StateError('سبب التسوية ومعاينتها مطلوبان');
+      throw StateError(
+        l10n(
+          'سبب التسوية ومعاينتها مطلوبان',
+          'Reconciliation reason and preview are required',
+        ),
+      );
     }
     final request = _request(
       merchantId,
@@ -96,14 +104,24 @@ class HistoricalReturnCreditReconciliation {
           existing.branchId != branchId ||
           existing.referenceType != historicalReturnPriceCreditReference ||
           !await _matchesAudit(request)) {
-        throw StateError('تسوية تكلفة هذا البند مسجّلة بالفعل');
+        throw StateError(
+          l10n(
+            'تسوية تكلفة هذا البند مسجّلة بالفعل',
+            'Cost reconciliation for this item is already recorded',
+          ),
+        );
       }
       return;
     }
     await _gateway.post(request, (context) async {
       final plan = await _prepare(merchantId, branchId, returnId, returnItemId);
       if (plan == null || plan.quote.id != previewId) {
-        throw StateError('تغيّر سجل المخزون. راجع معاينة التسوية مرة أخرى');
+        throw StateError(
+          l10n(
+            'تغيّر سجل المخزون. راجع معاينة التسوية مرة أخرى',
+            'Inventory history changed. Review the reconciliation preview again',
+          ),
+        );
       }
       final now = DateTime.now();
       final level = plan.level;
@@ -209,7 +227,14 @@ class HistoricalReturnCreditReconciliation {
                   item.id.equals(returnItemId),
             ))
             .getSingleOrNull();
-    if (result == null) throw StateError('بند المرتجع غير متاح في هذا الفرع');
+    if (result == null) {
+      throw StateError(
+        l10n(
+          'بند المرتجع غير متاح في هذا الفرع',
+          'Return item is not available in this branch',
+        ),
+      );
+    }
     final header = result.readTable(note);
     final returned = result.readTable(item);
     final value = returned.allocatedInventoryValue;
@@ -257,7 +282,12 @@ class HistoricalReturnCreditReconciliation {
         .where((row) => matchesResaleableReturnMovement(row, header, returned))
         .singleOrNull;
     if (records.length != 1 || original == null) {
-      throw StateError('ترتيب حركات المخزون بعد المرتجع يحتاج مراجعة');
+      throw StateError(
+        l10n(
+          'ترتيب حركات المخزون بعد المرتجع يحتاج مراجعة',
+          'Inventory movement order after the return needs review',
+        ),
+      );
     }
     final following = moves.skip(moves.indexOf(original) + 1);
     final purchaseLines = await _loadPurchaseLines(original, following);
@@ -272,7 +302,12 @@ class HistoricalReturnCreditReconciliation {
       isVerifiedReturnCredit: (move) => verified.credits.contains(move.id),
     );
     if (subsequent == null) {
-      throw StateError('ترتيب حركات المخزون بعد المرتجع يحتاج مراجعة');
+      throw StateError(
+        l10n(
+          'ترتيب حركات المخزون بعد المرتجع يحتاج مراجعة',
+          'Inventory movement order after the return needs review',
+        ),
+      );
     }
     final stock = await StockQuantity.load(
       _db,
@@ -286,7 +321,12 @@ class HistoricalReturnCreditReconciliation {
         level.inventoryValue == null ||
         level.quantityScale != stock.onHand.scale ||
         !historicalReturnStockIsVerified(moves, level)) {
-      throw StateError('رصيد المخزون لا يطابق حركات المرتجع الموثّقة');
+      throw StateError(
+        l10n(
+          'رصيد المخزون لا يطابق حركات المرتجع الموثّقة',
+          'Stock balance does not match the recorded return movements',
+        ),
+      );
     }
     final currency = await PaymentAllocator(_db).currencyFor(merchantId);
     final hash = ReturnPosting.hash([

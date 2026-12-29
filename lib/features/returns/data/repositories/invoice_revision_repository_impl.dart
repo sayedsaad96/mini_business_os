@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/posting/posting_gateway.dart';
@@ -73,7 +74,14 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
     bool creditSupplierBalance = false,
     String? refundAccountId,
   }) async {
-    if (target.kind != kind) throw StateError('نوع الفاتورة لا يطابق طلب التصحيح');
+    if (target.kind != kind) {
+      throw StateError(
+        l10n(
+          'نوع الفاتورة لا يطابق طلب التصحيح',
+          'Invoice type does not match the correction request',
+        ),
+      );
+    }
     return _priceCorrections.preview(
       target,
       itemId,
@@ -87,7 +95,14 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
   Future<InvoiceRevision> _correctPrice(
     InvoiceKind kind, InvoicePriceCorrection correction, String? approvalId,
   ) async {
-    if (correction.target.kind != kind) throw StateError('نوع الفاتورة لا يطابق طلب التصحيح');
+    if (correction.target.kind != kind) {
+      throw StateError(
+        l10n(
+          'نوع الفاتورة لا يطابق طلب التصحيح',
+          'Invoice type does not match the correction request',
+        ),
+      );
+    }
     return _toDomain(await _priceCorrections.post(correction, approvalId: approvalId));
   }
 
@@ -117,7 +132,10 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
         (notes?.length ?? 0) > InvoiceNoteCorrection.maxNoteLength ||
         reason.length > InvoiceNoteCorrection.maxReasonLength) {
       throw ArgumentError(
-        'بيانات تصحيح الملاحظة غير مكتملة أو تتجاوز الحد المسموح',
+        l10n(
+          'بيانات تصحيح الملاحظة غير مكتملة أو تتجاوز الحد المسموح',
+          'Note correction details are incomplete or exceed the allowed limit',
+        ),
       );
     }
     final transactionId = 'invoice-revision/${correction.id}';
@@ -149,14 +167,24 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
       (context) async {
         final head = await (_scopedHistory(target)..limit(1)).getSingleOrNull();
         if (head?.id != correction.previousRevisionId) {
-          throw StateError('تغيّر سجل الملاحظات. حدّث السجل قبل التصحيح');
+          throw StateError(
+            l10n(
+              'تغيّر سجل الملاحظات. حدّث السجل قبل التصحيح',
+              'Note history has changed. Refresh before correcting',
+            ),
+          );
         }
         final snapshot = await _loadSource(target);
         final before = head == null
             ? snapshot.notes
             : _toDomain(head).notesAfter;
         if (_normalizeNote(before) == notes) {
-          throw StateError('يرجى تغيير الملاحظة قبل تسجيل التصحيح');
+          throw StateError(
+            l10n(
+              'يرجى تغيير الملاحظة قبل تسجيل التصحيح',
+              'Please change the note before saving the correction',
+            ),
+          );
         }
         final now = DateTime.now();
         final row = await _db
@@ -192,7 +220,12 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
               ..where((row) => row.businessTransactionId.equals(transactionId)))
             .getSingle();
     if (_authority.captureSession() != sessionId) {
-      throw StateError('تغيّرت جلسة الموظف أثناء العملية');
+      throw StateError(
+        l10n(
+          'تغيّرت جلسة الموظف أثناء العملية',
+          'Staff session changed during the operation',
+        ),
+      );
     }
     return _toDomain(row);
   }
@@ -227,7 +260,14 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
                       ]),
                 ))
                 .getSingleOrNull();
-        if (source == null) throw StateError('فاتورة البيع غير متاحة للتصحيح');
+        if (source == null) {
+          throw StateError(
+            l10n(
+              'فاتورة البيع غير متاحة للتصحيح',
+              'Sale invoice is not available for correction',
+            ),
+          );
+        }
         final effective = await loadEffectiveSalePrices(_db, source);
         return snapshotSale(effective.sale, effective.items, notes: source.notes);
       case InvoiceKind.purchase:
@@ -240,7 +280,14 @@ class InvoiceRevisionRepositoryImpl implements InvoiceRevisionRepository {
                       row.status.isIn(['received', 'partially_returned']),
                 ))
                 .getSingleOrNull();
-        if (source == null) throw StateError('فاتورة الشراء غير متاحة للتصحيح');
+        if (source == null) {
+          throw StateError(
+            l10n(
+              'فاتورة الشراء غير متاحة للتصحيح',
+              'Purchase invoice is not available for correction',
+            ),
+          );
+        }
         final effective = await loadEffectivePurchasePrices(_db, source);
         return snapshotPurchase(
           effective.purchase, effective.items, notes: source.notes,

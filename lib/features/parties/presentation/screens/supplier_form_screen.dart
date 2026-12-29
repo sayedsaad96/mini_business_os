@@ -3,11 +3,17 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
+import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/money/money_input.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/party_transaction.dart';
@@ -77,15 +83,21 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_merchantId == null || _branchId == null) {
-      showAppSnackBar(context, 'يرجى تفعيل الفرع أولاً', type: AppSnackBarType.warning);
+      showAppSnackBar(
+        context,
+        context.tr('يرجى تفعيل الفرع أولاً', 'Please activate the branch first'),
+        type: AppSnackBarType.warning,
+      );
       return;
     }
     setState(() => _isSaving = true);
 
     try {
-      final openVal = double.tryParse(_openingBalanceController.text.trim());
-      final openingBalance = openVal != null && openVal > 0
-          ? Money.fromMajor(openVal)
+      final parsedOpening = parseOptionalNonNegativeMoney(
+        _openingBalanceController.text,
+      );
+      final openingBalance = parsedOpening != null && parsedOpening.isPositive
+          ? parsedOpening
           : null;
 
       final suppId = widget.supplierToEdit?.id ?? const Uuid().v4();
@@ -118,12 +130,20 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
       );
 
       if (mounted) {
-        showAppSnackBar(context, 'تم حفظ بيانات المورد بنجاح', type: AppSnackBarType.success);
-        context.pop();
+        showAppSnackBar(
+          context,
+          context.tr('تم حفظ بيانات المورد بنجاح', 'Supplier saved successfully'),
+          type: AppSnackBarType.success,
+        );
+        context.pop(suppId);
       }
     } catch (e) {
       if (mounted) {
-        showAppSnackBar(context, 'حدث خطأ أثناء الحفظ: $e', type: AppSnackBarType.error);
+        showAppSnackBar(
+          context,
+          context.tr('حدث خطأ أثناء الحفظ: $e', 'An error occurred while saving: $e'),
+          type: AppSnackBarType.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -133,32 +153,49 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
+    final currencySymbol = Money.zero().currency.localizedSymbol(strings.isEnglish);
     return BlocProvider.value(
       value: _partiesCubit,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.supplierToEdit == null ? 'إضافة مورد جديد' : 'تعديل بيانات المورد'),
+          title: AppBarTitle(
+            icon: AppIcons.suppliers,
+            title: widget.supplierToEdit == null
+                ? strings.tr('إضافة مورد جديد', 'Add New Supplier')
+                : strings.tr('تعديل بيانات المورد', 'Edit Supplier'),
+            tone: AppTone.warning,
+          ),
         ),
         body: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 750),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildSectionTitle('1. البيانات الأساسية للمورد والشركة'),
+          padding: const EdgeInsets.all(20),
+          child: PageContainer(
+            maxWidth: 800,
+            child: Form(
+              key: _formKey,
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                      _buildSectionTitle(strings.tr('1. البيانات الأساسية للمورد والشركة', '1. Basic Supplier & Company Details')),
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _nameController,
-                        decoration: const InputDecoration(
-                          labelText: 'اسم الشركة / المصنع / المورد (مطلوب) *',
-                          hintText: 'مثال: شركة النصر للخيوط أو مؤسسة الهدى للأزرار',
-                          prefixIcon: Icon(AppIcons.store),
+                        decoration: InputDecoration(
+                          labelText: strings.tr(
+                            'اسم الشركة / المصنع / المورد (مطلوب) *',
+                            'Company / Factory / Supplier Name (Required) *',
+                          ),
+                          hintText: strings.tr(
+                            'مثال: شركة النصر للخيوط أو مؤسسة الهدى للأزرار',
+                            'e.g. Al-Nasr Yarns Co. or Al-Huda Buttons',
+                          ),
+                          prefixIcon: const Icon(AppIcons.store),
                         ),
-                        validator: (v) => (v == null || v.trim().isEmpty) ? 'يرجى إدخال اسم المورد' : null,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? strings.tr('يرجى إدخال اسم المورد', 'Please enter supplier name')
+                            : null,
                       ),
                       const SizedBox(height: 14),
 
@@ -167,10 +204,13 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                           Expanded(
                             child: TextFormField(
                               controller: _contactPersonController,
-                              decoration: const InputDecoration(
-                                labelText: 'اسم مسؤول المبيعات / الموزع (اختياري)',
-                                hintText: 'أ / إبراهيم كمال',
-                                prefixIcon: Icon(AppIcons.person),
+                              decoration: InputDecoration(
+                                labelText: strings.tr(
+                                  'اسم مسؤول المبيعات / الموزع (اختياري)',
+                                  'Sales Rep / Contact Person (Optional)',
+                                ),
+                                hintText: strings.tr('أ / إبراهيم كمال', 'Mr. Ibrahim Kamal'),
+                                prefixIcon: const Icon(AppIcons.person),
                               ),
                             ),
                           ),
@@ -179,10 +219,10 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                             child: TextFormField(
                               controller: _phoneController,
                               keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                labelText: 'رقم الهاتف / واتساب',
+                              decoration: InputDecoration(
+                                labelText: strings.tr('رقم الهاتف / واتساب', 'Phone / WhatsApp'),
                                 hintText: '01XXXXXXXXX',
-                                prefixIcon: Icon(AppIcons.phone),
+                                prefixIcon: const Icon(AppIcons.phone),
                               ),
                             ),
                           ),
@@ -192,10 +232,16 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
 
                       TextFormField(
                         controller: _addressController,
-                        decoration: const InputDecoration(
-                          labelText: 'العنوان أو مقر المصنع / المخزن',
-                          hintText: 'مثال: العاشر من رمضان - المنطقة الصناعية',
-                          prefixIcon: Icon(AppIcons.location),
+                        decoration: InputDecoration(
+                          labelText: strings.tr(
+                            'العنوان أو مقر المصنع / المخزن',
+                            'Factory / Warehouse Address',
+                          ),
+                          hintText: strings.tr(
+                            'مثال: العاشر من رمضان - المنطقة الصناعية',
+                            'e.g. 10th of Ramadan - Industrial Zone',
+                          ),
+                          prefixIcon: const Icon(AppIcons.location),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -203,18 +249,24 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                       TextFormField(
                         controller: _notesController,
                         maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'ملاحظات تجارية (شروط الدفع، فترات السماح)',
-                          prefixIcon: Icon(AppIcons.note),
+                        decoration: InputDecoration(
+                          labelText: strings.tr(
+                            'ملاحظات تجارية (شروط الدفع، فترات السماح)',
+                            'Business Notes (payment terms, grace periods)',
+                          ),
+                          prefixIcon: const Icon(AppIcons.note),
                         ),
                       ),
                       const SizedBox(height: 24),
 
                       if (widget.supplierToEdit == null) ...[
-                        _buildSectionTitle('2. الرصيد الافتتاحي السابق (إن وجد)'),
+                        _buildSectionTitle(strings.tr('2. الرصيد الافتتاحي السابق (إن وجد)', '2. Previous Opening Balance (if any)')),
                         const SizedBox(height: 8),
                         Text(
-                          'إذا كانت هناك مديونيات أو دفعات مقدمة مسجلة قبل استخدام النظام، أدخلها هنا لتوثيقها تلقائياً.',
+                          strings.tr(
+                            'إذا كانت هناك مديونيات أو دفعات مقدمة مسجلة قبل استخدام النظام، أدخلها هنا لتوثيقها تلقائياً.',
+                            'If there are prior payables or advance payments before using the system, enter them here to record them automatically.',
+                          ),
                           style: TextStyle(fontSize: 13, color: semantic.textSecondary),
                         ),
                         const SizedBox(height: 12),
@@ -225,11 +277,18 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                               child: TextFormField(
                                 controller: _openingBalanceController,
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                decoration: const InputDecoration(
-                                  labelText: 'مبلغ الرصيد الافتتاحي (ج.م)',
+                                validator: (v) => validateOptionalNonNegativeMoney(
+                                  v,
+                                  isEnglish: strings.isEnglish,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: strings.tr(
+                                    'مبلغ الرصيد الافتتاحي ($currencySymbol)',
+                                    'Opening Balance ($currencySymbol)',
+                                  ),
                                   hintText: '0.00',
-                                  prefixIcon: Icon(AppIcons.wallet),
-                                  suffixText: 'ج.م',
+                                  prefixIcon: const Icon(AppIcons.wallet),
+                                  suffixText: currencySymbol,
                                 ),
                               ),
                             ),
@@ -239,17 +298,17 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                               child: DropdownButtonFormField<TransactionDirection>(
                                 initialValue: _openingDirection,
                                 isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'طبيعة الرصيد',
+                                decoration: InputDecoration(
+                                  labelText: strings.tr('طبيعة الرصيد', 'Balance Type'),
                                 ),
-                                items: const [
+                                items: [
                                   DropdownMenuItem(
                                     value: TransactionDirection.credit,
-                                    child: Text('مستحق للمورد (مديونية علينا له)'),
+                                    child: Text(strings.tr('مستحق للمورد (مديونية علينا له)', 'Payable to Supplier (we owe)')),
                                   ),
                                   DropdownMenuItem(
                                     value: TransactionDirection.debit,
-                                    child: Text('رصيد مقدم (لنا فلوس عنده)'),
+                                    child: Text(strings.tr('رصيد مقدم (لنا فلوس عنده)', 'Advance Balance (owed to us)')),
                                   ),
                                 ],
                                 onChanged: (val) {
@@ -274,14 +333,17 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(AppIcons.save),
-                        label: const Text('حفظ بيانات المورد', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        label: Text(
+                          strings.tr('حفظ بيانات المورد', 'Save Supplier'),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),
           ),
+        ),
       ),
     );
   }

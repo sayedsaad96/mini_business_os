@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../auth/domain/models/pin_temporarily_blocked.dart';
 import '../../../auth/presentation/pin_cooldown_message.dart';
 import '../../domain/models/decision_item.dart';
@@ -70,7 +71,10 @@ class DecisionInboxCubit extends Cubit<DecisionInboxState> {
         emit(
           state.copyWith(
             status: DecisionInboxStatus.error,
-            errorMessage: 'تعذّر قراءة طلبات المراجعة.',
+            errorMessage: l10n(
+              'تعذّر قراءة طلبات المراجعة.',
+              'Unable to load review requests.',
+            ),
           ),
         );
       }
@@ -86,7 +90,10 @@ class DecisionInboxCubit extends Cubit<DecisionInboxState> {
           pin: pin,
           note: note,
         ),
-        'تم تسجيل الموافقة على هذا الجهاز',
+        l10n(
+          'تم تسجيل الموافقة على هذا الجهاز',
+          'Approval recorded on this device',
+        ),
       );
 
   Future<bool> reject(String decisionId, {required String reason}) => _resolve(
@@ -96,7 +103,10 @@ class DecisionInboxCubit extends Cubit<DecisionInboxState> {
       decisionId: decisionId,
       reason: reason,
     ),
-    'تم تسجيل الرفض وسببه على هذا الجهاز',
+    l10n(
+      'تم تسجيل الرفض وسببه على هذا الجهاز',
+      'Rejection and reason recorded on this device',
+    ),
   );
 
   Future<bool> _resolve(
@@ -120,7 +130,9 @@ class DecisionInboxCubit extends Cubit<DecisionInboxState> {
     } on StateError catch (error) {
       return _actionError(error.message);
     } catch (_) {
-      return _actionError('تعذّر تسجيل القرار.');
+      return _actionError(
+        l10n('تعذّر تسجيل القرار.', 'Unable to record decision.'),
+      );
     }
 
     if (!_closing && !isClosed) {

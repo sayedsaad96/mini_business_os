@@ -1,7 +1,11 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
+import 'package:uuid/uuid.dart';
+
 import '../../../../core/config/server_config.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/time/business_time_zone.dart';
 import '../../../auth/data/services/staff_pin_credentials.dart';
 import '../../../auth/domain/models/staff_session.dart';
@@ -20,7 +24,12 @@ Branch _readBranch(Map<String, dynamic> row, int schemaVersion) {
   final zone = row['businessTimeZone'] ??
       (schemaVersion < 32 ? BusinessTimeZone.defaultId : null);
   if (zone is! String || !BusinessTimeZone.isKnown(zone)) {
-    throw StateError('المنطقة الزمنية للفرع في النسخة الاحتياطية غير صالحة.');
+    throw StateError(
+      l10n(
+        'المنطقة الزمنية للفرع في النسخة الاحتياطية غير صالحة.',
+        'The branch time zone in the backup is invalid.',
+      ),
+    );
   }
   return Branch.fromJson({...row, 'businessTimeZone': zone});
 }
@@ -88,12 +97,21 @@ class BackupDeserializer {
   }) async {
     final session = _currentSession?.call();
     if (_currentSession != null && session == null) {
-      throw StateError('سجّل الدخول بحساب المالك لاستعادة النسخة.');
+      throw StateError(
+        l10n(
+          'سجّل الدخول بحساب المالك لاستعادة النسخة.',
+          'Sign in with an owner account to restore the backup.',
+        ),
+      );
     }
     // 1. Verify Checksum integrity before touching database
     if (!package.verifyChecksum()) {
       throw StateError(
-          'فشل التحقق من سلامة النسخة الاحتياطية: البصمة الرقمية (Checksum) غير متطابقة.');
+        l10n(
+          'فشل التحقق من سلامة النسخة الاحتياطية: البصمة الرقمية غير متطابقة.',
+          'Backup integrity verification failed: checksum mismatch.',
+        ),
+      );
     }
 
     final data = package.data;
@@ -101,9 +119,14 @@ class BackupDeserializer {
         package.manifest.version != 1 ||
         package.manifest.schemaVersion < 1 ||
         package.manifest.schemaVersion > BackupManifest.currentSchemaVersion) {
-      throw StateError('النسخة الاحتياطية تحتاج إصدارًا أحدث من التطبيق.');
+      throw StateError(
+        l10n(
+          'النسخة الاحتياطية تحتاج إصدارًا أحدث من التطبيق.',
+          'This backup requires a newer version of the app.',
+        ),
+      );
     }
-    if (package.manifest.schemaVersion == BackupManifest.currentSchemaVersion) {
+    if (package.manifest.hasRestorableSchema) {
       validateCurrentBackup(package);
     }
     if (package.manifest.schemaVersion >= 6 &&
@@ -147,9 +170,36 @@ class BackupDeserializer {
           (session != null &&
               package.manifest.branchId != null &&
               session.branchId != package.manifest.branchId)) {
-        throw StateError('النسخة الاحتياطية خارج نطاق النشاط أو الفرع الحالي.');
+        throw StateError(
+          l10n(
+            'النسخة الاحتياطية خارج نطاق النشاط أو الفرع الحالي.',
+            'The backup is outside the current business or branch scope.',
+          ),
+        );
       }
       await requireMatchingBackupJournal(_db, package);
+      // Earlier backups with the same schema can predate roll enrolment.
+      // Never let restoring one silently switch tracked items to aggregate sales.
+      final enrolled = await (_db.select(_db.commercialRecords)
+            ..where((r) => r.kind.equals('fabric_profiles')))
+          .get();
+      if (enrolled.isNotEmpty) {
+        final saved = {
+          for (final r in data['commercialRecords'] ?? const [])
+            if (r['kind'] == 'fabric_profiles') (r['branchId'], r['id']),
+        };
+        if (enrolled.any((r) => !saved.contains((r.branchId, r.id)))) {
+          throw StateError(l10n(
+            'النسخة تسبق تفعيل تتبع اللفات. اختر نسخة أحدث.',
+            'Backup predates roll tracking. Choose a newer backup.',
+          ));
+        }
+      }
+      if (package.manifest.schemaVersion < 38 &&
+          (await (_db.select(_db.commercialRecords)..limit(1)).get()).isNotEmpty) {
+        throw StateError(l10n('النسخة أقدم من سجلات المزايا الحالية. استعدها على جهاز فارغ.',
+            'This older backup lacks commercial records. Restore to a clean device.'));
+      }
       final access = await _localAccess.prepare(
         package,
         branches: branches,
@@ -158,6 +208,7 @@ class BackupDeserializer {
       // Grants are tied to the exact local draft and are invalid after a restore.
       await _db.delete(_db.postingApprovals).go();
       // Step A: Clear all tables in child-to-parent order
+      await _db.delete(_db.commercialRecords).go();
       await _db.delete(_db.invoiceRevisions).go();
       await _db.delete(_db.paymentCheques).go();
       await _db.delete(_db.paymentAllocations).go();
@@ -216,26 +267,18 @@ class BackupDeserializer {
           );
         }
         batch.insertAll(_db.branches, branches);
+        if (package.manifest.schemaVersion >= 38) {
+          batch.insertAll(_db.commercialRecords,
+              data['commercialRecords']!.map((row) => CommercialRecord.fromJson(
+                row, serializer: const BackupValueSerializer())));
+        }
         batch.insertAll(_db.devices, access.devices);
         batch.insertAll(_db.users, access.users);
-        if (package.manifest.schemaVersion >= 35 &&
-            data.containsKey('userBranchMemberships')) {
-          batch.insertAll(
-            _db.userBranchMemberships,
-            data['userBranchMemberships']!.map(
-              (r) => UserBranchMembership.fromJson(r),
-            ),
-          );
-        }
-        if (package.manifest.schemaVersion >= 35 &&
-            data.containsKey('staffPolicyOverrides')) {
-          batch.insertAll(
-            _db.staffPolicyOverrides,
-            data['staffPolicyOverrides']!.map(
-              (r) => StaffPolicyOverrideRow.fromJson(r),
-            ),
-          );
-        }
+        batch.insertAll(_db.userBranchMemberships, access.memberships);
+        batch.insertAll(
+          _db.staffPolicyOverrides,
+          access.staffPolicyOverrides,
+        );
 
         // Catalogs
         if (data.containsKey('categories')) {
@@ -444,11 +487,7 @@ class BackupDeserializer {
         batch.insertAll(_db.invoiceRevisions, invoiceRevisions);
 
         // Policies & Audit
-        if (data.containsKey('policyLimits')) {
-          final rows =
-              data['policyLimits']!.map((r) => PolicyLimitRow.fromJson(r));
-          batch.insertAll(_db.policyLimits, rows);
-        }
+        batch.insertAll(_db.policyLimits, access.policyLimits);
         if (data.containsKey('approvalRequests')) {
           final rows = data['approvalRequests']!.map(
             (r) => ApprovalRequest.fromJson(
@@ -485,9 +524,14 @@ class BackupDeserializer {
       if (package.manifest.schemaVersion >= 10) {
         await _validatePaymentAllocations();
       }
-      if (package.manifest.schemaVersion == BackupManifest.currentSchemaVersion &&
+      if (package.manifest.hasRestorableSchema &&
           (await _db.customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
-        throw StateError('تعذّر التحقق من العلاقات بين سجلات النسخة.');
+        throw StateError(
+          l10n(
+            'تعذّر التحقق من العلاقات بين سجلات النسخة.',
+            'Could not verify relationships between backup records.',
+          ),
+        );
       }
       if (package.manifest.schemaVersion >= 6) {
         final invalid = await _db.customSelect('''
@@ -537,8 +581,35 @@ class BackupDeserializer {
               ),
             );
       }
+      if (session != null || access.accessStatePreserved) {
+        await _db.into(_db.auditLogs).insert(
+              AuditLogsCompanion.insert(
+                id: const Uuid().v4(),
+                merchantId: package.manifest.merchantId,
+                branchId: Value(session?.branchId ?? package.manifest.branchId),
+                userId: Value(session?.userId),
+                action: 'backup_restored',
+                entityType: 'backup',
+                entityId: package.manifest.checksum,
+                detailsJson: Value(
+                  jsonEncode({
+                    'accessStatePreserved': access.accessStatePreserved,
+                    'backupCreatedAt': package.manifest.createdAt
+                        .toUtc()
+                        .toIso8601String(),
+                  }),
+                ),
+                createdAt: Value(DateTime.now()),
+              ),
+            );
+      }
       if (session != null && !identical(_currentSession?.call(), session)) {
-        throw StateError('تغيّرت جلسة المالك أثناء استعادة النسخة.');
+        throw StateError(
+          l10n(
+            'تغيّرت جلسة المالك أثناء استعادة النسخة.',
+            'The owner session changed while restoring the backup.',
+          ),
+        );
       }
     });
   }
@@ -622,6 +693,13 @@ class BackupDeserializer {
       GROUP BY a.payment_id HAVING SUM(a.signed_amount) > MAX(t.amount)
       LIMIT 1
     ''').getSingleOrNull();
-    if (invalid != null) throw StateError('سجلات تخصيص الدفعات في النسخة الاحتياطية غير متطابقة');
+    if (invalid != null) {
+      throw StateError(
+        l10n(
+          'سجلات تخصيص الدفعات في النسخة الاحتياطية غير متطابقة',
+          'Payment allocation records in the backup are inconsistent',
+        ),
+      );
+    }
   }
 }

@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
+
 import 'backup_manifest.dart';
 import 'backup_package.dart';
 
@@ -65,7 +67,12 @@ class BackupValidationResult extends Equatable {
       isRestoreSupported: isRestoreSupported,
       manifest: package.manifest,
       package: package,
-      errorMessage: isChecksumValid ? null : 'فشل التحقق من سلامة البيانات: البصمة الرقمية (Checksum) غير متطابقة، ربما تضرر الملف أو تم تعديله.',
+      errorMessage: isChecksumValid
+          ? null
+          : l10n(
+              'فشل التحقق من سلامة البيانات: البصمة الرقمية غير متطابقة، ربما تضرر الملف أو تم تعديله.',
+              'Data integrity check failed: checksum mismatch. The file may be corrupted or modified.',
+            ),
       warnings: warnings,
     );
   }

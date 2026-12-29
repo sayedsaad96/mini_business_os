@@ -35120,6 +35120,519 @@ class SyncMetaCompanion extends UpdateCompanion<SyncMetaEntry> {
   }
 }
 
+class $CommercialRecordsTable extends CommercialRecords
+    with TableInfo<$CommercialRecordsTable, CommercialRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CommercialRecordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta(
+    'payload',
+  );
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+    'payload',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actorIdMeta = const VerificationMeta(
+    'actorId',
+  );
+  @override
+  late final GeneratedColumn<String> actorId = GeneratedColumn<String>(
+    'actor_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _revisionMeta = const VerificationMeta(
+    'revision',
+  );
+  @override
+  late final GeneratedColumn<int> revision = GeneratedColumn<int>(
+    'revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    merchantId,
+    branchId,
+    kind,
+    id,
+    payload,
+    actorId,
+    revision,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'commercial_records';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CommercialRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(
+        _payloadMeta,
+        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('actor_id')) {
+      context.handle(
+        _actorIdMeta,
+        actorId.isAcceptableOrUnknown(data['actor_id']!, _actorIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actorIdMeta);
+    }
+    if (data.containsKey('revision')) {
+      context.handle(
+        _revisionMeta,
+        revision.isAcceptableOrUnknown(data['revision']!, _revisionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_revisionMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchantId, branchId, kind, id};
+  @override
+  CommercialRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CommercialRecord(
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      payload: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload'],
+      )!,
+      actorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actor_id'],
+      )!,
+      revision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}revision'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CommercialRecordsTable createAlias(String alias) {
+    return $CommercialRecordsTable(attachedDatabase, alias);
+  }
+}
+
+class CommercialRecord extends DataClass
+    implements Insertable<CommercialRecord> {
+  final String merchantId;
+  final String branchId;
+  final String kind;
+  final String id;
+  final String payload;
+  final String actorId;
+  final int revision;
+  final DateTime updatedAt;
+  const CommercialRecord({
+    required this.merchantId,
+    required this.branchId,
+    required this.kind,
+    required this.id,
+    required this.payload,
+    required this.actorId,
+    required this.revision,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['kind'] = Variable<String>(kind);
+    map['id'] = Variable<String>(id);
+    map['payload'] = Variable<String>(payload);
+    map['actor_id'] = Variable<String>(actorId);
+    map['revision'] = Variable<int>(revision);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  CommercialRecordsCompanion toCompanion(bool nullToAbsent) {
+    return CommercialRecordsCompanion(
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      kind: Value(kind),
+      id: Value(id),
+      payload: Value(payload),
+      actorId: Value(actorId),
+      revision: Value(revision),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CommercialRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CommercialRecord(
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      id: serializer.fromJson<String>(json['id']),
+      payload: serializer.fromJson<String>(json['payload']),
+      actorId: serializer.fromJson<String>(json['actorId']),
+      revision: serializer.fromJson<int>(json['revision']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'kind': serializer.toJson<String>(kind),
+      'id': serializer.toJson<String>(id),
+      'payload': serializer.toJson<String>(payload),
+      'actorId': serializer.toJson<String>(actorId),
+      'revision': serializer.toJson<int>(revision),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  CommercialRecord copyWith({
+    String? merchantId,
+    String? branchId,
+    String? kind,
+    String? id,
+    String? payload,
+    String? actorId,
+    int? revision,
+    DateTime? updatedAt,
+  }) => CommercialRecord(
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    kind: kind ?? this.kind,
+    id: id ?? this.id,
+    payload: payload ?? this.payload,
+    actorId: actorId ?? this.actorId,
+    revision: revision ?? this.revision,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CommercialRecord copyWithCompanion(CommercialRecordsCompanion data) {
+    return CommercialRecord(
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      id: data.id.present ? data.id.value : this.id,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      actorId: data.actorId.present ? data.actorId.value : this.actorId,
+      revision: data.revision.present ? data.revision.value : this.revision,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CommercialRecord(')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('kind: $kind, ')
+          ..write('id: $id, ')
+          ..write('payload: $payload, ')
+          ..write('actorId: $actorId, ')
+          ..write('revision: $revision, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    merchantId,
+    branchId,
+    kind,
+    id,
+    payload,
+    actorId,
+    revision,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CommercialRecord &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.kind == this.kind &&
+          other.id == this.id &&
+          other.payload == this.payload &&
+          other.actorId == this.actorId &&
+          other.revision == this.revision &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CommercialRecordsCompanion extends UpdateCompanion<CommercialRecord> {
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> kind;
+  final Value<String> id;
+  final Value<String> payload;
+  final Value<String> actorId;
+  final Value<int> revision;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const CommercialRecordsCompanion({
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.id = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.actorId = const Value.absent(),
+    this.revision = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CommercialRecordsCompanion.insert({
+    required String merchantId,
+    required String branchId,
+    required String kind,
+    required String id,
+    required String payload,
+    required String actorId,
+    required int revision,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       kind = Value(kind),
+       id = Value(id),
+       payload = Value(payload),
+       actorId = Value(actorId),
+       revision = Value(revision),
+       updatedAt = Value(updatedAt);
+  static Insertable<CommercialRecord> custom({
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? kind,
+    Expression<String>? id,
+    Expression<String>? payload,
+    Expression<String>? actorId,
+    Expression<int>? revision,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (kind != null) 'kind': kind,
+      if (id != null) 'id': id,
+      if (payload != null) 'payload': payload,
+      if (actorId != null) 'actor_id': actorId,
+      if (revision != null) 'revision': revision,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CommercialRecordsCompanion copyWith({
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? kind,
+    Value<String>? id,
+    Value<String>? payload,
+    Value<String>? actorId,
+    Value<int>? revision,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return CommercialRecordsCompanion(
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      kind: kind ?? this.kind,
+      id: id ?? this.id,
+      payload: payload ?? this.payload,
+      actorId: actorId ?? this.actorId,
+      revision: revision ?? this.revision,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (actorId.present) {
+      map['actor_id'] = Variable<String>(actorId.value);
+    }
+    if (revision.present) {
+      map['revision'] = Variable<int>(revision.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CommercialRecordsCompanion(')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('kind: $kind, ')
+          ..write('id: $id, ')
+          ..write('payload: $payload, ')
+          ..write('actorId: $actorId, ')
+          ..write('revision: $revision, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -35204,6 +35717,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $SyncMetaTable syncMeta = $SyncMetaTable(this);
+  late final $CommercialRecordsTable commercialRecords =
+      $CommercialRecordsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -35258,6 +35773,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     paymentCheques,
     syncPullCursors,
     syncMeta,
+    commercialRecords,
   ];
 }
 
@@ -65784,6 +66300,287 @@ typedef $$SyncMetaTableProcessedTableManager =
       SyncMetaEntry,
       PrefetchHooks Function()
     >;
+typedef $$CommercialRecordsTableCreateCompanionBuilder =
+    CommercialRecordsCompanion Function({
+      required String merchantId,
+      required String branchId,
+      required String kind,
+      required String id,
+      required String payload,
+      required String actorId,
+      required int revision,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$CommercialRecordsTableUpdateCompanionBuilder =
+    CommercialRecordsCompanion Function({
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> kind,
+      Value<String> id,
+      Value<String> payload,
+      Value<String> actorId,
+      Value<int> revision,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$CommercialRecordsTableFilterComposer
+    extends Composer<_$AppDatabase, $CommercialRecordsTable> {
+  $$CommercialRecordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CommercialRecordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CommercialRecordsTable> {
+  $$CommercialRecordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get branchId => $composableBuilder(
+    column: $table.branchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+    column: $table.payload,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actorId => $composableBuilder(
+    column: $table.actorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get revision => $composableBuilder(
+    column: $table.revision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CommercialRecordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CommercialRecordsTable> {
+  $$CommercialRecordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get branchId =>
+      $composableBuilder(column: $table.branchId, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<String> get actorId =>
+      $composableBuilder(column: $table.actorId, builder: (column) => column);
+
+  GeneratedColumn<int> get revision =>
+      $composableBuilder(column: $table.revision, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$CommercialRecordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CommercialRecordsTable,
+          CommercialRecord,
+          $$CommercialRecordsTableFilterComposer,
+          $$CommercialRecordsTableOrderingComposer,
+          $$CommercialRecordsTableAnnotationComposer,
+          $$CommercialRecordsTableCreateCompanionBuilder,
+          $$CommercialRecordsTableUpdateCompanionBuilder,
+          (
+            CommercialRecord,
+            BaseReferences<
+              _$AppDatabase,
+              $CommercialRecordsTable,
+              CommercialRecord
+            >,
+          ),
+          CommercialRecord,
+          PrefetchHooks Function()
+        > {
+  $$CommercialRecordsTableTableManager(
+    _$AppDatabase db,
+    $CommercialRecordsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CommercialRecordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CommercialRecordsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CommercialRecordsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> payload = const Value.absent(),
+                Value<String> actorId = const Value.absent(),
+                Value<int> revision = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CommercialRecordsCompanion(
+                merchantId: merchantId,
+                branchId: branchId,
+                kind: kind,
+                id: id,
+                payload: payload,
+                actorId: actorId,
+                revision: revision,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String merchantId,
+                required String branchId,
+                required String kind,
+                required String id,
+                required String payload,
+                required String actorId,
+                required int revision,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CommercialRecordsCompanion.insert(
+                merchantId: merchantId,
+                branchId: branchId,
+                kind: kind,
+                id: id,
+                payload: payload,
+                actorId: actorId,
+                revision: revision,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CommercialRecordsTable, CommercialRecord>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CommercialRecordsTable,
+                    CommercialRecord
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CommercialRecordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CommercialRecordsTable,
+      CommercialRecord,
+      $$CommercialRecordsTableFilterComposer,
+      $$CommercialRecordsTableOrderingComposer,
+      $$CommercialRecordsTableAnnotationComposer,
+      $$CommercialRecordsTableCreateCompanionBuilder,
+      $$CommercialRecordsTableUpdateCompanionBuilder,
+      (
+        CommercialRecord,
+        BaseReferences<
+          _$AppDatabase,
+          $CommercialRecordsTable,
+          CommercialRecord
+        >,
+      ),
+      CommercialRecord,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -65889,4 +66686,6 @@ class $AppDatabaseManager {
       $$SyncPullCursorsTableTableManager(_db, _db.syncPullCursors);
   $$SyncMetaTableTableManager get syncMeta =>
       $$SyncMetaTableTableManager(_db, _db.syncMeta);
+  $$CommercialRecordsTableTableManager get commercialRecords =>
+      $$CommercialRecordsTableTableManager(_db, _db.commercialRecords);
 }

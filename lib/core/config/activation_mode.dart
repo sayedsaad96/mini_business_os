@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../l10n/app_locale_state.dart';
+
 enum ActivationMode {
   demo,
   production;
@@ -21,5 +23,7 @@ const buildActivationMode =
     ? ActivationMode.demo
     : ActivationMode.production;
 
-const productionActivationUnavailableMessage =
-    'خدمة تفعيل أجهزة الإنتاج غير مهيأة في هذه النسخة.';
+String get productionActivationUnavailableMessage => l10n(
+  'خدمة تفعيل أجهزة الإنتاج غير مهيأة في هذه النسخة.',
+  'Production device activation is not configured in this build.',
+);

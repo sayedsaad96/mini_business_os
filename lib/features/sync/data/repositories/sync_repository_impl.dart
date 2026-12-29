@@ -4,7 +4,11 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/l10n/app_locale_state.dart';
+import '../../../../core/posting/legacy_bundle.dart';
 import '../../../../core/posting/posting_context.dart';
+import '../../../../core/posting/posting_gateway.dart'
+    show allocateDeviceSequence;
 import '../../../activation/domain/models/device_licence.dart';
 import '../../../activation/domain/services/device_licence_store.dart';
 import '../../../auth/domain/models/policy_limit.dart';
@@ -17,6 +21,7 @@ import '../../domain/models/sync_result.dart';
 import '../../domain/models/sync_scope.dart';
 import '../../domain/repositories/sync_repository.dart';
 import '../../domain/services/cloud_sync_client.dart';
+import '../../domain/services/operator_control_service.dart';
 import '../services/connectivity_service.dart';
 
 class SyncRepositoryImpl implements SyncRepository {
@@ -27,8 +32,14 @@ class SyncRepositoryImpl implements SyncRepository {
 
   Future<void> _outboxWork = Future<void>.value();
   static const _unfinishedStatuses = ['pending', 'syncing', 'failed'];
-  static const _unconfirmedPush = 'تعذّر تأكيد استلام العمليات المرسلة.';
-  static const _eventRejected = 'لم يؤكد الخادم استلام هذه العملية.';
+  static String get _unconfirmedPush => l10n(
+    'تعذّر تأكيد استلام العمليات المرسلة.',
+    'Unable to confirm receipt of submitted events.',
+  );
+  static String get _eventRejected => l10n(
+    'لم يؤكد الخادم استلام هذه العملية.',
+    'Server did not confirm receipt of this event.',
+  );
   static const _clockTolerance = Duration(minutes: 5);
   static const _maxDeltaPages = 50;
   static const _metaDeviceStatus = 'device_status';
@@ -40,6 +51,10 @@ class SyncRepositoryImpl implements SyncRepository {
   static const _metaRestoreReconciliationRequired =
       'restore_reconciliation_required';
   static const _metaLastReconciledAt = 'last_reconciled_at';
+
+  /// Why the last restore reconciliation kept the branch read-only, kept for
+  /// support and for the next attempt to compare against.
+  static const metaRestoreReconciliationGap = 'restore_reconciliation_gap';
 
   /// Rejections that cannot become valid by retrying the same event.
   static const _permanentRejections = {
@@ -64,6 +79,10 @@ class SyncRepositoryImpl implements SyncRepository {
     this._licenceStore,
     this._licenceVerifier,
     this._onEmployeeDisabled,
+    this._onDeviceStatusChanged,
+    this._refreshProfile,
+    this._branchTotals,
+    this._operatorControl,
   }) : _uuid = uuid ?? const Uuid();
 
   /// When wired, each sync session first refreshes the signed device
@@ -76,6 +95,15 @@ class SyncRepositoryImpl implements SyncRepository {
   /// Called when a control update disables a staff member so the app layer
   /// can lock that employee's active terminal session before any new write.
   final void Function(String userId)? _onEmployeeDisabled;
+  final void Function()? _onDeviceStatusChanged;
+  final Future<void> Function(String merchantId)? _refreshProfile;
+
+  /// When wired, every session that reaches the server also re-reads operator
+  /// messages and feature flags and sends the queued error reports and
+  /// telemetry.
+  final OperatorControlService? _operatorControl;
+  final Future<Map<String, dynamic>?> Function(DeviceSyncStatus status)?
+  _branchTotals;
 
   @override
   Future<void> enqueueEvent({
@@ -197,7 +225,19 @@ class SyncRepositoryImpl implements SyncRepository {
     required String merchantId,
     String? branchId,
     bool force = false,
-  }) => _serialize(() => _sync(merchantId, branchId, force: force));
+  }) => _serialize(() async {
+    final result = await _sync(merchantId, branchId, force: force);
+    // Operator messages, flags and the outgoing queues follow the sync
+    // itself. Offline sessions keep the last values; a failure here must
+    // never turn a delivered sync into a failed one.
+    final control = _operatorControl;
+    if (control != null && result.isConnected) {
+      try {
+        await control.refresh(merchantId: merchantId, branchId: branchId ?? '');
+      } catch (_) {}
+    }
+    return result;
+  });
 
   Future<SyncSessionResult> _sync(
     String merchantId,
@@ -208,16 +248,25 @@ class SyncRepositoryImpl implements SyncRepository {
     if (client == null) {
       return _session(
         isConnected: false,
-        error: 'خدمة المزامنة السحابية غير مهيأة.',
+        error: l10n(
+          'خدمة المزامنة السحابية غير مهيأة.',
+          'Cloud sync service is not configured.',
+        ),
       );
     }
     if (!await _connectivity.checkOnline()) {
-      return _session(isConnected: false, error: 'لا يوجد اتصال بالإنترنت.');
+      return _session(
+        isConnected: false,
+        error: l10n('لا يوجد اتصال بالإنترنت.', 'No internet connection.'),
+      );
     }
     if (!await _isCloudReachable(client)) {
       return _session(
         isConnected: false,
-        error: 'تعذّر الوصول إلى خدمة المزامنة.',
+        error: l10n(
+          'تعذّر الوصول إلى خدمة المزامنة.',
+          'Unable to reach the sync service.',
+        ),
       );
     }
 
@@ -232,7 +281,13 @@ class SyncRepositoryImpl implements SyncRepository {
       SyncScope.control,
     );
 
+    final previousLicence = _licenceStore?.cached?.licenceToken;
     await _refreshLicence(client, merchantId, branchId);
+    // Refresh routing once both the authoritative status and any renewed
+    // licence are available. Recovery delivery must still run after revocation.
+    if (status != null || previousLicence != _licenceStore?.cached?.licenceToken) {
+      _onDeviceStatusChanged?.call();
+    }
 
     if (await _readMeta(_metaRestoreReconciliationRequired) == 'true') {
       final reconcileError = await _reconcileRestoredBranch(
@@ -243,10 +298,7 @@ class SyncRepositoryImpl implements SyncRepository {
         recovery: recovery,
       );
       if (reconcileError != null) {
-        return _session(
-          pulled: control.applied,
-          error: reconcileError,
-        );
+        return _session(pulled: control.applied, error: reconcileError);
       }
     }
 
@@ -256,6 +308,18 @@ class SyncRepositoryImpl implements SyncRepository {
     final eligibleScope = supportsBundles
         ? _outboxScope(merchantId, branchId)
         : _legacyEventsInScope(merchantId, branchId);
+    if (supportsBundles) {
+      // The server takes posting bundles only: queued rows of other types
+      // are carried inside a bundle envelope before anything is sent.
+      final upgradeError = await _upgradeLegacyOutbox(
+        merchantId,
+        branchId,
+        status: status,
+      );
+      if (upgradeError != null) {
+        return _session(pulled: control.applied, error: upgradeError);
+      }
+    }
     final entries = await _findOutboxBatch(eligibleScope, force: force);
 
     var pushResult = const SyncPushResult();
@@ -270,9 +334,7 @@ class SyncRepositoryImpl implements SyncRepository {
               (tbl) =>
                   eligibleScope & tbl.id.isIn(entries.map((row) => row.id)),
             ))
-            .write(
-              const SyncOutboxCompanion(lastError: Value(_unconfirmedPush)),
-            );
+            .write(SyncOutboxCompanion(lastError: Value(_unconfirmedPush)));
         return _session(
           failed: entries.length,
           pulled: control.applied,
@@ -299,12 +361,282 @@ class SyncRepositoryImpl implements SyncRepository {
       branchId,
       SyncScope.posting,
     );
+    if (!recovery && status != null && status.isActiveWriter &&
+        status.deviceRole == 'writer' && status.merchantId == merchantId &&
+        status.entitlementGraceOpen && (branchId == null || status.branchId == branchId)) {
+      try {
+        await _refreshProfile?.call(merchantId);
+      } catch (_) {
+        // Older gateways and a dropped acknowledgement leave the request
+        // queued. Never block or repeat committed financial operations.
+      }
+    }
+    final builder = _branchTotals;
+    if (builder != null &&
+        !recovery &&
+        failed == 0 &&
+        posting.error == null &&
+        status != null &&
+        status.deviceRole == 'writer' &&
+        status.isActiveWriter &&
+        status.merchantId == merchantId &&
+        (branchId == null || branchId == status.branchId) &&
+        client is BranchTotalsTransport &&
+        (client as BranchTotalsTransport).supportsBranchTotals) {
+      try {
+        final snapshot = await _db.transaction(() async {
+          if (await _readMeta(_metaRestoreReconciliationRequired) == 'true' ||
+              await getPendingEventsCount(
+                    merchantId,
+                    branchId: status.branchId,
+                  ) !=
+                  0) {
+            return null;
+          }
+          return builder(status);
+        });
+        if (snapshot != null) {
+          await (client as BranchTotalsTransport).publishBranchTotals(snapshot);
+        }
+      } catch (_) {
+        return _session(
+          pushed: pushed,
+          failed: failed,
+          pulled: control.applied,
+          error: l10n(
+            'تمت مزامنة العمليات وتعذّر تحديث مؤشرات المالك.',
+            'Transactions synced, but owner totals could not be updated.',
+          ),
+        );
+      }
+    }
     return _session(
       pushed: pushed,
       failed: failed,
       pulled: control.applied,
       error: posting.error,
     );
+  }
+
+  /// Carries every unfinished non-bundle row of this scope inside a posting
+  /// bundle envelope, keeping its event id. Rows already rejected by the
+  /// bundle-only server are reset so this session delivers them. All writes
+  /// commit together with their device sequences.
+  Future<String?> _upgradeLegacyOutbox(
+    String merchantId,
+    String? branchId, {
+    required DeviceSyncStatus? status,
+  }) async {
+    final legacy =
+        await (_db.select(_db.syncOutbox)
+              ..where(
+                (tbl) =>
+                    _outboxScope(merchantId, branchId) &
+                    tbl.entityType.equals(postingBundleEntityType).not() &
+                    tbl.status.isIn(_unfinishedStatuses),
+              )
+              ..limit(1))
+            .get();
+    if (legacy.isEmpty) return null;
+
+    final device = await _writerDevice(merchantId, branchId);
+    if (device == null) {
+      return l10n(
+        'تعذّر تحديد هوية الجهاز النشط لترحيل الأحداث المعلّقة إلى الخادم.',
+        'Unable to resolve the active device identity to migrate queued events.',
+      );
+    }
+    final epoch = await _writerEpoch(merchantId, device, status);
+    final rows =
+        await (_db.select(_db.syncOutbox)
+              ..where(
+                (tbl) =>
+                    _outboxScope(merchantId, branchId) &
+                    tbl.entityType.equals(postingBundleEntityType).not() &
+                    tbl.status.isIn(_unfinishedStatuses),
+              )
+              ..orderBy([
+                (tbl) => OrderingTerm.asc(tbl.createdAt),
+                (tbl) => OrderingTerm.asc(tbl.rowId),
+              ]))
+            .get();
+    final branch = device.branchId ?? rows.first.branchId;
+    if (branch == null) {
+      return l10n(
+        'تعذّر تحديد فرع الجهاز النشط لترحيل الأحداث المعلّقة إلى الخادم.',
+        'Unable to resolve the active device branch to migrate queued events.',
+      );
+    }
+    return _db.transaction<String?>(() async {
+      // Historical party inserts stored only a name and phone. Recover their
+      // immutable opening entry before allocating any sequence in this batch.
+      final enriched = <String, String>{};
+      for (final row in rows) {
+        if (row.operation != 'insert' ||
+            !const {'customer', 'supplier'}.contains(row.entityType)) {
+          continue;
+        }
+        final customer = row.entityType == 'customer';
+        final opening = customer
+            ? (await (_db.select(_db.customers)..where(
+                        (p) =>
+                            p.id.equals(row.entityId) &
+                            p.merchantId.equals(merchantId) &
+                            p.branchId.equals(branch),
+                      ))
+                      .getSingleOrNull())
+                  ?.openingBalance
+            : (await (_db.select(_db.suppliers)..where(
+                        (p) =>
+                            p.id.equals(row.entityId) &
+                            p.merchantId.equals(merchantId) &
+                            p.branchId.equals(branch),
+                      ))
+                      .getSingleOrNull())
+                  ?.openingBalance;
+        if (opening == null || opening == 0) continue;
+        final ledger =
+            await (_db.select(_db.partyTransactions)..where(
+                  (p) =>
+                      p.merchantId.equals(merchantId) &
+                      p.branchId.equals(branch) &
+                      p.partyId.equals(row.entityId) &
+                      p.partyType.equals(row.entityType) &
+                      p.transactionType.equals('opening_balance'),
+                ))
+                .get();
+        if (ledger.length != 1 ||
+            ledger.single.amount != opening.abs() ||
+            ledger.single.direction !=
+                ((opening > 0) == customer ? 'debit' : 'credit')) {
+          return l10n(
+            'تعذر مطابقة القيد الافتتاحي. احتُفظ بالعملية للمراجعة.',
+            'Opening ledger mismatch. The event was retained for review.',
+          );
+        }
+        enriched[row.id] = jsonEncode({
+          ...jsonDecode(row.payload) as Map<String, dynamic>,
+          'opening_balance': opening,
+          'party_transaction': ledger.single.toJson(),
+        });
+      }
+      final now = DateTime.now().toUtc();
+      // Queue order follows creation time, stored at one-second resolution.
+      // A carried row gets its device sequence now and must reach the server
+      // after every row already queued, so all carried rows are stamped a
+      // full second after the newest queued row; rows sharing that second
+      // keep queue order through their insertion order.
+      final latest =
+          await (_db.selectOnly(_db.syncOutbox)
+                ..addColumns([_db.syncOutbox.createdAt.max()])
+                ..where(_db.syncOutbox.merchantId.equals(merchantId)))
+              .getSingle();
+      final newest = latest.read(_db.syncOutbox.createdAt.max());
+      // Compare at the stored resolution: a row written in this second is
+      // stored with the same value as "now".
+      final thisSecond = DateTime.fromMillisecondsSinceEpoch(
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 * 1000,
+        isUtc: true,
+      );
+      final stamp = newest == null || thisSecond.isAfter(newest)
+          ? thisSecond
+          : newest.add(const Duration(seconds: 1));
+      for (final row in rows) {
+        final sequence = await allocateDeviceSequence(
+          _db,
+          merchantId: merchantId,
+          deviceId: device.id,
+          writerEpoch: epoch,
+        );
+        final bundle = legacyPostingBundle(
+          eventId: row.id,
+          merchantId: merchantId,
+          branchId: branch,
+          deviceId: device.id,
+          writerEpoch: epoch,
+          deviceSequence: sequence,
+          actorId: row.actorId ?? 'system',
+          entityType: row.entityType,
+          entityId: row.entityId,
+          operation: row.operation,
+          legacyPayload: enriched[row.id] ?? row.payload,
+          effectiveAt: row.createdAt,
+          recordedAt: now,
+        );
+        await (_db.update(
+          _db.syncOutbox,
+        )..where((tbl) => tbl.id.equals(row.id))).write(
+          SyncOutboxCompanion(
+            entityType: const Value(postingBundleEntityType),
+            operation: const Value('insert'),
+            branchId: Value(branch),
+            payload: Value(sealedBundlePayload(bundle)),
+            version: const Value(2),
+            status: const Value('pending'),
+            retryCount: const Value(0),
+            lastError: const Value(null),
+            createdAt: Value(stamp),
+          ),
+        );
+      }
+      return null;
+    });
+  }
+
+  /// The single active device of this database, when it belongs to the
+  /// merchant and branch being synced.
+  Future<Device?> _writerDevice(String merchantId, String? branchId) async {
+    final devices =
+        await (_db.select(_db.devices)
+              ..where((row) => row.isActive.equals(true))
+              ..limit(2))
+            .get();
+    if (devices.length != 1) return null;
+    final device = devices.single;
+    if (device.merchantId != merchantId ||
+        device.branchId == null ||
+        (branchId != null && device.branchId != branchId)) {
+      return null;
+    }
+    return device;
+  }
+
+  /// The writer epoch a carried event must declare: the server's view of this
+  /// device first, then the signed licence, then the newest local epoch.
+  Future<int> _writerEpoch(
+    String merchantId,
+    Device device,
+    DeviceSyncStatus? status,
+  ) async {
+    if (status != null && status.writerEpoch > 0) return status.writerEpoch;
+    final store = _licenceStore;
+    final verifier = _licenceVerifier;
+    if (store != null && verifier != null) {
+      final token = (store.cached ?? await store.load())?.licenceToken;
+      if (token != null && token.isNotEmpty) {
+        try {
+          final licence = verifier.verify(token);
+          if (licence.writerEpoch > 0 &&
+              licence.merchantId == merchantId &&
+              licence.deviceId == device.id) {
+            return licence.writerEpoch;
+          }
+        } on FormatException {
+          // An unverifiable licence contributes no epoch.
+        }
+      }
+    }
+    final latest =
+        await (_db.select(_db.postingDeviceSequences)
+              ..where(
+                (tbl) =>
+                    tbl.merchantId.equals(merchantId) &
+                    tbl.deviceId.equals(device.id),
+              )
+              ..orderBy([(tbl) => OrderingTerm.desc(tbl.writerEpoch)])
+              ..limit(1))
+            .getSingleOrNull();
+    return latest?.writerEpoch ?? 1;
   }
 
   Future<List<SyncOutboxEntry>> _findOutboxBatch(
@@ -342,16 +674,20 @@ class SyncRepositoryImpl implements SyncRepository {
       return null;
     }
 
-    final devices = await (_db.select(_db.devices)
-          ..where((row) => row.isActive.equals(true))
-          ..limit(2))
-        .get();
+    final devices =
+        await (_db.select(_db.devices)
+              ..where((row) => row.isActive.equals(true))
+              ..limit(2))
+            .get();
     final activeDevice = devices.length == 1 ? devices.single : null;
     if (activeDevice == null ||
         activeDevice.merchantId != merchantId ||
         activeDevice.branchId == null ||
         (branchId != null && activeDevice.branchId != branchId)) {
-      return 'تعذّر إتمام المصالحة السحابية: هوية الجهاز النشط غير مطابقة.';
+      return l10n(
+        'تعذّر إتمام المصالحة السحابية: هوية الجهاز النشط غير مطابقة.',
+        'Unable to complete cloud reconciliation: active device identity does not match.',
+      );
     }
     final activeBranchId = activeDevice.branchId!;
 
@@ -361,7 +697,10 @@ class SyncRepositoryImpl implements SyncRepository {
     if (store != null && verifier != null) {
       final token = (store.cached ?? await store.load())?.licenceToken;
       if (token == null || token.isEmpty) {
-        return 'ترخيص الجهاز مطلوب لإتمام المصالحة السحابية بعد الاستعادة.';
+        return l10n(
+          'ترخيص الجهاز مطلوب لإتمام المصالحة السحابية بعد الاستعادة.',
+          'A device licence is required to complete cloud reconciliation after restore.',
+        );
       }
       try {
         final licence = verifier.verify(token);
@@ -370,11 +709,17 @@ class SyncRepositoryImpl implements SyncRepository {
             licence.branchId != activeBranchId ||
             licence.deviceId != activeDevice.id ||
             !licence.isUsableAt(DateTime.now())) {
-          return 'ترخيص الجهاز غير صالح أو منتهي لإتمام المصالحة السحابية.';
+          return l10n(
+            'ترخيص الجهاز غير صالح أو منتهي لإتمام المصالحة السحابية.',
+            'Device licence is invalid or expired for cloud reconciliation.',
+          );
         }
         licenceEpoch = licence.writerEpoch;
       } on FormatException {
-        return 'تعذّر التحقق من ترخيص الجهاز أثناء المصالحة السحابية.';
+        return l10n(
+          'تعذّر التحقق من ترخيص الجهاز أثناء المصالحة السحابية.',
+          'Unable to verify device licence during cloud reconciliation.',
+        );
       }
     }
 
@@ -383,53 +728,73 @@ class SyncRepositoryImpl implements SyncRepository {
       try {
         watermark = await (client as WatermarkClient).fetchBranchWatermark();
       } catch (_) {
-        return 'تعذّر جلب مؤشر الخادم لإتمام المصالحة السحابية.';
+        return l10n(
+          'تعذّر جلب مؤشر الخادم لإتمام المصالحة السحابية.',
+          'Unable to fetch server watermark for cloud reconciliation.',
+        );
       }
       if (watermark != null) {
         if (watermark.merchantId != merchantId ||
             watermark.branchId != activeBranchId ||
             watermark.deviceId != activeDevice.id) {
-          return 'مؤشر الخادم لا يطابق الفرع أو الجهاز الحالي.';
-        }
-        if (!watermark.isActiveWriter) {
-          return null;
+          return l10n(
+            'مؤشر الخادم لا يطابق الفرع أو الجهاز الحالي.',
+            'Server watermark does not match the current branch or device.',
+          );
         }
       }
     }
 
-    final ({List<SyncRemoteUpdate> updates, String? nextCursor}) pulled;
+    if (watermark == null ||
+        !watermark.isActiveWriter ||
+        (licenceEpoch != null && watermark.writerEpoch != licenceEpoch) ||
+        (status != null && watermark.writerEpoch != status.writerEpoch)) {
+      return l10n(
+        'تعذّر إثبات صلاحية جهاز الكتابة ومؤشر الفرع بعد الاستعادة.',
+        'Cannot verify writer and branch watermark after restore.',
+      );
+    }
+    final ({List<SyncRemoteUpdate> updates, String? nextCursor, bool exhausted})
+    pulled;
     try {
       pulled = await _pullAllPostingUpdates(client, merchantId, activeBranchId);
     } catch (_) {
-      return 'تعذّر جلب سجل حزم الترحيل للمصالحة السحابية.';
+      return l10n(
+        'تعذّر جلب سجل حزم الترحيل للمصالحة السحابية.',
+        'Unable to fetch posting bundle log for cloud reconciliation.',
+      );
     }
 
-    final activeEpoch =
-        watermark?.writerEpoch ??
-        (status != null && status.writerEpoch > 0 ? status.writerEpoch : null) ??
-        licenceEpoch ??
-        1;
+    final verified = watermark;
+    final activeEpoch = verified.writerEpoch;
     final conflictError = await _db.transaction(() async {
-      final outboxRows = await (_db.select(_db.syncOutbox)
-            ..where(
-              (tbl) =>
-                  tbl.merchantId.equals(merchantId) &
-                  tbl.branchId.equals(activeBranchId),
-            ))
-          .get();
+      final outboxRows =
+          await (_db.select(_db.syncOutbox)..where(
+                (tbl) =>
+                    tbl.merchantId.equals(merchantId) &
+                    tbl.branchId.equals(activeBranchId),
+              ))
+              .get();
       final outboxById = {for (final row in outboxRows) row.id: row};
-      final receiptRows = await (_db.select(_db.postingReceipts)
-            ..where(
-              (tbl) =>
-                  tbl.merchantId.equals(merchantId) &
-                  tbl.branchId.equals(activeBranchId),
-            ))
-          .get();
-      final receiptByEventId = {for (final row in receiptRows) row.eventId: row};
+      final receiptRows =
+          await (_db.select(_db.postingReceipts)..where(
+                (tbl) =>
+                    tbl.merchantId.equals(merchantId) &
+                    tbl.branchId.equals(activeBranchId),
+              ))
+              .get();
+      final receiptByEventId = {
+        for (final row in receiptRows) row.eventId: row,
+      };
 
       final now = DateTime.now().toUtc();
       var hasConflict = false;
       var maxPulledSequence = 0;
+      // A server bundle with neither a local outbox row nor a posting receipt
+      // is an operation the restored snapshot never saw. Its stock, cash and
+      // party effects are absent here, so a relationship check cannot find it.
+      final missingServerEvents = <String>[];
+      final pulledEventIds = <String>{};
       final docNumberMax = <(String, int), int>{};
       final branchHex = _hexEncode(activeBranchId);
 
@@ -454,36 +819,53 @@ class SyncRepositoryImpl implements SyncRepository {
         final serverRequestHash = data['request_hash'] as String?;
 
         final localOutbox = outboxById[update.id];
+        final localReceipt = receiptByEventId[update.id];
+        pulledEventIds.add(update.id);
+        final hasReceiptProof =
+            localReceipt != null &&
+            serverRequestHash != null &&
+            serverRequestHash.isNotEmpty &&
+            serverRequestHash == localReceipt.payloadHash;
+        final hasOutboxProof =
+            localOutbox != null &&
+            serverHash != null &&
+            serverHash.isNotEmpty &&
+            serverHash == _payloadHash(localOutbox.payload);
+        if (!hasOutboxProof && !hasReceiptProof) {
+          missingServerEvents.add(update.id);
+        }
         if (localOutbox != null) {
           final localHash = _payloadHash(localOutbox.payload);
           if (serverHash != null &&
               localHash != null &&
               serverHash != localHash) {
             hasConflict = true;
-            await (_db.update(_db.syncOutbox)
-                  ..where((tbl) => tbl.id.equals(localOutbox.id)))
-                .write(
-                  const SyncOutboxCompanion(
-                    status: Value('failed'),
-                    lastError: Value(
-                      'event_identity_conflict: تعارض بصمة الحدث أثناء المصالحة السحابية',
-                    ),
+            await (_db.update(
+              _db.syncOutbox,
+            )..where((tbl) => tbl.id.equals(localOutbox.id))).write(
+              SyncOutboxCompanion(
+                status: const Value('failed'),
+                lastError: Value(
+                  l10n(
+                    'event_identity_conflict: تعارض بصمة الحدث أثناء المصالحة السحابية',
+                    'event_identity_conflict: Event hash conflict during cloud reconciliation',
                   ),
-                );
+                ),
+              ),
+            );
           } else if (serverHash != null && localHash == serverHash) {
-            await (_db.update(_db.syncOutbox)
-                  ..where((tbl) => tbl.id.equals(localOutbox.id)))
-                .write(
-                  SyncOutboxCompanion(
-                    status: const Value('synced'),
-                    syncedAt: Value(now),
-                    lastError: const Value(null),
-                  ),
-                );
+            await (_db.update(
+              _db.syncOutbox,
+            )..where((tbl) => tbl.id.equals(localOutbox.id))).write(
+              SyncOutboxCompanion(
+                status: const Value('synced'),
+                syncedAt: Value(now),
+                lastError: const Value(null),
+              ),
+            );
           }
         }
 
-        final localReceipt = receiptByEventId[update.id];
         if (localReceipt != null &&
             serverRequestHash != null &&
             serverRequestHash != localReceipt.payloadHash) {
@@ -515,27 +897,69 @@ class SyncRepositoryImpl implements SyncRepository {
       }
 
       if (hasConflict) {
-        return 'تم اكتشاف تعارض في بصمة حدث أثناء المصالحة السحابية. يبقى الفرع في وضع القراءة فقط حتى المراجعة.';
+        return l10n(
+          'تم اكتشاف تعارض في بصمة حدث أثناء المصالحة السحابية. يبقى الفرع في وضع القراءة فقط حتى المراجعة.',
+          'An event hash conflict was detected during cloud reconciliation. Branch remains read-only until reviewed.',
+        );
       }
 
-      final issuedDocs = await (_db.select(_db.issuedDocumentNumbers)
-            ..where((tbl) => tbl.merchantId.equals(merchantId)))
-          .get();
+      // Completeness is proven only when the whole branch log was read, every
+      // bundle in it is known here, and the log reaches the server watermark.
+      // Otherwise the lock and the pull cursor both stay where they are.
+      final watermarkLastEvent = verified.branchLastEventId;
+      final watermarkCovered = watermarkLastEvent == null
+          ? verified.branchLastSequence == 0 &&
+                verified.serverLastSequence == 0 &&
+                pulledEventIds.isEmpty
+          : pulledEventIds.contains(watermarkLastEvent);
+      if (!pulled.exhausted ||
+          missingServerEvents.isNotEmpty ||
+          !watermarkCovered) {
+        await _writeMeta(
+          metaRestoreReconciliationGap,
+          jsonEncode({
+            'missing_event_ids': missingServerEvents,
+            'log_incomplete': !pulled.exhausted,
+            'watermark_uncovered': !watermarkCovered,
+            'checked_at': now.toIso8601String(),
+          }),
+        );
+        if (missingServerEvents.isNotEmpty) {
+          return l10n(
+            'النسخة المستعادة أقدم من سجل الخادم: ${missingServerEvents.length} عملية مسجّلة على الخادم غير موجودة محليًا. يبقى الفرع للقراءة والتصدير حتى استعادة نسخة أحدث وإتمام المطابقة.',
+            'The restored copy is older than the server log: ${missingServerEvents.length} server operation(s) have no local record. The branch stays read-only until a newer backup is restored and matching completes.',
+          );
+        }
+        if (!pulled.exhausted) {
+          return l10n(
+            'لم يكتمل جلب سجل حزم الترحيل من الخادم أثناء المصالحة. يبقى الفرع للقراءة والتصدير حتى تكتمل المطابقة.',
+            'The server posting log could not be fully fetched during reconciliation. The branch stays read-only until matching completes.',
+          );
+        }
+        return l10n(
+          'سجل الخادم الذي وصل لا يغطي آخر حدث مؤكّد للفرع. يبقى الفرع للقراءة والتصدير حتى تكتمل المطابقة.',
+          'The fetched server log does not reach the latest acknowledged branch event. The branch stays read-only until matching completes.',
+        );
+      }
+
+      final issuedDocs = await (_db.select(
+        _db.issuedDocumentNumbers,
+      )..where((tbl) => tbl.merchantId.equals(merchantId))).get();
       for (final issued in issuedDocs) {
         recordDocNumber(issued.documentType, issued.number);
       }
 
-      final localSeqRow = await (_db.select(_db.postingDeviceSequences)
-            ..where(
-              (tbl) =>
-                  tbl.merchantId.equals(merchantId) &
-                  tbl.deviceId.equals(activeDevice.id) &
-                  tbl.writerEpoch.equals(activeEpoch),
-            ))
-          .getSingleOrNull();
+      final localSeqRow =
+          await (_db.select(_db.postingDeviceSequences)..where(
+                (tbl) =>
+                    tbl.merchantId.equals(merchantId) &
+                    tbl.deviceId.equals(activeDevice.id) &
+                    tbl.writerEpoch.equals(activeEpoch),
+              ))
+              .getSingleOrNull();
       final targetSequence = [
         localSeqRow?.lastSequence ?? 0,
-        watermark?.serverLastSequence ?? 0,
+        verified.serverLastSequence,
         status?.lastSequence ?? 0,
         maxPulledSequence,
       ].reduce((a, b) => a > b ? a : b);
@@ -555,15 +979,15 @@ class SyncRepositoryImpl implements SyncRepository {
       for (final entry in docNumberMax.entries) {
         final (docType, epoch) = entry.key;
         final minLastNumber = entry.value;
-        final existingCounter = await (_db.select(_db.documentCounters)
-              ..where(
-                (tbl) =>
-                    tbl.merchantId.equals(merchantId) &
-                    tbl.branchId.equals(activeBranchId) &
-                    tbl.documentType.equals(docType) &
-                    tbl.writerEpoch.equals(epoch),
-              ))
-            .getSingleOrNull();
+        final existingCounter =
+            await (_db.select(_db.documentCounters)..where(
+                  (tbl) =>
+                      tbl.merchantId.equals(merchantId) &
+                      tbl.branchId.equals(activeBranchId) &
+                      tbl.documentType.equals(docType) &
+                      tbl.writerEpoch.equals(epoch),
+                ))
+                .getSingleOrNull();
         if (existingCounter == null ||
             existingCounter.lastNumber < minLastNumber) {
           await _db
@@ -580,10 +1004,14 @@ class SyncRepositoryImpl implements SyncRepository {
         }
       }
 
-      final fkViolations =
-          await _db.customSelect('PRAGMA foreign_key_check').get();
+      final fkViolations = await _db
+          .customSelect('PRAGMA foreign_key_check')
+          .get();
       if (fkViolations.isNotEmpty) {
-        return 'فشل التحقق من سلامة علاقات قاعدة البيانات بعد الاستعادة.';
+        return l10n(
+          'فشل التحقق من سلامة علاقات قاعدة البيانات بعد الاستعادة.',
+          'Database foreign key integrity check failed after restore.',
+        );
       }
 
       await _savePullCursor(
@@ -594,12 +1022,14 @@ class SyncRepositoryImpl implements SyncRepository {
       );
       await _writeMeta(_metaRestoreReconciliationRequired, 'false');
       await _writeMeta(_metaLastReconciledAt, now.toIso8601String());
+      await _deleteMeta(metaRestoreReconciliationGap);
       return null;
     });
     return conflictError;
   }
 
-  Future<({List<SyncRemoteUpdate> updates, String? nextCursor})>
+  /// Reads the entire log, rejecting duplicate history or a looping cursor.
+  Future<({List<SyncRemoteUpdate> updates, String? nextCursor, bool exhausted})>
   _pullAllPostingUpdates(
     CloudSyncClient client,
     String merchantId,
@@ -615,26 +1045,60 @@ class SyncRepositoryImpl implements SyncRepository {
         after: null,
         scope: SyncScope.posting,
       );
-      return (updates: delta.updates, nextCursor: delta.nextCursor);
+      return (
+        updates: delta.updates,
+        nextCursor: delta.nextCursor,
+        exhausted: delta.nextCursor == null,
+      );
     }
     final updates = <SyncRemoteUpdate>[];
     String? after;
     String? lastCursor;
-    for (var pages = 0; pages < _maxDeltaPages; pages++) {
+    // Restores must exhaust the entire history, even for high volume branches.
+    // Reject cycles and repeated events instead of treating them as completion.
+    final cursors = <String>{};
+    final seen = <String>{};
+    while (true) {
       final page = await paged.pullDeltaPage(
         merchantId: merchantId,
         branchId: branchId,
         after: after,
         scope: SyncScope.posting,
       );
-      updates.addAll(page.updates);
       lastCursor = page.nextCursor;
-      if (page.updates.isEmpty || lastCursor == null || lastCursor == after) {
-        break;
+      if (page.updates.isNotEmpty &&
+          ((lastCursor != null && !cursors.add(lastCursor)) ||
+              page.updates.any((event) => !seen.add(event.id)))) {
+        return (updates: updates, nextCursor: after, exhausted: false);
+      }
+      // Discard potentially large invoice effects once the page has been read.
+      for (final event in page.updates) {
+        updates.add(
+          SyncRemoteUpdate(
+            id: event.id,
+            entityType: event.entityType,
+            entityId: event.entityId,
+            action: event.action,
+            timestamp: event.timestamp,
+            data: {
+              for (final key in const [
+                'payload_hash',
+                'request_hash',
+                'device_id',
+                'writer_epoch',
+                'device_sequence',
+                'documents',
+              ])
+                key: event.data[key],
+            },
+          ),
+        );
+      }
+      if (page.updates.isEmpty || lastCursor == null) {
+        return (updates: updates, nextCursor: lastCursor, exhausted: true);
       }
       after = lastCursor;
     }
-    return (updates: updates, nextCursor: lastCursor);
   }
 
   String _hexEncode(String value) => utf8
@@ -662,8 +1126,14 @@ class SyncRepositoryImpl implements SyncRepository {
     SyncScope scope,
   ) async {
     final failureMessage = scope == SyncScope.control
-        ? 'تعذّر تطبيق تحديثات المزامنة الواردة.'
-        : 'تعذّر تحديث مؤشر حزم الترحيل.';
+        ? l10n(
+            'تعذّر تطبيق تحديثات المزامنة الواردة.',
+            'Unable to apply incoming sync updates.',
+          )
+        : l10n(
+            'تعذّر تحديث مؤشر حزم الترحيل.',
+            'Unable to update posting bundle cursor.',
+          );
     final paged = client is PagedDeltaClient
         ? client as PagedDeltaClient
         : null;
@@ -1083,9 +1553,9 @@ class SyncRepositoryImpl implements SyncRepository {
   // ---------------------------------------------------------------------------
 
   Future<String?> _readMeta(String key) async {
-    final row = await (_db.select(_db.syncMeta)
-          ..where((tbl) => tbl.key.equals(key)))
-        .getSingleOrNull();
+    final row = await (_db.select(
+      _db.syncMeta,
+    )..where((tbl) => tbl.key.equals(key))).getSingleOrNull();
     return row?.value;
   }
 
@@ -1099,6 +1569,10 @@ class SyncRepositoryImpl implements SyncRepository {
             updatedAt: DateTime.now().toUtc(),
           ),
         );
+  }
+
+  Future<void> _deleteMeta(String key) async {
+    await (_db.delete(_db.syncMeta)..where((tbl) => tbl.key.equals(key))).go();
   }
 
   Future<DeviceSyncStatus?> _refreshDeviceStatus(CloudSyncClient client) async {
@@ -1130,10 +1604,12 @@ class SyncRepositoryImpl implements SyncRepository {
   Future<void> _updateTrustedServerTime(DateTime serverTime) async {
     final incoming = serverTime.toUtc();
     final previousRaw = await _readMeta(_metaServerTime);
-    final previous =
-        previousRaw == null ? null : DateTime.tryParse(previousRaw)?.toUtc();
-    final trusted =
-        previous != null && previous.isAfter(incoming) ? previous : incoming;
+    final previous = previousRaw == null
+        ? null
+        : DateTime.tryParse(previousRaw)?.toUtc();
+    final trusted = previous != null && previous.isAfter(incoming)
+        ? previous
+        : incoming;
     final now = DateTime.now().toUtc();
     final rolledBack = now.isBefore(trusted.subtract(_clockTolerance));
     await _writeMeta(_metaServerTime, trusted.toIso8601String());
@@ -1195,7 +1671,9 @@ class SyncRepositoryImpl implements SyncRepository {
   String? _actorIdFromPayloadString(String payload) {
     try {
       final decoded = jsonDecode(payload);
-      if (decoded is Map<String, dynamic>) return _actorIdFromPayloadMap(decoded);
+      if (decoded is Map<String, dynamic>) {
+        return _actorIdFromPayloadMap(decoded);
+      }
     } catch (_) {
       // Legacy free-form payloads carry no identifiable actor.
     }
@@ -1248,13 +1726,14 @@ class SyncRepositoryImpl implements SyncRepository {
         payloadUserId != update.entityId) {
       throw const FormatException('Staff control event identity mismatch');
     }
-    final existing = await (_db.select(_db.users)..where(
-          (row) =>
-              row.id.equals(update.entityId) &
-              row.merchantId.equals(merchantId) &
-              _userControlScope(row, merchantId, branchId, data),
-        ))
-        .getSingleOrNull();
+    final existing =
+        await (_db.select(_db.users)..where(
+              (row) =>
+                  row.id.equals(update.entityId) &
+                  row.merchantId.equals(merchantId) &
+                  _userControlScope(row, merchantId, branchId, data),
+            ))
+            .getSingleOrNull();
     if (existing == null) return 0;
 
     final incomingVersion = _asInt(data['policy_version']);
@@ -1330,19 +1809,21 @@ class SyncRepositoryImpl implements SyncRepository {
       return 0;
     }
 
-    final affected = await (_db.update(_db.users)..where(
-          (row) =>
-              row.id.equals(existing.id) & row.merchantId.equals(merchantId),
-        ))
-        .write(
-          UsersCompanion(
-            isActive: Value(nextActive),
-            disabledAt: Value(nextDisabledAt),
-            name: Value(nextName),
-            role: Value(nextRole),
-            policyVersion: Value(nextPolicyVersion),
-          ),
-        );
+    final affected =
+        await (_db.update(_db.users)..where(
+              (row) =>
+                  row.id.equals(existing.id) &
+                  row.merchantId.equals(merchantId),
+            ))
+            .write(
+              UsersCompanion(
+                isActive: Value(nextActive),
+                disabledAt: Value(nextDisabledAt),
+                name: Value(nextName),
+                role: Value(nextRole),
+                policyVersion: Value(nextPolicyVersion),
+              ),
+            );
     if (disabling) {
       await _markRevocationWindow(
         existing.id,
@@ -1364,17 +1845,19 @@ class SyncRepositoryImpl implements SyncRepository {
     final lastSyncRaw = await _readMeta(_metaLastSyncAt);
     final lastSequenceRaw = await _readMeta(_metaLastSequence);
     final rollback = await _readMeta(_metaClockRollback) == 'true';
-    final lastSyncAt =
-        lastSyncRaw == null ? null : DateTime.tryParse(lastSyncRaw)?.toUtc();
+    final lastSyncAt = lastSyncRaw == null
+        ? null
+        : DateTime.tryParse(lastSyncRaw)?.toUtc();
     final lastSequence = int.tryParse(lastSequenceRaw ?? '') ?? 0;
     final marker = (disabledAt ?? fallback).toUtc();
 
-    final rows = await (_db.select(_db.syncOutbox)..where(
-          (tbl) =>
-              tbl.merchantId.equals(merchantId) &
-              tbl.status.isIn(_unfinishedStatuses),
-        ))
-        .get();
+    final rows =
+        await (_db.select(_db.syncOutbox)..where(
+              (tbl) =>
+                  tbl.merchantId.equals(merchantId) &
+                  tbl.status.isIn(_unfinishedStatuses),
+            ))
+            .get();
     for (final row in rows) {
       final actor = row.actorId ?? _actorIdFromPayloadString(row.payload);
       if (actor != userId) continue;
@@ -1391,21 +1874,26 @@ class SyncRepositoryImpl implements SyncRepository {
           !lastSyncAt.isAfter(disabledAt.toUtc()) &&
           !rollback;
       final uncertain = !provenBefore;
-      await (_db.update(_db.syncOutbox)..where(
-            (tbl) => tbl.id.equals(row.id),
-          ))
-          .write(
-            SyncOutboxCompanion(
-              actorId: row.actorId == null ? Value(userId) : const Value.absent(),
-              revocationWindow: Value(marker),
-              windowUncertain: Value(uncertain),
-              windowNote: Value(
-                uncertain
-                    ? 'نافذة إلغاء غير مؤكدة — تحتاج مراجعة المالك'
-                    : 'عملية موثقة قبل الإلغاء — تحتاج مراجعة المالك',
-              ),
-            ),
-          );
+      await (_db.update(
+        _db.syncOutbox,
+      )..where((tbl) => tbl.id.equals(row.id))).write(
+        SyncOutboxCompanion(
+          actorId: row.actorId == null ? Value(userId) : const Value.absent(),
+          revocationWindow: Value(marker),
+          windowUncertain: Value(uncertain),
+          windowNote: Value(
+            uncertain
+                ? l10n(
+                    'نافذة إلغاء غير مؤكدة — تحتاج مراجعة المالك',
+                    'Uncertain revocation window — needs owner review',
+                  )
+                : l10n(
+                    'عملية موثقة قبل الإلغاء — تحتاج مراجعة المالك',
+                    'Recorded before revocation — needs owner review',
+                  ),
+          ),
+        ),
+      );
     }
   }
 
@@ -1420,7 +1908,8 @@ class SyncRepositoryImpl implements SyncRepository {
         : update.entityId;
     final rawBranches = data['branch_ids'];
     if (rawBranches != null &&
-        (rawBranches is! List || rawBranches.any((branch) => branch is! String))) {
+        (rawBranches is! List ||
+            rawBranches.any((branch) => branch is! String))) {
       throw const FormatException('Invalid staff membership branches');
     }
     final branchIds = rawBranches is List
@@ -1433,7 +1922,8 @@ class SyncRepositoryImpl implements SyncRepository {
         ? false
         : (data['active'] is bool ? data['active'] as bool : true);
     final version = _asInt(data['policy_version']) ?? 1;
-    final updatedAt = _parseDate(data['updated_at']) ?? update.timestamp.toUtc();
+    final updatedAt =
+        _parseDate(data['updated_at']) ?? update.timestamp.toUtc();
     final key = 'membership:$merchantId:$userId';
     final existingRaw = await _readMeta(key);
     if (existingRaw != null) {
@@ -1456,22 +1946,22 @@ class SyncRepositoryImpl implements SyncRepository {
     await _writeMeta(key, value);
     // Mirror explicit memberships into user_branch_memberships for any user
     // already provisioned locally; missing rows never grant implicit access.
-    final userExists = await (_db.select(_db.users)
-          ..where((u) => u.id.equals(userId) & u.merchantId.equals(merchantId)))
-        .getSingleOrNull();
-    if (userExists != null) {
-      await (_db.delete(_db.userBranchMemberships)
-            ..where(
-              (m) => m.userId.equals(userId) & m.merchantId.equals(merchantId),
+    final userExists =
+        await (_db.select(_db.users)..where(
+              (u) => u.id.equals(userId) & u.merchantId.equals(merchantId),
             ))
+            .getSingleOrNull();
+    if (userExists != null) {
+      await (_db.delete(_db.userBranchMemberships)..where(
+            (m) => m.userId.equals(userId) & m.merchantId.equals(merchantId),
+          ))
           .go();
       if (active && branchIds.isNotEmpty) {
-        final localBranches = await (_db.select(_db.branches)
-              ..where(
-                (b) =>
-                    b.merchantId.equals(merchantId) & b.id.isIn(branchIds),
-              ))
-            .get();
+        final localBranches =
+            await (_db.select(_db.branches)..where(
+                  (b) => b.merchantId.equals(merchantId) & b.id.isIn(branchIds),
+                ))
+                .get();
         for (final branch in localBranches) {
           await _db
               .into(_db.userBranchMemberships)
@@ -1581,12 +2071,15 @@ class SyncRepositoryImpl implements SyncRepository {
 
     final discount = intLimit('maxDiscountPercent', 'max_discount_percent');
     final refund = intLimit('maxRefundAmountCents', 'max_refund_amount_cents');
-    final expense =
-        intLimit('maxExpenseAmountCents', 'max_expense_amount_cents');
-    final shift =
-        intLimit('maxShiftVarianceCents', 'max_shift_variance_cents');
-    final emergency =
-        intLimit('emergencyManagerCapPercent', 'emergency_manager_cap_percent');
+    final expense = intLimit(
+      'maxExpenseAmountCents',
+      'max_expense_amount_cents',
+    );
+    final shift = intLimit('maxShiftVarianceCents', 'max_shift_variance_cents');
+    final emergency = intLimit(
+      'emergencyManagerCapPercent',
+      'emergency_manager_cap_percent',
+    );
     final editPrice = boolLimit('canEditPrice', 'can_edit_price');
     final cancelInvoice = boolLimit('canCancelInvoice', 'can_cancel_invoice');
     if ([
@@ -1601,43 +2094,43 @@ class SyncRepositoryImpl implements SyncRepository {
       return;
     }
 
-    final existing = await (_db.select(_db.policyLimits)..where(
-          (row) =>
-              row.merchantId.equals(merchantId) & row.role.equals(roleName),
-        ))
-        .getSingleOrNull();
+    final existing =
+        await (_db.select(_db.policyLimits)..where(
+              (row) =>
+                  row.merchantId.equals(merchantId) & row.role.equals(roleName),
+            ))
+            .getSingleOrNull();
     final revision = 'sync-$version:$roleName';
     if (existing != null) {
-      await (_db.update(_db.policyLimits)..where(
-            (row) => row.id.equals(existing.id),
-          ))
-          .write(
-            PolicyLimitsCompanion(
-              maxDiscountPercent: discount == null
-                  ? const Value.absent()
-                  : Value(discount),
-              maxRefundAmountCents: refund == null
-                  ? const Value.absent()
-                  : Value(refund),
-              maxExpenseAmountCents: expense == null
-                  ? const Value.absent()
-                  : Value(expense),
-              maxShiftVarianceCents: shift == null
-                  ? const Value.absent()
-                  : Value(shift),
-              emergencyManagerCapPercent: emergency == null
-                  ? const Value.absent()
-                  : Value(emergency),
-              canEditPrice: editPrice == null
-                  ? const Value.absent()
-                  : Value(editPrice),
-              canCancelInvoice: cancelInvoice == null
-                  ? const Value.absent()
-                  : Value(cancelInvoice),
-              updatedAt: Value(updatedAt),
-              revision: Value(revision),
-            ),
-          );
+      await (_db.update(
+        _db.policyLimits,
+      )..where((row) => row.id.equals(existing.id))).write(
+        PolicyLimitsCompanion(
+          maxDiscountPercent: discount == null
+              ? const Value.absent()
+              : Value(discount),
+          maxRefundAmountCents: refund == null
+              ? const Value.absent()
+              : Value(refund),
+          maxExpenseAmountCents: expense == null
+              ? const Value.absent()
+              : Value(expense),
+          maxShiftVarianceCents: shift == null
+              ? const Value.absent()
+              : Value(shift),
+          emergencyManagerCapPercent: emergency == null
+              ? const Value.absent()
+              : Value(emergency),
+          canEditPrice: editPrice == null
+              ? const Value.absent()
+              : Value(editPrice),
+          canCancelInvoice: cancelInvoice == null
+              ? const Value.absent()
+              : Value(cancelInvoice),
+          updatedAt: Value(updatedAt),
+          revision: Value(revision),
+        ),
+      );
       return;
     }
     final defaults = PolicyLimit.defaultsFor(
@@ -1665,9 +2158,7 @@ class SyncRepositoryImpl implements SyncRepository {
               emergency ?? defaults.emergencyManagerCapPercent,
             ),
             canEditPrice: Value(editPrice ?? defaults.canEditPrice),
-            canCancelInvoice: Value(
-              cancelInvoice ?? defaults.canCancelInvoice,
-            ),
+            canCancelInvoice: Value(cancelInvoice ?? defaults.canCancelInvoice),
             updatedAt: Value(updatedAt),
             revision: Value(revision),
           ),

@@ -2,14 +2,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/app_strings.dart';
+import '../../../inventory/presentation/widgets/roll_cut_picker.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
+import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
+import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/models/checkout_approval_required.dart';
@@ -144,16 +149,24 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
           showAppSnackBar(context, state.errorMessage!, type: AppSnackBarType.error);
         }
         if (state.isSuccess) {
-          showAppSnackBar(context, 'تم إتمام عملية الاستبدال وتحديث المخزون بنجاح', type: AppSnackBarType.success);
+          showAppSnackBar(
+            context,
+            context.tr(
+              'تم إتمام عملية الاستبدال وتحديث المخزون بنجاح',
+              'Exchange completed and inventory updated successfully',
+            ),
+            type: AppSnackBarType.success,
+          );
           context.pop(true);
         }
       },
       builder: (context, state) {
         return Scaffold(
           appBar: AppBar(
-            title: const Text(
-              'عملية استبدال أصناف (Exchange)',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            title: AppBarTitle(
+              icon: AppIcons.exchange,
+              title: context.tr('عملية استبدال أصناف', 'Item Exchange'),
+              tone: AppTone.info,
             ),
           ),
           body: AppSwitcher(
@@ -162,25 +175,23 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                 : KeyedSubtree(
                     key: const ValueKey('exchange-content'),
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 680),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              StaggeredEntrance(index: 0, child: _buildPartyHeader(state)),
-                              const SizedBox(height: 16),
-                              StaggeredEntrance(index: 1, child: _buildReturnedSection(context, state)),
-                              const SizedBox(height: 16),
-                              StaggeredEntrance(index: 2, child: _buildReplacementSection(context, state)),
-                              const SizedBox(height: 16),
-                              StaggeredEntrance(index: 3, child: _buildFinancialDeltaCard(context, state)),
-                              const SizedBox(height: 24),
-                              _buildSubmitButton(context, state),
-                              const SizedBox(height: 24),
-                            ],
-                          ),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: PageContainer(
+                        maxWidth: 760,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            StaggeredEntrance(index: 0, child: _buildPartyHeader(state)),
+                            const SizedBox(height: 16),
+                            StaggeredEntrance(index: 1, child: _buildReturnedSection(context, state)),
+                            const SizedBox(height: 16),
+                            StaggeredEntrance(index: 2, child: _buildReplacementSection(context, state)),
+                            const SizedBox(height: 16),
+                            StaggeredEntrance(index: 3, child: _buildFinancialDeltaCard(context, state)),
+                            const SizedBox(height: 24),
+                            _buildSubmitButton(context, state),
+                            const SizedBox(height: 24),
+                          ],
                         ),
                       ),
                     ),
@@ -193,35 +204,42 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
 
   Widget _buildPartyHeader(ExchangeState state) {
     final semantic = AppSemanticColors.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: semantic.infoContainer,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Icon(AppIcons.exchange, color: semantic.info),
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: semantic.infoContainer,
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('استبدال صنف بآخر مع تسوية الفارق المالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
-                  Text(
-                    'العميل: ${state.customerName ?? 'عميل نقدي'}',
-                    style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+            child: Icon(AppIcons.exchange, color: semantic.info),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.tr(
+                    'استبدال صنف بآخر مع تسوية الفارق المالي',
+                    'Exchange one item for another and settle the difference',
                   ),
-                ],
-              ),
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: semantic.textPrimary),
+                ),
+                Text(
+                  context.tr(
+                    'العميل: ${state.customerName ?? 'عميل نقدي'}',
+                    'Customer: ${state.customerName ?? 'Walk-in Customer'}',
+                  ),
+                  style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -249,26 +267,41 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                     Icon(AppIcons.returns, color: semantic.danger, size: 20),
                     const SizedBox(width: 6),
                     Text(
-                      '١. الأصناف المرتجعة المستلمة',
+                      context.tr(
+                        '١. الأصناف المرتجعة المستلمة',
+                        '1. Returned Items Received',
+                      ),
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                     ),
                   ],
                 ),
                 Text(
-                  'الإجمالي: ${state.cart.returnTotal.formatted}',
+                  context.tr(
+                    'الإجمالي: ${context.formatMoney(state.cart.returnTotal)}',
+                    'Total: ${context.formatMoney(state.cart.returnTotal)}',
+                  ),
                   style: TextStyle(fontWeight: FontWeight.bold, color: semantic.danger, fontSize: 14),
                 ),
                 if (state.cart.returnTax.isPositive)
-                  Text('تشمل ضريبة ${state.cart.returnTax.formatted}', style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
+                  Text(
+                    context.tr(
+                      'تشمل ضريبة ${context.formatMoney(state.cart.returnTax)}',
+                      'Includes tax ${context.formatMoney(state.cart.returnTax)}',
+                    ),
+                    style: TextStyle(color: semantic.textSecondary, fontSize: 12),
+                  ),
               ],
             ),
             const Divider(height: 20),
             if (returnedItems.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: EmptyStateView(
                   icon: AppIcons.returns,
-                  title: 'لا توجد أصناف مرتجعة محددة',
+                  title: context.tr(
+                    'لا توجد أصناف مرتجعة محددة',
+                    'No returned items selected',
+                  ),
                 ),
               )
             else
@@ -298,7 +331,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                               )
                             else
                               Text(
-                                '${item.quantity.toDisplayString()} ${item.unitName} × ${item.unitPrice.formatted}',
+                                '${item.quantity.toDisplayString()} ${item.unitName} × ${context.formatMoney(item.unitPrice)}',
                                 style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                               ),
                             const SizedBox(height: 4),
@@ -307,7 +340,10 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                               runSpacing: 4,
                               children: [
                                 ChoiceChip(
-                                  label: const Text('صالح للبيع', style: TextStyle(fontSize: 10)),
+                                  label: Text(
+                                    ReturnCondition.resaleable.localizedName(context.isEnglish),
+                                    style: const TextStyle(fontSize: 10),
+                                  ),
                                   selected: !isDamaged,
                                   selectedColor: semantic.successContainer,
                                   visualDensity: VisualDensity.compact,
@@ -316,7 +352,10 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                                   },
                                 ),
                                 ChoiceChip(
-                                  label: const Text('تالف / هالك', style: TextStyle(fontSize: 10)),
+                                  label: Text(
+                                    ReturnCondition.damaged.localizedName(context.isEnglish),
+                                    style: const TextStyle(fontSize: 10),
+                                  ),
                                   selected: isDamaged,
                                   selectedColor: semantic.dangerContainer,
                                   visualDensity: VisualDensity.compact,
@@ -330,7 +369,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                         ),
                       ),
                       Text(
-                        item.totalAmount.formatted,
+                        context.formatMoney(item.totalAmount),
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
                       ),
                       const SizedBox(width: 8),
@@ -371,24 +410,33 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                     Icon(AppIcons.cart, color: semantic.success, size: 20),
                     const SizedBox(width: 6),
                     Text(
-                      '٢. الأصناف البديلة الجديدة',
+                      context.tr(
+                        '٢. الأصناف البديلة الجديدة',
+                        '2. New Replacement Items',
+                      ),
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                     ),
                   ],
                 ),
                 Text(
-                  'الإجمالي: ${state.cart.replacementTotal.formatted}',
+                  context.tr(
+                    'الإجمالي: ${context.formatMoney(state.cart.replacementTotal)}',
+                    'Total: ${context.formatMoney(state.cart.replacementTotal)}',
+                  ),
                   style: TextStyle(fontWeight: FontWeight.bold, color: semantic.success, fontSize: 14),
                 ),
               ],
             ),
             const Divider(height: 20),
             if (replacementItems.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: EmptyStateView(
                   icon: AppIcons.cart,
-                  title: 'يرجى اختيار صنف بديل من الكتالوج',
+                  title: context.tr(
+                    'يرجى اختيار صنف بديل من الكتالوج',
+                    'Please select a replacement item from the catalog',
+                  ),
                 ),
               )
             else
@@ -407,8 +455,30 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(item.productName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
+                            RollCutPicker(
+                              productId: item.productId,
+                              length: item.totalBaseQuantity,
+                              editable: item.baseUnitMultiplier == 1,
+                              selected: item.rollSelection,
+                              reserved: {
+                                for (final other in replacementItems)
+                                  if (other.id != item.id && other.rollSelection != null)
+                                    other.rollSelection!.rollId,
+                              },
+                              onSelect: (choice) => cubit.updateReplacementQuantity(
+                                index,
+                                item.baseUnitMultiplier == 1
+                                    ? Quantity(choice.lengthRaw, scale: choice.scale)
+                                    : item.quantity,
+                                roll: choice,
+                                expected: item,
+                              ),
+                            ),
                             Text(
-                              'سعر البيع: ${item.unitPrice.formatted} • ${item.unitName}',
+                              context.tr(
+                                'سعر البيع: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
+                                'Sale Price: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
+                              ),
                               style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                             ),
                           ],
@@ -459,7 +529,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        item.totalPrice.formatted,
+                        context.formatMoney(item.totalPrice),
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.success),
                       ),
                       const SizedBox(width: 6),
@@ -474,7 +544,12 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(AppIcons.add, size: 18),
-              label: const Text('إضافة صنف بديل من الكتالوج'),
+              label: Text(
+                context.tr(
+                  'إضافة صنف بديل من الكتالوج',
+                  'Add Replacement Item from Catalog',
+                ),
+              ),
               style: OutlinedButton.styleFrom(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
@@ -496,21 +571,30 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
 
     Color cardBg = semantic.cardBackground;
     Color borderColor = semantic.cardBorder;
-    String titleText = 'استبدال متكافئ (بدون فارق نقدي)';
-    String valueText = '0.00 ج.م';
+    String titleText = context.tr(
+      'استبدال متكافئ (بدون فارق نقدي)',
+      'Even Exchange (No cash difference)',
+    );
+    String valueText = context.formatMoney(netDiff);
     Color valueColor = semantic.textPrimary;
 
     if (isCustomerPays) {
       cardBg = semantic.successContainer;
       borderColor = semantic.success;
-      titleText = 'مبلغ مطلوب تحصيله من العميل (فارق)';
-      valueText = '+${netDiff.formatted}';
+      titleText = context.tr(
+        'مبلغ مطلوب تحصيله من العميل (فارق)',
+        'Amount due from customer (difference)',
+      );
+      valueText = '+${context.formatMoney(netDiff)}';
       valueColor = semantic.success;
     } else if (isRefundToCustomer) {
       cardBg = semantic.warningContainer;
       borderColor = semantic.warning;
-      titleText = 'مبلغ مسترد للعميل من المحل (فارق)';
-      valueText = '-${netDiff.abs().formatted}';
+      titleText = context.tr(
+        'مبلغ مسترد للعميل من المحل (فارق)',
+        'Amount refunded to customer (difference)',
+      );
+      valueText = '-${context.formatMoney(netDiff.abs())}';
       valueColor = semantic.warning;
     }
 
@@ -535,7 +619,13 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('٣. صافي الفارق المالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary)),
+                    Text(
+                      context.tr(
+                        '٣. صافي الفارق المالي',
+                        '3. Net Financial Difference',
+                      ),
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
+                    ),
                     const SizedBox(height: 2),
                     Text(titleText, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
                   ],
@@ -549,30 +639,38 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
             if (state.cart.sourceDebtApplied.minorUnits > 0) ...[
               const SizedBox(height: 8),
               Text(
-                'مبلغ مسدد من مديونية الفاتورة الأصلية: ${state.cart.sourceDebtApplied.formatted}',
+                context.tr(
+                  'مبلغ مسدد من مديونية الفاتورة الأصلية: ${context.formatMoney(state.cart.sourceDebtApplied)}',
+                  'Applied to original invoice balance: ${context.formatMoney(state.cart.sourceDebtApplied)}',
+                ),
                 style: TextStyle(fontSize: 12, color: semantic.textSecondary),
               ),
             ],
             if (isCustomerPays) ...[
               const Divider(height: 20),
-              Text('طريقة دفع الفارق:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.textPrimary)),
+              Text(
+                context.tr('طريقة دفع الفارق:', 'Difference Payment Method:'),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.textPrimary),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   ChoiceChip(
-                    label: const Text('نقداً'),
+                    label: Text(context.tr('نقداً', 'Cash')),
                     selected: state.paymentMethod == PaymentMethod.cash,
                     onSelected: (_) => cubit.setPaymentMethod(PaymentMethod.cash),
                   ),
                   ChoiceChip(
-                    label: const Text('بطاقة بنكية'),
+                    label: Text(context.tr('بطاقة بنكية', 'Bank Card')),
                     selected: state.paymentMethod == PaymentMethod.card,
                     onSelected: (_) => cubit.setPaymentMethod(PaymentMethod.card),
                   ),
                   ChoiceChip(
-                    label: const Text('إنستاباي (InstaPay)'),
+                    label: Text(
+                      PaymentMethod.instapay.localizedName(context.isEnglish),
+                    ),
                     selected: state.paymentMethod == PaymentMethod.instapay,
                     onSelected: (_) => cubit.setPaymentMethod(PaymentMethod.instapay),
                   ),
@@ -584,14 +682,21 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
               DropdownButtonFormField<String>(
                 initialValue: hasSelectedAccount ? state.selectedMoneyAccountId : null,
                 decoration: InputDecoration(
-                  labelText: isCustomerPays ? 'الخزينة المستلمة' : 'الخزينة المسحوب منها الرد',
+                  labelText: isCustomerPays
+                      ? context.tr('الخزينة المستلمة', 'Receiving Account')
+                      : context.tr('الخزينة المسحوب منها الرد', 'Refund Account'),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 items: state.moneyAccounts.map((acc) {
                   return DropdownMenuItem<String>(
                     value: acc.id,
-                    child: Text('${acc.name} (رصيد: ${acc.currentBalance.formatted})'),
+                    child: Text(
+                      context.tr(
+                        '${acc.name} (رصيد: ${context.formatMoney(acc.currentBalance)})',
+                        '${acc.name} (Balance: ${context.formatMoney(acc.currentBalance)})',
+                      ),
+                    ),
                   );
                 }).toList(),
                 onChanged: (accId) => cubit.setPaymentAccount(accId),
@@ -599,7 +704,13 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
             ],
             if (!netDiff.isZero && !hasSelectedAccount) ...[
               const SizedBox(height: 8),
-              Text('يرجى اختيار خزينة لتسوية الفارق', style: TextStyle(color: semantic.danger, fontSize: 12)),
+              Text(
+                context.tr(
+                  'يرجى اختيار خزينة لتسوية الفارق',
+                  'Please select an account to settle the difference',
+                ),
+                style: TextStyle(color: semantic.danger, fontSize: 12),
+              ),
             ],
           ],
         ),
@@ -628,7 +739,12 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
               )
             : const Icon(AppIcons.exchange),
         label: Text(
-          state.isSubmitting ? 'جاري تنفيذ الاستبدال...' : 'إتمام عملية الاستبدال وتحديث المخزون',
+          state.isSubmitting
+              ? context.tr('جاري تنفيذ الاستبدال...', 'Processing exchange...')
+              : context.tr(
+                  'إتمام عملية الاستبدال وتحديث المخزون',
+                  'Complete Exchange & Update Stock',
+                ),
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
         ),
         style: FilledButton.styleFrom(
@@ -699,7 +815,13 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('اختيار صنف بديل من الكتالوج', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              Text(
+                context.tr(
+                  'اختيار صنف بديل من الكتالوج',
+                  'Select Replacement Item from Catalog',
+                ),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
               IconButton(icon: const Icon(AppIcons.close), onPressed: () => Navigator.pop(context)),
             ],
           ),
@@ -707,7 +829,10 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
           TextField(
             controller: _searchController,
             decoration: InputDecoration(
-              hintText: 'ابحث باسم المنتج أو الباركود...',
+              hintText: context.tr(
+                'ابحث باسم المنتج أو الباركود...',
+                'Search by product name or barcode...',
+              ),
               prefixIcon: const Icon(AppIcons.search),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -720,11 +845,14 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
               child: _isLoading
                   ? const LoadingView(items: 6, key: ValueKey('exchange-sheet-loading'))
                   : _products.isEmpty
-                      ? const KeyedSubtree(
-                          key: ValueKey('exchange-sheet-empty'),
+                      ? KeyedSubtree(
+                          key: const ValueKey('exchange-sheet-empty'),
                           child: EmptyStateView(
                             icon: AppIcons.search,
-                            title: 'لا توجد أصناف مطابقة',
+                            title: context.tr(
+                              'لا توجد أصناف مطابقة',
+                              'No matching items found',
+                            ),
                           ),
                         )
                       : KeyedSubtree(
@@ -757,11 +885,14 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
           ),
           title: Text(product.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
           subtitle: Text(
-            '${product.barcode ?? ''} • وحدة: ${product.baseUnit.name}',
+            context.tr(
+              '${product.barcode ?? ''} • وحدة: ${product.baseUnit.name}',
+              '${product.barcode ?? ''} • Unit: ${product.baseUnit.name}',
+            ),
             style: TextStyle(fontSize: 12, color: semantic.textSecondary),
           ),
           trailing: Text(
-            product.defaultSellingPrice.formatted,
+            context.formatMoney(product.defaultSellingPrice),
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 14,

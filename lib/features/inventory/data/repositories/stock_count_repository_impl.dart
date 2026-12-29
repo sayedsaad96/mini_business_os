@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../../core/posting/posting_gateway.dart';
@@ -66,7 +67,14 @@ class StockCountRepositoryImpl implements StockCountRepository {
     final ids = productIds.toList()..sort();
     return _db.transaction(() async {
       final actor = await _requireActor(session, branchId, write: true);
-      if (ids.isEmpty) throw StateError('اختر صنفًا واحدًا على الأقل للجرد');
+      if (ids.isEmpty) {
+        throw StateError(
+          l10n(
+            'اختر صنفًا واحدًا على الأقل للجرد',
+            'Select at least one product to count',
+          ),
+        );
+      }
       final countId = _uuid.v4();
       await _db
           .into(_db.stockCounts)
@@ -89,7 +97,12 @@ class StockCountRepositoryImpl implements StockCountRepository {
           productId: productId,
         );
         if (!stock.product.trackStock || !stock.product.isActive) {
-          throw StateError('الصنف ${stock.product.name} غير قابل للجرد');
+          throw StateError(
+            l10n(
+              'الصنف ${stock.product.name} غير قابل للجرد',
+              'Product ${stock.product.name} cannot be counted',
+            ),
+          );
         }
         final version = await _snapshotVersion(stock, branchId);
         await _db
@@ -142,14 +155,24 @@ class StockCountRepositoryImpl implements StockCountRepository {
       if (items.isEmpty ||
           recorded.length != items.length ||
           items.any((item) => !recorded.containsKey(item.productId))) {
-        throw StateError('سجّل الكمية الفعلية لكل الأصناف المختارة');
+        throw StateError(
+          l10n(
+            'سجّل الكمية الفعلية لكل الأصناف المختارة',
+            'Enter the actual quantity for all selected products',
+          ),
+        );
       }
       for (final item in items) {
         final quantity = recorded[item.productId]!.rescaleExact(
           item.quantityScale,
         );
         if (quantity.isNegative) {
-          throw StateError('الكمية المعدودة لا يمكن أن تكون سالبة');
+          throw StateError(
+            l10n(
+              'الكمية المعدودة لا يمكن أن تكون سالبة',
+              'Counted quantity cannot be negative',
+            ),
+          );
         }
         await (_db.update(_db.stockCountItems)..where(
               (row) =>
@@ -230,7 +253,10 @@ class StockCountRepositoryImpl implements StockCountRepository {
       );
       if (!_canReview(actor)) {
         throw StateError(
-          'اعتماد الجرد يتطلب مديرًا أو مالكًا مسجّلًا لهذا الفرع',
+          l10n(
+            'اعتماد الجرد يتطلب مديرًا أو مالكًا مسجّلًا لهذا الفرع',
+            'Posting a stock count requires a manager or owner signed in for this branch',
+          ),
         );
       }
       _requireStatus(header, StockCountStatus.review);
@@ -247,7 +273,12 @@ class StockCountRepositoryImpl implements StockCountRepository {
       if (items.isEmpty ||
           claimedProducts.length != items.length ||
           items.any((item) => !claimedProducts.contains(item.productId))) {
-        throw StateError('تجميد الأصناف غير مكتمل لهذا الجرد');
+        throw StateError(
+          l10n(
+            'تجميد الأصناف غير مكتمل لهذا الجرد',
+            'Item freeze locks are incomplete for this stock count',
+          ),
+        );
       }
 
       final adjustments = <StockMovement>[];
@@ -268,14 +299,22 @@ class StockCountRepositoryImpl implements StockCountRepository {
               item.snapshotVersion,
             )) {
           throw StateError(
-            'تغيّر الرصيد المسجّل للصنف ${item.productName}. ألغِ الجرد وابدأ جردًا جديدًا',
+            l10n(
+              'تغيّر الرصيد المسجّل للصنف ${item.productName}. ألغِ الجرد وابدأ جردًا جديدًا',
+              'Recorded balance changed for ${item.productName}. Cancel this count and start a new one',
+            ),
           );
         }
         final difference = counted - item.snapshotQuantity;
         if (difference == BigInt.zero) continue;
         final magnitude = difference.abs();
         if (magnitude > (BigInt.one << 63) - BigInt.one) {
-          throw RangeError('فرق كمية الجرد يتجاوز الحد المسموح');
+          throw RangeError(
+            l10n(
+              'فرق كمية الجرد يتجاوز الحد المسموح',
+              'Stock count variance exceeds the supported limit',
+            ),
+          );
         }
         adjustments.add(
           StockMovement(
@@ -290,7 +329,7 @@ class StockCountRepositoryImpl implements StockCountRepository {
             costPrice: Money(stock.level?.averageCost ?? 0),
             referenceType: 'stock_count',
             referenceId: countId,
-            notes: 'ترحيل فروق الجرد',
+            notes: l10n('ترحيل فروق الجرد', 'Stock count variance posting'),
             createdAt: DateTime.now(),
             createdByUserId: actor.id,
           ),
@@ -339,7 +378,10 @@ class StockCountRepositoryImpl implements StockCountRepository {
         _requireStatus(header, StockCountStatus.review);
         if (!_canReview(actor)) {
           throw StateError(
-            'إلغاء الجرد المرسل يتطلب مديرًا أو مالكًا لهذا الفرع',
+            l10n(
+              'إلغاء الجرد المرسل يتطلب مديرًا أو مالكًا لهذا الفرع',
+              'Cancelling a submitted count requires a manager or owner for this branch',
+            ),
           );
         }
       }
@@ -366,7 +408,12 @@ class StockCountRepositoryImpl implements StockCountRepository {
     _requireSession(session);
     if (session.branchId != branchId ||
         (merchantId != null && merchantId != session.merchantId)) {
-      throw StateError('جلسة الموظف لا تطابق فرع الجرد');
+      throw StateError(
+        l10n(
+          'جلسة الموظف لا تطابق فرع الجرد',
+          'Staff session does not match the count branch',
+        ),
+      );
     }
     final branch =
         await (_db.select(_db.branches)..where(
@@ -399,7 +446,12 @@ class StockCountRepositoryImpl implements StockCountRepository {
         device.branchId != branchId ||
         actor == null ||
         (write && !writers.contains(actor.role))) {
-      throw StateError('اختر موظفًا نشطًا ومصرّحًا له في هذا الفرع');
+      throw StateError(
+        l10n(
+          'اختر موظفًا نشطًا ومصرّحًا له في هذا الفرع',
+          'Select an active authorized staff member in this branch',
+        ),
+      );
     }
     _requireSession(session);
     return actor;
@@ -407,23 +459,43 @@ class StockCountRepositoryImpl implements StockCountRepository {
 
   StaffSession _captureSession() =>
       _auth.activeSession ??
-      (throw StateError('سجّل الدخول إلى جلسة الموظف أولًا'));
+      (throw StateError(
+        l10n(
+          'سجّل الدخول إلى جلسة الموظف أولًا',
+          'Sign in to a staff session first',
+        ),
+      ));
 
   void _requireSession(StaffSession session) {
     if (_auth.activeSession?.id != session.id) {
-      throw StateError('تغيّرت جلسة الموظف أثناء العملية');
+      throw StateError(
+        l10n(
+          'تغيّرت جلسة الموظف أثناء العملية',
+          'Staff session changed during the operation',
+        ),
+      );
     }
   }
 
   void _requireOwner(StockCountEntry count, User actor) {
     if (count.openedByUserId != actor.id && !_canReview(actor)) {
-      throw StateError('هذا الجرد يخص موظفًا آخر');
+      throw StateError(
+        l10n(
+          'هذا الجرد يخص موظفًا آخر',
+          'This stock count belongs to another staff member',
+        ),
+      );
     }
   }
 
   void _requireStatus(StockCountEntry count, StockCountStatus expected) {
     if (count.status != expected.name) {
-      throw StateError('حالة الجرد لا تسمح بهذا الإجراء');
+      throw StateError(
+        l10n(
+          'حالة الجرد لا تسمح بهذا الإجراء',
+          'Stock count status does not allow this action',
+        ),
+      );
     }
   }
 
@@ -431,7 +503,9 @@ class StockCountRepositoryImpl implements StockCountRepository {
     final count = await (_db.select(
       _db.stockCounts,
     )..where((row) => row.id.equals(countId))).getSingleOrNull();
-    if (count == null) throw StateError('الجرد غير متاح');
+    if (count == null) {
+      throw StateError(l10n('الجرد غير متاح', 'Stock count is unavailable'));
+    }
     return count;
   }
 
@@ -559,7 +633,14 @@ class StockCountRepositoryImpl implements StockCountRepository {
                 closedAt: Value(closedAt),
               ),
             );
-    if (changed != 1) throw StateError('تغيّرت حالة الجرد أثناء العملية');
+    if (changed != 1) {
+      throw StateError(
+        l10n(
+          'تغيّرت حالة الجرد أثناء العملية',
+          'Stock count status changed during the operation',
+        ),
+      );
+    }
   }
 
   Future<void> _audit(

@@ -1,12 +1,14 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/activation_mode.dart';
 import '../../core/database/migrations/database_migration_exception.dart';
 import '../../core/design/app_colors.dart';
 import '../../core/design/app_icons.dart';
 import '../../core/design/design_tokens.dart';
 import '../../core/di/injection.dart';
 import '../../features/activation/domain/repositories/activation_repository.dart';
+import '../app_strings.dart';
 import '../app_theme.dart';
 import '../database_recovery_screen.dart';
 
@@ -32,9 +34,12 @@ class _SplashScreenState extends State<SplashScreen> {
     if (!mounted) return;
 
     try {
-      final isActivated = await getIt<ActivationRepository>().isDeviceActivated();
+      final repo = getIt<ActivationRepository>();
+      final isAuthorized = buildActivationMode.allowsDemo
+          ? await repo.isDeviceActivated()
+          : await repo.isSessionAuthorized();
       if (mounted) {
-        context.go(isActivated ? '/home' : '/activation');
+        context.go(isAuthorized ? '/home' : '/activation');
       }
     } on DatabaseMigrationException catch (error) {
       if (mounted) setState(() => _migrationFailure = error);
@@ -50,65 +55,88 @@ class _SplashScreenState extends State<SplashScreen> {
 
     final semantic = AppSemanticColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final accent = dark ? AppTheme.emeraldDark : AppTheme.emeraldAction;
 
     return Scaffold(
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Brand tile: rounded square with the store icon, soft halo.
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.0, end: 1.0),
-              duration: AppDurations.slow,
-              curve: AppCurves.emphasized,
-              builder: (context, t, child) {
-                return Opacity(
-                  opacity: t,
-                  child: Transform.scale(scale: 0.92 + 0.08 * t, child: child),
-                );
-              },
-              child: Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  color: dark ? AppTheme.emeraldDark : AppTheme.emeraldAction,
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (dark ? AppTheme.emeraldDark : AppTheme.emeraldAction)
-                          .withValues(alpha: 0.25),
-                      blurRadius: 32,
-                      offset: const Offset(0, 8),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Brand squircle emblem with refined emerald gradient & soft halo.
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: AppDurations.slow,
+                curve: AppCurves.emphasized,
+                builder: (context, t, child) {
+                  return Opacity(
+                    opacity: t,
+                    child: Transform.scale(scale: 0.92 + 0.08 * t, child: child),
+                  );
+                },
+                child: Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: dark
+                          ? const [Color(0xFF2DD4A0), Color(0xFF0A7A5A)]
+                          : const [Color(0xFF0A7A5A), Color(0xFF065F46)],
                     ),
-                  ],
+                    borderRadius: BorderRadius.circular(AppRadius.xxl),
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withValues(alpha: dark ? 0.28 : 0.22),
+                        blurRadius: 32,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    AppIcons.store,
+                    size: 42,
+                    color: dark ? const Color(0xFF052E22) : Colors.white,
+                  ),
                 ),
-                child: const Icon(AppIcons.store, size: 48, color: Colors.white),
               ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            Text(
-              'Mini Business OS',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: semantic.textPrimary,
+              const SizedBox(height: AppSpacing.xl),
+              Text(
+                'Mini Business OS',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: semantic.textPrimary,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'نظام التشغيل التجاري الخفيف',
-              style: TextStyle(color: semantic.textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.xxl),
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: dark ? AppTheme.emeraldDark : AppTheme.emeraldAction,
+              const SizedBox(height: 6),
+              Text(
+                context.tr(
+                  'نظام التشغيل التجاري الخفيف',
+                  'Lightweight Business Operating System',
+                ),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: semantic.textSecondary,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.xxl),
+              SizedBox(
+                width: 120,
+                height: 3,
+                child: ClipRRect(
+                  borderRadius: AppRadius.pill,
+                  child: LinearProgressIndicator(
+                    color: accent,
+                    backgroundColor: semantic.innerTile,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -26,6 +27,7 @@ class SyncStatusSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     final cubit = context.read<SyncCubit>();
     final events = outboxEventsStream ??
         getIt<SyncRepository>().watchOutboxEvents(merchantId, branchId: branchId, limit: 10);
@@ -59,17 +61,26 @@ class SyncStatusSheet extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'المزامنة السحابية وقائمة الانتظار',
-                          style: TextStyle(
+                        Text(
+                          strings.tr(
+                            'المزامنة السحابية وقائمة الانتظار',
+                            'Cloud Sync & Outbox Queue',
+                          ),
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         Text(
                           state.isOnline
-                              ? 'متصل بالإنترنت • تحقق من حالة المزامنة أدناه'
-                              : 'غير متصل بالإنترنت • العمليات تسجل محلياً بأمان',
+                              ? strings.tr(
+                                  'متصل بالإنترنت • تحقق من حالة المزامنة أدناه',
+                                  'Online • Check sync status below',
+                                )
+                              : strings.tr(
+                                  'غير متصل بالإنترنت • العمليات تسجل محلياً بأمان',
+                                  'Offline • Operations are saved locally',
+                                ),
                           style: TextStyle(
                             fontSize: 12,
                             color: state.isOnline ? semantic.success : semantic.textSecondary,
@@ -101,7 +112,10 @@ class SyncStatusSheet extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'أحداث بانتظار الإرسال',
+                            strings.tr(
+                              'أحداث بانتظار الإرسال',
+                              'Pending events',
+                            ),
                             style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                           ),
                           const SizedBox(height: 4),
@@ -130,14 +144,17 @@ class SyncStatusSheet extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'آخر مزامنة ناجحة',
+                            strings.tr(
+                              'آخر مزامنة ناجحة',
+                              'Last successful sync',
+                            ),
                             style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             state.lastSyncedAt != null
-                                ? _formatTime(state.lastSyncedAt!)
-                                : 'لم تتم بعد',
+                                ? strings.formatTime(state.lastSyncedAt!.toLocal())
+                                : strings.tr('لم تتم بعد', 'Not synced yet'),
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -173,7 +190,10 @@ class SyncStatusSheet extends StatelessWidget {
                       ),
                       TextButton(
                         onPressed: () => cubit.retryFailed(),
-                        child: const Text('إعادة المحاولة', style: TextStyle(fontSize: 12)),
+                        child: Text(
+                          strings.retry,
+                          style: const TextStyle(fontSize: 12),
+                        ),
                       ),
                     ],
                   ),
@@ -192,7 +212,9 @@ class SyncStatusSheet extends StatelessWidget {
                       )
                     : const Icon(AppIcons.sync),
                 label: Text(
-                  state.isSyncing ? 'جارٍ المزامنة السحابية...' : 'مزامنة الآن',
+                  state.isSyncing
+                      ? strings.tr('جارٍ المزامنة السحابية...', 'Syncing...')
+                      : strings.tr('مزامنة الآن', 'Sync Now'),
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 style: FilledButton.styleFrom(
@@ -202,9 +224,12 @@ class SyncStatusSheet extends StatelessWidget {
               const SizedBox(height: 20),
 
               // Recent Outbox Activity Title
-              const Text(
-                'سجل العمليات المعلقة والمزامنة حديثاً',
-                style: TextStyle(
+              Text(
+                strings.tr(
+                  'سجل العمليات المعلقة والمزامنة حديثاً',
+                  'Recent Pending & Synced Events',
+                ),
+                style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
                 ),
@@ -227,7 +252,10 @@ class SyncStatusSheet extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.all(24.0),
                           child: Text(
-                            'لا توجد عمليات مسجلة في قائمة الانتظار',
+                            strings.tr(
+                              'لا توجد عمليات مسجلة في قائمة الانتظار',
+                              'No events recorded in the outbox queue',
+                            ),
                             style: TextStyle(color: semantic.textSecondary, fontSize: 13),
                           ),
                         ),
@@ -250,20 +278,23 @@ class SyncStatusSheet extends StatelessWidget {
                           contentPadding: EdgeInsets.zero,
                           leading: _buildEventStatusIcon(context, event.status),
                           title: Text(
-                            '${_translateEntityType(event.entityType)} (${_translateOperation(event.operation)})',
+                            '${_translateEntityType(strings, event.entityType)} (${_translateOperation(strings, event.operation)})',
                             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                           ),
                           subtitle: Text(
-                            'المعرف: ${event.entityId.length > 8 ? event.entityId.substring(0, 8) : event.entityId} • ${_formatTime(event.createdAt)}'
-                            '${flagged ? '\nأثر فترة الإلغاء: ${event.windowUncertain ? 'غير مؤكد' : 'مؤكد'}${window == null ? '' : ' • وقت الإلغاء: ${_formatDateTime(window)}'}${event.windowNote == null ? '' : '\n${event.windowNote}'}' : ''}',
+                            '${strings.tr('المعرف', 'ID')}: ${event.entityId.length > 8 ? event.entityId.substring(0, 8) : event.entityId} • ${strings.formatTime(event.createdAt.toLocal())}'
+                            '${flagged ? '\n${strings.tr('أثر فترة الإلغاء', 'Revocation window impact')}: ${event.windowUncertain ? strings.tr('غير مؤكد', 'Uncertain') : strings.tr('مؤكد', 'Confirmed')}${window == null ? '' : ' • ${strings.tr('وقت الإلغاء', 'Revoked at')}: ${strings.formatDateTime24(window.toLocal(), dateSeparator: '-')}'}${event.windowNote == null ? '' : '\n${event.windowNote}'}' : ''}',
                             style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                           ),
                           trailing: flagged
-                              ? const StatusPill(
-                                  label: 'Needs Owner Review',
+                              ? StatusPill(
+                                  label: strings.tr(
+                                    'يحتاج مراجعة المالك',
+                                    'Needs Owner Review',
+                                  ),
                                   tone: AppTone.warning,
                                 )
-                              : _buildStatusBadge(event.status),
+                              : _buildStatusBadge(strings, event.status),
                         );
                       },
                     );
@@ -295,58 +326,58 @@ class SyncStatusSheet extends StatelessWidget {
     }
   }
 
-  Widget _buildStatusBadge(SyncEventStatus status) {
+  Widget _buildStatusBadge(AppStrings strings, SyncEventStatus status) {
     switch (status) {
       case SyncEventStatus.synced:
-        return const StatusPill(label: 'مكتمل', tone: AppTone.success);
+        return StatusPill(
+          label: strings.tr('مكتمل', 'Synced'),
+          tone: AppTone.success,
+        );
       case SyncEventStatus.syncing:
-        return const StatusPill(label: 'جارٍ', tone: AppTone.warning);
+        return StatusPill(
+          label: strings.tr('جارٍ', 'Syncing'),
+          tone: AppTone.warning,
+        );
       case SyncEventStatus.failed:
-        return const StatusPill(label: 'فشل', tone: AppTone.danger);
+        return StatusPill(
+          label: strings.tr('فشل', 'Failed'),
+          tone: AppTone.danger,
+        );
       case SyncEventStatus.pending:
-        return const StatusPill(label: 'معلق', tone: AppTone.neutral);
+        return StatusPill(
+          label: strings.tr('معلق', 'Pending'),
+          tone: AppTone.neutral,
+        );
     }
   }
 
-  String _translateEntityType(String type) {
+  String _translateEntityType(AppStrings strings, String type) {
     switch (type) {
       case 'sale':
-        return 'فاتورة بيع';
+        return strings.tr('فاتورة بيع', 'Sale Invoice');
       case 'customer':
-        return 'عميل';
+        return strings.tr('عميل', 'Customer');
       case 'supplier':
-        return 'مورد';
+        return strings.tr('مورد', 'Supplier');
       case 'expense':
-        return 'مصروف';
+        return strings.tr('مصروف', 'Expense');
       case 'stock_movement':
-        return 'حركة مخزن';
+        return strings.tr('حركة مخزن', 'Stock Movement');
       default:
         return type;
     }
   }
 
-  String _translateOperation(String op) {
+  String _translateOperation(AppStrings strings, String op) {
     switch (op) {
       case 'insert':
-        return 'إضافة';
+        return strings.tr('إضافة', 'Insert');
       case 'update':
-        return 'تعديل';
+        return strings.tr('تعديل', 'Update');
       case 'delete':
-        return 'حذف';
+        return strings.tr('حذف', 'Delete');
       default:
         return op;
     }
-  }
-
-  String _formatTime(DateTime dt) {
-    final local = dt.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-  }
-
-  String _formatDateTime(DateTime dt) {
-    final local = dt.toLocal();
-    final date =
-        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
-    return '$date ${_formatTime(local)}';
   }
 }

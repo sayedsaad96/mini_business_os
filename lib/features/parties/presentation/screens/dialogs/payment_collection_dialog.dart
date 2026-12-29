@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../../app/app_strings.dart';
 import '../../../../../core/design/app_colors.dart';
 import '../../../../../core/design/app_icons.dart';
 import '../../../../../core/design/app_tone.dart';
@@ -86,7 +87,9 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
       );
       if (mounted) setState(() => _currency = currency);
     } catch (_) {
-      if (mounted) setState(() => _currencyError = 'تعذر تحميل عملة النشاط');
+      if (mounted) {
+        setState(() => _currencyError = context.tr('تعذر تحميل عملة النشاط', 'Failed to load business currency'));
+      }
     }
   }
 
@@ -121,7 +124,9 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
         }
       });
     } catch (e) {
-      if (mounted) setState(() => _targetError = 'تعذر تحميل الفواتير: $e');
+      if (mounted) {
+        setState(() => _targetError = context.tr('تعذر تحميل الفواتير: $e', 'Failed to load invoices: $e'));
+      }
     } finally {
       if (mounted) setState(() => _loadingTargets = false);
     }
@@ -144,7 +149,10 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
     if (_selectedAccount == null) {
       showAppSnackBar(
         context,
-        'يرجى اختيار الخزينة أو طريقة الدفع',
+        context.tr(
+          'يرجى اختيار الخزينة أو طريقة الدفع',
+          'Please select a cash account or payment method',
+        ),
         type: AppSnackBarType.warning,
       );
       return;
@@ -165,7 +173,10 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
         if (value == null || !value.isPositive || value > target.outstanding) {
           showAppSnackBar(
             context,
-            'أدخل مبالغ صحيحة لا تتجاوز المستحق لكل فاتورة',
+            context.tr(
+              'أدخل مبالغ صحيحة لا تتجاوز المستحق لكل فاتورة',
+              'Enter valid amounts that do not exceed each invoice balance',
+            ),
             type: AppSnackBarType.warning,
           );
           return;
@@ -182,7 +193,10 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
       if (total > BigInt.from(amount.minorUnits)) {
         showAppSnackBar(
           context,
-          'اختر توزيعاً لا يتجاوز مبلغ الدفعة',
+          context.tr(
+            'اختر توزيعاً لا يتجاوز مبلغ الدفعة',
+            'Choose an allocation that does not exceed the payment amount',
+          ),
           type: AppSnackBarType.warning,
         );
         return;
@@ -191,6 +205,7 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
 
     setState(() => _isSaving = true);
 
+    final strings = context.l10n;
     try {
       final txId = const Uuid().v4();
 
@@ -213,7 +228,9 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
             ? null
             : _referenceController.text.trim(),
         notes: _notesController.text.trim().isEmpty
-            ? (_isCustomer ? 'سند قبض نقدي' : 'سند دفع وسداد')
+            ? (_isCustomer
+                ? strings.tr('سند قبض نقدي', 'Cash receipt voucher')
+                : strings.tr('سند دفع وسداد', 'Payment voucher'))
             : _notesController.text.trim(),
       );
 
@@ -229,8 +246,8 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
         showAppSnackBar(
           context,
           _isCustomer
-              ? 'تم تسجيل سند القبض بنجاح'
-              : 'تم تسجيل سند الدفع بنجاح',
+              ? context.tr('تم تسجيل سند القبض بنجاح', 'Receipt voucher recorded successfully')
+              : context.tr('تم تسجيل سند الدفع بنجاح', 'Payment voucher recorded successfully'),
           type: AppSnackBarType.success,
         );
       }
@@ -238,7 +255,7 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
       if (mounted) {
         showAppSnackBar(
           context,
-          'حدث خطأ: $e',
+          context.tr('حدث خطأ: $e', 'An error occurred: $e'),
           type: AppSnackBarType.error,
         );
       }
@@ -250,11 +267,13 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
+    final currencySymbol = (_currency ?? Money.zero().currency).localizedSymbol(strings.isEnglish);
     final tone = _isCustomer ? AppTone.success : AppTone.warning;
     final (actionColor, actionContainer) = tone.resolveColors(context);
     final title = _isCustomer
-        ? 'سند قبض / تحصيل من عميل'
-        : 'سند دفع / سداد لمورد';
+        ? strings.tr('سند قبض / تحصيل من عميل', 'Customer Receipt Voucher')
+        : strings.tr('سند دفع / سداد لمورد', 'Supplier Payment Voucher');
 
     return AlertDialog(
       title: Row(
@@ -305,7 +324,10 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'الرصيد: ${_currentBalance.formatArabic()}',
+                        strings.tr(
+                          'الرصيد: ${strings.formatMoney(_currentBalance)}',
+                          'Balance: ${strings.formatMoney(_currentBalance)}',
+                        ),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -328,18 +350,27 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                   ),
                   decoration: InputDecoration(
                     labelText: _isCustomer
-                        ? 'المبلغ المحصل (${_currency?.symbolArabic ?? 'ج.م'}) *'
-                        : 'المبلغ المدفوع (${_currency?.symbolArabic ?? 'ج.م'}) *',
+                        ? strings.tr(
+                            'المبلغ المحصل ($currencySymbol) *',
+                            'Collected Amount ($currencySymbol) *',
+                          )
+                        : strings.tr(
+                            'المبلغ المدفوع ($currencySymbol) *',
+                            'Paid Amount ($currencySymbol) *',
+                          ),
                     hintText: '0.00',
                     prefixIcon: const Icon(AppIcons.credit),
                   ),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) {
-                      return 'يرجى إدخال المبلغ';
+                      return strings.tr('يرجى إدخال المبلغ', 'Please enter the amount');
                     }
                     final n = _parseAmount(v);
                     if (n == null || !n.isPositive) {
-                      return 'يرجى إدخال مبلغ صحيح حتى منزلتين عشريتين';
+                      return strings.tr(
+                        'يرجى إدخال مبلغ صحيح حتى منزلتين عشريتين',
+                        'Enter a valid amount up to 2 decimal places',
+                      );
                     }
                     return null;
                   },
@@ -350,7 +381,9 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    _manual ? 'توزيع يدوي' : 'توزيع تلقائي على الأقدم',
+                    _manual
+                        ? strings.tr('توزيع يدوي', 'Manual Allocation')
+                        : strings.tr('توزيع تلقائي على الأقدم', 'Auto-allocate Oldest First'),
                   ),
                   value: _manual,
                   onChanged: _isSaving
@@ -361,17 +394,22 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                         },
                 ),
                 if (_manual) ...[
-                  const Text('أي مبلغ غير موزع يبقى رصيداً غير مخصص.'),
+                  Text(
+                    strings.tr(
+                      'أي مبلغ غير موزع يبقى رصيداً غير مخصص.',
+                      'Any unallocated amount remains as unallocated credit.',
+                    ),
+                  ),
                   if (_loadingTargets)
                     const Center(child: CircularProgressIndicator())
                   else if (_targetError != null) ...[
                     Text(_targetError!),
                     TextButton(
                       onPressed: _loadTargets,
-                      child: const Text('إعادة المحاولة'),
+                      child: Text(strings.retry),
                     ),
                   ] else if (_targets.isEmpty)
-                    const Text('لا توجد فواتير مستحقة للتوزيع')
+                    Text(strings.tr('لا توجد فواتير مستحقة للتوزيع', 'No open invoices available for allocation'))
                   else
                     for (final target in _targets)
                       Padding(
@@ -383,11 +421,19 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                             decimal: true,
                           ),
                           decoration: InputDecoration(
-                            labelText:
-                                'فاتورة ${target.invoiceNumber}${target.installmentId == null ? '' : ' - قسط ${target.dueDate.year}/${target.dueDate.month}/${target.dueDate.day}'}${target.isReopenedBalance ? ' - رصيد عاد بعد عكس الشيك' : ''}',
+                            labelText: strings.tr(
+                              'فاتورة ${target.invoiceNumber}${target.installmentId == null ? '' : ' - قسط ${strings.formatDate(target.dueDate)}'}${target.isReopenedBalance ? ' - رصيد عاد بعد عكس الشيك' : ''}',
+                              'Invoice ${target.invoiceNumber}${target.installmentId == null ? '' : ' - Installment ${strings.formatDate(target.dueDate)}'}${target.isReopenedBalance ? ' - Reopened after cheque reversal' : ''}',
+                            ),
                             helperText: target.needsReview
-                                ? 'تحتاج مراجعة سندات قديمة غير مرتبطة'
-                                : 'المستحق: ${target.outstanding.formatArabic()}',
+                                ? strings.tr(
+                                    'تحتاج مراجعة سندات قديمة غير مرتبطة',
+                                    'Requires review of unlinked legacy vouchers',
+                                  )
+                                : strings.tr(
+                                    'المستحق: ${strings.formatMoney(target.outstanding)}',
+                                    'Due: ${strings.formatMoney(target.outstanding)}',
+                                  ),
                           ),
                         ),
                       ),
@@ -398,9 +444,9 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                 DropdownButtonFormField<MoneyAccount>(
                   initialValue: _selectedAccount,
                   isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'الخزينة / طريقة الدفع *',
-                    prefixIcon: Icon(AppIcons.wallet),
+                  decoration: InputDecoration(
+                    labelText: strings.tr('الخزينة / طريقة الدفع *', 'Cash Account / Payment Method *'),
+                    prefixIcon: const Icon(AppIcons.wallet),
                   ),
                   items: widget.moneyAccounts.map((a) {
                     return DropdownMenuItem(
@@ -415,7 +461,7 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '(${a.type.arabicName})',
+                            '(${a.type.localizedName(strings.isEnglish)})',
                             style: TextStyle(
                               fontSize: 11,
                               color: semantic.textSecondary,
@@ -432,10 +478,16 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                 // Reference (optional)
                 TextFormField(
                   controller: _referenceController,
-                  decoration: const InputDecoration(
-                    labelText: 'رقم الإيصال / مرجع التحويل (اختياري)',
-                    hintText: 'مثال: إيصال 102 أو مرجع إنستاباي',
-                    prefixIcon: Icon(AppIcons.tag),
+                  decoration: InputDecoration(
+                    labelText: strings.tr(
+                      'رقم الإيصال / مرجع التحويل (اختياري)',
+                      'Receipt / Transfer Reference (Optional)',
+                    ),
+                    hintText: strings.tr(
+                      'مثال: إيصال 102 أو مرجع إنستاباي',
+                      'e.g. Receipt 102 or InstaPay ref',
+                    ),
+                    prefixIcon: const Icon(AppIcons.tag),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -443,10 +495,10 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                 // Notes (optional)
                 TextFormField(
                   controller: _notesController,
-                  decoration: const InputDecoration(
-                    labelText: 'ملاحظات وتفاصيل إضافية',
-                    hintText: 'مثال: دفعة تحت الحساب',
-                    prefixIcon: Icon(AppIcons.note),
+                  decoration: InputDecoration(
+                    labelText: strings.tr('ملاحظات وتفاصيل إضافية', 'Notes & Additional Details'),
+                    hintText: strings.tr('مثال: دفعة تحت الحساب', 'e.g. Payment on account'),
+                    prefixIcon: const Icon(AppIcons.note),
                   ),
                 ),
               ],
@@ -459,7 +511,7 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
           onPressed: _isSaving
               ? null
               : () => Navigator.of(context).pop(false),
-          child: const Text('إلغاء'),
+          child: Text(strings.cancel),
         ),
         FilledButton.icon(
           onPressed: _isSaving || _currency == null ? null : _submit,
@@ -473,7 +525,11 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
                   ),
                 )
               : const Icon(AppIcons.success, size: 18),
-          label: Text(_isCustomer ? 'تأكيد القبض' : 'تأكيد السداد'),
+          label: Text(
+            _isCustomer
+                ? strings.tr('تأكيد القبض', 'Confirm Receipt')
+                : strings.tr('تأكيد السداد', 'Confirm Payment'),
+          ),
           style: FilledButton.styleFrom(
             backgroundColor: actionColor,
             foregroundColor: actionContainer,

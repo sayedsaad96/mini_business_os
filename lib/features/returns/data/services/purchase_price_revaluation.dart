@@ -6,6 +6,7 @@ import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/purchase_cost_pool.dart';
 import '../../../../core/database/purchase_stock_price_credit.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
 import '../../domain/models/invoice_revision.dart';
@@ -71,7 +72,10 @@ class PurchasePriceRevaluation {
         level.needsValuationReview ||
         level.quantityScale != stock.onHand.scale) {
       throw StateError(
-        'تقييم مخزون هذا البند يحتاج مراجعة قبل تصحيح سعر الشراء',
+        l10n(
+          'تقييم مخزون هذا البند يحتاج مراجعة قبل تصحيح سعر الشراء',
+          'Inventory valuation for this item needs review before correcting the purchase price',
+        ),
       );
     }
     await stock.requireCatalogConversion(
@@ -110,7 +114,12 @@ class PurchasePriceRevaluation {
         receipt.quantityScale != received.scale ||
         receipt.quantityValue != BigInt.from(received.rawValue) ||
         receipt.inventoryValueDelta != originalValue) {
-      throw StateError('تعذّر مطابقة البند مع حركة الاستلام الأصلية');
+      throw StateError(
+        l10n(
+          'تعذّر مطابقة البند مع حركة الاستلام الأصلية',
+          'Could not match this item with the original receiving movement',
+        ),
+      );
     }
 
     final priorById = {
@@ -162,7 +171,12 @@ class PurchasePriceRevaluation {
               replacementActivity.contains(move.id) &&
               move.createdAt.isBefore(restock.createdAt),
         )) {
-      throw StateError('ترتيب حركات الدفعة الجديدة يحتاج مراجعة');
+      throw StateError(
+        l10n(
+          'ترتيب حركات الدفعة الجديدة يحتاج مراجعة',
+          'Movement order for the new stock batch needs review',
+        ),
+      );
     }
     final allSales = moves.where((move) => move.movementType == 'sale');
     final sales = {
@@ -177,7 +191,12 @@ class PurchasePriceRevaluation {
             !replacementActivity.contains(move.id) &&
             move.movementType != purchasePriceRevaluationMovement,
       )) {
-        throw StateError('تعذّر فصل الكمية المباعة عن دفعات المخزون الأخرى');
+        throw StateError(
+          l10n(
+            'تعذّر فصل الكمية المباعة عن دفعات المخزون الأخرى',
+            'Could not isolate the sold quantity from other stock batches',
+          ),
+        );
       }
       await _verifySales(db, target, receipt, allSales);
     }
@@ -188,7 +207,12 @@ class PurchasePriceRevaluation {
       if (move.id == receipt.id) continue;
       final delta = move.inventoryValueDelta;
       if (move.quantityScale != received.scale || delta == null) {
-        throw StateError('حركة مخزون سابقة تحتاج مراجعة التقييم');
+        throw StateError(
+          l10n(
+            'حركة مخزون سابقة تحتاج مراجعة التقييم',
+            'A prior stock movement needs valuation review',
+          ),
+        );
       }
       if (move.movementType == purchasePriceRevaluationMovement) {
         final revision = priorById[move.id];
@@ -198,7 +222,10 @@ class PurchasePriceRevaluation {
             move.createdAt != revision.createdAt ||
             move.quantityValue != BigInt.zero) {
           throw StateError(
-            'حركة تقييم لاحقة تحتاج مراجعة قبل تصحيح سعر الشراء',
+            l10n(
+              'حركة تقييم لاحقة تحتاج مراجعة قبل تصحيح سعر الشراء',
+              'A subsequent valuation movement needs review before correcting the purchase price',
+            ),
           );
         }
         final previousNet = revision.creditAmount! - revision.taxCreditAmount!;
@@ -209,7 +236,10 @@ class PurchasePriceRevaluation {
           final issue = sales[id];
           if (issue == null || issue.createdAt.isAfter(revision.createdAt)) {
             throw StateError(
-              'حركات البيع المرتبطة بالتصحيح السابق تحتاج مراجعة',
+              l10n(
+                'حركات البيع المرتبطة بالتصحيح السابق تحتاج مراجعة',
+                'Sale movements linked to the previous correction need review',
+              ),
             );
           }
           previouslyIssued -= issue.quantityValue;
@@ -220,7 +250,12 @@ class PurchasePriceRevaluation {
               received: receipt.quantityValue,
               issued: previouslyIssued,
             )) {
-          throw StateError('قيمة تصحيح المخزون السابق تحتاج مراجعة');
+          throw StateError(
+            l10n(
+              'قيمة تصحيح المخزون السابق تحتاج مراجعة',
+              'The previous inventory correction value needs review',
+            ),
+          );
         }
         receiptValue -= StockValuation.fromMinorUnits(previousNet);
       } else if (!sales.containsKey(move.id) &&
@@ -228,7 +263,12 @@ class PurchasePriceRevaluation {
           (!move.createdAt.isBefore(receipt.createdAt) ||
               move.quantityValue <= BigInt.zero ||
               delta.isNegative)) {
-        throw StateError('صدرت كمية من الصنف أو تغيّر مخزونه بعد الاستلام');
+        throw StateError(
+          l10n(
+            'صدرت كمية من الصنف أو تغيّر مخزونه بعد الاستلام',
+            'Stock for this item was issued or changed after receiving',
+          ),
+        );
       }
       quantity += move.quantityValue;
       value += delta;
@@ -239,7 +279,12 @@ class PurchasePriceRevaluation {
         value != level.inventoryValue ||
         receiptValue != StockValuation.fromMinorUnits(originalNet) ||
         revisedReceiptValue.isNegative) {
-      throw StateError('رصيد المخزون لا يطابق حركاته الموثقة');
+      throw StateError(
+        l10n(
+          'رصيد المخزون لا يطابق حركاته الموثقة',
+          'Stock balance does not match its recorded movements',
+        ),
+      );
     }
     final lastCost = restock != null
         ? level.lastCost
@@ -384,7 +429,12 @@ class PurchasePriceRevaluation {
               replay.quantity,
               level.quantityScale,
             )) {
-      throw StateError('رصيد المخزون لا يطابق حركاته الموثقة');
+      throw StateError(
+        l10n(
+          'رصيد المخزون لا يطابق حركاته الموثقة',
+          'Stock balance does not match its recorded movements',
+        ),
+      );
     }
     final updatesLastCost = replay.lastReceiptId == receipt.id;
     final lastCost = updatesLastCost
@@ -480,7 +530,12 @@ class PurchasePriceRevaluation {
             ))
             .get();
     if (references.length != moves.length || rows.length != references.length) {
-      throw StateError('حركات البيع المرتبطة بالشراء تحتاج مراجعة');
+      throw StateError(
+        l10n(
+          'حركات البيع المرتبطة بالشراء تحتاج مراجعة',
+          'Sale movements linked to this purchase need review',
+        ),
+      );
     }
     final lines = {for (final row in rows) row.readTable(sale).id: row};
     for (final move in moves) {
@@ -490,7 +545,12 @@ class PurchasePriceRevaluation {
           move.createdAt.isAfter(now) ||
           row.readTable(sale).createdAt != move.createdAt ||
           !matchesPurchaseStockSale(move, row.readTable(item))) {
-        throw StateError('حركة البيع لا تطابق كمية وتكلفة الفاتورة المرحلة');
+        throw StateError(
+          l10n(
+            'حركة البيع لا تطابق كمية وتكلفة الفاتورة المرحلة',
+            'Sale movement does not match the posted invoice quantity and cost',
+          ),
+        );
       }
     }
   }

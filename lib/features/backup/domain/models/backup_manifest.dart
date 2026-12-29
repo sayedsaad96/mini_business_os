@@ -1,8 +1,11 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
+
 class BackupManifest extends Equatable {
   // The backup format evolves independently of the local SQLite schema.
-  static const currentSchemaVersion = 37;
+  static const currentSchemaVersion = 38;
+  bool get hasRestorableSchema => schemaVersion == 37 || schemaVersion == currentSchemaVersion;
 
   final String format;
   final int version;
@@ -70,7 +73,7 @@ class BackupManifest extends Equatable {
       appVersion: json['appVersion'] as String? ?? '1.0.0',
       schemaVersion: json['schemaVersion'] as int? ?? 1,
       merchantId: json['merchantId'] as String,
-      merchantName: json['merchantName'] as String? ?? 'التاجر',
+      merchantName: json['merchantName'] as String? ?? l10n('التاجر', 'Merchant'),
       branchId: json['branchId'] as String?,
       branchName: json['branchName'] as String?,
       createdAt: DateTime.parse(json['createdAt'] as String),

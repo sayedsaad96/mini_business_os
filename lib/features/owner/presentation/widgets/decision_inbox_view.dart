@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/state_views.dart';
+import '../../../../core/ui/status_pill.dart';
 import '../../domain/models/decision_item.dart';
 import '../cubit/decision_inbox_cubit.dart';
 import '../cubit/decision_inbox_state.dart';
@@ -37,10 +41,14 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
   Future<void> _handleApprove(BuildContext context, DecisionItem item) async {
     final cubit = context.read<DecisionInboxCubit>();
     if (item.isSensitive) {
+      final strings = context.l10n;
       final pin = await showOwnerPinConfirmDialog(
         context,
-        title: 'تأكيد برمز المالك',
-        prompt: 'يتطلب هذا الإجراء إدخال رمز المالك لتأكيد الموافقة',
+        title: strings.tr('تأكيد برمز المالك', 'Confirm with Owner PIN'),
+        prompt: strings.tr(
+          'يتطلب هذا الإجراء إدخال رمز المالك لتأكيد الموافقة',
+          'This action requires the owner PIN to confirm approval',
+        ),
       );
       if (pin != null) {
         await cubit.approve(item.id, pin: pin);
@@ -56,48 +64,58 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text(
-          'سبب الرفض',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'يرجى توضيح سبب رفض الطلب للكاشير:',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonController,
-              decoration: const InputDecoration(
-                hintText: 'اكتب سبب الرفض هنا...',
+      builder: (dialogContext) {
+        final strings = dialogContext.l10n;
+        return AlertDialog(
+          title: Text(
+            strings.tr('سبب الرفض', 'Rejection Reason'),
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                strings.tr(
+                  'يرجى توضيح سبب رفض الطلب للكاشير:',
+                  'Please explain the reason for rejecting this request:',
+                ),
+                style: const TextStyle(fontSize: 13),
               ),
-              maxLines: 2,
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonController,
+                decoration: InputDecoration(
+                  hintText: strings.tr(
+                    'اكتب سبب الرفض هنا...',
+                    'Enter rejection reason here...',
+                  ),
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(strings.cancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (reasonController.text.trim().isNotEmpty) {
+                  Navigator.of(dialogContext).pop(true);
+                }
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: AppSemanticColors.of(dialogContext).danger,
+                foregroundColor:
+                    AppSemanticColors.of(dialogContext).dangerContainer,
+              ),
+              child: Text(strings.tr('تأكيد الرفض', 'Confirm Rejection')),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (reasonController.text.trim().isNotEmpty) {
-                Navigator.of(dialogContext).pop(true);
-              }
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: AppSemanticColors.of(context).danger,
-              foregroundColor: AppSemanticColors.of(context).dangerContainer,
-            ),
-            child: const Text('تأكيد الرفض'),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed == true && reasonController.text.trim().isNotEmpty) {
@@ -108,6 +126,7 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     return BlocConsumer<DecisionInboxCubit, DecisionInboxState>(
       listener: (context, state) {
         if (state.errorMessage != null) {
@@ -133,9 +152,9 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Flexible(
+                        Flexible(
                           child: Text(
-                            'بانتظار القرار',
+                            strings.tr('بانتظار القرار', 'Pending Decision'),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -160,7 +179,7 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
                       ],
                     ),
                   ),
-                  const Tab(text: 'سجل القرارات'),
+                  Tab(text: strings.tr('سجل القرارات', 'Decision Log')),
                 ],
               ),
             ),
@@ -183,43 +202,16 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
   }
 
   Widget _buildPendingTab(BuildContext context, DecisionInboxState state) {
-    final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     final items = state.pendingDecisions;
     if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: semantic.successContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  AppIcons.success,
-                  size: 56,
-                  color: semantic.success,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'لا توجد قرارات معلقة',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: semantic.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'كل طلبات الفروع تم البت فيها بنجاح',
-                style: TextStyle(fontSize: 13, color: semantic.textSecondary),
-              ),
-            ],
-          ),
+      return EmptyStateView(
+        icon: AppIcons.success,
+        tone: AppTone.success,
+        title: strings.tr('لا توجد قرارات معلقة', 'No pending decisions'),
+        hint: strings.tr(
+          'كل طلبات الفروع تم البت فيها بنجاح',
+          'All branch requests have been resolved',
         ),
       );
     }
@@ -237,28 +229,12 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
   }
 
   Widget _buildResolvedTab(BuildContext context, DecisionInboxState state) {
-    final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     final items = state.resolvedDecisions;
     if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(AppIcons.history, size: 56, color: semantic.textFaint),
-              const SizedBox(height: 16),
-              Text(
-                'لا توجد قرارات سابقة',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: semantic.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
+      return EmptyStateView(
+        icon: AppIcons.history,
+        title: strings.tr('لا توجد قرارات سابقة', 'No previous decisions'),
       );
     }
 
@@ -280,256 +256,232 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
     bool isLoading = false,
   }) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     final categoryTone = _getCategoryTone(item.category);
-    final (categoryColor, categoryContainer) = categoryTone.resolveColors(context);
-    final categoryLabel = _getCategoryLabel(item.category);
+    final categoryLabel = _getCategoryLabel(strings, item.category);
 
-    return Card(
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top Row: Category & Sensitive Badge
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: categoryContainer,
-                    borderRadius: BorderRadius.circular(10),
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top Row: Category & Sensitive / Status Pill
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              StatusPill(
+                label: categoryLabel,
+                tone: categoryTone,
+              ),
+              if (item.isSensitive && isPending)
+                StatusPill(
+                  label: strings.tr(
+                    'يتطلب رمز المالك',
+                    'Owner PIN Required',
                   ),
-                  child: Text(
-                    categoryLabel,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: categoryColor,
-                    ),
-                  ),
+                  tone: AppTone.warning,
+                  icon: AppIcons.lock,
                 ),
-                if (item.isSensitive && isPending)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: semantic.warningContainer,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: semantic.warning.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(AppIcons.lock, size: 14, color: semantic.warning),
-                        const SizedBox(width: 4),
-                        Text(
-                          'يتطلب رمز المالك',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: semantic.warning,
-                          ),
-                        ),
-                      ],
-                    ),
+              if (!isPending) ...[
+                if (item.isEmergencyOverride)
+                  StatusPill(
+                    label: strings.tr('تجاوز طارئ', 'Emergency Override'),
+                    tone: AppTone.warning,
                   ),
-                if (!isPending) ...[
-                  if (item.isEmergencyOverride) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: semantic.warningContainer,
-                        borderRadius: BorderRadius.circular(10),
+                Builder(
+                  builder: (context) {
+                    final (label, tone) = switch (item.status) {
+                      DecisionStatus.approved => (
+                        strings.tr('تمت الموافقة', 'Approved'),
+                        AppTone.success,
                       ),
-                      child: Text(
-                        'تجاوز طارئ',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: semantic.warning,
-                        ),
+                      DecisionStatus.consumed => (
+                        strings.tr('مستهلكة', 'Consumed'),
+                        AppTone.info,
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Builder(
-                    builder: (context) {
-                      final (label, tone) = switch (item.status) {
-                        DecisionStatus.approved => ('تمت الموافقة', AppTone.success),
-                        DecisionStatus.consumed => ('مستهلكة', AppTone.info),
-                        DecisionStatus.rejected => ('تم الرفض', AppTone.danger),
-                        DecisionStatus.expired => ('منتهية الصلاحية', AppTone.warning),
-                        DecisionStatus.cancelled => ('ملغاة', AppTone.neutral),
-                        DecisionStatus.pending => ('بانتظار القرار', AppTone.warning),
-                      };
-                      final (fg, bg) = tone.resolveColors(context);
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: bg,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: fg,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                      DecisionStatus.rejected => (
+                        strings.tr('تم الرفض', 'Rejected'),
+                        AppTone.danger,
+                      ),
+                      DecisionStatus.expired => (
+                        strings.tr('منتهية الصلاحية', 'Expired'),
+                        AppTone.warning,
+                      ),
+                      DecisionStatus.cancelled => (
+                        strings.tr('ملغاة', 'Cancelled'),
+                        AppTone.neutral,
+                      ),
+                      DecisionStatus.pending => (
+                        strings.tr('بانتظار القرار', 'Pending'),
+                        AppTone.warning,
+                      ),
+                    };
+                    return StatusPill(label: label, tone: tone, showDot: true);
+                  },
+                ),
               ],
-            ),
-            const SizedBox(height: 12),
-
-            // Title & Description
-            Text(
-              item.title,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: semantic.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              item.description,
-              style: TextStyle(
-                fontSize: 13,
-                color: semantic.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Requester and Branch details
-            Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(AppIcons.person, size: 16, color: semantic.textFaint),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          item.requesterName,
-                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Icon(AppIcons.store, size: 16, color: semantic.textFaint),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          item.branchName,
-                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (item.requestedValue > 0) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    Money(item.requestedValue).formatted,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: semantic.textPrimary,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-
-            // Resolution metadata and reason for resolved items
-            if (!isPending &&
-                ((item.resolvedBy != null && item.resolvedBy!.isNotEmpty) ||
-                    (item.resolutionNote != null &&
-                        item.resolutionNote!.isNotEmpty))) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: semantic.innerTile,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (item.resolvedBy != null && item.resolvedBy!.isNotEmpty)
-                      Text(
-                        'بواسطة: ${item.resolvedBy!}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: semantic.textSecondary,
-                        ),
-                      ),
-                    if (item.resolutionNote != null &&
-                        item.resolutionNote!.isNotEmpty)
-                      Text(
-                        'ملاحظة: ${item.resolutionNote!}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: semantic.textSecondary,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             ],
+          ),
+          const SizedBox(height: 12),
 
-            // Action Buttons for Pending items
-            if (isPending) ...[
-              const SizedBox(height: 16),
-              if (isLoading)
-                const Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-              else
-                Row(
+          // Title & Description
+          Text(
+            item.title,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: semantic.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            item.description,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: semantic.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Requester and Branch details
+          Row(
+            children: [
+              Expanded(
+                child: Row(
                   children: [
-                    Expanded(
-                      child: FilledButton(
-                        key: Key('approve_btn_${item.id}'),
-                        onPressed: () => _handleApprove(context, item),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        child: const Text('موافقة', style: TextStyle(fontWeight: FontWeight.bold)),
+                    Icon(AppIcons.person, size: 15, color: semantic.textFaint),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        item.requesterName,
+                        style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton(
-                        key: Key('reject_btn_${item.id}'),
-                        onPressed: () => _handleReject(context, item),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: semantic.danger,
-                          side: BorderSide(color: semantic.danger),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        child: const Text('رفض', style: TextStyle(fontWeight: FontWeight.bold)),
+                    Icon(AppIcons.store, size: 15, color: semantic.textFaint),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        item.branchName,
+                        style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
                 ),
+              ),
+              if (item.requestedValue > 0) ...[
+                const SizedBox(width: 8),
+                Text(
+                  strings.formatMoney(Money(item.requestedValue)),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: AppTypography.tabularFigures,
+                    color: semantic.textPrimary,
+                  ),
+                ),
+              ],
             ],
+          ),
+
+          // Resolution metadata and reason for resolved items
+          if (!isPending &&
+              ((item.resolvedBy != null && item.resolvedBy!.isNotEmpty) ||
+                  (item.resolutionNote != null &&
+                      item.resolutionNote!.isNotEmpty))) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: semantic.innerTile,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (item.resolvedBy != null && item.resolvedBy!.isNotEmpty)
+                    Text(
+                      strings.tr(
+                        'بواسطة: ${item.resolvedBy!}',
+                        'By: ${item.resolvedBy!}',
+                      ),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: semantic.textSecondary,
+                      ),
+                    ),
+                  if (item.resolutionNote != null &&
+                      item.resolutionNote!.isNotEmpty)
+                    Text(
+                      strings.tr(
+                        'ملاحظة: ${item.resolutionNote!}',
+                        'Note: ${item.resolutionNote!}',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: semantic.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
-        ),
+
+          // Action Buttons for Pending items
+          if (isPending) ...[
+            const SizedBox(height: 16),
+            if (isLoading)
+              const Center(
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      key: Key('approve_btn_${item.id}'),
+                      onPressed: () => _handleApprove(context, item),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      child: Text(
+                        strings.tr('موافقة', 'Approve'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton(
+                      key: Key('reject_btn_${item.id}'),
+                      onPressed: () => _handleReject(context, item),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: semantic.danger,
+                        side: BorderSide(color: semantic.danger.withValues(alpha: 0.6)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      child: Text(
+                        strings.tr('رفض', 'Reject'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ],
       ),
     );
   }
@@ -549,18 +501,18 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
     }
   }
 
-  String _getCategoryLabel(DecisionCategory category) {
+  String _getCategoryLabel(AppStrings strings, DecisionCategory category) {
     switch (category) {
       case DecisionCategory.discountOverride:
-        return 'خصم استثنائي';
+        return strings.tr('خصم استثنائي', 'Discount Override');
       case DecisionCategory.creditLimitOverride:
-        return 'تجاوز حد الآجل';
+        return strings.tr('تجاوز حد الآجل', 'Credit Limit Override');
       case DecisionCategory.largeExpense:
-        return 'مصروفات استثنائية';
+        return strings.tr('مصروفات استثنائية', 'Large Expense');
       case DecisionCategory.unusualReturn:
-        return 'مرتجع استثنائي';
+        return strings.tr('مرتجع استثنائي', 'Unusual Return');
       case DecisionCategory.shiftVariance:
-        return 'عجز/زيادة وردية';
+        return strings.tr('عجز/زيادة وردية', 'Shift Variance');
     }
   }
 }

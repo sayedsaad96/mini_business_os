@@ -8,6 +8,10 @@ enum PartyType {
 
   String get arabicName => this == PartyType.customer ? 'عميل' : 'مورد';
 
+  String get englishName => this == PartyType.customer ? 'Customer' : 'Supplier';
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
+
   static PartyType fromString(String val) {
     return val == 'supplier' ? PartyType.supplier : PartyType.customer;
   }
@@ -46,6 +50,29 @@ enum PartyTransactionType {
         return 'فاتورة مرتجع';
     }
   }
+
+  String get englishName {
+    switch (this) {
+      case PartyTransactionType.openingBalance:
+        return 'Opening Balance';
+      case PartyTransactionType.invoice:
+        return 'Invoice';
+      case PartyTransactionType.invoiceSettlement:
+        return 'Settlement at Invoice';
+      case PartyTransactionType.paymentCollection:
+        return 'Receipt Voucher';
+      case PartyTransactionType.paymentSettlement:
+        return 'Payment Voucher';
+      case PartyTransactionType.chequeReversal:
+        return 'Cheque Clearance Reversal';
+      case PartyTransactionType.adjustment:
+        return 'Account Adjustment';
+      case PartyTransactionType.returnTransaction:
+        return 'Return Invoice';
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static PartyTransactionType fromString(String val) {
     switch (val) {
@@ -101,6 +128,10 @@ enum TransactionDirection {
   credit; // دائن (-)
 
   String get arabicName => this == TransactionDirection.debit ? 'مدين (+)' : 'دائن (-)';
+
+  String get englishName => this == TransactionDirection.debit ? 'Debit (+)' : 'Credit (-)';
+
+  String localizedName(bool isEnglish) => isEnglish ? englishName : arabicName;
 
   static TransactionDirection fromString(String val) {
     return val == 'credit' ? TransactionDirection.credit : TransactionDirection.debit;

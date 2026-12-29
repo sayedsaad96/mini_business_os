@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../../core/database/app_database.dart';
 import '../../domain/models/approval_action.dart';
 import '../../domain/models/approval_log_entry.dart';
@@ -31,17 +32,23 @@ class ApprovalRepositoryImpl implements ApprovalRepository {
     // Fetch names if possible
     String? reqName;
     if (requestedByUserId.isNotEmpty) {
-      final u = await (_db.select(_db.users)..where((x) => x.id.equals(requestedByUserId))).getSingleOrNull();
+      final u = await (_db.select(
+        _db.users,
+      )..where((x) => x.id.equals(requestedByUserId))).getSingleOrNull();
       reqName = u?.name;
     }
 
     String? apprName;
     if (approvedByUserId != null && approvedByUserId.isNotEmpty) {
-      final u = await (_db.select(_db.users)..where((x) => x.id.equals(approvedByUserId))).getSingleOrNull();
+      final u = await (_db.select(
+        _db.users,
+      )..where((x) => x.id.equals(approvedByUserId))).getSingleOrNull();
       apprName = u?.name;
     }
 
-    await _db.into(_db.approvalRequests).insert(
+    await _db
+        .into(_db.approvalRequests)
+        .insert(
           ApprovalRequestsCompanion.insert(
             id: id,
             merchantId: merchantId,
@@ -105,7 +112,9 @@ class ApprovalRepositoryImpl implements ApprovalRepository {
         }
         return pred;
       })
-      ..orderBy([(a) => OrderingTerm(expression: a.createdAt, mode: OrderingMode.desc)]);
+      ..orderBy([
+        (a) => OrderingTerm(expression: a.createdAt, mode: OrderingMode.desc),
+      ]);
 
     final rows = await query.get();
 
@@ -118,7 +127,9 @@ class ApprovalRepositoryImpl implements ApprovalRepository {
 
     final usersMap = <String, String>{};
     if (userIds.isNotEmpty) {
-      final users = await (_db.select(_db.users)..where((u) => u.id.isIn(userIds))).get();
+      final users = await (_db.select(
+        _db.users,
+      )..where((u) => u.id.isIn(userIds))).get();
       for (final u in users) {
         usersMap[u.id] = u.name;
       }
@@ -132,7 +143,9 @@ class ApprovalRepositoryImpl implements ApprovalRepository {
         requestedByUserId: r.requestedByUserId,
         requestedByUserName: usersMap[r.requestedByUserId],
         approvedByUserId: r.approvedByUserId,
-        approvedByUserName: r.approvedByUserId != null ? usersMap[r.approvedByUserId!] : null,
+        approvedByUserName: r.approvedByUserId != null
+            ? usersMap[r.approvedByUserId!]
+            : null,
         actionType: ApprovalActionType.fromString(r.actionType),
         targetEntityId: r.targetEntityId,
         targetEntityDescription: r.targetEntityDescription,

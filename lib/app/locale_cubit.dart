@@ -2,6 +2,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/l10n/app_locale_state.dart';
+
 /// Persists the user's language choice (`ar` or `en`) across restarts.
 abstract interface class LocaleStorage {
   Future<String?> read();
@@ -24,6 +26,7 @@ class LocaleCubit extends Cubit<Locale> {
 
   LocaleCubit({this.storage, Locale initialLocale = const Locale('ar')})
     : super(initialLocale) {
+    AppLocaleState.setLanguageCode(state.languageCode);
     final saved = storage;
     if (saved != null) {
       _restore(saved);
@@ -36,7 +39,9 @@ class LocaleCubit extends Cubit<Locale> {
     try {
       final value = await storage.read();
       if (isClosed) return;
-      emit(_decode(value));
+      final decoded = _decode(value);
+      AppLocaleState.setLanguageCode(decoded.languageCode);
+      emit(decoded);
     } catch (_) {
       // Keep default Arabic locale when storage is unavailable.
     }
@@ -47,6 +52,7 @@ class LocaleCubit extends Cubit<Locale> {
         ? const Locale('en')
         : const Locale('ar');
     if (normalized == state) return;
+    AppLocaleState.setLanguageCode(normalized.languageCode);
     emit(normalized);
     final saved = storage;
     if (saved != null) {

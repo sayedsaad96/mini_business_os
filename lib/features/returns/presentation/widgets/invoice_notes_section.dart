@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 import 'package:uuid/uuid.dart';
 
+import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/di/injection.dart';
@@ -139,30 +139,31 @@ class _InvoiceNotesSectionState extends State<InvoiceNotesSection> {
       return BlocListener<StaffAuthCubit, StaffAuthState>(
         bloc: getIt<StaffAuthCubit>(),
         listener: (_, _) => _load(),
-        child: _buildContent(),
+        child: _buildContent(context),
       );
     }
-    return _buildContent();
+    return _buildContent(context);
   }
 
-  Widget _buildContent() {
+  Widget _buildContent(BuildContext context) {
+    final strings = context.l10n;
     final current = _currentNotes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'ملاحظات الفاتورة',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                strings.tr('ملاحظات الفاتورة', 'Invoice Notes'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
             ),
             if (_history != null && !_loading && !_failed && _canEdit())
               TextButton.icon(
                 onPressed: _edit,
                 icon: const Icon(AppIcons.edit, size: 18),
-                label: const Text('تصحيح الملاحظة'),
+                label: Text(strings.tr('تصحيح الملاحظة', 'Correct Note')),
               ),
           ],
         ),
@@ -171,19 +172,31 @@ class _InvoiceNotesSectionState extends State<InvoiceNotesSection> {
         else if (_failed)
           Row(
             children: [
-              const Expanded(child: Text('تعذر تحميل سجل الملاحظات')),
-              TextButton(onPressed: _load, child: const Text('إعادة المحاولة')),
+              Expanded(
+                child: Text(
+                  strings.tr(
+                    'تعذر تحميل سجل الملاحظات',
+                    'Could not load note history',
+                  ),
+                ),
+              ),
+              TextButton(onPressed: _load, child: Text(strings.retry)),
             ],
           )
         else ...[
           Text(
-            current == null || current.isEmpty ? 'لا توجد ملاحظات' : current,
+            current == null || current.isEmpty
+                ? strings.tr('لا توجد ملاحظات', 'No notes')
+                : current,
           ),
           if (_history != null && _history!.isNotEmpty)
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: Text(
-                'سجل التصحيحات (${_history!.length})',
+                strings.tr(
+                  'سجل التصحيحات (${_history!.length})',
+                  'Revision History (${_history!.length})',
+                ),
                 style: const TextStyle(fontSize: 13),
               ),
               children: _history!
@@ -192,12 +205,16 @@ class _InvoiceNotesSectionState extends State<InvoiceNotesSection> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(
                         revision.creditAmountMinor != null
-                            ? 'تخفيض سعر بند في الفاتورة'
-                            : revision.notesAfter ?? 'تم حذف الملاحظة',
+                            ? strings.tr(
+                                'تخفيض سعر بند في الفاتورة',
+                                'Invoice item price reduction',
+                              )
+                            : revision.notesAfter ??
+                                  strings.tr('تم حذف الملاحظة', 'Note deleted'),
                         style: const TextStyle(fontSize: 13),
                       ),
                       subtitle: Text(
-                        'السبب: ${revision.reason}\n${DateFormat('yyyy/MM/dd HH:mm').format(revision.createdAt)} • ${revision.actorId}',
+                        '${strings.tr('السبب', 'Reason')}: ${revision.reason}\n${strings.formatDateTime24(revision.createdAt)} • ${revision.actorId}',
                       ),
                       isThreeLine: true,
                     ),
@@ -232,7 +249,7 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
   InvoiceNoteCorrection? _pending;
   bool _saving = false;
   bool _showReload = false;
-  String? _error;
+  String Function(AppStrings)? _error;
 
   @override
   void dispose() {
@@ -244,13 +261,23 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
   Future<void> _submit() async {
     if (_saving) return;
     if (!widget.canSubmit()) {
-      setState(() => _error = 'الجلسة غير متاحة أو لا تملك صلاحية التصحيح');
+      setState(
+        () => _error = (s) => s.tr(
+          'الجلسة غير متاحة أو لا تملك صلاحية التصحيح',
+          'Session is unavailable or you lack permission to correct notes',
+        ),
+      );
       return;
     }
     final text = _notes.text.trim();
     final reason = _reason.text.trim();
     if (text == (widget.currentNotes?.trim() ?? '') || reason.isEmpty) {
-      setState(() => _error = 'يرجى تغيير الملاحظة وإدخال سبب التصحيح');
+      setState(
+        () => _error = (s) => s.tr(
+          'يرجى تغيير الملاحظة وإدخال سبب التصحيح',
+          'Please change the note and enter a correction reason',
+        ),
+      );
       return;
     }
     final notes = text.isEmpty ? null : text;
@@ -277,7 +304,10 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
         setState(() {
           _saving = false;
           _showReload = true;
-          _error = 'تعذر حفظ التصحيح. حدّث السجل وحاول مجدداً.';
+          _error = (s) => s.tr(
+            'تعذر حفظ التصحيح. حدّث السجل وحاول مجدداً.',
+            'Could not save the correction. Refresh the history and try again.',
+          );
         });
       }
     }
@@ -286,10 +316,11 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
+    final strings = context.l10n;
     return PopScope(
       canPop: !_saving,
       child: AlertDialog(
-      title: const Text('تصحيح الملاحظة'),
+      title: Text(strings.tr('تصحيح الملاحظة', 'Correct Note')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -299,9 +330,9 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
               maxLines: 3,
               maxLength: InvoiceNoteCorrection.maxNoteLength,
               enabled: !_saving,
-              decoration: const InputDecoration(
-                labelText: 'الملاحظة',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: strings.tr('الملاحظة', 'Note'),
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
@@ -310,29 +341,34 @@ class _InvoiceNoteDialogState extends State<_InvoiceNoteDialog> {
               maxLines: 2,
               maxLength: InvoiceNoteCorrection.maxReasonLength,
               enabled: !_saving,
-              decoration: const InputDecoration(
-                labelText: 'سبب التصحيح (مطلوب)',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: strings.tr(
+                  'سبب التصحيح (مطلوب)',
+                  'Correction Reason (Required)',
+                ),
+                border: const OutlineInputBorder(),
               ),
             ),
             if (_error != null)
-              Text(_error!, style: TextStyle(color: semantic.danger)),
+              Text(_error!(strings), style: TextStyle(color: semantic.danger)),
           ],
         ),
       ),
       actions: [
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
-          child: const Text('تراجع'),
+          child: Text(strings.cancel),
         ),
         if (_showReload && !_saving)
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('تحديث السجل'),
+            child: Text(strings.tr('تحديث السجل', 'Refresh History')),
           ),
         FilledButton(
           onPressed: _saving ? null : _submit,
-          child: Text(_saving ? 'جارٍ الحفظ...' : 'حفظ'),
+          child: Text(
+            _saving ? strings.tr('جارٍ الحفظ...', 'Saving...') : strings.save,
+          ),
         ),
       ],
     ),

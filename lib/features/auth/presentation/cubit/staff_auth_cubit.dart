@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../domain/models/pin_temporarily_blocked.dart';
 import '../../domain/models/user_profile.dart';
 import '../../domain/services/staff_auth_service.dart';
@@ -31,7 +32,14 @@ class StaffAuthCubit extends Cubit<StaffAuthState> {
   Future<bool> switchUser(String userId, String pin) async {
     if (state.isLoading) return false;
     if (userId.isEmpty || !RegExp(r'^\d{4}$').hasMatch(pin)) {
-      emit(state.copyWith(errorMessage: 'أدخل رمز PIN من أربعة أرقام'));
+      emit(
+        state.copyWith(
+          errorMessage: l10n(
+            'أدخل رمز PIN من أربعة أرقام',
+            'Enter a 4-digit PIN',
+          ),
+        ),
+      );
       return false;
     }
     emit(state.copyWith(isLoading: true));
@@ -45,16 +53,28 @@ class StaffAuthCubit extends Cubit<StaffAuthState> {
           activeUser: _authService.activeUser,
           isLocked: _authService.isLocked,
           isLoading: false,
-          errorMessage: success ? null : 'رمز PIN غير صحيح',
+          errorMessage: success
+              ? null
+              : l10n('رمز PIN غير صحيح', 'Incorrect PIN'),
         ),
       );
       return success;
     } on StaffHandoffBlocked {
-      return _showError('أغلق الوردية الحالية واعتمد فرق النقدية قبل تبديل الموظف');
+      return _showError(
+        l10n(
+          'أغلق الوردية الحالية واعتمد فرق النقدية قبل تبديل الموظف',
+          'Close the current shift and approve any cash variance before switching staff',
+        ),
+      );
     } on PinTemporarilyBlocked catch (error) {
       return _showError(pinCooldownMessage(error.retryAfter));
     } catch (_) {
-      return _showError('تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى');
+      return _showError(
+        l10n(
+          'تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى',
+          'Unable to sign in. Please try again',
+        ),
+      );
     }
   }
 
@@ -72,16 +92,28 @@ class StaffAuthCubit extends Cubit<StaffAuthState> {
         state.copyWith(
           isLocked: _authService.isLocked,
           isLoading: false,
-          errorMessage: success ? null : 'رمز PIN غير صحيح',
+          errorMessage: success
+              ? null
+              : l10n('رمز PIN غير صحيح', 'Incorrect PIN'),
         ),
       );
       return success;
     } on StaffHandoffBlocked {
-      return _showError('هذه الوردية تخص موظفًا آخر');
+      return _showError(
+        l10n(
+          'هذه الوردية تخص موظفًا آخر',
+          'This shift belongs to another staff member',
+        ),
+      );
     } on PinTemporarilyBlocked catch (error) {
       return _showError(pinCooldownMessage(error.retryAfter));
     } catch (_) {
-      return _showError('تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى');
+      return _showError(
+        l10n(
+          'تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى',
+          'Unable to sign in. Please try again',
+        ),
+      );
     }
   }
 

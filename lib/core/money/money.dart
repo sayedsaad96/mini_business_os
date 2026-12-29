@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../l10n/app_locale_state.dart';
 import 'currency.dart';
 
 /// Immutable representation of monetary value in minor units (e.g. piastres/cents).
@@ -125,8 +126,14 @@ class Money extends Equatable implements Comparable<Money> {
     return includeCurrency ? '$numStr ${currency.symbolArabic}' : numStr;
   }
 
-  /// Default formatted string for UI displays in Arabic currency.
-  String get formatted => formatArabic();
+  /// Formats amount according to [isEnglish] (`true` -> English, `false` -> Arabic).
+  String formatLocalized(bool isEnglish, {bool includeCurrency = true}) =>
+      isEnglish
+      ? formatEnglish(includeCurrency: includeCurrency)
+      : formatArabic(includeCurrency: includeCurrency);
+
+  /// Default formatted string following the active app locale.
+  String get formatted => formatLocalized(AppLocaleState.isEnglish);
 
   @override
   String toString() => formatEnglish();

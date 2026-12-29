@@ -43,6 +43,23 @@ class Currency extends Equatable {
     decimalDigits: 2,
   );
 
+  String get nameArabic {
+    switch (code) {
+      case 'EGP':
+        return 'جنيه مصري';
+      case 'USD':
+        return 'دولار أمريكي';
+      case 'SAR':
+        return 'ريال سعودي';
+      default:
+        return name;
+    }
+  }
+
+  String localizedName(bool isEnglish) => isEnglish ? name : nameArabic;
+
+  String localizedSymbol(bool isEnglish) => isEnglish ? symbol : symbolArabic;
+
   int get scaleFactor {
     int factor = 1;
     for (int i = 0; i < decimalDigits; i++) {

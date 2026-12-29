@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -48,7 +49,12 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
 
   Future<Branch> _requireBranch({String? merchantId, String? branchId}) async =>
       await _findBranch(merchantId: merchantId, branchId: branchId) ??
-      (throw StateError('يلزم اختيار فرع نشط لإدارة الأصناف'));
+      (throw StateError(
+        l10n(
+          'يلزم اختيار فرع نشط لإدارة الأصناف',
+          'An active branch must be selected to manage products',
+        ),
+      ));
 
   Expression<bool> _ownedProducts(Branch branch) =>
       _db.products.merchantId.equals(branch.merchantId) &
@@ -322,7 +328,7 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
         baseUnit: unitsById[product.baseUnitId] ?? Unit(
           id: product.baseUnitId,
           merchantId: branch.merchantId,
-          name: 'وحدة غير متاحة',
+          name: l10n('وحدة غير متاحة', 'Unavailable unit'),
           symbol: '',
         ),
         packagingUnits: packagingByProduct[product.id] ?? const [],
@@ -428,10 +434,20 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     if (branchId != null &&
         product.branchId != null &&
         product.branchId != branchId) {
-      throw StateError('الصنف يتبع فرعًا مختلفًا');
+      throw StateError(
+        l10n(
+          'الصنف يتبع فرعًا مختلفًا',
+          'Product belongs to a different branch',
+        ),
+      );
     }
     if (product.packagingUnits.any((unit) => unit.conversionFactor <= 0)) {
-      throw ArgumentError('معامل تحويل العبوة يجب أن يكون أكبر من صفر');
+      throw ArgumentError(
+        l10n(
+          'معامل تحويل العبوة يجب أن يكون أكبر من صفر',
+          'Packaging conversion factor must be greater than zero',
+        ),
+      );
     }
     return _db.transaction(() async {
       final branch = await _requireBranch(
@@ -446,7 +462,12 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
               (existing.branchId != ownerBranch ||
                   existing.merchantId != branch.merchantId)) ||
           (product.branchId != null && product.branchId != ownerBranch)) {
-        throw StateError('الصنف خارج كتالوج هذا الفرع أو يحتاج مراجعة');
+        throw StateError(
+          l10n(
+            'الصنف خارج كتالوج هذا الفرع أو يحتاج مراجعة',
+            'Product is outside this branch catalog or needs review',
+          ),
+        );
       }
       for (final unitId in {
         product.baseUnit.id,
@@ -469,7 +490,12 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
                   ))
                   .getSingleOrNull() ==
               null) {
-        throw StateError('التصنيف خارج كتالوج هذا الفرع');
+        throw StateError(
+          l10n(
+            'التصنيف خارج كتالوج هذا الفرع',
+            'Category is outside this branch catalog',
+          ),
+        );
       }
       if (existing != null &&
           (existing.baseUnitId != product.baseUnit.id ||
@@ -483,6 +509,19 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
           productName: existing.name,
         );
       }
+      if (existing != null &&
+          (existing.baseUnitId != product.baseUnit.id ||
+              existing.trackStock != product.trackStock) &&
+          await (_db.select(_db.commercialRecords)..where((r) =>
+              r.merchantId.equals(existing.merchantId) &
+              r.branchId.equals(ownerBranch) &
+              r.kind.equals('fabric_profiles') &
+              r.id.equals(pId))).getSingleOrNull() != null) {
+        throw StateError(l10n(
+          'لا يمكن تغيير وحدة أو تتبع مخزون صنف له لفات',
+          'Cannot change the base unit or stock tracking for fabric rolls',
+        ));
+      }
       if (existing != null && existing.baseUnitId != product.baseUnit.id) {
         final movement =
             await (_db.select(_db.stockMovements)
@@ -490,14 +529,29 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
                   ..limit(1))
                 .getSingleOrNull();
         if (movement != null) {
-          throw StateError('Cannot change the base unit after stock movement');
+          throw StateError(
+            l10n(
+              'لا يمكن تغيير الوحدة الأساسية بعد وجود حركة مخزون',
+              'Cannot change the base unit after stock movement',
+            ),
+          );
         }
       }
       if (initialStock != null && initialStock.isNegative) {
-        throw ArgumentError('Opening stock cannot be negative');
+        throw ArgumentError(
+          l10n(
+            'الرصيد الافتتاحي لا يمكن أن يكون سالباً',
+            'Opening stock cannot be negative',
+          ),
+        );
       }
       if (initialStock != null && !initialStock.isZero && !product.trackStock) {
-        throw StateError('Opening stock requires a tracked product and branch');
+        throw StateError(
+          l10n(
+            'الرصيد الافتتاحي يتطلب صنفاً خاضعاً لتتبع المخزون وفرعاً',
+            'Opening stock requires a tracked product and branch',
+          ),
+        );
       }
       await _db
           .into(_db.products)
@@ -560,7 +614,12 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
                   ..limit(1))
                 .getSingleOrNull();
         if (stock.level != null || prior != null) {
-          throw StateError('Opening stock already exists');
+          throw StateError(
+            l10n(
+              'الرصيد الافتتاحي مسجّل بالفعل',
+              'Opening stock already exists',
+            ),
+          );
         }
         final quantity = stock.normalize(initialStock);
         final opening = stock.valueChange(
@@ -599,7 +658,12 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
                 costPrice: cost.minorUnits,
                 inventoryValueDelta: Value(opening.valueDelta),
                 referenceType: const Value('initial_stock'),
-                notes: const Value('رصيد افتتاحي عند تعريف الصنف'),
+                notes: Value(
+                  l10n(
+                    'رصيد افتتاحي عند تعريف الصنف',
+                    'Opening stock on product creation',
+                  ),
+                ),
                 createdAt: Value(now),
               ),
             );
