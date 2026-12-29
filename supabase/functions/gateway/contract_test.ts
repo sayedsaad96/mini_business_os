@@ -26,6 +26,73 @@ function request(path: string, init?: RequestInit): Request {
   return new Request(`http://localhost/gateway${path}`, init);
 }
 
+Deno.test("commercial routes take authority from the device and operator sessions", async () => {
+  const post = (path:string, token:string, body:unknown) => handleRequest(request(path,{
+    method:"POST",headers:{Authorization:"Bearer "+token},body:JSON.stringify(body),
+  }));
+  const token = await issueDeviceToken(deviceClaims);
+  const admin = "contract-test-admin";
+  await withStubbedFetch((url, args) => {
+    if (url.endsWith("/rpc/device_profile")) {
+      assert.equal(args?.p_merchant,deviceClaims.merchant_id);
+      assert.equal(args?.p_device,deviceClaims.device_id);
+    } else if (url.endsWith("/rpc/request_renewal")) {
+      assert.deepEqual(args,{p_device:deviceClaims.device_id});
+    } else if (url.endsWith("/rpc/pay_invoice")) {
+      assert.equal(args?.p_amount,20000);
+      assert.equal(args?.p_merchant,"sample");
+      assert.equal(args?.p_invoice,"inv");
+    } else if (url.endsWith("/rpc/provision_merchant")) {
+      assert.equal(args?.p_key,"merchant-key");
+    } else throw Error("unexpected call "+url);
+    return jsonBody({id:"accepted"});
+  }, async () => {
+    assert.equal((await post("/commercial/profile",token,{merchant_id:"wrong"})).status,200);
+    assert.equal((await post("/commercial/renewal",token,{device_id:"wrong"})).status,200);
+    assert.equal((await post("/commercial/profile",await issueDeviceToken(ownerClaims),{})).status,403);
+    assert.equal((await post("/admin/merchants",admin,{idempotency_key:"merchant-key",start_trial:true})).status,200);
+    assert.equal((await post("/admin/merchants/sample/payments",admin,{
+      invoice_id:"inv",amount_minor:20000,idempotency_key:"p1",method:"cash",
+    })).status,200);
+  });
+});
+
+Deno.test("trial requires SMS verification and does not expose the provider session", async () => {
+  const phone = "+201000000001";
+  const send = (action:string,body:unknown,token="") => handleRequest(request("/trial/"+action,{
+    method:"POST",headers:{Authorization:token?"Bearer "+token:""},body:JSON.stringify(body),
+  }));
+  const enabled = Deno.env.get("MBOS_ENABLE_TRIAL"), key = Deno.env.get("SUPABASE_ANON_KEY");
+  try {
+    Deno.env.delete("MBOS_ENABLE_TRIAL");
+    assert.equal((await send("otp",{phone})).status,404);
+    Deno.env.set("MBOS_ENABLE_TRIAL","true");
+    Deno.env.set("SUPABASE_ANON_KEY","test");
+    await withStubbedFetch((url,body)=>{
+      if (url.endsWith("/rpc/otp_allow")) return jsonBody(true);
+      if (url.endsWith("/auth/v1/otp")) return jsonBody({});
+      if (url.endsWith("/auth/v1/verify")) return jsonBody({access_token:"provider",
+        user:{id:"uid",phone:body?.token==="123456"?phone:"wrong",phone_confirmed_at:"now"}});
+      if (url.endsWith("/rpc/phone_ticket")) return jsonBody({access_token:"ticket"});
+      if (url.endsWith("/rpc/enrol_trial")) {
+        assert.equal(body?.p_ticket,"ticket");
+        assert.notEqual(body?.p_days,900);
+        return jsonBody({code:"TEST"});
+      }
+      throw Error("unexpected provider call");
+    },async()=>{
+      assert.equal((await send("otp",{phone})).status,200);
+      assert.equal((await send("verify",{phone,otp:"999999"})).status,403);
+      assert.deepEqual(await (await send("verify",{phone,otp:"123456"})).json(),{access_token:"ticket"});
+      assert.equal((await send("enrol",{})).status,401);
+      assert.equal((await send("enrol",{days:900},"ticket")).status,200);
+    });
+  } finally {
+    if (enabled===undefined) Deno.env.delete("MBOS_ENABLE_TRIAL"); else Deno.env.set("MBOS_ENABLE_TRIAL",enabled);
+    if (key===undefined) Deno.env.delete("SUPABASE_ANON_KEY"); else Deno.env.set("SUPABASE_ANON_KEY",key);
+  }
+});
+
 function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
   const padded = value.replaceAll("-", "+").replaceAll("_", "/") +
     "=".repeat((4 - (value.length % 4)) % 4);
@@ -317,6 +384,94 @@ Deno.test("legacy events are refused without being treated as bundles", async ()
   assert.match(String(body.results[0].error), /posting bundles required/);
 });
 
+Deno.test("carried legacy events reach push_bundle and recovery intake as sealed bundles", async () => {
+  // Rows the application queued before everything travelled as a bundle are
+  // wrapped on the device: same event id, one declared action per entity
+  // type, and the original row under effects.record.
+  const token = await issueDeviceToken(deviceClaims);
+  const carried: Array<[string, string, string]> = [
+    ["66666666-6666-4666-8666-666666666661", "customer.save", "customer"],
+    ["66666666-6666-4666-8666-666666666662", "supplier.save", "supplier"],
+    ["66666666-6666-4666-8666-666666666663", "stock.movement.record", "stock_movement"],
+    ["66666666-6666-4666-8666-666666666664", "expense.legacy_record", "expense"],
+  ];
+  const envelopes = carried.map(([eventId, action, entityType], index) => ({
+    schema_version: 2,
+    event_id: eventId,
+    transaction_id: `${entityType}:insert:record-${index}`,
+    merchant_id: deviceClaims.merchant_id,
+    branch_id: deviceClaims.branch_id,
+    device_id: deviceClaims.device_id,
+    writer_epoch: deviceClaims.writer_epoch,
+    device_sequence: index + 1,
+    actor_id: "owner-1",
+    action,
+    request_hash: `request-${index}`,
+    effects: {
+      entity_type: entityType,
+      entity_id: `record-${index}`,
+      operation: "insert",
+      record: { id: `record-${index}`, branchId: deviceClaims.branch_id },
+    },
+    effective_at: "2026-12-20T00:00:00.000Z",
+    recorded_at: "2026-12-26T00:00:00.000Z",
+  }));
+  const events = envelopes.map((envelope) => ({
+    id: envelope.event_id,
+    entity_type: "posting_bundle",
+    payload: envelope,
+  }));
+  const pushed: Record<string, unknown>[] = [];
+  const intake: Record<string, unknown>[] = [];
+  const accept = (bundle: Record<string, unknown>) =>
+    jsonBody({
+      event_id: bundle.event_id,
+      ok: true,
+      duplicate: false,
+      payload_hash: "accepted-hash",
+    });
+
+  const live = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/push_bundle$/);
+    pushed.push(body!);
+    return accept(body!.p_bundle as Record<string, unknown>);
+  }, () => handleRequest(request("/sync/push", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ events }),
+  })));
+  assert.equal(live.status, 200);
+  const liveBody = await live.json();
+  assert.equal(liveBody.results.length, carried.length);
+  for (const result of liveBody.results) {
+    assert.equal(result.ok, true);
+    assert.equal(result.error_code, undefined);
+  }
+  // Each envelope is passed whole and in order, keeping its event identity.
+  assert.deepEqual(
+    pushed.map((call) => [
+      (call.p_bundle as { event_id: string }).event_id,
+      (call.p_bundle as { action: string }).action,
+      (call.p_bundle as { device_sequence: number }).device_sequence,
+    ]),
+    carried.map(([eventId, action], index) => [eventId, action, index + 1]),
+  );
+
+  const recovery = await withStubbedFetch((url, body) => {
+    assert.match(url, /\/rpc\/push_recovery_bundle$/);
+    intake.push(body!);
+    return accept(body!.p_bundle as Record<string, unknown>);
+  }, () => handleRequest(request("/sync/recovery", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ events }),
+  })));
+  assert.equal(recovery.status, 200);
+  const recoveryBody = await recovery.json();
+  for (const result of recoveryBody.results) assert.equal(result.ok, true);
+  assert.equal(intake.length, carried.length);
+});
+
 Deno.test("a bundle from another device scope is refused", async () => {
   const token = await issueDeviceToken(deviceClaims);
   const response = await handleRequest(request("/sync/push", {
@@ -351,6 +506,7 @@ Deno.test("the licence payload is signed with the gateway P-256 key", async () =
 
   const { token, claims } = await signLicence({
     ...deviceClaims,
+    value_features: ["lost_sales"],
     subscription_status: "active",
     valid_until: "2027-01-01T00:00:00Z",
     offline_grace_until: "2027-01-08T00:00:00Z",
@@ -360,6 +516,7 @@ Deno.test("the licence payload is signed with the gateway P-256 key", async () =
   const payload = decodeTokenSegment(token, 0);
   assert.equal(payload.writer_epoch, deviceClaims.writer_epoch);
   assert.equal(payload.role, "writer");
+  assert.deepEqual(payload.value_features, ["lost_sales"]);
   assert.equal(payload.key_id, "k1");
   assert.equal(claims.device_id, deviceClaims.device_id);
   assert.equal(claims.key_id, "k1");
@@ -1136,7 +1293,7 @@ Deno.test("owner decision inbox and pulse enforce writer vs owner vs admin bound
   assert.equal(consumeResp.status, 200);
 
   const pulseResp = await withStubbedFetch((url, body) => {
-    assert.match(url, /\/rpc\/get_pulse_summary$/);
+    assert.match(url, /\/rpc\/get_pulse_with_totals$/);
     assert.equal(body?.p_merchant, deviceClaims.merchant_id);
     return jsonBody({
       merchant_id: deviceClaims.merchant_id,
@@ -1240,4 +1397,25 @@ Deno.test("device sync messages, sanitized errors, feature flags, and telemetry 
     }),
   })));
   assert.equal(errResp.status, 200);
+});
+
+Deno.test("branch snapshots are bound to the current writer and scope", async () => {
+  const token = await issueDeviceToken(deviceClaims);
+  const owner = await issueDeviceToken(ownerClaims);
+  const send = (auth: string, branch = deviceClaims.branch_id) =>
+    handleRequest(request("/sync/branch-totals", {
+      method: "POST", headers: {Authorization: "Bearer " + auth},
+      body: JSON.stringify({...deviceClaims, branch_id: branch, sequence: 5,
+        business_date: "2026-12-26", totals: {sales: "300"}}),
+    }));
+  assert.equal((await send(owner)).status, 403);
+  assert.equal((await send(token, "another-branch")).status, 400);
+  const result = await withStubbedFetch((url,body) => {
+    assert.match(url, /publish_branch_totals$/);
+    assert.equal(body?.p_device,deviceClaims.device_id);
+    assert.equal(body?.p_epoch,deviceClaims.writer_epoch);
+    assert.equal(body?.p_sequence,5);
+    return new Response("true", {headers: {"Content-Type":"application/json"}});
+  },()=>send(token));
+  assert.equal(result.status,200);
 });

@@ -1,0 +1,18 @@
+begin;
+select plan(5);
+create temp table c_org as select admin.provision_merchant('op','phase_d','{"business_name":"Phase D","phone":"013","trial_days":30}') x;
+create temp view c_scope as select (x->>'merchant_id')::uuid m,(x->>'branch_id')::uuid b from c_org;
+create temp table c_code as select public.admin_issue_activation_code('op',m,b)->>'code' code from c_scope;
+select public.redeem_activation_code_v2(code,'counter','value-0016','windows') from c_code;
+create temp view c_grants as select public.get_device_licence(id)->'value_features' g from public.devices join c_scope on m=merchant_id and b=branch_id where role='writer';
+select ok((select not (g ?| array['vertical_tools','review_alerts']) from c_grants),'existing plans do not inherit new features');
+select admin.save_plan(null,'op','super_admin','{"plan_code":"phase_d","currency":"EGP","period_days":30,"amount_minor":10000,"max_branches":2,"max_devices":3,"features":["vertical_tools","review_alerts","owner_digest","purchase_planner"]}');
+select admin.transition_subscription(null,'op','super_admin',m,'change_plan',null,null,null,'phase_d') from c_scope;
+select is((select g from c_grants),'["owner_digest","review_alerts","vertical_tools"]'::jsonb,'no accidental planner activation');
+insert into admin.feature_flags(flag_key,scope_type,scope_value,enabled) select 'vertical_tools','branch',b::text,false from c_scope;
+select is((select g from c_grants),'["owner_digest","review_alerts"]'::jsonb,'disable one branch feature independently');
+insert into admin.feature_flags(flag_key,scope_type,scope_value,enabled) select 'review_alerts','branch',b::text,false from c_scope;
+select is((select g from c_grants),'["owner_digest"]'::jsonb,'previous features remain available');
+select ok(not has_function_privilege('authenticated','private.value_features(uuid,uuid)','EXECUTE'),'no direct access');
+select * from finish();
+rollback;

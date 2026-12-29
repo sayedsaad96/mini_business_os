@@ -61,23 +61,25 @@
 - إيقاف الاشتراك أو إعادة تفعيله، وتعديل بيانات التواصل.
 - كل إجراء حساس يُسجَّل في `public.admin_audit_logs`.
 
-التوثيق: جلسة Supabase Auth لمستخدم مشغّل (`app_metadata.role = 'operator'`
-أو مدرج في `ADMIN_EMAILS`)، والتطبيق يُحقق من الجلسة لدى خادم Auth.
-فعّل MFA (TOTP) لمستخدمي المشغّلين في لوحة Supabase وضع
-`ADMIN_REQUIRE_MFA=true` على البوابة لاشتراط جلسة `aal2`.
+تتحقق البوابة من جلسة Supabase Auth ثم تستخدم `admin.resolve_operator`
+للتأكد من وجود سجل نشط في `admin.operators` يحمل معرّف مستخدم Auth نفسه.
+فعّل MFA ‏(TOTP) للمشغّلين. تشترط البوابة جلسة `aal2` في الإنتاج.
 `ADMIN_BEARER_TOKEN` بديل محلي/تطويري فقط — لا تضبطه في الإنتاج.
 
-## أسرار البوابة
+## إعداد البوابة
+
+طبّق الترحيلات حتى 0014. تحقّق من مخططات Data API التي تحتاجها
+البوابة عبر `Content-Profile` وهي `public` و`sync` و`owner` و`admin`.
+اترك `private` خارجها. لا تمنح العملاء صلاحية مباشرة لمخططات الخدمة.
+ملف config.toml يصف البيئة المحلية ولا يؤكد إعداد المشروع المستضاف.
+
+يوفر Supabase متغيرات الاتصال المدمجة. خزّن أسرار التطبيق في ملف
+آمن خارج المستودع ومرّر مساره بدل وضع القيم في سجل الأوامر.
+يلزم `DEVICE_TOKEN_SECRET` ومفتاح توقيع `LICENCE_SIGNING_KEY_PKCS8_B64`
+أو `LICENCE_SIGNING_KEYRING` مع `LICENCE_SIGNING_KEY_ID`.
 
 ```bash
-supabase secrets set \
-  SUPABASE_URL=https://<project>.supabase.co \
-  SUPABASE_SERVICE_ROLE_KEY=... \
-  SUPABASE_ANON_KEY=... \
-  DEVICE_TOKEN_SECRET=... \
-  LICENCE_SIGNING_KEY_PKCS8_B64=... \
-  ADMIN_EMAILS=operator@example.com \
-  ADMIN_REQUIRE_MFA=true
+supabase secrets set --env-file /secure/path/gateway.env
 supabase functions deploy gateway
 ```
 
@@ -116,10 +118,10 @@ supabase db push        # ترحيل إلى البيئة المرحلية الم
 supabase functions deploy gateway
 ```
 
-لاختبار مسار الترقية من آخر مخطط منشور (0005) إلى الرأس الحالي:
+لاختبار مسار الترقية من الترحيل قبل الأخير إلى الأخير محليًا:
 
 ```bash
-supabase db reset --last 1   # ينشئ 0001–0005 فقط
-supabase migration up        # يطبّق 0006 على قاعدة قائمة
+supabase db reset --last 1
+supabase migration up
 supabase test db             # يعيد فحص العقد على المخطط المرقّى
 ```

@@ -1,0 +1,31 @@
+begin;
+select plan(14);
+create temp table fixture as select (x->>'merchant_id')::uuid m, (x->>'branch_id')::uuid b
+from (select public.admin_create_merchant('operator','Shop') x) q;
+update public.subscriptions set status='trial',current_period_end=now()+interval '14 days' where merchant_id=(select m from fixture);
+create temp table issued as select public.admin_issue_activation_code('operator',m,b)->>'code' code from fixture;
+select ok((select code is not null from issued),'trial code issued');
+create temp table activated as select public.redeem_activation_code_v2(code,'cashier','trial-one','windows','trial-one') result from issued;
+select is((select result->>'ok' from activated),'true','trial code accepted');
+create temp view state as select public.get_device_licence(id) licence,public.get_device_sync_status(id) sync
+from public.devices where fingerprint='trial-one';
+select is((select sync->>'subscription_status' from state),'active','trial sync active');
+select is((select licence->>'offline_grace_until' from state),(select licence->>'valid_until' from state),'trial has no implicit grace');
+update public.subscriptions set current_period_end=now()+interval '1 microsecond' where merchant_id=(select m from fixture);
+select is((select licence->>'subscription_status' from state),'active','instant before deadline');
+update public.subscriptions set current_period_end=now()-interval '1 microsecond' where merchant_id=(select m from fixture);
+select is((select licence->>'subscription_status' from state),'suspended','instant after deadline');
+update public.subscriptions set current_period_end=now() where merchant_id=(select m from fixture);
+select is((select licence->>'subscription_status' from state),'suspended','at expiry blocked');
+select is((select sync->>'subscription_status' from state),'suspended','at expiry sync blocked');
+select throws_ok($$select public.admin_issue_activation_code('op',m,b) from fixture$$,'merchant subscription is not active','expired issue blocked');
+select admin.transition_subscription(null,'operator','super_admin',m,'grace','approved',null,2) from fixture;
+select is((select (licence->>'offline_grace_until')::timestamptz from state),now()+interval '2 days','fixed grace deadline');
+select is((select sync->>'subscription_status' from state),'active','explicit grace honoured');
+select is((select sync->>'offline_grace_until' from state),(select licence->>'offline_grace_until' from state),'status agrees with licence');
+select admin.transition_subscription(null,'operator','super_admin',m,'suspend','pause') from fixture;
+select is((select licence->>'subscription_status' from state),'suspended','hold overrides grace');
+select admin.transition_subscription(null,'operator','super_admin',m,'reactivate',null,30) from fixture;
+select is((select current_period_end from public.subscriptions where merchant_id=(select m from fixture)),now(),'reactivation never extends the period');
+select * from finish();
+rollback;

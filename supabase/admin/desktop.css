@@ -1,0 +1,84 @@
+/* Desktop shell: loaded only by the packaged WebView. */
+:root {
+  --bg: #0b1218; --panel: #131e27; --panel2: #1a2933;
+  --line: #2a3b45; --text: #edf4f4; --muted: #a1b3b8;
+  --accent: #55d3c0; --accent2: #187c78; --bad: #a84449;
+}
+html { min-height: 100%; }
+body { min-height: 100vh; font-family: "Segoe UI", Tahoma, sans-serif; font-size: 14px; line-height: 1.55; }
+header { min-height: 76px; padding: 14px 28px; background: #101c23; border-bottom: 1px solid #263b43; }
+header h1 { font-size: 17px; letter-spacing: 0; }
+header h1::before { content: "MB"; display: inline-grid; place-items: center; width: 34px; height: 34px; margin-left: 12px; border-radius: 10px; color: #09201f; background: #55d3c0; font-size: 12px; vertical-align: middle; direction: ltr; }
+header .hint { margin: 3px 46px 0 0; color: #8ea6ab; }
+#sessionBanner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#opIdentity { direction: ltr; unicode-bidi: isolate; }
+main { max-width: 1600px; padding: 24px 28px 48px; }
+section { border-radius: 14px; padding: 22px; background: var(--panel); box-shadow: 0 12px 32px #0002; }
+h2 { font-size: 18px; margin-bottom: 16px; }
+h3 { color: #d7e9e8; font-size: 14px; margin-top: 20px; }
+label { color: #b6c8ca; font-size: 13px; margin: 10px 0 5px; }
+input, select, textarea { min-height: 40px; padding: 9px 12px; border-radius: 8px; font: inherit; outline: none; }
+input:focus, select:focus, textarea:focus { border-color: #55d3c0; box-shadow: 0 0 0 3px #55d3c029; }
+button { min-height: 38px; padding: 8px 15px; font-family: inherit; font-size: 13px; background: #176e6c; }
+button:hover:not(:disabled) { filter: brightness(1.15); }
+button:focus-visible { outline: 3px solid #a1f6e9; outline-offset: 2px; }
+button.gold { background: #55d3c0; color: #092321; }
+button.danger { background: #893b42; }
+button.ghost { background: #1a2a32; }
+.row { gap: 12px; }
+.grid { gap: 18px; }
+.kpi-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.kpi { min-height: 108px; padding: 17px; border-radius: 11px; }
+.kpi .value { color: #e8fbf7; font-size: 25px; }
+table { display: block; overflow-x: auto; white-space: nowrap; }
+th, td { padding: 11px 10px; }
+.msg { padding: 12px 15px; border: 1px solid currentColor; }
+#authSection { max-width: 470px; margin: 9vh auto 0; padding: 30px; }
+#authSection h2 { font-size: 21px; }
+#authSection > div.row { display: none; }
+#loginForm { display: grid; gap: 10px; margin-top: 16px !important; }
+#loginForm > div { min-width: 0; }
+#loginForm button { width: 100%; margin-top: 8px; }
+#mfaBox { margin-top: 22px !important; padding-top: 16px !important; }
+#mfaQr { display: block; max-height: 220px; margin: 14px auto; border-radius: 8px; }
+#mfaQr[hidden] { display: none; }
+#authSection > p.muted { margin: 20px 0 0; line-height: 1.7; }
+body.desktop-workspace #authSection { display: none; }
+#workspace:not(.hidden) { display: grid; grid-template-columns: 225px minmax(0, 1fr); gap: 20px; align-items: start; }
+#navTabs { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 5px; padding: 10px; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: #101c23; }
+#navTabs::before { content: "مساحة العمل"; color: #829da1; font-size: 12px; padding: 8px 10px 10px; }
+#navTabs button { width: 100%; text-align: right; background: transparent; color: #b7c8cb; font-weight: 600; }
+#navTabs button.active { color: #b8fff2; background: #1b4544; }
+#workspace > section { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+#detail .grid > div { padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #16242d; }
+#detail .grid h3 { margin-top: 0; }
+@media (max-width: 1000px) {
+  header { padding-inline: 20px; }
+  main { padding-inline: 20px; }
+  #workspace:not(.hidden) { grid-template-columns: 190px minmax(0, 1fr); gap: 14px; }
+  #navTabs button { font-size: 12px; }
+}
+@media (max-width: 700px) {
+  #workspace:not(.hidden) { display: block; }
+  #navTabs { position: static; flex-direction: row; flex-wrap: wrap; margin-bottom: 14px; }
+  #navTabs::before { width: 100%; }
+  #navTabs button { width: auto; }
+  #authSection { margin-top: 30px; }
+}
+
+#newMerchant { margin: 0 0 16px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
+#newMerchant summary { color: var(--accent); font-weight: 600; cursor: pointer; }
+#mfaBox > .ghost { margin-top: 16px; }
+#authSection:has(#mfaBox:not(.hidden)) { margin-top: 0; }
+#detail { scroll-margin-top: 20px; }
+#err, #ok { position: sticky; top: 8px; z-index: 2; background: #14242d; }
+@media (max-height: 620px) {
+  header { min-height: 52px; padding-block: 8px; }
+  header .hint { display: none; }
+  main { padding-block: 12px; }
+  #authSection { margin-top: 0; padding: 18px; }
+  #authSection h2, #loginForm, #authSection > p.muted { margin-block: 0 !important; }
+  #loginForm { gap: 4px; margin-bottom: 8px !important; }
+}
+
+input[type="checkbox"] { width: auto; min-height: 0; margin-inline: 0 8px; accent-color: #55d3c0; vertical-align: middle; }

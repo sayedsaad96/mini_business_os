@@ -36,9 +36,8 @@
 //     verify licences offline. Builds carry the public keyring through
 //     MBOS_LICENCE_PUBLIC_KEYRING / MBOS_LICENCE_PUBLIC_KEY_ID (or the legacy
 //     single MBOS_LICENCE_PUBLIC_KEY).
-//   ADMIN_EMAILS                 comma list allowed to use /admin (optional
-//                                when operators carry app_metadata.role)
-//   ADMIN_REQUIRE_MFA=true       require an aal2 Supabase session for /admin
+//   Production /admin requires an active admin.operators row linked to
+//   the Supabase Auth user and an aal2 session.
 //   ADMIN_BEARER_TOKEN           local-dev shared secret fallback; leave
 //                                unset in production so only Supabase Auth
 //                                operator sessions (with MFA) are accepted.
@@ -310,6 +309,8 @@ export async function signLicence(payloadFromDb: Json): Promise<{ token: string;
     writer_id: writerId,
     writer_epoch: writerEpoch,
     subscription_status: payloadFromDb.subscription_status,
+    raw_subscription_status: payloadFromDb.raw_subscription_status,
+    value_features: Array.isArray(payloadFromDb.value_features) ? payloadFromDb.value_features : [],
     valid_until: payloadFromDb.valid_until,
     offline_grace_until: payloadFromDb.offline_grace_until,
     issued_at: payloadFromDb.issued_at,
@@ -503,6 +504,7 @@ async function handleHealth(req: Request): Promise<Response> {
       "restore_reconcile_v1",
       "owner_decisions_v1",
       "owner_pulse_v1",
+      "owner_branch_totals_v1",
       "admin_control_v2",
       "operator_messages_v1",
       "error_reporting_v1",
@@ -800,10 +802,29 @@ async function handleOwnerResolveDecision(req: Request, requestId: string): Prom
   return jsonResponse({ ok: true, data });
 }
 
+async function handleBranchTotals(req: Request): Promise<Response> {
+  const claims = await requireDevice(req);
+  if (claims.role !== "writer") return errorResponse(403, "writer required");
+  const input = await req.json() as Json;
+  if (!Number.isSafeInteger(input.sequence) || Number(input.sequence) < 0 ||
+      input.writer_epoch !== claims.writer_epoch || input.branch_id !== claims.branch_id ||
+      input.device_id !== claims.device_id || input.merchant_id !== claims.merchant_id ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(String(input.business_date)) ||
+      !input.totals || typeof input.totals !== "object") {
+    return errorResponse(400, "invalid branch snapshot");
+  }
+  const ok = await rpc("publish_branch_totals", {
+    p_merchant: claims.merchant_id, p_branch: claims.branch_id, p_device: claims.device_id,
+    p_epoch: claims.writer_epoch, p_sequence: input.sequence,
+    p_date: input.business_date, p_totals: input.totals,
+  }, "owner");
+  return jsonResponse({ok});
+}
+
 async function handleOwnerPulse(req: Request, url: URL): Promise<Response> {
   const claims = await requireOwnerDevice(req);
   const branchId = url.searchParams.get("branch_id");
-  const data = await rpc("get_pulse_summary", {
+  const data = await rpc("get_pulse_with_totals", {
     p_merchant: claims.merchant_id,
     p_owner_device: claims.device_id,
     p_branch: branchId || null,
@@ -1096,10 +1117,66 @@ async function handleDeviceTelemetry(req: Request): Promise<Response> {
   return jsonResponse({ ok: true, data });
 }
 
+// Supabase Auth verifies the SMS. Only the short-lived, single-use provisioning
+// ticket is returned to Flutter. Never forward a provider session to a till.
+async function handleTrial(req: Request, path: string): Promise<Response> {
+  if (Deno.env.get("MBOS_ENABLE_TRIAL") !== "true") return errorResponse(404, "not found");
+  const body = await req.json() as Json;
+  if (path === "/trial/enrol") {
+    const ticket = bearerToken(req);
+    if (!ticket) return errorResponse(401,"verification required");
+    const result = await rpc("enrol_trial", {
+      p_ticket:ticket, p_name:String(body.business_name ?? "").trim(),
+      p_branch:String(body.branch_name ?? "").trim(), p_recovery:body.recovery === true,
+      p_days:Deno.env.get("MBOS_TRIAL_DAYS") === "30" ? 30 : 14,
+    },"admin");
+    return jsonResponse(result as Json);
+  }
+  const phone = String(body.phone ?? "").trim();
+  const verify = path === "/trial/verify";
+  if (!/^\+[1-9]\d{7,14}$/.test(phone) || (verify && !/^\d{6}$/.test(String(body.otp)))) {
+    return errorResponse(400,"invalid phone or code");
+  }
+  if (await rpc("otp_allow",{p_phone:phone,p_action:verify?"verify":"send"},"admin") !== true) {
+    return errorResponse(429,"try later");
+  }
+  const provider = await fetch(env("SUPABASE_URL").replace(/\/$/,"")+"/auth/v1/"+(verify?"verify":"otp"),{
+    method:"POST",headers:{apikey:env("SUPABASE_ANON_KEY"),"Content-Type":"application/json"},
+    body:JSON.stringify(verify ? {phone,type:"sms",token:body.otp}
+      : {phone,channel:"sms",create_user:body.recovery !== true}),
+  });
+  if (!provider.ok) {
+    await provider.body?.cancel();
+    return errorResponse(provider.status===429?429:400,"phone verification unavailable");
+  }
+  if (!verify) {
+    await provider.body?.cancel();
+    return jsonResponse({ok:true});
+  }
+  const {user} = await provider.json();
+  if (!user?.id || !user.phone_confirmed_at || String(user.phone).replace(/^\+/,"")!==phone.slice(1)) {
+    return errorResponse(403,"phone not verified");
+  }
+  return jsonResponse(await rpc("phone_ticket",{p_user:user.id,p_phone:phone},"admin") as Json);
+}
+
 async function handleAdmin(req: Request, segments: string[]): Promise<Response> {
   const ctx = await requireOperatorContext(req);
   const actor = ctx.email || ctx.userId;
   const body = req.method === "GET" ? {} : await req.json().catch(() => ({})) as Json;
+  const operator = {p_user: ctx.userId, p_actor: actor, p_role: ctx.role};
+  if (segments.length === 2 && segments[1] === "commercial" && req.method === "GET") {
+    requirePermission(ctx, "merchants:read");
+    const data = await rpc("commercial_overview", {}, "admin") as Json;
+    if (!ROLE_PERMISSIONS[ctx.role].includes("billing:read")) {
+      return jsonResponse({ok:true, data:{history:data.history, profile_requests:data.profile_requests}});
+    }
+    return jsonResponse({ok:true,data});
+  }
+  if (segments.length === 2 && segments[1] === "plans" && req.method === "POST") {
+    requirePermission(ctx, "billing:write");
+    return jsonResponse({ok:true,data:await rpc("save_plan",{...operator,p_plan:body},"admin")});
+  }
 
   if (segments[1] === "me" && req.method === "GET" && segments.length === 2) {
     return jsonResponse({
@@ -1124,10 +1201,20 @@ async function handleAdmin(req: Request, segments: string[]): Promise<Response> 
   if (segments[1] === "merchants" && req.method === "GET" && segments.length === 2) {
     requirePermission(ctx, "merchants:read");
     const search = new URL(req.url).searchParams.get("search") ?? "";
-    return jsonResponse({ ok: true, data: await rpc("admin_list_merchants", { p_search: search }) });
+    const data = await rpc("admin_list_merchants", { p_search: search }) as Json[];
+    if (!ROLE_PERMISSIONS[ctx.role].includes("billing:read")) {
+      for (const row of data) delete row.payment_status;
+    }
+    return jsonResponse({ ok: true, data });
   }
   if (segments[1] === "merchants" && req.method === "POST" && segments.length === 2) {
     requirePermission(ctx, "merchants:write");
+    if (body.idempotency_key || body.start_trial) {
+      const {idempotency_key, ...payload} = body;
+      return jsonResponse({ok:true, data:await rpc("provision_merchant", {
+        p_actor:actor, p_key:idempotency_key ?? null,p_payload:payload,
+      },"admin")});
+    }
     return jsonResponse({
       ok: true,
       data: await rpc("admin_create_merchant", {
@@ -1313,9 +1400,18 @@ async function handleAdmin(req: Request, segments: string[]): Promise<Response> 
   }
   if (segments[1] === "merchants" && segments.length >= 3) {
     const merchantId = segments[2];
+    if (req.method==="POST" && segments.length===4 && segments[3]==="profile-review") {
+      requirePermission(ctx,"merchants:write");
+      if (typeof body.approve!=="boolean") return errorResponse(400,"review decision required");
+      return jsonResponse({ok:true,data:await rpc("review_profile",{
+        ...operator,p_merchant:merchantId,p_device:body.device_id,p_key:body.request_id,p_approve:body.approve,
+      },"admin")});
+    }
     if (req.method === "GET" && segments.length === 3) {
       requirePermission(ctx, "merchants:read");
-      return jsonResponse({ ok: true, data: await rpc("admin_get_merchant", { p_merchant: merchantId }) });
+      const data = await rpc("admin_get_merchant", { p_merchant: merchantId }) as Json;
+      if (!ROLE_PERMISSIONS[ctx.role].includes("billing:read")) delete data.payments;
+      return jsonResponse({ ok: true, data });
     }
     if ((req.method === "PUT" || req.method === "PATCH") && segments.length === 3) {
       requirePermission(ctx, "merchants:write");
@@ -1332,7 +1428,7 @@ async function handleAdmin(req: Request, segments: string[]): Promise<Response> 
           p_owner_name: body.owner_name ?? null,
           p_email: body.email ?? null,
           p_address: body.address ?? null,
-          p_plan_code: body.plan_code ?? null,
+          p_plan_code: null, // plan changes require the billing transition
           p_status: body.status ?? null,
           p_reason: body.reason ?? null,
           p_request_id: ctx.requestId,
@@ -1415,8 +1511,24 @@ async function handleAdmin(req: Request, segments: string[]): Promise<Response> 
         }),
       });
     }
-    if (req.method === "POST" && segments[3] === "payments") {
+    if (req.method === "POST" && segments.length === 4 && segments[3] === "invoices") {
       requirePermission(ctx, "billing:write");
+      return jsonResponse({ok:true,data:await rpc("open_invoice",{
+        ...operator,p_merchant:merchantId,p_plan:body.plan_code,p_due:body.due_at,p_key:body.idempotency_key,
+      },"admin")});
+    }
+    if (req.method === "POST" && segments[3] === "payments" && segments.length === 4) {
+      requirePermission(ctx, "billing:write");
+      if (!Number.isSafeInteger(body.amount_minor) || Number(body.amount_minor) <= 0 ||
+          typeof body.idempotency_key !== "string" || !body.idempotency_key.trim()) {
+        return errorResponse(400, "positive amount and payment key required");
+      }
+      if (body.invoice_id) {
+        return jsonResponse({ok:true,data:await rpc("pay_invoice",{
+          ...operator,p_merchant:merchantId,p_invoice:body.invoice_id,p_amount:body.amount_minor,
+          p_method:body.method,p_key:body.idempotency_key,p_notes:body.notes ?? null,
+        },"admin")});
+      }
       return jsonResponse({
         ok: true,
         data: await rpc("record_payment_idempotent", {
@@ -1447,21 +1559,19 @@ async function handleAdmin(req: Request, segments: string[]): Promise<Response> 
           p_reason: body.reason ?? null,
           p_period_days: body.period_days ?? null,
           p_grace_days: body.grace_days ?? null,
-          p_plan_code: body.plan_code ?? null,
+          p_plan_code: body.action === "change_plan" ? body.plan_code : null,
           p_request_id: ctx.requestId,
         }, "admin"),
       });
     }
     if (req.method === "POST" && segments[3] === "subscription-status") {
       requirePermission(ctx, "billing:write");
-      return jsonResponse({
-        ok: true,
-        data: await rpc("admin_set_subscription_status", {
-          p_actor: actor,
-          p_merchant: merchantId,
-          p_status: body.status,
-        }),
-      });
+      const action = new Map([["active","reactivate"],["suspended","suspend"],["cancelled","cancel"]]).get(String(body.status));
+      if (!action) return errorResponse(400,"unsupported subscription status");
+      return jsonResponse({ok:true,data:await rpc("transition_subscription", {
+        p_actor_user_id:ctx.userId,p_actor_email:ctx.email,p_actor_role:ctx.role,
+        p_merchant_id:merchantId,p_action:action,p_reason:body.reason??null,p_request_id:ctx.requestId,
+      },"admin")});
     }
     if (
       req.method === "POST" &&
@@ -1590,6 +1700,22 @@ export async function handleRequest(req: Request): Promise<Response> {
     const segments = path.split("/").filter(Boolean);
 
     if (segments[0] === "admin") return await handleAdmin(req, segments);
+    if (req.method==="POST" && ["/trial/otp","/trial/verify","/trial/enrol"].includes(path)) {
+      return await handleTrial(req,path);
+    }
+    if (req.method==="POST" && path==="/commercial/profile") {
+      const device = await requireDevice(req);
+      if (device.role!=="writer") return errorResponse(403,"writer required");
+      const change = await req.json() as Json;
+      return jsonResponse(await rpc("device_profile",{
+        p_device:device.device_id,p_merchant:device.merchant_id,p_branch:device.branch_id,
+        p_epoch:device.writer_epoch,p_change:change,
+      },"admin") as Json);
+    }
+    if (req.method === "POST" && path === "/commercial/renewal") {
+      const device = await requireDevice(req, 30 * 24 * 60 * 60);
+      return jsonResponse(await rpc("request_renewal",{p_device:device.device_id},"admin") as Json);
+    }
     if (req.method === "POST" && path === "/activation/redeem") return await handleRedeem(req);
     if (req.method === "GET" && path === "/sync/health") return await handleHealth(req);
     if (req.method === "POST" && path === "/sync/push") return await handlePush(req);
@@ -1612,6 +1738,7 @@ export async function handleRequest(req: Request): Promise<Response> {
     if (req.method === "POST" && segments[0] === "owner" && segments[1] === "decisions" && segments.length === 4 && segments[3] === "resolve") {
       return await handleOwnerResolveDecision(req, segments[2]);
     }
+    if (req.method === "POST" && path === "/sync/branch-totals") return await handleBranchTotals(req);
     if (req.method === "GET" && path === "/owner/pulse") return await handleOwnerPulse(req, url);
     if (req.method === "GET" && path === "/sync/licence") return await handleLicence(req);
     return errorResponse(404, "route not found");

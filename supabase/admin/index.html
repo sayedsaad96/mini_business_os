@@ -18,6 +18,8 @@
   header h1 { font-size: 19px; margin: 0; }
   header .hint { color: var(--muted); font-size: 12px; }
   main { padding: 16px 20px 40px; max-width: 1280px; margin: 0 auto; }
+  dialog { width: min(440px, 90vw); color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+  dialog::backdrop { background: #05121ac7; }
   section { background: var(--panel); border: 1px solid var(--line);
     border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
   h2 { font-size: 16px; margin: 0 0 10px; }
@@ -31,20 +33,34 @@
   button.danger { background: var(--bad); }
   button.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
   button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+  summary:focus-visible, a:focus-visible, tr[data-id]:focus-visible, .table-wrap:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
   .row > div { flex: 1 1 160px; }
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
   .tabs button.active { background: var(--accent); color: #201601; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; }
   .kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
   .kpi .label { color: var(--muted); font-size: 12px; }
   .kpi .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .table-wrap { overflow-x: auto; max-width: 100%; }
+  .table-scroll { max-height: 460px; overflow: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
   th { color: var(--muted); font-weight: 600; }
+  .audit-table thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
   tr[data-id] { cursor: pointer; }
   tr[data-id]:hover td { background: var(--panel2); }
+  tr[data-id].selected td { background: var(--panel2); outline: 1px solid var(--accent); }
+  @media (max-width: 480px) {
+    header { padding: 12px; }
+    main { padding: 12px 12px 32px; }
+    section { padding: 12px; }
+  }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
   .badge.active, .badge.trial, .badge.aal2, .badge.resolved { background: rgba(63,174,106,.18); color: #7fd6a4; }
   .badge.grace, .badge.aal1, .badge.in_progress, .badge.acknowledged { background: rgba(217,144,0,.18); color: #f6ca67; }
@@ -85,7 +101,7 @@
         <input id="supabaseUrl" dir="ltr" placeholder="https://<project>.supabase.co" />
       </div>
       <div>
-        <label>Supabase Anon Key</label>
+        <label>مفتاح Supabase العام</label>
         <input id="supabaseAnonKey" dir="ltr" placeholder="anon public key" autocomplete="off" />
       </div>
       <div>
@@ -106,20 +122,17 @@
     </form>
 
     <div id="mfaBox" class="hidden" style="margin-top:12px; border-top:1px solid var(--line); padding-top:12px">
-      <h3>التحقق الثنائي (MFA / TOTP — مطلوب للوصول إلى AAL2)</h3>
-      <div class="row">
+      <h3>التحقق بخطوتين</h3>
+      <p id="mfaEnrollInfo" role="status"></p>
+      <button type="button" id="enrollMfaBtn" class="gold">ربط تطبيق المصادقة</button>
+      <img id="mfaQr" hidden alt="امسح الرمز بتطبيق المصادقة" style="max-width:100%" />
+      <div id="mfaVerify" class="row hidden">
         <div>
-          <label>معرّف العامل (Factor ID)</label>
-          <input id="mfaFactorId" dir="ltr" placeholder="factor uuid" />
+          <label for="mfaCode">رمز تطبيق المصادقة من 6 أرقام</label>
+          <input id="mfaCode" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
         </div>
-        <div>
-          <label>رمز التحقق المكون من 6 أرقام</label>
-          <input id="mfaCode" dir="ltr" placeholder="123456" maxlength="6" />
-        </div>
-        <button type="button" id="enrollMfaBtn" class="ghost">إضافة عامل TOTP</button>
-        <button type="button" id="verifyMfaBtn" class="gold">تأكيد MFA</button>
+        <button type="button" id="verifyMfaBtn" class="gold" disabled>تأكيد الرمز</button>
       </div>
-      <div id="mfaEnrollInfo" class="muted" style="margin-top:8px"></div>
     </div>
     <p class="muted">لا يُقبل سر مشترك في الإنتاج. تُحفظ جلسة المشغّل داخل sessionStorage للنافذة الحالية فقط.</p>
   </section>
@@ -128,6 +141,7 @@
   <div id="workspace" class="hidden">
     <nav class="tabs" id="navTabs">
       <button type="button" data-tab="kpis" class="active">مؤشرات الأسطول</button>
+      <button type="button" id="commercialTab" data-tab="commercial">الخطط والتحصيل</button>
       <button type="button" data-tab="merchants">التجار والفروع والاشتراكات</button>
       <button type="button" data-tab="messages">رسائل المشغّل</button>
       <button type="button" data-tab="errors">الأخطاء والدعم والتفويضات</button>
@@ -138,7 +152,10 @@
     <!-- Tab 1: KPIs -->
     <section id="tab-kpis">
       <div class="row" style="margin-bottom:10px">
-        <h2 style="margin:0;flex:1">مؤشرات الأسطول والصحة التشغيلية</h2>
+        <div style="flex:1">
+          <h2 style="margin:0">مؤشرات الأسطول والصحة التشغيلية</h2>
+          <span id="kpiTimestamp" class="muted" aria-live="polite"></span>
+        </div>
         <select id="kpiWindow" style="width:140px">
           <option value="7">آخر 7 أيام</option>
           <option value="30">آخر 30 يوماً</option>
@@ -148,9 +165,47 @@
       <div id="kpiCards" class="kpi-grid"></div>
     </section>
 
+    <section id="tab-commercial" class="hidden">
+      <div class="row"><h2 style="flex:1">الخطط والتحصيل</h2><button type="button" id="loadCommercialBtn">تحديث</button></div>
+      <div id="commercialSummary" class="kpi-grid"></div><h3>الخطط</h3><div id="plansList"></div>
+      <details><summary>إضافة أو تعديل خطة</summary><form id="planForm" class="grid">
+      <label>رمز الخطة<input id="planCode" required /></label><label>السعر بوحدة العملة الصغرى<input id="planAmount" type="number" min="1" required /></label>
+      <label>العملة<input id="planCurrency" value="EGP" required /></label><label>المدة بالأيام<input id="planDays" type="number" min="1" value="30" required /></label>
+      <label>حد الفروع<input id="planBranches" type="number" min="1" required /></label><label>حد الأجهزة<input id="planDevices" type="number" min="1" required /></label>
+      <label>الميزات (مفصولة بفاصلة) · أضف owner_pairing للسماح بربط جهاز مالك جديد<input id="planFeatures" placeholder="owner_pairing, lost_sales, replacement_cost, purchase_planner" /></label>
+      <p>المبيعات الضائعة <code>lost_sales</code> وأسعار التعويض <code>replacement_cost</code>. سلة الشراء <code>purchase_planner</code> تحتاج تفعيل الميزتين معًا. يسري التعديل بعد تحديث الترخيص.</p>
+      <p>شاشة الفرص <code>opportunities</code> والملخص اليومي <code>owner_digest</code> وتحليل الركود <code>slow_stock</code>. أضف مفاتيح مصادر البيانات المطلوبة للباقة حتى تظهر بطاقاتها.</p>
+      <p>متابعة التحصيل ووعود السداد <code>collections</code> ومراجعة العمليات غير المعتادة <code>review_alerts</code> ولفات القماش <code>vertical_tools</code>. تخضع كل أداة لصلاحيات الموظف داخل الفرع.</p>
+      <button type="submit" data-perm="billing:write">حفظ الخطة</button></form></details>
+      <h3>طلبات التجديد</h3><div id="commercialRequests" class="muted"></div>
+    </section>
     <!-- Tab 2: Merchants, Branches, Subscriptions, Payments, Devices, Codes -->
     <section id="tab-merchants" class="hidden">
       <h2>التجار والعملاء</h2>
+      <details id="newMerchant">
+        <summary>إضافة تاجر جديد</summary>
+        <form id="createMerchantForm">
+          <div class="grid">
+            <label>اسم النشاط<input id="newName" required maxlength="150" /></label>
+            <label>نوع النشاط<select id="newPreset">
+              <option value="general_trade">تجارة عامة</option>
+              <option value="supermarket">سوبرماركت وبقالة</option>
+              <option value="clothing">ملابس وأحذية</option>
+              <option value="garment_supplies">مستلزمات ملابس وخياطة</option>
+            </select></label>
+            <label>اسم المسؤول<input id="newContact" maxlength="120" /></label>
+            <label>هاتف التواصل<input id="newPhone" type="tel" dir="ltr" maxlength="32" required /></label>
+            <label>اسم الفرع الأول<input id="newBranch" value="الفرع الرئيسي" required maxlength="120" /></label>
+            <label>المدة الأولية بالأيام<input id="newDays" type="number" min="1" max="3660" value="14" required /></label>
+            <label>مهلة إضافية دون اتصال بالأيام<input id="newGrace" type="number" min="0" max="30" value="0" required /></label>
+          </div>
+          <label><input id="newStartTrial" type="checkbox" checked /> بدء التجربة عند أول تفعيل</label>
+          <p id="trialPreview" class="muted"></p><p id="phoneAdvisory" class="muted" role="status">التحقق من الهاتف استرشادي ولا يمنع إنشاء تاجر آخر.</p>
+          <button type="button" id="checkPhoneBtn">التحقق من الهاتف</button><button type="button" id="resetCreateAttempt" class="ghost">بدء محاولة إنشاء جديدة</button>
+          <p class="muted">عند فقد الاتصال أعد المحاولة بنفس البيانات. بدء محاولة جديدة قد ينشئ تاجرًا إضافيًا.</p>
+          <button id="createMerchantBtn" class="gold" data-perm="merchants:write" type="submit">إنشاء التاجر والفرع</button>
+        </form>
+      </details>
       <div class="row">
         <div style="flex:3">
           <label>بحث بالاسم أو الهاتف أو الكود الدائم</label>
@@ -158,13 +213,15 @@
         </div>
         <button type="button" id="searchBtn">بحث</button>
       </div>
-      <table style="margin-top:10px">
+      <div class="table-wrap" tabindex="0" style="margin-top:10px">
+      <table>
         <thead><tr>
           <th>الكود</th><th>النشاط</th><th>التواصل</th><th>الاشتراك</th>
-          <th>ينتهي في</th><th>الأجهزة</th><th>آخر مزامنة</th>
+          <th>آخر فاتورة</th><th>ينتهي في</th><th>الأجهزة</th><th>آخر مزامنة</th>
         </tr></thead>
-        <tbody id="merchantsBody"><tr><td colspan="7" class="muted">لا توجد نتائج.</td></tr></tbody>
+        <tbody id="merchantsBody"><tr><td colspan="8" class="muted">لا توجد نتائج.</td></tr></tbody>
       </table>
+      </div>
 
       <div id="detail" class="hidden" style="margin-top:16px; border-top:1px solid var(--line); padding-top:14px">
         <h2 id="detailTitle">تفاصيل التاجر</h2>
@@ -173,10 +230,12 @@
           <div>
             <h3>تحديث بيانات التاجر / الأرشفة</h3>
             <label>اسم النشاط</label><input id="d_name" />
+            <label>اسم المسؤول</label><input id="d_contact" />
+            <label>هاتف التواصل</label><input id="d_phone" type="tel" dir="ltr" />
             <label>اسم المالك</label><input id="d_owner" />
             <label>البريد الإلكتروني</label><input id="d_email" dir="ltr" />
             <label>العنوان</label><input id="d_address" />
-            <label>الخطة</label><input id="d_plan" placeholder="starter / pro" />
+            <label>الخطة الحالية (تتغير من إجراءات الاشتراك)</label><input id="d_plan" readonly />
             <label>الحالة</label>
             <select id="d_status">
               <option value="active">active</option>
@@ -191,26 +250,31 @@
             <h3>دورة حياة الاشتراك</h3>
             <label>الإجراء</label>
             <select id="d_subAction">
-              <option value="trial">trial</option>
-              <option value="extend">extend</option>
-              <option value="activate">activate</option>
-              <option value="change_plan">change_plan</option>
-              <option value="grace">grace</option>
-              <option value="restrict">restrict</option>
-              <option value="suspend">suspend</option>
-              <option value="reactivate">reactivate</option>
-              <option value="cancel">cancel</option>
+              <option value="">اختر إجراء</option>
+              <option value="trial">بدء تجربة</option>
+              <option value="extend">تمديد المدة</option>
+              <option value="activate">تفعيل وإضافة مدة</option>
+              <option value="change_plan">تغيير الخطة</option>
+              <option value="grace">منح مهلة</option>
+              <option value="restrict">تقييد</option>
+              <option value="suspend">إيقاف</option>
+              <option value="reactivate">فك الإيقاف دون تمديد</option>
+              <option value="cancel">إلغاء الاشتراك</option>
             </select>
             <label>عدد الأيام (إن انطبق)</label><input id="d_subDays" type="number" value="30" min="1" />
             <label>مهلة أوفلاين (أيام)</label><input id="d_subGrace" type="number" value="7" min="0" max="30" />
-            <label>الخطة الجديدة (change_plan)</label><input id="d_subPlan" />
+            <label>الخطة الجديدة</label><select id="d_subPlan"></select>
+            <p id="periodPreview" aria-live="polite"></p>
             <label>السبب (إلزامي لحالات التقييد والإيقاف) *</label><input id="d_subReason" />
             <p><button type="button" id="subTransitionBtn" class="gold" data-perm="billing:write">تنفيذ الإجراء</button></p>
           </div>
 
           <div>
-            <h3>تسجيل دفعة وتمديد (Idempotent)</h3>
-            <label>المبلغ (EGP)</label><input id="d_amount" type="number" min="0" step="0.01" />
+            <h3>الفواتير والدفعات</h3><label>الفاتورة<select id="d_invoice"><option value="">اختر فاتورة</option></select></label>
+            <label><input type="checkbox" id="d_legacyPayment" /> دفعة قديمة غير مخصصة لفاتورة</label>
+            <label>أيام التجديد للدفعة القديمة فقط<input id="d_period" type="number" min="1" max="3660" value="30" /></label>
+            <p class="muted">الدفعة الجزئية لا تعني تجديدًا تلقائيًا؛ راجع حالة الفاتورة والاشتراك.</p>
+            <label>المبلغ بعملة الفاتورة أو بالجنيه للدفعة القديمة</label><input id="d_amount" type="number" min="0" step="0.01" />
             <label>الطريقة</label>
             <select id="d_method">
               <option value="cash">cash</option>
@@ -219,8 +283,9 @@
               <option value="bank_transfer">bank_transfer</option>
               <option value="card">card</option>
             </select>
-            <label>مدة التجديد (أيام)</label><input id="d_period" type="number" value="30" min="1" />
-            <label>مفتاح منع التكرار (Idempotency Key)</label><input id="d_payKey" dir="ltr" />
+
+            <label>مفتاح منع التكرار</label><input id="d_payKey" dir="ltr" readonly />
+            <button type="button" class="ghost" id="resetPaymentKey" data-perm="billing:write">بدء دفعة مختلفة بعد مراجعة السجل</button>
             <label>ملاحظات</label><input id="d_payNotes" />
             <p><button type="button" id="payBtn" class="gold" data-perm="billing:write">تسجيل الدفعة</button></p>
           </div>
@@ -238,16 +303,37 @@
             <p><button type="button" id="issueCodeBtn" class="gold" data-perm="devices:write">إصدار الكود</button></p>
             <div id="issuedCode" class="hidden">
               <p>كود (مرة واحدة): <code class="code" id="issuedCodeText"></code></p>
-              <p>QR (مرة واحدة): <code class="code" id="issuedQrText" dir="ltr"></code></p>
+              <img id="issuedQr" alt="امسح كود التفعيل بالكاميرا" style="max-width:100%;image-rendering:pixelated" hidden />
             </div>
           </div>
         </div>
 
         <h3>الفروع والأجهزة</h3>
+        <form id="createBranchForm" class="row">
+          <div><label for="branchName">اسم الفرع الجديد</label><input id="branchName" required maxlength="120" /></div>
+          <button type="submit" id="createBranchBtn" data-perm="merchants:write">إضافة فرع</button>
+        </form>
         <div id="branchesDevicesBody" class="muted">—</div>
         <h3>أكواد التفعيل (مقنّعة)</h3>
         <div id="codesBody" class="muted">—</div>
-        <h3>سجل الدفعات</h3>
+        <dialog id="cancelDialog" aria-labelledby="cancelTitle">
+          <h2 id="cancelTitle">إلغاء كود تفعيل غير مستخدم</h2>
+          <p id="cancelTarget"></p>
+          <form id="cancelForm">
+            <label for="cancelReason">سبب الإلغاء</label>
+            <input id="cancelReason" required maxlength="240" />
+            <p class="muted">لن يقبل الخادم هذا الكود بعد الإلغاء. يمكنك إصدار كود بديل.</p>
+            <div class="row">
+              <button class="danger" id="confirmCancel" type="submit">تأكيد الإلغاء</button>
+              <button class="ghost" id="keepCode" type="button">رجوع</button>
+            </div>
+          </form>
+        </dialog>
+        <h3>الفواتير وطلبات التجديد</h3><div id="detailCommercial" class="muted"></div>
+        <div class="row"><div><label>خطة الفاتورة</label><select id="invoicePlan"></select></div><div><label>تاريخ الاستحقاق</label><input type="date" id="invoiceDue" /></div>
+        <button type="button" id="createInvoiceBtn" data-perm="billing:write">فتح فاتورة</button></div>
+        <h3>طلبات تعديل بيانات النشاط</h3><div id="profileReviews"></div>
+        <h3>سجل تغيير الاسم</h3><div id="detailHistory" class="muted"></div><h3>سجل الدفعات</h3>
         <div id="paymentsBody" class="muted">—</div>
       </div>
     </section>
@@ -278,9 +364,17 @@
             <option value="urgent">urgent</option>
           </select>
           <label>تنتهي خلال (ساعات)</label><input id="m_hours" type="number" value="72" min="1" />
-          <p><button type="button" id="sendMsgBtn" class="gold" data-perm="messages:write">إرسال الرسالة</button></p>
+          <p><button type="button" id="sendMsgBtn" class="gold" data-perm="messages:write">معاينة وإرسال الرسالة</button></p>
         </div>
       </div>
+      <dialog id="msgConfirmDialog" aria-labelledby="msgConfirmTitle">
+        <h2 id="msgConfirmTitle">تأكيد إرسال رسالة المشغّل</h2>
+        <div id="msgConfirmSummary" class="muted"></div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="gold" id="confirmSendMsg" data-perm="messages:write">تأكيد الإرسال الآن</button>
+          <button type="button" class="ghost" id="cancelSendMsg">إلغاء</button>
+        </div>
+      </dialog>
       <div id="messagesList" class="muted"></div>
     </section>
 
@@ -324,7 +418,9 @@
         </div>
         <div><label>السبب *</label><input id="f_reason" /></div>
         <button type="button" id="saveFlagBtn" class="gold" data-perm="flags:write">حفظ المفتاح</button>
+        <button type="button" class="ghost" id="loadFlagsBtn">تحديث المفاتيح</button>
       </div>
+      <p id="flagPreview" class="muted" aria-live="polite"></p>
       <div id="flagsList" class="muted" style="margin-top:10px">—</div>
     </section>
 
@@ -334,11 +430,16 @@
         <h2 style="margin:0;flex:1">سجل التدقيق غير القابل للتعديل (Append-Only)</h2>
         <button type="button" id="loadAuditBtn">تحديث السجل</button>
       </div>
+      <div style="margin-bottom:10px">
+        <label for="auditFilter">تصفية السجل</label>
+        <input id="auditFilter" placeholder="تصفية حسب الإجراء أو المنفّذ أو السبب..." />
+      </div>
       <div id="auditList" class="muted">—</div>
     </section>
   </div>
 </main>
 
+<script src="./qrcode.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) =>
@@ -361,19 +462,70 @@ const anonKey = () => $("supabaseAnonKey").value.trim();
 const gwUrl = () => $("gatewayUrl").value.trim().replace(/\/$/, "");
 
 function saveSession() {
-  if (session) sessionStorage.setItem("mbos_admin_session", JSON.stringify(session));
-  else sessionStorage.removeItem("mbos_admin_session");
+  if (session) sessionStorage.setItem(sessionKey, JSON.stringify(session));
+  else sessionStorage.removeItem(sessionKey);
 }
 
-async function authFetch(path, body) {
+let factorId = "";
+const validFactor = id => typeof id === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+function updateVerifyButton() {
+  $("verifyMfaBtn").disabled = !validFactor(factorId) || !/^\d{6}$/.test($("mfaCode").value);
+}
+$("mfaCode").addEventListener("input", () => {
+  $("mfaCode").value = $("mfaCode").value.replace(/[٠-٩۰-۹]/g, n => String(n.charCodeAt(0) & 15));
+  updateVerifyButton();
+});
+function clearMfaEnrollment() {
+  factorId = "";
+  $("mfaVerify").classList.add("hidden");
+  $("enrollMfaBtn").classList.remove("hidden");
+  $("mfaQr").hidden = true;
+  $("mfaQr").removeAttribute("src");
+  $("mfaEnrollInfo").textContent = "";
+  $("mfaCode").value = "";
+  updateVerifyButton();
+}
+
+function selectFactor(id) {
+  if (!validFactor(id)) throw new Error("تعذر تحديد تطبيق المصادقة. سجّل الدخول مرة أخرى.");
+  factorId = id;
+  $("enrollMfaBtn").classList.add("hidden");
+  $("mfaVerify").classList.remove("hidden");
+  updateVerifyButton();
+}
+
+async function resumeOperator() {
+  clearMfaEnrollment();
+  $("mfaBox").classList.add("hidden");
+  $("workspace").classList.add("hidden");
+  $("sessionBanner").classList.add("hidden");
+  try {
+    await bootstrapWorkspace();
+    showOk("تم تسجيل الدخول.");
+  } catch (err) {
+    if (!/aal2/i.test(err.message)) throw err;
+    const user = await authFetch("/auth/v1/user", undefined, "GET");
+    const factor = user.factors?.find(f => f.factor_type === "totp" && f.status === "verified");
+    if (factor) selectFactor(factor.id);
+    $("mfaEnrollInfo").textContent = factor
+      ? "افتح تطبيق المصادقة وأدخل الرمز الحالي لحساب Mini Business OS."
+      : "اضغط على ربط تطبيق المصادقة لإظهار رمز QR، ثم امسحه باستخدام Google Authenticator أو تطبيق مماثل.";
+    $("mfaBox").classList.remove("hidden");
+    if (factor) $("mfaCode")?.focus?.();
+    else $("enrollMfaBtn")?.focus?.();
+    showOk("تم تسجيل الدخول. أكمل التحقق بخطوتين.");
+  }
+}
+
+async function authFetch(path, body, method = "POST") {
   const res = await fetch(supaUrl() + path, {
-    method: "POST",
+    method,
     headers: {
       "apikey": anonKey(),
       "Content-Type": "application/json",
       ...(session?.access_token ? { "Authorization": "Bearer " + session.access_token } : {}),
     },
-    body: JSON.stringify(body || {}),
+    body: method === "GET" ? undefined : JSON.stringify(body || {}),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error_description || data.msg || ("HTTP " + res.status));
@@ -420,72 +572,177 @@ async function bootstrapWorkspace() {
 async function loadKpis() {
   const days = Number($("kpiWindow").value || 7);
   const k = await api("/admin/kpis?window_days=" + days);
+  const fmtMetric = (v) => (v === null || v === undefined || v === "") ? "غير متاح" : String(v);
   const items = [
-    ["إجمالي التجار", k.merchants_total],
-    ["تجار نشطون", k.merchants_active],
-    ["تجار موقوفون", k.merchants_suspended],
-    ["فروع نشطة", k.branches_active],
-    ["أجهزة نشطة", k.devices_active],
-    ["تذاكر مفتوحة", k.open_tickets],
-    ["أخطاء مفتوحة", k.open_errors],
-    ["نسبة الاستقرار (Crash-Free)", k.crash_free_rate_pct + "%"],
+    ["إجمالي التجار", fmtMetric(k.merchants_total)],
+    ["تجار نشطون", fmtMetric(k.merchants_active)],
+    ["تجار موقوفون", fmtMetric(k.merchants_suspended)],
+    ["فروع نشطة", fmtMetric(k.branches_active)],
+    ["أجهزة نشطة", fmtMetric(k.devices_active)],
+    ["تذاكر مفتوحة", fmtMetric(k.open_tickets)],
+    ["أخطاء مفتوحة", fmtMetric(k.open_errors)],
+    ["نسبة الاستقرار (Crash-Free)", k.crash_free_rate_pct == null ? "غير متاح" : k.crash_free_rate_pct + "%"],
   ];
   $("kpiCards").innerHTML = items.map(([l, v]) =>
     `<div class="kpi"><div class="label">${esc(l)}</div><div class="value">${esc(v)}</div></div>`
   ).join("");
+  if ($("kpiTimestamp")) {
+    $("kpiTimestamp").textContent = "آخر تحديث: " + fmtDate(new Date().toISOString());
+  }
 }
 
+const paymentLabel = status => ({unknown:'غير محدد',paid:'مدفوع',partial:'جزئي',due:'مستحق',overdue:'متأخر'})[status] || '—';
+function highlightSelectedMerchantRow() {
+  $("merchantsBody")?.querySelectorAll?.("tr[data-id]")?.forEach((tr) => {
+    tr.classList?.toggle?.("selected", tr.dataset.id === currentMerchantId);
+  });
+}
 async function loadMerchants() {
   const q = encodeURIComponent($("search").value.trim());
   const rows = await api("/admin/merchants?search=" + q);
   $("merchantsBody").innerHTML = rows.length
     ? rows.map((m) => `
-      <tr data-id="${esc(m.merchant_id)}">
+      <tr data-id="${esc(m.merchant_id)}" tabindex="0"${m.merchant_id === currentMerchantId ? ' class="selected"' : ''}>
         <td dir="ltr">${esc(m.merchant_code)}</td>
-        <td>${esc(m.business_name)}</td>
+        <td>${esc(m.business_name)}${m.profile_pending ? ' · تعديل للمراجعة' : ''}</td>
         <td>${esc(m.contact_name || "")} <span class="muted" dir="ltr">${esc(m.phone || "")}</span></td>
-        <td>${badge(m.subscription_status || "—")}</td>
-        <td>${fmtDate(m.current_period_end)}</td>
+        <td>${badge(m.subscription_status || "—")}${m.access_until && Date.parse(m.access_until)<=Date.now() ? ' · منتهي' : ''}</td>
+        <td>${esc(paymentLabel(m.payment_status))}</td>
+        <td>${m.pending_trial_days ? 'بانتظار التفعيل' : fmtDate(m.current_period_end)}</td>
         <td>${esc(m.active_device_count)}</td>
         <td>${fmtDate(m.last_sync_at)}</td>
       </tr>`).join("")
-    : `<tr><td colspan="7" class="muted">لا توجد نتائج.</td></tr>`;
-  $("merchantsBody").querySelectorAll("tr[data-id]").forEach((tr) =>
-    tr.addEventListener("click", () => loadDetail(tr.dataset.id)));
+    : `<tr><td colspan="8" class="muted">لا توجد نتائج.</td></tr>`;
+  $("merchantsBody").querySelectorAll("tr[data-id]").forEach((tr) => {
+    const openRow = () => guard(async () => {
+      await loadDetail(tr.dataset.id);
+      highlightSelectedMerchantRow();
+      if (currentMerchantId === tr.dataset.id) $("detail").scrollIntoView({block: "start"});
+    });
+    tr.addEventListener("click", openRow);
+    tr.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openRow();
+      }
+    });
+  });
 }
 
+let issueGeneration = 0;
+function clearIssuedCode() {
+  issueGeneration++;
+  $("issuedCode").classList.add("hidden");
+  $("issuedCodeText").textContent = "";
+  $("issuedQr").hidden = true;
+  $("issuedQr").removeAttribute("src");
+}
+
+let detailGeneration = 0;
 async function loadDetail(id) {
-  currentMerchantId = id;
+  const generation = ++detailGeneration;
+  $("cancelDialog").close();
+  clearIssuedCode();
+  $("detail").classList.add("hidden");
+  currentMerchantId = null;
   const d = await api("/admin/merchants/" + id);
+  if (generation !== detailGeneration || !session) return;
+  if (d.merchant.id !== id) throw new Error("تعذر مطابقة حساب التاجر.");
+  currentMerchantId = id;
+  for (const field of $("detail").querySelectorAll("input, select")) {
+    if (field.tagName === "SELECT") field.selectedIndex = 0;
+    else if (field.type === "checkbox") field.checked = field.defaultChecked;
+    else field.value = field.defaultValue;
+  }
   $("detail").classList.remove("hidden");
   $("detailTitle").textContent = "تفاصيل: " + (d.merchant.business_name || "");
   $("d_name").value = d.merchant.business_name || "";
+  $("d_contact").value = d.merchant.contact_name || "";
+  $("d_phone").value = d.merchant.phone || "";
   $("d_owner").value = d.merchant.owner_name || "";
   $("d_email").value = d.merchant.email || "";
   $("d_address").value = d.merchant.address || "";
   $("d_plan").value = d.merchant.plan_code || "starter";
   $("d_status").value = d.merchant.status || "active";
-  $("d_payKey").value = crypto.randomUUID();
+  $("d_payKey").value = sessionStorage.getItem("mbos_payment_attempt:" + id) || crypto.randomUUID();
   const s = d.subscription;
+  $("d_subGrace").value = s?.grace_days ?? 0;
+  $("periodPreview").dataset.end = s?.pending_trial_days ? '' : s?.current_period_end || '';
+  $("d_subAction").dispatchEvent(new Event("change"));
   $("detailSummary").innerHTML = `<p>كود: <code class="code" dir="ltr">${esc(d.merchant.code)}</code>
-    الاشتراك: ${badge(s?.status || "—")} حتى ${fmtDate(s?.current_period_end)}
+    الاشتراك: ${badge(s?.status || "—")} ${s?.pending_trial_days ? "بانتظار أول تفعيل لمدة " + esc(s.pending_trial_days) + " يوم" : "حتى " + fmtDate(s?.current_period_end)}
     (خطة: ${esc(s?.plan_code || d.merchant.plan_code || "starter")})</p>`;
   $("d_codeBranch").innerHTML = (d.branches || []).map((b) =>
     `<option value="${esc(b.branch.id)}">${esc(b.branch.code)} — ${esc(b.branch.name)}</option>`
   ).join("");
   $("branchesDevicesBody").innerHTML = (d.branches || []).map((b) => `
-    <p><strong>${esc(b.branch.code)} — ${esc(b.branch.name)}</strong> ${badge(b.branch.status)}</p>
+    <p><strong>${esc(b.branch.code)} — ${esc(b.branch.name)}</strong> ${badge(b.branch.status)}
+    ${operatorProfile?.permissions?.includes("merchants:write") ? `<button type="button" class="ghost" data-branch-edit="${esc(b.branch.id)}" data-name="${esc(b.branch.name)}" data-phone="${esc(b.branch.phone || '')}">تعديل الفرع</button>` : ''}</p>
     ${(b.devices || []).map((dev) =>
-      `<p style="margin-right:14px">${esc(dev.device_name)} (${esc(dev.platform)}) ${badge(dev.status)} — epoch ${esc(dev.writer_epoch ?? "—")} — آخر مزامنة ${fmtDate(dev.last_sync_at)}</p>`
+      `<p style="margin-right:14px">${esc(dev.device_name)} (${esc(dev.platform)}) ${badge(dev.status)} — epoch ${esc(dev.writer_epoch ?? "—")} — آخر مزامنة ${fmtDate(dev.last_sync_at)} ${operatorProfile?.permissions?.includes("devices:write") ? `<button type="button" class="ghost" data-device-action="rename" data-device="${esc(dev.id)}" data-name="${esc(dev.device_name)}">إعادة تسمية</button> <button type="button" class="danger" data-device-action="revoke" data-device="${esc(dev.id)}">إلغاء الجهاز</button>` : ""}</p>`
     ).join("") || '<p class="muted">لا أجهزة.</p>'}
   `).join("");
-  $("codesBody").innerHTML = (d.activation_codes || []).map((c) =>
-    `<p dir="ltr" style="text-align:right">…${esc(c.code_last4)} — ${esc(c.kind)} — ${badge(c.status)} — ${esc(c.attempt_count)}/${esc(c.max_attempts)}</p>`
-  ).join("") || "لا أكواد.";
+  renderCodes(d.activation_codes || []);
+  $('paymentsBody').replaceChildren();
+  try { await refreshCommercialDetail(id); } catch {
+    if (currentMerchantId===id) {
+      $('detailCommercial').textContent='تعذر جلب الفواتير. تحقق من إصدار البوابة قبل تنفيذ أي عملية تجارية.';
+      $('payBtn').disabled=true;
+      $('createInvoiceBtn').disabled=true;
+    }
+  }
+  if (generation !== detailGeneration || !session) return;
   $("paymentsBody").innerHTML = (d.payments || []).map((p) =>
     `<p>${fmtDate(p.recorded_at)} — ${(p.amount_minor / 100).toFixed(2)} ${esc(p.currency)} (${esc(p.method)}) — ${esc(p.recorded_by)}</p>`
   ).join("") || "لا دفعات.";
 }
+
+function renderCodes(codes) {
+  const canCancel = operatorProfile?.permissions?.includes("devices:write");
+  $("codesBody").innerHTML = codes.map(c => {
+    const eligible = canCancel && c.status === "issued" && !c.consumed_at &&
+      !c.cancelled_at && Date.parse(c.expires_at) > Date.now();
+    return `<p><bdi>…${esc(c.code_last4)}</bdi> — ${esc(c.kind)} — ${badge(c.status)}
+      · ينتهي في ${fmtDate(c.expires_at)} · المحاولات ${esc(c.attempt_count)}/${esc(c.max_attempts)}
+      ${eligible ? `<button type="button" class="ghost" data-cancel="${esc(c.id)}" data-suffix="${esc(c.code_last4)}">إلغاء الكود</button>` : ""}</p>`;
+  }).join("") || "لا أكواد.";
+}
+
+let lastCancelTrigger = null;
+$("codesBody").addEventListener("click", e => {
+  const button = e.target.closest("[data-cancel]");
+  if (!button || !currentMerchantId) return;
+  lastCancelTrigger = button;
+  $("cancelDialog").dataset.codeId = button.dataset.cancel;
+  $("cancelTarget").textContent = $("detailTitle").textContent + " · آخر أربعة أحرف " + button.dataset.suffix;
+  $("cancelReason").value = "";
+  $("cancelDialog").showModal();
+});
+$("cancelDialog").addEventListener("close", () => {
+  lastCancelTrigger?.focus?.();
+  lastCancelTrigger = null;
+});
+$("keepCode").addEventListener("click", () => $("cancelDialog").close());
+$("cancelForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const id = currentMerchantId;
+  const dialog = $("cancelDialog");
+  const codeId = dialog.dataset.codeId;
+  const reason = $("cancelReason").value.trim();
+  if (!id || !codeId || !dialog.open || !reason || $("confirmCancel").disabled) return;
+  dialog.close();
+  guard(async () => {
+    $("confirmCancel").disabled = true;
+    try {
+      await api(`/admin/merchants/${id}/activation-codes/${encodeURIComponent(codeId)}/cancel`, {
+        method: "POST", body: {reason},
+      });
+      if (currentMerchantId !== id) return;
+      showOk("تم إلغاء كود التفعيل.");
+      await loadDetail(id);
+    } finally { $("confirmCancel").disabled = false; }
+  });
+});
 
 async function guard(fn) {
   try { await fn(); } catch (e) { showError(e.message || String(e)); }
@@ -496,7 +753,7 @@ document.querySelectorAll("#navTabs button").forEach((btn) => {
     document.querySelectorAll("#navTabs button").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const target = btn.getAttribute("data-tab");
-    ["kpis", "merchants", "messages", "errors", "flags", "audit"].forEach((t) =>
+    ["kpis", "commercial", "merchants", "messages", "errors", "flags", "audit"].forEach((t) =>
       $("tab-" + t).classList.toggle("hidden", t !== target));
   });
 });
@@ -510,14 +767,9 @@ $("loginForm").addEventListener("submit", (e) => {
       email: $("loginEmail").value.trim(),
       password: $("loginPassword").value,
     });
+    $("loginPassword").value = "";
     saveSession();
-    $("mfaBox").classList.remove("hidden");
-    try {
-      await bootstrapWorkspace();
-      showOk("تم تسجيل الدخول.");
-    } catch (err) {
-      showError("سُجل الدخول بنجاح — أكمل التحقق الثنائي MFA (AAL2) إذا كان مطلوباً: " + err.message);
-    }
+    await resumeOperator();
   });
 });
 
@@ -527,31 +779,69 @@ $("refreshSessionBtn").addEventListener("click", () => guard(async () => {
     refresh_token: session.refresh_token,
   });
   saveSession();
-  await bootstrapWorkspace();
-  showOk("تم تجديد الجلسة.");
+  await resumeOperator();
 }));
 
 $("logoutBtn").addEventListener("click", () => guard(async () => {
-  try { await authFetch("/auth/v1/logout"); } catch {}
+  clearIssuedCode();
+  detailGeneration++;
+  currentMerchantId = null;
+  operatorProfile = null;
+  const logout = authFetch("/auth/v1/logout?scope=local").catch(() => {});
   session = null; saveSession();
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith('mbos_create_attempt:') || key.startsWith('mbos_invoice_attempt:') || key.startsWith('mbos_payment_attempt:')) sessionStorage.removeItem(key);
+  }
+  clearMfaEnrollment();
+  $("mfaBox").classList.add("hidden");
   $("workspace").classList.add("hidden");
   $("sessionBanner").classList.add("hidden");
-  showOk("تم تسجيل الخروج.");
+  $("loginForm").inert = true;
+  await Promise.race([logout, new Promise(resolve => setTimeout(resolve, 4000))]);
+  location.reload();
 }));
 
 $("enrollMfaBtn").addEventListener("click", () => guard(async () => {
-  const res = await authFetch("/auth/v1/factors", { factor_type: "totp", friendly_name: "MBOS Admin TOTP" });
-  $("mfaFactorId").value = res.id || "";
-  $("mfaEnrollInfo").textContent = "TOTP URI: " + (res.totp?.uri || "—");
+  if (factorId || $("enrollMfaBtn").disabled) return;
+  $("enrollMfaBtn").disabled = true;
+  let res;
+  try {
+    res = await authFetch("/auth/v1/factors", { factor_type: "totp", friendly_name: "MBOS Admin " + Date.now() });
+  } finally { $("enrollMfaBtn").disabled = false; }
+  const uri = res.totp?.uri;
+  if (!uri?.startsWith("otpauth://totp/") || !validFactor(res.id)) throw new Error("تعذر تجهيز تطبيق المصادقة.");
+  if (uri && typeof qrcode === "function") {
+    const qr = qrcode(0, "M");
+    qr.addData(uri);
+    qr.make();
+    $("mfaQr").src = qr.createDataURL(4, 16);
+    $("mfaQr").hidden = false;
+    $("mfaEnrollInfo").textContent = "امسح الرمز بتطبيق المصادقة ثم أدخل رمز التحقق. لا تشارك الصورة.";
+  } else {
+    $("mfaEnrollInfo").textContent = uri;
+  }
+  selectFactor(res.id);
+  $("mfaCode")?.focus?.();
+  showOk("بعد المسح أدخل الرمز المتغير من تطبيق المصادقة.");
 }));
 
 $("verifyMfaBtn").addEventListener("click", () => guard(async () => {
-  const factorId = $("mfaFactorId").value.trim();
   const code = $("mfaCode").value.trim();
-  const challenge = await authFetch(`/auth/v1/factors/${factorId}/challenge`, {});
-  session = await authFetch(`/auth/v1/factors/${factorId}/verify`, {
-    challenge_id: challenge.id, code,
-  });
+  if (!validFactor(factorId) || !/^\d{6}$/.test(code)) return;
+  $("verifyMfaBtn").disabled = true;
+  $("mfaCode").disabled = true;
+  try {
+    const challenge = await authFetch(`/auth/v1/factors/${factorId}/challenge`, {});
+    session = await authFetch(`/auth/v1/factors/${factorId}/verify`, {
+      challenge_id: challenge.id, code,
+    });
+  } finally {
+    $("mfaCode").value = "";
+    $("mfaCode").disabled = false;
+    updateVerifyButton();
+  }
+  clearMfaEnrollment();
+  $("mfaBox").classList.add("hidden");
   saveSession();
   await bootstrapWorkspace();
   showOk("تم تأكيد MFA (AAL2).");
@@ -559,72 +849,233 @@ $("verifyMfaBtn").addEventListener("click", () => guard(async () => {
 
 $("loadKpisBtn").addEventListener("click", () => guard(loadKpis));
 $("searchBtn").addEventListener("click", () => guard(loadMerchants));
-$("saveMerchantBtn").addEventListener("click", () => guard(async () => {
-  await api(`/admin/merchants/${currentMerchantId}`, {
+$("createMerchantForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  guard(async () => {
+    const button = $("createMerchantBtn");
+    if (button.disabled) return;
+    const body = {
+      business_name: $("newName").value.trim(), contact_name: $("newContact").value.trim(),
+      phone: $("newPhone").value.trim(), branch_name: $("newBranch").value.trim(),
+      business_preset: $("newPreset").value,
+      trial_days: Number($("newDays").value), grace_days: Number($("newGrace").value), start_trial: $("newStartTrial").checked,
+    };
+    if (!body.business_name || !body.phone || !body.branch_name) throw new Error("أكمل اسم النشاط والهاتف والفرع.");
+    if (body.start_trial && ![14, 30].includes(body.trial_days)) throw new Error("مدة التجربة عند التفعيل يجب أن تكون 14 أو 30 يومًا.");
+    if (body.start_trial) body.grace_days = 0;
+    const attemptKey = "mbos_create_attempt:" + (window.MBOS_DEPLOYMENT?.url || "manual");
+    const fingerprint = JSON.stringify(body);
+    const pending = JSON.parse(sessionStorage.getItem(attemptKey) || "null");
+    if (pending && pending.fingerprint !== fingerprint) throw new Error("توجد محاولة إنشاء معلّقة ببيانات مختلفة. استعد بياناتها أو ابدأ محاولة جديدة بعد التحقق من عدم إنشاء التاجر.");
+    const attempt = pending || {fingerprint, key: crypto.randomUUID()};
+    sessionStorage.setItem(attemptKey, JSON.stringify(attempt)); body.idempotency_key = attempt.key;
+    button.disabled = true;
+    try {
+      await loadCommercial();
+      const created = await api("/admin/merchants", { method: "POST", body });
+      sessionStorage.removeItem(attemptKey);
+      $("createMerchantForm").reset();
+      previewTrial();
+      $("newMerchant").open = false;
+      $("search").value = created.merchant_code;
+      showOk("تم إنشاء التاجر — " + created.merchant_code);
+      await Promise.all([loadMerchants(), loadDetail(created.merchant_id)]);
+    } finally { button.disabled = !operatorProfile?.permissions?.includes("merchants:write"); }
+  });
+});
+$("createBranchForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  guard(async () => {
+    const id = currentMerchantId;
+    const button = $("createBranchBtn");
+    const name = $("branchName").value.trim();
+    if (!id || button.disabled) return;
+    if (!name) throw new Error("أدخل اسم الفرع.");
+    button.disabled = true;
+    try {
+      const added = await api(`/admin/merchants/${id}/branches`, {method: "POST", body: {name}});
+      if (currentMerchantId !== id) return;
+      await loadDetail(id);
+      if (currentMerchantId === id) {
+        $("d_codeBranch").value = added.branch_id;
+        showOk("تمت إضافة الفرع.");
+      }
+    } finally { button.disabled = !operatorProfile?.permissions?.includes("merchants:write"); }
+  });
+});
+// Prevent a slow response or a repeated click from applying a second action
+// to another selected row. Keep the same payment key after a failed request.
+function merchantAction(buttonId, send) {
+  const button = $(buttonId);
+  button.addEventListener("click", () => guard(async () => {
+    const id = currentMerchantId;
+    if (!id || button.disabled) return;
+    const generation = detailGeneration;
+    button.disabled = true;
+    try {
+      const message = await send(id);
+      if (generation !== detailGeneration || !session) return;
+      showOk(message);
+      await Promise.all([loadDetail(id), loadMerchants()]);
+    } finally {
+      button.disabled = !operatorProfile?.permissions?.includes(button.dataset.perm);
+    }
+  }));
+}
+merchantAction("saveMerchantBtn", async id => {
+  await api(`/admin/merchants/${id}`, {
     method: "PATCH",
     body: {
       business_name: $("d_name").value, owner_name: $("d_owner").value,
+      contact_name: $("d_contact").value, phone: $("d_phone").value,
       email: $("d_email").value, address: $("d_address").value,
-      plan_code: $("d_plan").value, status: $("d_status").value,
+      status: $("d_status").value,
       reason: $("d_merchantReason").value,
     },
   });
-  showOk("تم حفظ بيانات التاجر.");
-  await loadDetail(currentMerchantId);
-}));
-$("subTransitionBtn").addEventListener("click", () => guard(async () => {
-  await api(`/admin/merchants/${currentMerchantId}/subscription`, {
+  return "تم حفظ بيانات التاجر.";
+});
+function previewSubscription() {
+  const action = $("d_subAction").value, preview = $("periodPreview");
+  const end = preview.dataset.end, days = Number($("d_subDays").value);
+  $("d_subPlan").disabled = action !== 'change_plan';
+  $("d_subGrace").disabled = !['activate','extend','grace'].includes(action);
+  const adds = ['activate','extend','trial'].includes(action);
+  $("d_subDays").disabled = !adds;
+  const base = Math.max(Date.now(), Date.parse(end) || 0);
+  const next = adds && days>0 && days<=3660 ? new Date((action==='trial'?Date.now():base)+days*86400000).toISOString() : end;
+  preview.textContent = !action ? '' : 'نهاية الفترة الحالية ' + (end ? fmtDate(end) : '—') +
+    ' · بعد الإجراء تقريبًا ' + (next ? fmtDate(next) : '—') +
+    (action==='grace' ? ' · المهلة حتى ' + fmtDate(new Date(base + Math.min(30,Math.max(0,Number($("d_subGrace").value)||0))*86400000).toISOString()) : '');
+}
+for (const name of ['d_subAction','d_subDays','d_subGrace']) $(name).addEventListener('change',previewSubscription);
+merchantAction("subTransitionBtn", async id => {
+  const action = $("d_subAction").value;
+  if (!action) throw new Error("اختر إجراء الاشتراك.");
+  const days = ["trial", "extend", "activate"].includes(action) ? Number($("d_subDays").value) : null;
+  if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3660)) throw new Error("تحقق من عدد الأيام.");
+  await api(`/admin/merchants/${id}/subscription`, {
     method: "POST",
     body: {
-      action: $("d_subAction").value, period_days: Number($("d_subDays").value || 30),
-      grace_days: Number($("d_subGrace").value || 7), plan_code: $("d_subPlan").value || null,
+      action, period_days: days,
+      grace_days: Number($("d_subGrace").value), plan_code: action==='change_plan' ? $("d_subPlan").value : null,
       reason: $("d_subReason").value,
     },
   });
-  showOk("تم تحديث حالة الاشتراك.");
-  await loadDetail(currentMerchantId);
-}));
-$("payBtn").addEventListener("click", () => guard(async () => {
+  return "تم تحديث حالة الاشتراك.";
+});
+$("resetPaymentKey").addEventListener("click", () => {
+  if (!currentMerchantId || $("payBtn").disabled ||
+      !confirm("قد تكون الدفعة السابقة وصلت بالفعل. هل راجعت سجل الدفعات وتريد بدء دفعة مستقلة؟")) return;
+  sessionStorage.removeItem("mbos_payment_attempt:" + currentMerchantId);
+  $("d_payKey").value = crypto.randomUUID();
+  $("d_amount").value = "";
+});
+merchantAction("payBtn", async id => {
   const amount = Number($("d_amount").value);
-  if (!(amount > 0)) throw new Error("أدخل مبلغ الدفعة.");
-  const r = await api(`/admin/merchants/${currentMerchantId}/payments`, {
+  if (!(amount > 0) || !$("d_amount").checkValidity()) throw new Error("أدخل مبلغ الدفعة.");
+  const invoiceId = $("d_invoice").value;
+  if (!invoiceId && !$("d_legacyPayment").checked) throw new Error("اختر فاتورة أو فعّل خيار الدفعة القديمة صراحةً.");
+  const storageKey = "mbos_payment_attempt:" + id;
+  const paymentKey = sessionStorage.getItem(storageKey) || $("d_payKey").value.trim() || crypto.randomUUID();
+  sessionStorage.setItem(storageKey, paymentKey);
+  const r = await api(`/admin/merchants/${id}/payments`, {
     method: "POST",
     body: {
-      amount_minor: Math.round(amount * 100), method: $("d_method").value,
-      period_days: Number($("d_period").value || 30), notes: $("d_payNotes").value || null,
-      idempotency_key: $("d_payKey").value.trim() || crypto.randomUUID(),
+      invoice_id: invoiceId || null, amount_minor: Math.round(amount * 100), method: $("d_method").value,
+      ...(!invoiceId ? {period_days: Number($("d_period").value)} : {}),
+      notes: $("d_payNotes").value || null,
+      idempotency_key: paymentKey,
     },
   });
-  showOk(r.duplicate ? "دفعة مكررة — تمت إعادتها بأمان." : "تم تسجيل الدفعة وتمديد الاشتراك.");
-  await loadDetail(currentMerchantId);
-}));
+  sessionStorage.removeItem(storageKey);
+  return r.duplicate ? "دفعة مكررة — تمت إعادتها بأمان." : "تم تسجيل الدفعة. راجع حالة الفاتورة والاشتراك.";
+});
 $("issueCodeBtn").addEventListener("click", () => guard(async () => {
-  const issued = await api(`/admin/merchants/${currentMerchantId}/activation-codes`, {
+  const button = $("issueCodeBtn");
+  if (button.disabled || !currentMerchantId) return;
+  button.disabled = true;
+  clearIssuedCode();
+  const generation = issueGeneration;
+  const path = "/admin/merchants/" + currentMerchantId;
+  const issued = await api(path + "/activation-codes", {
     method: "POST",
     body: {
       branch_id: $("d_codeBranch").value, kind: $("d_codeKind").value,
       expires_hours: Number($("d_codeHours").value || 48),
     },
-  });
+  }).finally(() => { button.disabled = !operatorProfile?.permissions?.includes("devices:write"); });
+  if (generation !== issueGeneration || !session) return;
   $("issuedCodeText").textContent = issued.code;
-  $("issuedQrText").textContent = issued.qr_payload || issued.code;
+  // Render only on the operator device. Never send activation secrets to a QR service.
+  if (typeof qrcode === "function") {
+    const qr = qrcode(0, "M");
+    qr.addData(issued.qr_payload || issued.code);
+    qr.make();
+    $("issuedQr").src = qr.createDataURL(6, 24);
+    $("issuedQr").hidden = false;
+  }
   $("issuedCode").classList.remove("hidden");
   showOk("تم إصدار الكود.");
+  const updated = await api(path);
+  if (generation === issueGeneration && session) renderCodes(updated.activation_codes || []);
 }));
-$("sendMsgBtn").addEventListener("click", () => guard(async () => {
+let pendingMsgPayload = null;
+function buildMessagePayload() {
+  const scope = $("m_scope").value;
+  const merchantId = $("m_merchantId").value.trim() || null;
+  const branchId = $("m_branchId").value.trim() || null;
+  const preset = $("m_preset").value.trim() || null;
+  const title = $("m_title").value.trim();
+  const body = $("m_body").value.trim();
   const hours = Number($("m_hours").value || 72);
-  await api("/admin/messages", {
-    method: "POST",
-    body: {
-      target_scope: $("m_scope").value,
-      target_merchant_id: $("m_merchantId").value.trim() || null,
-      target_branch_id: $("m_branchId").value.trim() || null,
-      target_preset: $("m_preset").value.trim() || null,
-      title: $("m_title").value, body: $("m_body").value,
-      severity: $("m_severity").value,
-      expires_at: new Date(Date.now() + hours * 3600000).toISOString(),
-    },
-  });
+  if (!title || !body) throw new Error("أدخل عنوان الرسالة ونصها قبل الإرسال.");
+  if (scope === "merchant" && !merchantId) throw new Error("أدخل معرّف التاجر لنطاق merchant.");
+  if (scope === "branch" && !branchId) throw new Error("أدخل معرّف الفرع لنطاق branch.");
+  if (scope === "preset" && !preset) throw new Error("أدخل نوع النشاط لنطاق preset.");
+  if (!(hours >= 1)) throw new Error("تحقق من مدة صلاحية الرسالة بالساعات.");
+  return {
+    target_scope: scope,
+    target_merchant_id: merchantId,
+    target_branch_id: branchId,
+    target_preset: preset,
+    title,
+    body,
+    severity: $("m_severity").value,
+    expires_at: new Date(Date.now() + hours * 3600000).toISOString(),
+  };
+}
+$("sendMsgBtn").addEventListener("click", () => guard(async () => {
+  pendingMsgPayload = buildMessagePayload();
+  const targetDetail =
+    pendingMsgPayload.target_scope === "all" ? "جميع التجار (all)"
+    : pendingMsgPayload.target_scope === "merchant" ? "تاجر محدد: " + pendingMsgPayload.target_merchant_id
+    : pendingMsgPayload.target_scope === "branch" ? "فرع محدد: " + pendingMsgPayload.target_branch_id
+    : "نوع نشاط: " + pendingMsgPayload.target_preset;
+  $("msgConfirmSummary").innerHTML =
+    `<p><strong>النطاق:</strong> ${esc(targetDetail)}</p>
+     <p><strong>الأهمية:</strong> ${badge(pendingMsgPayload.severity)}</p>
+     <p><strong>العنوان:</strong> ${esc(pendingMsgPayload.title)}</p>
+     <p><strong>النص:</strong> ${esc(pendingMsgPayload.body)}</p>
+     <p><strong>تنتهي في:</strong> ${esc(fmtDate(pendingMsgPayload.expires_at))}</p>`;
+  const dialog = $("msgConfirmDialog");
+  if (typeof dialog?.showModal === "function") dialog.showModal();
+  else {
+    await api("/admin/messages", { method: "POST", body: pendingMsgPayload });
+    pendingMsgPayload = null;
+    showOk("تم إرسال الرسالة.");
+  }
+}));
+$("cancelSendMsg").addEventListener("click", () => {
+  pendingMsgPayload = null;
+  $("msgConfirmDialog")?.close?.();
+});
+$("confirmSendMsg").addEventListener("click", () => guard(async () => {
+  if (!pendingMsgPayload) return;
+  const payload = pendingMsgPayload;
+  pendingMsgPayload = null;
+  $("msgConfirmDialog")?.close?.();
+  await api("/admin/messages", { method: "POST", body: payload });
   showOk("تم إرسال الرسالة.");
 }));
 $("refreshSupportBtn").addEventListener("click", () => guard(async () => {
@@ -654,31 +1105,196 @@ $("createGrantBtn").addEventListener("click", () => guard(async () => {
   });
   showOk("تم منح تفويض الدعم المؤقت.");
 }));
+const savedFlags = [];
+function updateFlagPreview() {
+  const key = $("f_key").value.trim() || "—";
+  const scope = $("f_scopeType").value;
+  const scopeVal = $("f_scopeValue").value.trim() || (scope === "global" ? "الكل" : "غير محدد");
+  const enabled = $("f_enabled").value === "true" ? "مفعّل" : "معطّل";
+  $("flagPreview").textContent = `معاينة التأثير: ${key} · النطاق ${scope} (${scopeVal}) → ${enabled} (أسبقية: branch > merchant > preset > plan > global)`;
+}
+for (const fieldId of ["f_key", "f_scopeType", "f_scopeValue", "f_enabled"]) {
+  $(fieldId).addEventListener("input", updateFlagPreview);
+  $(fieldId).addEventListener("change", updateFlagPreview);
+}
+function renderFlagsList(items) {
+  if (!items || !items.length) {
+    $("flagsList").textContent = "لا توجد مفاتيح ميزات معروضة حالياً. احفظ مفتاحاً أو تحقق من قائمة الخادم.";
+    return;
+  }
+  $("flagsList").innerHTML = `<div class="table-wrap" tabindex="0"><table>
+    <thead><tr><th>المفتاح</th><th>النطاق</th><th>القيمة</th><th>الحالة</th><th>السبب</th></tr></thead>
+    <tbody>${items.map((f) => `<tr>
+      <td dir="ltr">${esc(f.flag_key || f.key || "—")}</td>
+      <td>${esc(f.scope_type || "—")}</td>
+      <td dir="ltr">${esc(f.scope_value || "global")}</td>
+      <td>${badge(f.enabled ? "active" : "suspended")}</td>
+      <td>${esc(f.reason || "—")}</td>
+    </tr>`).join("")}</tbody></table></div>`;
+}
+$("loadFlagsBtn").addEventListener("click", () => guard(async () => {
+  const res = await api("/admin/feature-flags");
+  const list = Array.isArray(res) ? res : (Array.isArray(res?.flags) ? res.flags : savedFlags);
+  renderFlagsList(list);
+}));
 $("saveFlagBtn").addEventListener("click", () => guard(async () => {
-  await api("/admin/feature-flags", {
-    method: "PUT",
-    body: {
-      flag_key: $("f_key").value.trim(),
-      scope_type: $("f_scopeType").value,
-      scope_value: $("f_scopeValue").value.trim(),
-      enabled: $("f_enabled").value === "true",
-      reason: $("f_reason").value.trim(),
-    },
-  });
+  const flag = {
+    flag_key: $("f_key").value.trim(),
+    scope_type: $("f_scopeType").value,
+    scope_value: $("f_scopeValue").value.trim(),
+    enabled: $("f_enabled").value === "true",
+    reason: $("f_reason").value.trim(),
+  };
+  await api("/admin/feature-flags", { method: "PUT", body: flag });
+  savedFlags.unshift(flag);
+  renderFlagsList(savedFlags);
   showOk("تم حفظ مفتاح الميزة.");
 }));
+let loadedAuditLogs = [];
+function renderAuditLogs() {
+  const filter = ($("auditFilter")?.value || "").trim().toLowerCase();
+  const rows = loadedAuditLogs.filter((a) => {
+    if (!filter) return true;
+    const hay = `${a.action || ""} ${a.actor || ""} ${a.actor_role || ""} ${a.reason || ""}`.toLowerCase();
+    return hay.includes(filter);
+  });
+  if (!rows.length) {
+    $("auditList").textContent = loadedAuditLogs.length ? "لا توجد سجلات مطابقة للتصفية." : "لا توجد سجلات.";
+    return;
+  }
+  $("auditList").innerHTML = `<div class="table-wrap table-scroll" tabindex="0"><table class="audit-table">
+    <thead><tr><th>التاريخ</th><th>الإجراء</th><th>المنفّذ</th><th>الدور</th><th>السبب</th></tr></thead>
+    <tbody>${rows.map((a) => `<tr>
+      <td>${fmtDate(a.created_at)}</td>
+      <td><strong>${esc(a.action)}</strong></td>
+      <td dir="ltr">${esc(a.actor || "—")}</td>
+      <td>${esc(a.actor_role || "operator")}</td>
+      <td>${esc(a.reason || "—")}</td>
+    </tr>`).join("")}</tbody></table></div>`;
+}
+$("auditFilter").addEventListener("input", renderAuditLogs);
 $("loadAuditBtn").addEventListener("click", () => guard(async () => {
   const logs = await api("/admin/audit-logs?limit=100");
-  $("auditList").innerHTML = (logs || []).map((a) =>
-    `<p>${fmtDate(a.created_at)} — <strong>${esc(a.action)}</strong> (${esc(a.actor)} / ${esc(a.actor_role || "operator")}) — ${esc(a.reason || "—")}</p>`
-  ).join("") || "لا توجد سجلات.";
+  loadedAuditLogs = Array.isArray(logs) ? logs : [];
+  renderAuditLogs();
 }));
 
-$("supabaseUrl").value = localStorage.getItem("mbos_supa_url") || "";
-$("gatewayUrl").value = localStorage.getItem("mbos_gateway_url") || "";
-const saved = sessionStorage.getItem("mbos_admin_session");
+// Commercial data is read afresh so invoice balances and renewal requests remain authoritative.
+let commercial = null;
+const money = (amount, currency) => (Number(amount || 0) / 100).toFixed(2) + ' ' + (currency || '');
+const countCommercial = value => Array.isArray(value) ? value.length : (value ?? 0);
+async function loadCommercial() {
+  const data = await api('/admin/commercial');
+  commercial = data;
+  $('commercialSummary').innerHTML = [['تجارب', countCommercial(data.trials)], ['قريبة الانتهاء', countCommercial(data.expiring)], ['متأخرة', countCommercial(data.overdue)], ['التحصيل', (data.collections || []).map(x => money(x.amount_minor, x.currency)).join(' / ') || '—']].map(([label,value]) => `<div class="kpi"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join('');
+  $('plansList').innerHTML = (data.plans || []).map(p => `<p><strong>${esc(p.plan_code)}</strong> — ${esc(money(p.amount_minor,p.currency))} / ${esc(p.period_days)} يوم — فروع ${esc(p.max_branches)}، أجهزة ${esc(p.max_devices)} ${esc((p.features || []).join('، '))}</p>`).join('') || 'لا توجد خطط.';
+  $('commercialRequests').innerHTML = (data.requests || []).map(r => `<p>طلب ${esc(r.id)} · تاجر ${esc(r.merchant_id)} — ${esc(r.status)} — ${esc(fmtDate(r.created_at))} <button type="button" class="ghost" data-request-merchant="${esc(r.merchant_id)}">فتح التاجر والفواتير</button></p>`).join('') || 'لا توجد طلبات.';
+  return data;
+}
+async function refreshCommercialDetail(id) {
+  for (const name of ['profileReviews','detailHistory','detailCommercial','d_invoice','invoicePlan','d_subPlan']) {
+    $(name).replaceChildren();
+  }
+  $('payBtn').disabled=true;
+  $('createInvoiceBtn').disabled=true;
+  const data = await loadCommercial();
+  if (currentMerchantId !== id) return;
+  const billing = operatorProfile?.permissions?.includes('billing:write');
+  $('payBtn').disabled=!billing;
+  $('createInvoiceBtn').disabled=!billing;
+  const review = operatorProfile?.permissions?.includes('merchants:write');
+  $('profileReviews').innerHTML = (data.profile_requests || []).filter(r=>r.merchant_id===id).map(r=>{
+    const changes = r.changes || {};
+    const conflict = r.state === 'conflict';
+    return `<p>${conflict ? 'تعارض مع تعديل أحدث. راجع الطلب ثم ارفضه وأعد إدخال التعديل المتفق عليه.' : 'بانتظار المراجعة'}
+      · ${fmtDate(r.created_at)} · جهاز ${esc(r.device_id)} · محرر محلي ${esc(changes.editor || '—')}
+      ${'business_name' in changes ? ' · الاسم المطلوب ' + esc(changes.business_name) : ''}
+      ${'phone' in changes ? ' · هاتف التواصل ' + esc(changes.phone || 'حذف الهاتف') : ''}
+      ${review ? `<span data-request="${esc(r.request_id)}" data-device="${esc(r.device_id)}">
+        ${conflict ? '' : '<button type="button" data-review="yes">اعتماد</button>'}
+        <button type="button" class="ghost" data-review="no">رفض</button></span>` : ''}</p>`;
+  }).join('') || 'لا توجد تعديلات معلقة.';
+  const invoices = (data.invoices || []).filter(i => i.merchant_id === id);
+  const requests = (data.requests || []).filter(r => r.merchant_id === id);
+  $('detailCommercial').innerHTML = invoices.map(i => `<p>${esc(i.plan_code)} — ${esc(paymentLabel(i.status))} — ${esc(money(i.paid_minor,i.currency))} / ${esc(money(i.amount_minor,i.currency))} — استحقاق ${esc(fmtDate(i.due_at))}</p>`).join('') + requests.map(r => `<p>طلب تجديد ${esc(r.id)} · ${esc(r.status)} — ${esc(fmtDate(r.created_at))}</p>`).join('') || 'لا توجد فواتير أو طلبات.';
+  $('detailHistory').innerHTML = (data.history || []).filter(h => h.merchant_id === id).map(h => `<p>${esc(h.previous_name)} ← ${esc(h.business_name)} — ${esc(fmtDate(h.changed_at))} — اعتمدها ${esc(h.actor || "—")} — جهاز ${esc(h.device_id || '—')}</p>`).join('') || 'لا تغييرات مسجلة.';
+  $('d_invoice').innerHTML = '<option value="">اختر فاتورة</option>' + invoices.filter(i => Number(i.paid_minor) < Number(i.amount_minor)).map(i => `<option value="${esc(i.id)}">${esc(i.plan_code)} — المتبقي ${esc(money(i.amount_minor-i.paid_minor,i.currency))}</option>`).join('');
+  $('invoicePlan').innerHTML = (data.plans || []).map(p => `<option value="${esc(p.plan_code)}">${esc(p.plan_code)} — ${esc(money(p.amount_minor,p.currency))}</option>`).join('');
+  $('d_subPlan').innerHTML = '<option value="">اختر خطة</option>' + $('invoicePlan').innerHTML;
+}
+$('commercialRequests').addEventListener('click', e => { const button = e.target.closest('[data-request-merchant]'); if (!button) return; document.querySelector('[data-tab=merchants]').click(); guard(async () => { await loadDetail(button.dataset.requestMerchant); $('detail').scrollIntoView({block:'start'}); }); });
+$('profileReviews').addEventListener('click',e=>guard(async()=>{
+  const button=e.target.closest('[data-review]');
+  if(!button || !currentMerchantId) return;
+  const id=currentMerchantId, row=button.parentElement;
+  const approve=button.dataset.review==='yes';
+  if(!confirm(approve?'اعتماد التعديل لكل فروع هذا التاجر؟':'رفض الطلب والاحتفاظ ببيانات الخادم؟')) return;
+  row.inert=true;
+  try {
+    await api('/admin/merchants/'+id+'/profile-review',{method:'POST',body:{
+      device_id:row.dataset.device,request_id:row.dataset.request,approve,
+    }});
+    if (id===currentMerchantId) await Promise.all([loadMerchants(),loadDetail(id)]);
+  } finally { row.inert=false; }
+}));
+$('loadCommercialBtn').addEventListener('click', () => guard(loadCommercial));
+$('commercialTab').addEventListener('click', () => guard(loadCommercial));
+$('planForm').addEventListener('submit', e => { e.preventDefault(); guard(async () => {
+  const button = e.target.querySelector('button'); if (button.disabled) return; button.disabled = true;
+  try { await api('/admin/plans', {method:'POST', body:{plan_code:$('planCode').value.trim(), amount_minor:Number($('planAmount').value), currency:$('planCurrency').value.trim(), period_days:Number($('planDays').value), max_branches:Number($('planBranches').value), max_devices:Number($('planDevices').value), features:$('planFeatures').value.split(',').map(x=>x.trim()).filter(Boolean)}}); await loadCommercial(); showOk('تم حفظ الخطة.'); }
+  finally { button.disabled = !operatorProfile?.permissions?.includes('billing:write'); }
+}); });
+$('createInvoiceBtn').addEventListener('click', () => guard(async () => {
+  const id = currentMerchantId, button = $('createInvoiceBtn'); if (!id || button.disabled) return;
+  const data = {plan_code:$('invoicePlan').value, due_at:$('invoiceDue').value};
+  if (!data.plan_code || !data.due_at) throw new Error('اختر الخطة وتاريخ الاستحقاق.');
+  const key = 'mbos_invoice_attempt:' + id, fingerprint = JSON.stringify(data);
+  const pending = JSON.parse(sessionStorage.getItem(key) || 'null');
+  if (pending && pending.fingerprint !== fingerprint) throw new Error('توجد محاولة فاتورة معلقة ببيانات أخرى؛ أعد المحاولة بنفس البيانات.');
+  const attempt = pending || {fingerprint,key:crypto.randomUUID()}; sessionStorage.setItem(key, JSON.stringify(attempt));
+  button.disabled = true;
+  try { await api(`/admin/merchants/${encodeURIComponent(id)}/invoices`, {method:'POST',body:{...data,idempotency_key:attempt.key}}); sessionStorage.removeItem(key); if (currentMerchantId === id) await refreshCommercialDetail(id); showOk('تم فتح الفاتورة.'); }
+  finally { button.disabled = !operatorProfile?.permissions?.includes('billing:write'); }
+}));
+$('checkPhoneBtn').addEventListener('click', () => guard(async () => {
+  const phone = $('newPhone').value.trim(); if (!phone) throw new Error('أدخل الهاتف أولاً.');
+  const rows = await api('/admin/merchants?search=' + encodeURIComponent(phone));
+  $('phoneAdvisory').textContent = rows.length ? 'نتائج محتملة: ' + rows.map(r => (r.business_name || '') + ' (' + (r.merchant_code || '') + ')').join('، ') + '. تحقق قبل الإنشاء.' : 'لا توجد نتائج مطابقة في البحث. قد توجد بيانات أخرى؛ التحقق استرشادي.';
+}));
+$('resetCreateAttempt').addEventListener('click', () => { if (confirm('قد تكون المحاولة السابقة قد نجحت. هل تحققت من عدم إنشاء التاجر وتريد بدء محاولة جديدة؟')) sessionStorage.removeItem('mbos_create_attempt:' + (window.MBOS_DEPLOYMENT?.url || 'manual')); });
+function previewTrial() { const days = Number($('newDays').value); const example = new Date(Date.now() + days * 86400000).toLocaleDateString('ar-EG'); $('trialPreview').textContent = $('newStartTrial').checked ? 'تبدأ التجربة عند أول تفعيل وتنتهي بعد ' + days + ' يومًا؛ إذا بدأ التفعيل اليوم فالنهاية التقريبية ' + example + '. التاريخ الفعلي يتحدد عند التفعيل والمهلة صفر.' : 'تبدأ الفترة النشطة من وقت الإنشاء. لا يُسجّل هذا الإجراء أي دفعة.'; $('newGrace').disabled = $('newStartTrial').checked; if ($('newStartTrial').checked) $('newGrace').value = '0'; }
+$('newDays').addEventListener('input', previewTrial); $('newStartTrial').addEventListener('change', previewTrial); previewTrial();
+$('branchesDevicesBody').addEventListener('click', e => guard(async () => {
+  const branch = e.target.closest('[data-branch-edit]'), device = e.target.closest('[data-device-action]');
+  const id = currentMerchantId; if (!id || (!branch && !device)) return;
+  const reason = prompt('سبب التعديل أو الإلغاء:'); if (!reason?.trim()) return;
+  if (branch) {
+    const name = prompt('اسم الفرع:', branch.dataset.name); if (name === null || !name.trim()) return;
+    const phone = prompt('هاتف الفرع:', branch.dataset.phone); if (phone === null) return;
+    await api(`/admin/merchants/${encodeURIComponent(id)}/branches/${encodeURIComponent(branch.dataset.branchEdit)}`, {method:'PATCH', body:{name:name.trim(),phone:phone.trim(),reason:reason.trim()}});
+  } else {
+    const action = device.dataset.deviceAction; const newName = action === 'rename' ? prompt('اسم الجهاز:', device.dataset.name) : null;
+    if (action === 'rename' && !newName?.trim()) return;
+    if (action === 'revoke' && !confirm('إلغاء وصول هذا الجهاز؟')) return;
+    await api(`/admin/merchants/${encodeURIComponent(id)}/devices/${encodeURIComponent(device.dataset.device)}/manage`, {method:'POST', body:{action,new_name:newName?.trim() || null,reason:reason.trim()}});
+  }
+  if (currentMerchantId === id) await loadDetail(id); showOk('تم حفظ التغيير على الخادم. آخر مزامنة لا تؤكد استلام الجهاز له.');
+}));
+
+const deployment = window.MBOS_DEPLOYMENT;
+const sessionKey = "mbos_admin_session:" + (deployment?.url || "manual");
+if (deployment) {
+  $("supabaseUrl").value = deployment.url;
+  $("gatewayUrl").value = deployment.url + "/functions/v1/gateway";
+  $("supabaseAnonKey").value = deployment.publishableKey;
+  for (const id of ["supabaseUrl", "gatewayUrl", "supabaseAnonKey"]) $(id).readOnly = true;
+} else {
+  $("supabaseUrl").value = localStorage.getItem("mbos_supa_url") || "";
+  $("gatewayUrl").value = localStorage.getItem("mbos_gateway_url") || "";
+}
+const saved = sessionStorage.getItem(sessionKey);
 if (saved) {
-  try { session = JSON.parse(saved); bootstrapWorkspace().catch(() => {}); } catch {}
+  try { session = JSON.parse(saved); guard(resumeOperator); } catch {}
 }
 </script>
 </body>

@@ -7,7 +7,7 @@ project_id = "mini-business-os"
 [api]
 enabled = true
 port = 54321
-schemas = ["public", "sync", "owner"]
+schemas = ["public", "sync", "owner", "admin"]
 extra_search_path = ["public", "extensions"]
 
 [db]
