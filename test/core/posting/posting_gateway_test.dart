@@ -22,11 +22,15 @@ class Authority implements PostingAuthority {
   @override
   String captureSession() => context.sessionId;
   @override
-  Future<PostingContext> resolve(PostingRequest request, String sessionId) async => context;
+  Future<PostingContext> resolve(
+    PostingRequest request,
+    String sessionId,
+  ) async => context;
   @override
   Future<void> authorize(PostingRequest request, PostingContext context) async {
     authorizations++;
   }
+
   @override
   void verifyCurrentSession(PostingContext context) {}
 }
@@ -137,6 +141,43 @@ void main() {
       throwsStateError,
     );
   });
+
+  test(
+    'a committed event reports its action once; replays and rejections do not',
+    () async {
+      final posted = <String>[];
+      gateway = PostingGateway(db, authority, onPosted: posted.add);
+      Future<PostingCommit> apply(PostingContext context) async =>
+          const PostingCommit(effects: {'invoice': 'invoice'});
+
+      await gateway.post(request, apply);
+      // The same request again is a replay of the stored receipt.
+      await gateway.post(request, apply);
+      expect(posted, [request.action]);
+
+      // A post the authority rejects commits nothing and reports nothing.
+      authority.context = const PostingContext(
+        merchantId: 'm',
+        branchId: 'b',
+        deviceId: 'd',
+        writerEpoch: 0,
+        actorId: 'u',
+        sessionId: 's',
+      );
+      await expectLater(
+        gateway.post(
+          const PostingRequest(
+            transactionId: 't2',
+            action: 'sale',
+            payloadHash: 'hash',
+          ),
+          apply,
+        ),
+        throwsStateError,
+      );
+      expect(posted, [request.action]);
+    },
+  );
 
   test('retry after reopening returns the original receipt', () async {
     final first = await gateway.post(request, (context) async {
@@ -328,5 +369,140 @@ void main() {
       receipts[0].documents.single.number,
       isNot(receipts[1].documents.single.number),
     );
+  });
+
+  // One membership rule for the gateway and the posting authorizer.
+  group('branch membership', () {
+    Future<void> addBranch(String id) => db
+        .into(db.branches)
+        .insert(
+          BranchesCompanion.insert(
+            id: id,
+            merchantId: 'm',
+            branchCode: id,
+            name: id,
+          ),
+        );
+
+    Future<PostingReceipt> postIn(String branchId, String deviceId, String id) {
+      authority.context = PostingContext(
+        merchantId: 'm',
+        branchId: branchId,
+        deviceId: deviceId,
+        writerEpoch: 1,
+        actorId: 'u',
+        sessionId: 's',
+      );
+      return gateway.post(
+        PostingRequest(transactionId: id, action: 'sale', payloadHash: id),
+        (_) async => const PostingCommit(effects: {}),
+      );
+    }
+
+    setUp(() async {
+      // The staff member's primary branch is A, with explicit memberships in
+      // A and B; the device and every request stay in B.
+      await addBranch('a');
+      await db.customStatement("UPDATE users SET branch_id='a' WHERE id='u'");
+      await db.customStatement(
+        "INSERT INTO user_branch_memberships (user_id, merchant_id, branch_id) VALUES ('u','m','a'), ('u','m','b')",
+      );
+    });
+
+    test(
+      'a member of a second branch posts there and retries return one receipt',
+      () async {
+        final first = await postIn('b', 'd', 't');
+        final retry = await postIn('b', 'd', 't');
+        expect(retry.eventId, first.eventId);
+        expect(authority.authorizations, 1);
+        expect(await db.select(db.postingReceipts).get(), hasLength(1));
+        expect(await db.select(db.syncOutbox).get(), hasLength(1));
+      },
+    );
+
+    test(
+      'the primary branch stays available beside the extra membership',
+      () async {
+        await db
+            .into(db.devices)
+            .insert(
+              DevicesCompanion.insert(
+                id: 'd-a',
+                merchantId: 'm',
+                branchId: const Value('a'),
+                deviceName: 'device a',
+                platform: 'test',
+              ),
+            );
+        await postIn('a', 'd-a', 'primary');
+        expect(await db.select(db.postingReceipts).get(), hasLength(1));
+      },
+    );
+
+    test('a branch the member was never assigned stays closed', () async {
+      await addBranch('c');
+      await db
+          .into(db.devices)
+          .insert(
+            DevicesCompanion.insert(
+              id: 'd-c',
+              merchantId: 'm',
+              branchId: const Value('c'),
+              deviceName: 'device c',
+              platform: 'test',
+            ),
+          );
+      await expectLater(
+        postIn('c', 'd-c', 'unassigned'),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'Inactive or invalid posting scope',
+          ),
+        ),
+      );
+      expect(authority.authorizations, 0);
+      expect(await db.select(db.postingReceipts).get(), isEmpty);
+    });
+
+    test('withdrawing the membership closes the second branch again', () async {
+      await postIn('b', 'd', 'before');
+      await db.customStatement(
+        "DELETE FROM user_branch_memberships WHERE user_id='u' AND branch_id='b'",
+      );
+      await expectLater(postIn('b', 'd', 'after'), throwsStateError);
+      expect(await db.select(db.postingReceipts).get(), hasLength(1));
+    });
+
+    test('a membership under another merchant never grants access', () async {
+      await db.customStatement(
+        "DELETE FROM user_branch_memberships WHERE user_id='u' AND branch_id='b'",
+      );
+      await db
+          .into(db.merchants)
+          .insert(
+            MerchantsCompanion.insert(
+              id: 'other',
+              merchantCode: 'other',
+              businessName: 'other shop',
+              businessPreset: 'general',
+            ),
+          );
+      await db.customStatement(
+        "INSERT INTO user_branch_memberships (user_id, merchant_id, branch_id) VALUES ('u','other','b')",
+      );
+      await expectLater(postIn('b', 'd', 'foreign'), throwsStateError);
+      expect(await db.select(db.postingReceipts).get(), isEmpty);
+    });
+
+    test('a member whose primary branch differs from every device branch is refused', () async {
+      // No explicit memberships at all: only the primary branch applies.
+      await db.customStatement(
+        "DELETE FROM user_branch_memberships WHERE user_id='u'",
+      );
+      await expectLater(postIn('b', 'd', 'primary-only'), throwsStateError);
+    });
   });
 }

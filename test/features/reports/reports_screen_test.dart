@@ -113,7 +113,7 @@ void main() {
     // Switch to Debts Tab
     await tester.tap(find.text('الديون والآجل'));
     await tester.pumpAndSettle();
-    expect(find.text('مستحقات على العملاء (لنا بالخارج)'), findsOneWidget);
+    expect(find.text('مستحقات على العملاء'), findsOneWidget);
     expect(find.text('أعمار ديون العملاء (مخاطر التحصيل)'), findsOneWidget);
     expect(find.text('أرصدة دائنة للعملاء'), findsOneWidget);
     expect(find.text('دفعات مقدّمة للموردين'), findsOneWidget);
@@ -143,7 +143,7 @@ void main() {
 
     await tester.tap(find.byIcon(AppIcons.import));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تصدير CSV (Excel)'));
+    await tester.tap(find.text('تصدير CSV'));
     await tester.pumpAndSettle();
     expect(savedName, 'report_dailyClosing.csv');
     expect(savedType, 'text/csv');

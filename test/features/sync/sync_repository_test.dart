@@ -1577,7 +1577,13 @@ void main() {
             recoveryAllowed: true,
           ),
         );
-        final repo = SyncRepositoryImpl(db, client, connectivityService);
+        var statusChanges = 0;
+        final repo = SyncRepositoryImpl(
+          db,
+          client,
+          connectivityService,
+          onDeviceStatusChanged: () => statusChanges++,
+        );
 
         final first = await repo.syncAll(
           merchantId: merchantId,
@@ -1589,6 +1595,7 @@ void main() {
         expect(client.calls, contains('recovery'));
         expect(client.calls, isNot(contains('push')));
         expect(client.recoveredEvents.single.entityId, 'recovery-device');
+        expect(statusChanges, 1);
         final synced = await (db.select(
           db.syncOutbox,
         )..where((row) => row.entityId.equals('recovery-device'))).getSingle();
@@ -1614,6 +1621,7 @@ void main() {
         expect(client.calls, contains('recovery'));
         expect(client.calls, isNot(contains('push')));
         expect(client.recoveredEvents.single.entityId, 'recovery-epoch');
+        expect(statusChanges, 2);
       },
     );
 

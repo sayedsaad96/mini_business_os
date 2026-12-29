@@ -1,3 +1,4 @@
+import 'package:mini_business_os/features/commercial/domain/feature_access.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:drift/drift.dart' hide isNull;
@@ -107,6 +108,31 @@ void main() {
     ));
     return StaffRepositoryImpl(db, credentials: testStaffPinCredentials(db));
   }
+
+  test('branch records survive backup and v37 cannot silently discard them', () async {
+    final scope = CommercialScope.forTesting(db, 'm-1', 'b-1', 'owner');
+    await scope.put('missed_demands', 'd', {'status':'open'});
+    final backup = await serializer.serialize(merchantId: 'm-1');
+    await scope.put('missed_demands', 'd', {'status':'closed'});
+    await deserializer.restore(backup);
+    expect((await scope.read('missed_demands','d'))!['status'], 'open');
+    final data = {...backup.data}..remove('commercialRecords');
+    final old = BackupPackage(data:data, manifest:BackupManifest.fromJson({
+      ...backup.manifest.toJson(), 'schemaVersion':37,
+      'entityCounts':({...backup.manifest.entityCounts}..remove('commercialRecords')),
+      'checksum':BackupPackage.computeChecksum(data),
+    }));
+    await expectLater(deserializer.restore(old), throwsStateError);
+    expect(await scope.rows('missed_demands'), hasLength(1));
+    backup.data['commercialRecords']!.single['branchId']='foreign';
+    final invalid=BackupPackage(data:backup.data,manifest:BackupManifest.fromJson({
+      ...backup.manifest.toJson(),'checksum':BackupPackage.computeChecksum(backup.data),
+    }));
+    await expectLater(deserializer.restore(invalid),throwsStateError);
+    await db.delete(db.commercialRecords).go();
+    await deserializer.restore(old);
+    expect(await scope.rows('missed_demands'),isEmpty);
+  });
 
   test('staff backups omit verifiers and keep current local access on restore', () async {
     final staff = await enrollRegister();

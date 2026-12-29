@@ -23,6 +23,7 @@ import 'package:mini_business_os/features/sales/domain/repositories/sale_reposit
 import 'package:mini_business_os/features/sales/presentation/cubit/pos_cubit.dart';
 import 'package:mini_business_os/features/sales/presentation/cubit/pos_state.dart';
 import 'package:mini_business_os/features/settings/domain/repositories/settings_repository.dart';
+import 'package:mini_business_os/features/settings/data/services/profile_sync.dart';
 import 'package:mini_business_os/features/shifts/domain/repositories/shift_repository.dart';
 
 import '../../support/staff_pin_fixture.dart';
@@ -57,6 +58,34 @@ void main() {
   });
 
   tearDown(() async => db.close());
+
+  test('profile review preserves local changes and retries the same request', () async {
+    final repo = getIt<SettingsRepository>();
+    final before = await repo.getSettings(merchant.id, branchId: branch.id);
+    await repo.saveSettings(before.copyWith(businessName:'Store B',phone:'0123',logoPath:'private.png'));
+    final profile = ProfileSync(db);
+    expect(await profile.watchState(merchant.id).first, 'queued');
+    String? key;
+    await profile.refresh(merchant.id, (change) async {
+      key = change['id'] as String;
+      expect(change['phone'],'0123');
+      expect(change.containsKey('logoPath'),isFalse);
+      return {'merchant_id':merchant.id,'version':0,'business_name':'Other','state':'pending'};
+    });
+    expect((await repo.getSettings(merchant.id)).businessName,'Store B');
+    expect(await profile.watchState(merchant.id).first, 'pending');
+    await profile.refresh(merchant.id,(change) async {
+      expect(change['id'],key);
+      return {'merchant_id':merchant.id,'version':1,'business_name':'Store B','phone':'0123','state':'approved'};
+    });
+    await profile.refresh(merchant.id,(change) async {
+      expect(await profile.watchState(merchant.id).first, 'approved');
+      expect(change,isEmpty);
+      return {'merchant_id':merchant.id,'version':2,'business_name':'Store C','phone':'0123','state':'current'};
+    });
+    expect((await repo.getSettings(merchant.id)).businessName,'Store C');
+    expect((await db.select(db.merchants).getSingle()).merchantCode,merchant.merchantCode);
+  });
 
   Future<({Product taxable, Product exempt})> seedProducts() async {
     final productRepo = getIt<ProductRepository>();

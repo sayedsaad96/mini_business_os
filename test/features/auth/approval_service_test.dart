@@ -45,6 +45,13 @@ class MockPolicyRepository implements PolicyRepository {
   }
 
   @override
+  Future<void> savePolicies(List<PolicyLimit> policies) async {
+    for (final policy in policies) {
+      await savePolicy(policy);
+    }
+  }
+
+  @override
   Future<List<PolicyLimit>> getAllPolicies({required String merchantId}) async {
     return policies.values.toList();
   }

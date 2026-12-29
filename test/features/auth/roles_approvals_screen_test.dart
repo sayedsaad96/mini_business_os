@@ -111,6 +111,38 @@ void main() {
       expect(find.byType(FloatingActionButton), findsOneWidget);
     });
 
+    testWidgets('adds staff member from dialog without ProviderNotFoundException', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider<StaffManagementCubit>(
+            create: (_) => getIt<StaffManagementCubit>()
+              ..loadStaff(merchantId: merchantId, branchId: branchId),
+            child: const StaffManagementScreen(
+              merchantId: merchantId,
+              branchId: branchId,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+
+      final dialogFields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(dialogFields.at(0), 'سيد سعد');
+      await tester.enterText(dialogFields.at(1), '4321');
+      await tester.tap(find.widgetWithText(FilledButton, 'إضافة'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('سيد سعد'), findsOneWidget);
+    });
+
     testWidgets('owner selects a fresh role and PIN for pending staff', (tester) async {
       await db.into(db.users).insert(UsersCompanion.insert(
         id: 'restored-staff', merchantId: merchantId, branchId: const Value(branchId),
@@ -253,6 +285,44 @@ void main() {
       expect(find.text('العملية: خصم 12%'), findsOneWidget);
       expect(find.text('سقف الكاشير 5%'), findsOneWidget);
       expect(find.text('إلغاء التجاوز'), findsOneWidget);
+    });
+
+    testWidgets('staff, policy, and audit screens self-provide cubits when opened standalone', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: StaffManagementScreen(
+            merchantId: merchantId,
+            branchId: branchId,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('فريق العمل والصلاحيات'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PolicySettingsScreen(merchantId: merchantId),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('سياسات وحدود الصلاحيات'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: ApprovalAuditScreen(
+            merchantId: merchantId,
+            branchId: branchId,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('سجل تدقيق الموافقات والاستثناءات'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
     });
   });
 }

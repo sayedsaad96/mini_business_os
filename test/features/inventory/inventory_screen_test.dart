@@ -106,7 +106,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Header & KPI metrics
-      expect(find.text('المخزون وسجل الحركات (Inventory Ledger)'), findsOneWidget);
+      expect(find.text('المخزون وسجل الحركات'), findsOneWidget);
       expect(find.text('إجمالي قيمة المخزون'), findsOneWidget);
       expect(find.text('800.00 ج.م'), findsOneWidget); // 80 * 10.00 = 800.00 EGP
       expect(find.text('1 صنف'), findsOneWidget);

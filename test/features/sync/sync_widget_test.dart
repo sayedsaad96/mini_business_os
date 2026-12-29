@@ -252,7 +252,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         expect(find.byType(SyncStatusSheet), findsOneWidget);
-        expect(find.text('Needs Owner Review'), findsNWidgets(2));
+        expect(find.text('يحتاج مراجعة المالك'), findsNWidgets(2));
         expect(
           find.textContaining('أثر فترة الإلغاء: مؤكد'),
           findsOneWidget,

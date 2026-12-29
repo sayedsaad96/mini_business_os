@@ -187,7 +187,7 @@ void main() {
 
     test('SalePayment and PaymentMethod provide localized Arabic names', () {
       expect(PaymentMethod.cash.arabicName, 'نقداً (كاش)');
-      expect(PaymentMethod.instapay.arabicName, 'إنستاباي (InstaPay)');
+      expect(PaymentMethod.instapay.arabicName, 'إنستاباي');
       expect(PaymentMethod.wallet.arabicName, 'محفظة إلكترونية (كاش)');
       expect(PaymentMethod.card.arabicName, 'بطاقة بنكية / فيزا');
     });

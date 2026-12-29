@@ -65,7 +65,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Should now be on /products
-      expect(find.text('المنتجات والأصناف (Products)'), findsOneWidget);
+      expect(find.text('المنتجات والأصناف'), findsOneWidget);
       expect(find.text('لا توجد أصناف مسجلة حتى الآن'), findsOneWidget);
 
       // Tap FloatingActionButton "+ إضافة صنف جديد"

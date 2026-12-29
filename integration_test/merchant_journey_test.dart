@@ -168,19 +168,13 @@ void main() {
           );
       final auth = StaffAuthServiceImpl(staff, activation, db: db);
       addTearDown(auth.dispose);
-      expect(await auth.switchActiveUser(userId: cashier.id, pin: '3827'), isTrue);
+      final owner = (await db.select(db.users).get())
+          .singleWhere((user) => user.role == UserRole.owner.name);
+      expect(await auth.switchActiveUser(userId: owner.id, pin: '7416'), isTrue);
       final authority = LocalPostingAuthorizer(
         db, auth, LocalPostingApprovals(db, auth, PolicyRepositoryImpl(db)),
       );
-      final shifts = ShiftRepositoryImpl(db, authority);
-      final shift = await shifts.openShift(
-        merchantId: merchant,
-        branchId: branch,
-        userId: cashier.id,
-        deviceId: device,
-        openingCash: Money.zero(),
-      );
-      final now = DateTime.now();
+      final purchaseTime = DateTime.now();
       await PurchaseRepositoryImpl(db, PostingGateway(db, authority)).receivePurchase(
         purchase: PurchaseInvoice(
           id: 'journey-purchase',
@@ -193,8 +187,8 @@ void main() {
           paidAmount: Money.zero(),
           remainingAmount: const Money(1000),
           paymentStatus: PurchasePaymentStatus.unpaid,
-          createdAt: now,
-          updatedAt: now,
+          createdAt: purchaseTime,
+          updatedAt: purchaseTime,
         ),
         items: [
           PurchaseItem(
@@ -207,11 +201,21 @@ void main() {
             quantity: const Quantity(2000, scale: 1000),
             unitCost: const Money(500),
             totalCost: const Money(1000),
-            createdAt: now,
+            createdAt: purchaseTime,
           ),
         ],
         payments: [],
       );
+      expect(await auth.switchActiveUser(userId: cashier.id, pin: '3827'), isTrue);
+      final shifts = ShiftRepositoryImpl(db, authority);
+      final shift = await shifts.openShift(
+        merchantId: merchant,
+        branchId: branch,
+        userId: cashier.id,
+        deviceId: device,
+        openingCash: Money.zero(),
+      );
+      final now = DateTime.now();
       final sale = SaleInvoice(
         id: 'journey-sale',
         merchantId: merchant,

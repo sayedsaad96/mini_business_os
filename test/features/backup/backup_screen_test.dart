@@ -315,7 +315,7 @@ void main() {
         expect(find.text('معاينة وفحص النسخة الاحتياطية'), findsOneWidget);
         expect(find.text('متجر الصفوة للملابس'), findsOneWidget);
         expect(
-          find.text('البصمة الرقمية (SHA-256) سليمة وموثوقة'),
+          find.text('البصمة الرقمية سليمة وموثوقة'),
           findsOneWidget,
         );
         expect(find.text('المنتجات: 12'), findsOneWidget);

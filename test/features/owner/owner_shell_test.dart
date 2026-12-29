@@ -161,14 +161,14 @@ void main() {
       // Verify BottomNavigationBar
       expect(find.byType(BottomNavigationBar), findsOneWidget);
       expect(find.text('نبض المالك'), findsOneWidget);
-      expect(find.text('صندوق القرارات'), findsOneWidget);
+      expect(find.text('مركز القرارات'), findsOneWidget);
       expect(find.text('الفروع'), findsOneWidget);
 
       // Initial tab is Pulse View (Tab 0)
       expect(find.text('مبيعات اليوم'), findsOneWidget);
 
       // Switch to Tab 1 (Decision Inbox)
-      await tester.tap(find.text('صندوق القرارات'));
+      await tester.tap(find.text('مركز القرارات'));
       await tester.pumpAndSettle();
 
       expect(find.text('بانتظار القرار'), findsOneWidget);

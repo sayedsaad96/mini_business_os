@@ -200,7 +200,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('عملية استبدال أصناف (Exchange)'), findsOneWidget);
+      expect(find.text('عملية استبدال أصناف'), findsOneWidget);
       expect(find.text('١. الأصناف المرتجعة المستلمة'), findsOneWidget);
       expect(find.text('٢. الأصناف البديلة الجديدة'), findsOneWidget);
       expect(find.text('٣. صافي الفارق المالي'), findsOneWidget);
@@ -226,7 +226,7 @@ void main() {
       expect(find.text('فاتورة رقم: INV-2026-001'), findsOneWidget);
       expect(find.text('إرجاع أصناف'), findsOneWidget);
       expect(find.text('استبدال'), findsOneWidget);
-      expect(find.text('إلغاء الفاتورة بالكامل (Void)'), findsOneWidget);
+      expect(find.text('إلغاء الفاتورة بالكامل'), findsOneWidget);
     });
 
     testWidgets('owner previews and confirms a lower price from the invoice', (tester) async {

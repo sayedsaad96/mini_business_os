@@ -14,6 +14,7 @@ import 'package:mini_business_os/features/activation/domain/repositories/activat
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/auth/domain/repositories/staff_repository.dart';
 import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
+import 'package:mini_business_os/features/commercial/domain/feature_access.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
 import 'package:mini_business_os/features/products/domain/models/product.dart';
 import 'package:mini_business_os/features/products/domain/repositories/product_repository.dart';
@@ -83,10 +84,28 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2. Verify POS screen elements
-      expect(find.text('نقطة البيع السريعة (POS)'), findsOneWidget);
+      expect(find.text('نقطة البيع السريعة'), findsOneWidget);
       expect(find.text('خيط تطريز حرير'), findsOneWidget);
       expect(find.text('عميل نقدي عام'), findsOneWidget);
       expect(find.text('السلة فارغة'), findsOneWidget);
+
+      final request = find.byKey(const Key('pos-missed-demand'));
+      expect(request, CommercialScope.pilot ? findsOneWidget : findsNothing);
+      if (CommercialScope.pilot) {
+        final search = find.widgetWithText(TextField, 'بحث باسم الصنف أو الكود...');
+        await tester.enterText(search, 'خيط تطريز حرير');
+        await tester.pumpAndSettle();
+        await tester.tap(request);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('حفظ الطلب'));
+        await tester.pumpAndSettle();
+        final demand = await db.select(db.commercialRecords).getSingle();
+        expect(demand.payload, contains('prod-test-pos'));
+        expect(await db.select(db.sales).get(), isEmpty);
+        expect((await db.select(db.stockLevels).getSingle()).currentQuantityValue, BigInt.from(50));
+        await tester.enterText(search, '');
+        await tester.pumpAndSettle();
+      }
 
       // 3. Tap on product card to add to cart
       final productCard = find.text('خيط تطريز حرير');
@@ -238,7 +257,7 @@ void main() {
 
       expect(find.text('سجل المبيعات والفواتير'), findsOneWidget);
       expect(find.text('إجمالي المبيعات'), findsOneWidget);
-      expect(find.text('بيع جديد (POS)'), findsOneWidget);
+      expect(find.text('بيع جديد'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });

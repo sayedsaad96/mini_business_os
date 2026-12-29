@@ -81,7 +81,8 @@ void main() {
       expect(MoneyAccountType.cash.arabicName, contains('كاش'));
       expect(MoneyAccountType.bank.arabicName, contains('بنكي'));
       expect(MoneyAccountType.wallet.arabicName, contains('محفظة إلكترونية'));
-      expect(MoneyAccountType.posTerminal.arabicName, contains('POS'));
+      expect(MoneyAccountType.posTerminal.arabicName, contains('نقاط بيع'));
+      expect(MoneyAccountType.posTerminal.englishName, contains('POS'));
 
       expect(MoneyAccountType.fromString('cash'), MoneyAccountType.cash);
       expect(MoneyAccountType.fromString('wallet'), MoneyAccountType.wallet);

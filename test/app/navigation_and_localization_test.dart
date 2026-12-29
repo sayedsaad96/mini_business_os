@@ -76,6 +76,7 @@ void main() {
     expect(find.byKey(const Key('mobile-bottom-nav')), findsOneWidget);
     expect(find.byKey(const Key('quick-action-fab')), findsOneWidget);
     expect(find.byKey(const Key('desktop-sidebar')), findsNothing);
+    expect(find.byKey(const Key('desktop-sidebar-toggle')), findsNothing);
     expect(find.text('الرئيسية'), findsOneWidget);
     expect(find.text('المبيعات'), findsOneWidget);
     expect(find.text('الحسابات'), findsOneWidget);
@@ -149,6 +150,66 @@ void main() {
     await tester.pump();
     expect(restored.state, const Locale('en'));
     await restored.close();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('desktop sidebar toggles visibility cleanly at wide and compact widths', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(const MiniBusinessOSApp());
+    await tester.pumpAndSettle();
+
+    final toggleFinder = find.byKey(const Key('desktop-sidebar-toggle'));
+    final sidebarFinder = find.byKey(const Key('desktop-sidebar'));
+    final mainScrollFinder = find.byType(SingleChildScrollView).first;
+
+    expect(toggleFinder, findsOneWidget);
+    expect(sidebarFinder, findsOneWidget);
+    final initialWidth = tester.getSize(mainScrollFinder).width;
+    expect(initialWidth, lessThan(1280));
+
+    // Hide sidebar
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+
+    expect(sidebarFinder, findsNothing);
+    expect(tester.getSize(mainScrollFinder).width, 1280);
+    expect(tester.takeException(), isNull);
+
+    // Show sidebar again
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+
+    expect(sidebarFinder, findsOneWidget);
+    expect(tester.getSize(mainScrollFinder).width, initialWidth);
+    expect(tester.takeException(), isNull);
+
+    // Compact desktop width (800x900)
+    tester.view.physicalSize = const Size(800, 900);
+    await tester.pumpAndSettle();
+    expect(sidebarFinder, findsOneWidget);
+    final compactInitialWidth = tester.getSize(mainScrollFinder).width;
+    expect(compactInitialWidth, lessThan(800));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+    expect(sidebarFinder, findsNothing);
+    expect(tester.getSize(mainScrollFinder).width, 800);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+    expect(sidebarFinder, findsOneWidget);
+    expect(tester.getSize(mainScrollFinder).width, compactInitialWidth);
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

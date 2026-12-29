@@ -90,7 +90,7 @@ void main() {
       // Should now be on /home showing merchant and branch name
       expect(find.text('محل البركة لمستلزمات الملابس'), findsOneWidget);
       expect(find.text('الفرع الرئيسي (الأزهر)'), findsOneWidget);
-      expect(find.text('نبض النشاط اليوم (Owner Pulse)'), findsOneWidget);
+      expect(find.text('نبض النشاط اليوم'), findsOneWidget);
       expect(find.text('بعت'), findsOneWidget);
       expect(find.text('اشتريت'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());

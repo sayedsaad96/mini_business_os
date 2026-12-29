@@ -61,12 +61,20 @@ void main() {
   final key = TestLicenceKey();
 
   group('DeviceLicenceVerifier', () {
+    test('accepts the unpadded base64url segments sent by the gateway', () {
+      final token = key.sign(licencePayload()).replaceAll('=', '');
+      expect(key.verifier.verify(token).deviceId, 'device-1');
+      expect(DeviceLicence.decodePayload(token)['device_id'], 'device-1');
+      expect(() => key.verifier.verify('%20$token'), throwsFormatException);
+    });
+
     test('accepts a correctly signed licence and exposes its payload', () {
       final token = key.sign(licencePayload());
       final licence = key.verifier.verify(token);
       expect(licence.deviceId, 'device-1');
       expect(licence.writerEpoch, 3);
       expect(licence.isUsableAt(DateTime.now()), isTrue);
+      expect(licence.isUsableAt(licence.offlineGraceUntil), isFalse);
     });
 
     test('rejects a tampered payload', () {

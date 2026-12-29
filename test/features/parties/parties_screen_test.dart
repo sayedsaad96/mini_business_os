@@ -69,15 +69,15 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Screen Title & KPI Metrics
-      expect(find.text('العملاء والموردين والحسابات (Parties & Accounts)'), findsOneWidget);
-      expect(find.text('إجمالي الآجل عند العملاء (Receivables)'), findsOneWidget);
-      expect(find.text('إجمالي مديونيات الموردين (Payables)'), findsOneWidget);
+      expect(find.text('العملاء والموردين والحسابات'), findsOneWidget);
+      expect(find.text('إجمالي الآجل عند العملاء'), findsOneWidget);
+      expect(find.text('إجمالي مديونيات الموردين'), findsOneWidget);
 
       // Verify Tab 1: Default general cash customer exists
       expect(find.text('عميل نقدي عام'), findsOneWidget);
 
       // Switch to Tab 2: Suppliers
-      final suppliersTab = find.text('الموردين (Suppliers)');
+      final suppliersTab = find.text('الموردين');
       await tester.tap(suppliersTab);
       await tester.pumpAndSettle();
       expect(find.text('لا يوجد موردين مسجلين'), findsOneWidget);
@@ -215,7 +215,7 @@ void main() {
       expect(find.text('كشف حساب عميل: مشغل الفردوس للعبايات'), findsOneWidget);
       expect(find.text('مستحق عليه للمحل (مدين)'), findsOneWidget);
       expect(find.text('2500.00 ج.م'), findsWidgets);
-      expect(find.text('كشف الحساب وسجل الحركات (Statement of Account)'), findsOneWidget);
+      expect(find.text('كشف الحساب وسجل الحركات'), findsOneWidget);
       expect(find.text('رصيد افتتاحي'), findsOneWidget);
       expect(find.text('رصيد افتتاحي أولي للعميل'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());

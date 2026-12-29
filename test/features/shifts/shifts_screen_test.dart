@@ -39,7 +39,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('إدارة الخزينة والوردية (Cash Shift)'), findsOneWidget);
+      expect(find.text('إدارة الخزينة والوردية'), findsOneWidget);
       expect(find.text('الخزينة مقفلة حالياً'), findsOneWidget);
       expect(find.text('بدء وردية جديدة (فتح الخزينة)'), findsOneWidget);
     });
