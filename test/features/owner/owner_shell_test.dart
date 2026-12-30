@@ -211,5 +211,36 @@ void main() {
       expect(find.byType(NavigationRail), findsOneWidget);
       expect(find.byType(BottomNavigationBar), findsNothing);
     });
+
+    testWidgets('owner-only device hides mode switcher and shows owner device badge', (tester) async {
+      await pulseCubit.loadMetrics();
+      await inboxCubit.loadDecisions();
+
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<OwnerPulseCubit>.value(value: pulseCubit),
+              BlocProvider<DecisionInboxCubit>.value(value: inboxCubit),
+            ],
+            child: const OwnerShellScreen(
+              businessName: 'متجر الأمل',
+              isOwnerOnlyDevice: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('app_mode_switcher_btn')), findsNothing);
+      expect(find.byKey(const Key('owner-device-mode-badge')), findsOneWidget);
+    });
   });
 }

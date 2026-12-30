@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
-DatabaseConnection connect() {
+QueryExecutor connect() {
   throw UnsupportedError('Platform is not supported for native SQLite database');
 }
+
+Future<void> closeStaleConnections() async {}

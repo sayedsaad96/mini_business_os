@@ -30,20 +30,25 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _checkInitialState() async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    if (!mounted) return;
-
+    final minDelay = Future<void>.delayed(const Duration(milliseconds: 300));
     try {
       final repo = getIt<ActivationRepository>();
       final isAuthorized = buildActivationMode.allowsDemo
           ? await repo.isDeviceActivated()
           : await repo.isSessionAuthorized();
-      if (mounted) {
-        context.go(isAuthorized ? '/home' : '/activation');
+      final isOwnerOnly = isAuthorized ? await repo.isOwnerOnlyDevice() : false;
+      await minDelay;
+      if (!mounted) return;
+      if (isAuthorized) {
+        context.go(isOwnerOnly ? '/owner' : '/home');
+      } else {
+        context.go('/activation');
       }
     } on DatabaseMigrationException catch (error) {
+      await minDelay;
       if (mounted) setState(() => _migrationFailure = error);
     } catch (_) {
+      await minDelay;
       if (mounted) context.go('/activation');
     }
   }

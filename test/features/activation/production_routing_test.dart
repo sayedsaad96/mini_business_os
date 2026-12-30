@@ -181,51 +181,67 @@ void main() {
     });
 
     for (final role in [DeviceRole.writer, DeviceRole.owner]) {
-      testWidgets('signed production ${role.name} licence reaches /home', (tester) async {
-        final db = AppDatabase.forTesting(NativeDatabase.memory());
-        addTearDown(db.close);
-        await setupTestInjection(testDb: db);
-        final store = InMemoryDeviceLicenceStore();
-        final repo = ActivationRepositoryImpl(
-          db,
-          mode: ActivationMode.production,
-          credentials: testStaffPinCredentials(db),
-          licenceStore: store,
-          licenceVerifier: key.verifier,
-        );
-        await getIt.unregister<ActivationRepository>();
-        getIt.registerSingleton<ActivationRepository>(repo);
+      testWidgets(
+        role == DeviceRole.owner
+            ? 'signed production owner licence reaches /owner and redirects away from /home'
+            : 'signed production writer licence reaches /home',
+        (tester) async {
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          addTearDown(db.close);
+          await setupTestInjection(testDb: db);
+          final store = InMemoryDeviceLicenceStore();
+          final repo = ActivationRepositoryImpl(
+            db,
+            mode: ActivationMode.production,
+            credentials: testStaffPinCredentials(db),
+            licenceStore: store,
+            licenceVerifier: key.verifier,
+          );
+          await getIt.unregister<ActivationRepository>();
+          getIt.registerSingleton<ActivationRepository>(repo);
 
-        final token = key.sign(
-          licencePayload(
-            merchantId: 'prod-m1',
-            branchId: 'prod-b1',
-            deviceId: 'prod-d1',
-            role: role.wireValue,
-            writerId: role == DeviceRole.owner ? null : 'writer-1',
-            writerEpoch: role == DeviceRole.owner ? 0 : 2,
-          ),
-        );
-        await repo.completeLocalEnrollment(
-          registration: _registration(
-            role: role,
-            writerEpoch: role == DeviceRole.owner ? null : 2,
-            licenceToken: token,
-          ),
-          deviceName: 'Signed ${role.name}',
-          ownerPin: '7416',
-        );
+          final token = key.sign(
+            licencePayload(
+              merchantId: 'prod-m1',
+              branchId: 'prod-b1',
+              deviceId: 'prod-d1',
+              role: role.wireValue,
+              writerId: role == DeviceRole.owner ? null : 'writer-1',
+              writerEpoch: role == DeviceRole.owner ? 0 : 2,
+            ),
+          );
+          await repo.completeLocalEnrollment(
+            registration: _registration(
+              role: role,
+              writerEpoch: role == DeviceRole.owner ? null : 2,
+              licenceToken: token,
+            ),
+            deviceName: 'Signed ${role.name}',
+            ownerPin: '7416',
+          );
 
-        final router = createAppRouter(activationMode: ActivationMode.production);
-        addTearDown(router.dispose);
-        await tester.pumpWidget(MiniBusinessOSApp(router: router));
-        await _pumpRouter(tester);
+          final router = createAppRouter(activationMode: ActivationMode.production);
+          addTearDown(router.dispose);
+          await tester.pumpWidget(MiniBusinessOSApp(router: router));
+          await _pumpRouter(tester);
 
-        expect(router.routeInformationProvider.value.uri.path, '/home');
-        expect(find.byType(MerchantHomeScreen), findsOneWidget);
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
-      });
+          if (role == DeviceRole.owner) {
+            expect(router.routeInformationProvider.value.uri.path, '/owner');
+            expect(find.byType(MerchantHomeScreen), findsNothing);
+            router.go('/home');
+            await _pumpRouter(tester);
+            expect(router.routeInformationProvider.value.uri.path, '/owner');
+            router.go('/pos');
+            await _pumpRouter(tester);
+            expect(router.routeInformationProvider.value.uri.path, '/owner');
+          } else {
+            expect(router.routeInformationProvider.value.uri.path, '/home');
+            expect(find.byType(MerchantHomeScreen), findsOneWidget);
+          }
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        },
+      );
     }
 
     testWidgets(

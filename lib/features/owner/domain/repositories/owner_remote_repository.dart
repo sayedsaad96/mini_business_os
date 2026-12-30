@@ -75,4 +75,8 @@ abstract class OwnerRemoteRepository {
     required String payloadHash,
     required String policyVersion,
   });
+
+  /// Whether this writer device can submit remote approval requests to the
+  /// owner's cloud Decision Inbox right now.
+  Future<bool> checkRemoteApprovalAvailable() async => false;
 }

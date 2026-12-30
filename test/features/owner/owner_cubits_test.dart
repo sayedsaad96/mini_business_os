@@ -124,6 +124,8 @@ class MockOwnerRemoteRepository implements OwnerRemoteRepository {
     pendingDecisions.removeWhere((d) => d.id == decisionId);
   }
 
+  @override
+  Future<bool> checkRemoteApprovalAvailable() async => false;
 }
 
 void main() {

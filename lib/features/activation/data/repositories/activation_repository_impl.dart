@@ -199,6 +199,49 @@ class ActivationRepositoryImpl
   }
 
   @override
+  Future<bool> isOwnerOnlyDevice() async {
+    final device = await getActiveDevice();
+    if (device == null) return false;
+    final store = _licenceStore;
+    final verifier = _licenceVerifier;
+    if (store != null && verifier != null) {
+      final token = (store.cached ?? await store.load())?.licenceToken;
+      if (token != null && token.isNotEmpty) {
+        try {
+          final licence = verifier.verify(token);
+          if (licence.deviceId == device.id &&
+              licence.merchantId == device.merchantId &&
+              licence.branchId == device.branchId) {
+            return !licence.isWriter;
+          }
+        } on FormatException {
+          // Fall through to activation audit metadata.
+        }
+      }
+    }
+    final activationAudit = await (_db.select(_db.auditLogs)
+          ..where(
+            (log) =>
+                log.action.equals('device_activated') &
+                log.entityId.equals(device.id),
+          )
+          ..orderBy([(log) => OrderingTerm.desc(log.createdAt)])
+          ..limit(1))
+        .getSingleOrNull();
+    final detailsRaw = activationAudit?.detailsJson;
+    if (detailsRaw == null || detailsRaw.isEmpty) return false;
+    try {
+      final details = jsonDecode(detailsRaw);
+      if (details is Map) {
+        return details['role'] == DeviceRole.owner.wireValue;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
+  @override
   Future<bool> isSubscriptionRestricted() async {
     final device = await getActiveDevice();
     final merchant = await getActiveMerchant();

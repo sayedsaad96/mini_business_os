@@ -225,6 +225,107 @@ class LocalPostingApprovals {
     });
   }
 
+  /// Creates a local one-time posting grant backed by a consumed remote owner
+  /// approval verified by the server gateway.
+  Future<String> grantFromRemoteApproval(
+    PostingApprovalRequired review, {
+    required String decisionId,
+  }) async {
+    final request = review.request;
+    final context = review.context;
+    final terms = _validate(request, context);
+    return _db.transaction(() async {
+      _requireSession(context);
+      final current = await _requirement(request, context, terms);
+      if (current == null ||
+          current.policyRevision != review.policyRevision ||
+          current.requiredRole != review.requiredRole ||
+          await _documentExists(request, context)) {
+        throw StateError(
+          l10n(
+            'تغيّرت العملية أو شروطها. اطلب موافقة جديدة.',
+            'Operation or its terms changed. Request a new approval.',
+          ),
+        );
+      }
+      final row = await (_db.select(
+        _db.approvalRequests,
+      )..where((r) => r.id.equals(decisionId))).getSingleOrNull();
+      if (row == null ||
+          row.merchantId != context.merchantId ||
+          row.branchId != context.branchId ||
+          row.status != 'consumed' ||
+          row.transactionId != request.transactionId ||
+          row.payloadHash != request.payloadHash ||
+          row.policyVersion != review.policyRevision ||
+          row.reviewerDeviceId == null ||
+          row.reviewerDeviceId!.isEmpty) {
+        throw StateError(
+          l10n(
+            'الموافقة عن بُعد غير صالحة أو لا تطابق العملية الحالية',
+            'Remote approval is invalid or does not match this operation',
+          ),
+        );
+      }
+
+      String? resolvedApproverId;
+      final remoteApproverId = row.approvedByUserId;
+      if (remoteApproverId != null &&
+          await _roleOf(remoteApproverId, context) == UserRole.owner) {
+        resolvedApproverId = remoteApproverId;
+      } else {
+        final localOwner =
+            await (_db.select(_db.users)
+                  ..where(
+                    (u) =>
+                        u.merchantId.equals(context.merchantId) &
+                        u.branchId.equals(context.branchId) &
+                        u.role.equals(UserRole.owner.name) &
+                        u.isActive.equals(true),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+        resolvedApproverId = localOwner?.id;
+      }
+      if (resolvedApproverId == null) {
+        throw StateError(
+          l10n(
+            'لا يوجد حساب مالك نشط لربط الموافقة في هذا الفرع',
+            'No active owner account found to bind this approval in the branch',
+          ),
+        );
+      }
+      _requireReviewer(UserRole.owner, resolvedApproverId, current);
+
+      final now = DateTime.now();
+      await _db
+          .into(_db.postingApprovals)
+          .insert(
+            PostingApprovalsCompanion.insert(
+              id: decisionId,
+              merchantId: context.merchantId,
+              branchId: context.branchId,
+              deviceId: context.deviceId,
+              actorId: context.actorId,
+              sessionId: context.sessionId,
+              approverId: resolvedApproverId,
+              action: request.action,
+              documentId: request.transactionId,
+              documentRevision: terms.documentRevision,
+              payloadHash: request.payloadHash,
+              amountMinor: terms.amountMinor,
+              currency: terms.currency,
+              policyRevision: current.policyRevision,
+              createdAtMillis: now.millisecondsSinceEpoch,
+              expiresAtMillis: now.add(_lifetime).millisecondsSinceEpoch,
+              emergencyReason: const Value(null),
+            ),
+          );
+      _requireSession(context);
+      return decisionId;
+    });
+  }
+
   PostingApprovalTerms _validate(
     PostingRequest request,
     PostingContext context,

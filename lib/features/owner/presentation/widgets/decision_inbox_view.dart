@@ -144,42 +144,61 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
           children: [
             Container(
               color: semantic.cardBackground,
-              child: TabBar(
-                controller: _tabController,
-                tabs: [
-                  Tab(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            strings.tr('بانتظار القرار', 'Pending Decision'),
-                            overflow: TextOverflow.ellipsis,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TabBar(
+                      controller: _tabController,
+                      tabs: [
+                        Tab(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  strings.tr(
+                                    'بانتظار القرار',
+                                    'Pending Decision',
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (state.pendingDecisions.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: semantic.warning,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '${state.pendingDecisions.length}',
+                                    style: TextStyle(
+                                      color: semantic.warningContainer,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        if (state.pendingDecisions.isNotEmpty) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: semantic.warning,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '${state.pendingDecisions.length}',
-                              style: TextStyle(
-                                color: semantic.warningContainer,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
+                        Tab(text: strings.tr('سجل القرارات', 'Decision Log')),
                       ],
                     ),
                   ),
-                  Tab(text: strings.tr('سجل القرارات', 'Decision Log')),
+                  IconButton(
+                    key: const Key('refresh_decisions_btn'),
+                    tooltip: strings.tr('تحديث الطلبات', 'Refresh requests'),
+                    onPressed: () =>
+                        context.read<DecisionInboxCubit>().loadDecisions(),
+                    icon: const Icon(AppIcons.refresh, size: 20),
+                  ),
                 ],
               ),
             ),
@@ -204,48 +223,84 @@ class _DecisionInboxViewState extends State<DecisionInboxView> with SingleTicker
   Widget _buildPendingTab(BuildContext context, DecisionInboxState state) {
     final strings = context.l10n;
     final items = state.pendingDecisions;
+    Future<void> onRefresh() =>
+        context.read<DecisionInboxCubit>().loadDecisions();
+
     if (items.isEmpty) {
-      return EmptyStateView(
-        icon: AppIcons.success,
-        tone: AppTone.success,
-        title: strings.tr('لا توجد قرارات معلقة', 'No pending decisions'),
-        hint: strings.tr(
-          'كل طلبات الفروع تم البت فيها بنجاح',
-          'All branch requests have been resolved',
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: EmptyStateView(
+                icon: AppIcons.success,
+                tone: AppTone.success,
+                title: strings.tr('لا توجد قرارات معلقة', 'No pending decisions'),
+                hint: strings.tr(
+                  'كل طلبات الفروع تم البت فيها بنجاح',
+                  'All branch requests have been resolved',
+                ),
+              ),
+            ),
+          ),
         ),
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final item = items[index];
-        final isLoading = state.actionLoadingId == item.id;
-        return _buildDecisionCard(context, item, isPending: true, isLoading: isLoading);
-      },
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final item = items[index];
+          final isLoading = state.actionLoadingId == item.id;
+          return _buildDecisionCard(context, item, isPending: true, isLoading: isLoading);
+        },
+      ),
     );
   }
 
   Widget _buildResolvedTab(BuildContext context, DecisionInboxState state) {
     final strings = context.l10n;
     final items = state.resolvedDecisions;
+    Future<void> onRefresh() =>
+        context.read<DecisionInboxCubit>().loadDecisions();
+
     if (items.isEmpty) {
-      return EmptyStateView(
-        icon: AppIcons.history,
-        title: strings.tr('لا توجد قرارات سابقة', 'No previous decisions'),
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: EmptyStateView(
+                icon: AppIcons.history,
+                title: strings.tr('لا توجد قرارات سابقة', 'No previous decisions'),
+              ),
+            ),
+          ),
+        ),
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return _buildDecisionCard(context, item, isPending: false);
-      },
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          final item = items[index];
+          return _buildDecisionCard(context, item, isPending: false);
+        },
+      ),
     );
   }
 

@@ -292,6 +292,7 @@ class ServerCloudSyncClient
     required String policyVersion,
     DateTime? expiresAt,
   }) async {
+    if (!supportsOwnerDecisions) await checkConnection();
     if (!supportsOwnerDecisions) {
       throw StateError('Owner decisions endpoint is unavailable');
     }
@@ -323,6 +324,7 @@ class ServerCloudSyncClient
     String? status,
     int limit = 50,
   }) async {
+    if (!supportsOwnerDecisions) await checkConnection();
     if (!supportsOwnerDecisions) {
       throw StateError('Owner decisions endpoint is unavailable');
     }
@@ -347,6 +349,7 @@ class ServerCloudSyncClient
     String? note,
     bool emergencyOverride = false,
   }) async {
+    if (!supportsOwnerDecisions) await checkConnection();
     if (!supportsOwnerDecisions) {
       throw StateError('Owner decisions endpoint is unavailable');
     }
@@ -371,6 +374,7 @@ class ServerCloudSyncClient
     required String payloadHash,
     required String policyVersion,
   }) async {
+    if (!supportsOwnerDecisions) await checkConnection();
     if (!supportsOwnerDecisions) {
       throw StateError('Owner decisions endpoint is unavailable');
     }

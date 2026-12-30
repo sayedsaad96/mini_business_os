@@ -20,7 +20,9 @@ import 'app_mode_switcher.dart';
 import 'data_freshness_badge.dart';
 import 'decision_inbox_view.dart';
 import 'owner_branches_view.dart';
+import 'owner_desktop_details_section.dart';
 import 'owner_pulse_view.dart';
+import '../../../sales/domain/repositories/sale_repository.dart';
 import '../../../sync/domain/models/operator_control_models.dart';
 import '../../../sync/domain/services/operator_control_service.dart';
 
@@ -29,6 +31,7 @@ class OwnerShellScreen extends StatelessWidget {
   final int initialTab;
   final String? merchantId;
   final String? decisionBranchId;
+  final bool? isOwnerOnlyDevice;
 
   const OwnerShellScreen({
     super.key,
@@ -36,6 +39,7 @@ class OwnerShellScreen extends StatelessWidget {
     this.initialTab = 0,
     this.merchantId,
     this.decisionBranchId,
+    this.isOwnerOnlyDevice,
   });
 
   @override
@@ -55,6 +59,7 @@ class OwnerShellScreen extends StatelessWidget {
         initialTab: initialTab,
         merchantId: merchantId,
         decisionBranchId: decisionBranchId,
+        isOwnerOnlyDevice: isOwnerOnlyDevice,
       );
     }
 
@@ -73,7 +78,7 @@ class OwnerShellScreen extends StatelessWidget {
           BlocProvider<DecisionInboxCubit>(
             create: (_) => getIt<DecisionInboxCubit>(
               param1: merchantId,
-              param2: decisionBranchId,
+              param2: isOwnerOnlyDevice == true ? null : decisionBranchId,
             )..loadDecisions(),
           ),
       ],
@@ -82,6 +87,7 @@ class OwnerShellScreen extends StatelessWidget {
         initialTab: initialTab,
         merchantId: merchantId,
         decisionBranchId: decisionBranchId,
+        isOwnerOnlyDevice: isOwnerOnlyDevice,
       ),
     );
   }
@@ -92,12 +98,14 @@ class _OwnerShellView extends StatefulWidget {
   final int initialTab;
   final String? merchantId;
   final String? decisionBranchId;
+  final bool? isOwnerOnlyDevice;
 
   const _OwnerShellView({
     this.businessName,
     this.initialTab = 0,
     this.merchantId,
     this.decisionBranchId,
+    this.isOwnerOnlyDevice,
   });
 
   @override
@@ -107,17 +115,42 @@ class _OwnerShellView extends StatefulWidget {
 class _OwnerShellViewState extends State<_OwnerShellView> {
   late int _currentIndex;
   String? _loadedBusinessName;
+  bool _resolvedOwnerOnly = false;
+  int _refreshTick = 0;
+  Set<String>? _seenPendingIds;
+
+  bool get _isOwnerOnly => widget.isOwnerOnlyDevice ?? _resolvedOwnerOnly;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialTab;
     _fetchBusinessName();
+    _resolveOwnerDeviceFlag();
     if (getIt.isRegistered<OperatorControlService>()) {
       getIt<OperatorControlService>().track(
         TelemetryEventNames.ownerDashboardViewed,
       );
     }
+  }
+
+  Future<void> _resolveOwnerDeviceFlag() async {
+    if (widget.isOwnerOnlyDevice != null ||
+        !getIt.isRegistered<ActivationRepository>()) {
+      return;
+    }
+    try {
+      final ownerOnly = await getIt<ActivationRepository>().isOwnerOnlyDevice();
+      if (mounted && ownerOnly != _resolvedOwnerOnly) {
+        setState(() => _resolvedOwnerOnly = ownerOnly);
+      }
+    } catch (_) {}
+  }
+
+  void _handleRefresh(BuildContext context) {
+    setState(() => _refreshTick++);
+    context.read<OwnerPulseCubit>().refresh();
+    context.read<DecisionInboxCubit>().loadDecisions();
   }
 
   Future<void> _fetchBusinessName() async {
@@ -181,7 +214,35 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
           )
         : const SizedBox.shrink();
 
-    return Scaffold(
+    return BlocListener<DecisionInboxCubit, DecisionInboxState>(
+      listener: (context, state) {
+        if (state.status != DecisionInboxStatus.loaded) return;
+        final currentIds = state.pendingDecisions.map((d) => d.id).toSet();
+        final previous = _seenPendingIds;
+        _seenPendingIds = currentIds;
+        if (previous == null) return;
+        if (currentIds.any((id) => !previous.contains(id)) && mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(
+                strings.tr(
+                  'وصل طلب موافقة جديد',
+                  'New approval request received',
+                ),
+              ),
+              action: SnackBarAction(
+                label: strings.tr('عرض', 'View'),
+                onPressed: () {
+                  if (mounted) {
+                    setState(() => _currentIndex = 1);
+                  }
+                },
+              ),
+            ),
+          );
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         titleSpacing: isUltraNarrow ? 8 : 16,
         title: Row(
@@ -228,7 +289,7 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
                   child: DataFreshnessBadge(
                     freshness: freshness,
                     isRefreshing: state.isRefreshing,
-                    onRefresh: () => context.read<OwnerPulseCubit>().refresh(),
+                    onRefresh: () => _handleRefresh(context),
                   ),
                 );
               },
@@ -279,7 +340,39 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
               start: isUltraNarrow ? 2 : 4,
               end: isUltraNarrow ? 6 : 12,
             ),
-            child: AppModeSwitcher(isOwnerMode: true, compact: isMobile),
+            child: _isOwnerOnly
+                ? Container(
+                    key: const Key('owner-device-mode-badge'),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isMobile ? 8 : 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: semantic.successContainer,
+                      borderRadius: AppRadius.pill,
+                      border: Border.all(
+                        color: semantic.success.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(AppIcons.owner, size: 15, color: semantic.success),
+                        if (!isMobile) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            strings.tr('جهاز المالك', 'Owner Device'),
+                            style: TextStyle(
+                              color: semantic.successOnContainer,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  )
+                : AppModeSwitcher(isOwnerMode: true, compact: isMobile),
           ),
         ],
       ),
@@ -287,6 +380,7 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
           ? _buildDesktopLayout(showFreshness: isUltraNarrow)
           : _buildMobileLayout(showFreshness: isUltraNarrow),
       bottomNavigationBar: isDesktop ? null : _buildBottomNavBar(semantic),
+      ),
     );
   }
 
@@ -332,7 +426,7 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
                 DataFreshnessBadge(
                   freshness: freshness,
                   isRefreshing: state.isRefreshing,
-                  onRefresh: () => context.read<OwnerPulseCubit>().refresh(),
+                  onRefresh: () => _handleRefresh(context),
                 ),
               if (selectedBranchId != null)
                 Wrap(
@@ -406,7 +500,7 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
     return Column(
       children: [
         _buildContextBar(context, showFreshness: showFreshness),
-        Expanded(child: _buildCurrentView()),
+        Expanded(child: _buildCurrentView(isDesktop: false)),
       ],
     );
   }
@@ -465,7 +559,7 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
           child: Column(
             children: [
               _buildContextBar(context, showFreshness: showFreshness),
-              Expanded(child: _buildCurrentView()),
+              Expanded(child: _buildCurrentView(isDesktop: true)),
             ],
           ),
         ),
@@ -527,15 +621,32 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
     );
   }
 
-  Widget _buildCurrentView() {
+  Widget _buildCurrentView({required bool isDesktop}) {
     switch (_currentIndex) {
       case 0:
-        return OwnerPulseView(
-          tools: const OwnerTools(),
-          onTapDecisions: () {
-            setState(() {
-              _currentIndex = 1;
-            });
+        return BlocBuilder<OwnerPulseCubit, OwnerPulseState>(
+          builder: (context, pulseState) {
+            final showDesktopDetails =
+                isDesktop &&
+                !_isOwnerOnly &&
+                widget.merchantId != null &&
+                getIt.isRegistered<SaleRepository>();
+            return OwnerPulseView(
+              tools: const OwnerTools(),
+              desktopDetails: showDesktopDetails
+                  ? OwnerDesktopDetailsSection(
+                      merchantId: widget.merchantId!,
+                      branchId:
+                          pulseState.selectedBranchId ?? widget.decisionBranchId,
+                      refreshTick: _refreshTick,
+                    )
+                  : null,
+              onTapDecisions: () {
+                setState(() {
+                  _currentIndex = 1;
+                });
+              },
+            );
           },
         );
       case 1:

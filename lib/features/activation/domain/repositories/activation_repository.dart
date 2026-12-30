@@ -19,6 +19,10 @@ abstract class ActivationRepository {
   /// non-revoked session entitlement suitable for production routing.
   Future<bool> isSessionAuthorized();
 
+  /// Whether this device is paired strictly as a read-only owner companion
+  /// device (`DeviceRole.owner`) rather than an operational branch writer.
+  Future<bool> isOwnerOnlyDevice() async => false;
+
   /// Gets the currently activated local device record.
   Future<Device?> getActiveDevice();
 

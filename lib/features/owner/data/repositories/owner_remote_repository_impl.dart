@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -12,6 +14,7 @@ import '../../../reports/domain/repositories/report_repository.dart';
 import '../../../shifts/data/repositories/shift_repository_impl.dart';
 import '../../../shifts/domain/repositories/shift_repository.dart';
 import '../../../sync/domain/repositories/sync_repository.dart';
+import '../../../sync/domain/services/cloud_sync_client.dart';
 import '../digest_metrics.dart';
 import '../../domain/models/branch_pulse_summary.dart';
 import '../../domain/models/data_freshness.dart';
@@ -31,6 +34,31 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
   static const _uuid = Uuid();
   static const _staleThreshold = Duration(minutes: 15);
   final _pendingPulses = <String, Future<OwnerCloudPulse?>>{};
+  final _cloudBranchNames = <String, String>{};
+  final _remotePendingCache = <String, DecisionItem>{};
+  final _remoteDecisionsChanged = StreamController<void>.broadcast();
+
+  bool get _isOwnerDevice =>
+      cloudClient != null && (usesOwnerDevice?.call() ?? true);
+
+  Future<bool> _ensureCloudDecisionsReady() async {
+    final cloud = cloudClient;
+    if (cloud == null) return false;
+    if (cloud.supportsOwnerDecisions) return true;
+    if (cloud is CloudSyncClient) {
+      try {
+        await (cloud as CloudSyncClient).checkConnection();
+      } catch (_) {}
+      return cloud.supportsOwnerDecisions;
+    }
+    return false;
+  }
+
+  @override
+  Future<bool> checkRemoteApprovalAvailable() async {
+    if (_isOwnerDevice) return false;
+    return _ensureCloudDecisionsReady();
+  }
 
   AppDatabase get _db => db;
   StaffAuthService get _staffAuth => staffAuth;
@@ -160,6 +188,7 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     final summaries = <BranchPulseSummary>[];
     final totals = <String, int>{};
     for (final branch in pulse.branches) {
+      _cloudBranchNames[branch.branchId] = branch.branchName;
       final values = branch.totals;
       final at = branch.publishedAt;
       final missing =
@@ -298,7 +327,7 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
 
   Stream<int> _remoteTicks() async* {
     yield 0;
-    yield* Stream.periodic(const Duration(minutes: 1), (i) => i + 1);
+    yield* Stream.periodic(const Duration(seconds: 30), (i) => i + 1);
   }
 
   @override
@@ -340,6 +369,24 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     String merchantId, {
     String? branchId,
   }) async {
+    if (_isOwnerDevice && await _ensureCloudDecisionsReady()) {
+      final rows = await cloudClient!.fetchDecisions(
+        branchId: branchId,
+        status: 'pending',
+        limit: 50,
+      );
+      final items = await _mapCloudRowsToDecisions(merchantId, rows);
+      if (branchId == null) {
+        _remotePendingCache.clear();
+      } else {
+        _remotePendingCache.removeWhere((_, item) => item.branchId == branchId);
+      }
+      for (final item in items) {
+        _remotePendingCache[item.id] = item;
+      }
+      return items;
+    }
+
     var query = _db.select(_db.approvalRequests)
       ..where((tbl) => tbl.merchantId.equals(merchantId))
       ..where((tbl) => tbl.status.equals('pending'))
@@ -358,6 +405,79 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     String merchantId, {
     String? branchId,
   }) {
+    if (_isOwnerDevice) {
+      late StreamController<List<DecisionItem>> controller;
+      Timer? timer;
+      StreamSubscription<void>? changedSub;
+      StreamSubscription<List<DecisionItem>>? localSub;
+      var cancelled = false;
+
+      Future<void> emitRemote() async {
+        try {
+          final items = await getPendingDecisions(
+            merchantId,
+            branchId: branchId,
+          );
+          if (!cancelled && !controller.isClosed) {
+            controller.add(items);
+          }
+        } catch (_) {
+          // Explicit loadDecisions() surfaces remote fetch errors to the UI.
+        }
+      }
+
+      controller = StreamController<List<DecisionItem>>(
+        onListen: () {
+          unawaited(() async {
+            final ready = await _ensureCloudDecisionsReady();
+            if (cancelled || controller.isClosed) return;
+            if (ready) {
+              unawaited(emitRemote());
+              timer = Timer.periodic(
+                const Duration(seconds: 10),
+                (_) => unawaited(emitRemote()),
+              );
+              changedSub = _remoteDecisionsChanged.stream.listen(
+                (_) => unawaited(emitRemote()),
+              );
+            } else {
+              var query = _db.select(_db.approvalRequests)
+                ..where((tbl) => tbl.merchantId.equals(merchantId))
+                ..where((tbl) => tbl.status.equals('pending'))
+                ..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAt)]);
+              if (branchId != null) {
+                query = query..where((tbl) => tbl.branchId.equals(branchId));
+              }
+              localSub = query
+                  .watch()
+                  .asyncMap((rows) => _mapRowsToDecisions(merchantId, rows))
+                  .listen(
+                    (items) {
+                      if (!cancelled && !controller.isClosed) {
+                        controller.add(items);
+                      }
+                    },
+                    onError: (Object error, StackTrace stack) {
+                      if (!cancelled && !controller.isClosed) {
+                        controller.addError(error, stack);
+                      }
+                    },
+                  );
+            }
+          }());
+        },
+        onCancel: () async {
+          cancelled = true;
+          timer?.cancel();
+          await Future.wait<void>([
+            if (changedSub != null) changedSub!.cancel(),
+            if (localSub != null) localSub!.cancel(),
+          ]);
+        },
+      );
+      return controller.stream;
+    }
+
     var query = _db.select(_db.approvalRequests)
       ..where((tbl) => tbl.merchantId.equals(merchantId))
       ..where((tbl) => tbl.status.equals('pending'))
@@ -378,6 +498,17 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     String? branchId,
     int limit = 30,
   }) async {
+    if (_isOwnerDevice && await _ensureCloudDecisionsReady()) {
+      final rows = await cloudClient!.fetchDecisions(
+        branchId: branchId,
+        limit: limit,
+      );
+      final resolvedRows = rows
+          .where((row) => row['status'] != 'pending')
+          .toList();
+      return _mapCloudRowsToDecisions(merchantId, resolvedRows);
+    }
+
     final query = _db.select(_db.approvalRequests)
       ..where((row) => row.merchantId.equals(merchantId))
       ..where(
@@ -406,6 +537,56 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     String? note,
   }) async {
     final session = _ownerSession(merchantId);
+    if (_isOwnerDevice && await _ensureCloudDecisionsReady()) {
+      final item = await _loadRemotePendingDecision(merchantId, decisionId);
+      final needsPin = DecisionItem.requiresOwnerPin(
+        item.category,
+        item.requestedValue,
+        percentage: item.percentage,
+      );
+      if (needsPin) {
+        if (pin == null || pin.isEmpty) {
+          throw StateError(
+            l10n(
+              'يتطلب هذا الإجراء إدخال رمز PIN المالك',
+              'This action requires the owner PIN',
+            ),
+          );
+        }
+        final reviewer = await _staffAuth.verifyOverridePin(
+          merchantId: merchantId,
+          pin: pin,
+          minimumRole: UserRole.owner,
+        );
+        if (reviewer?.id != session.userId) {
+          throw StateError(
+            l10n(
+              'رمز PIN غير صحيح، تعذر إتمام الموافقة',
+              'Incorrect PIN. Unable to complete approval',
+            ),
+          );
+        }
+      }
+      final trimmedNote = note?.trim();
+      final result = await cloudClient!.resolveDecision(
+        requestId: decisionId,
+        decision: DecisionStatus.approved.name,
+        reviewerId: session.userId,
+        note: trimmedNote,
+      );
+      _remotePendingCache.remove(decisionId);
+      await _bestEffortUpdateLocalDecision(
+        merchantId: merchantId,
+        decisionId: decisionId,
+        session: session,
+        fallbackStatus: DecisionStatus.approved.name,
+        note: trimmedNote,
+        serverResult: result,
+      );
+      _remoteDecisionsChanged.add(null);
+      return;
+    }
+
     final request = await _loadPendingDecision(session, decisionId);
     final amount = int.tryParse(request.requestedValue);
     final needsPin =
@@ -462,12 +643,90 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
       );
     }
     final session = _ownerSession(merchantId);
+    if (_isOwnerDevice && await _ensureCloudDecisionsReady()) {
+      await _loadRemotePendingDecision(merchantId, decisionId);
+      final result = await cloudClient!.resolveDecision(
+        requestId: decisionId,
+        decision: DecisionStatus.rejected.name,
+        reviewerId: session.userId,
+        note: note,
+      );
+      _remotePendingCache.remove(decisionId);
+      await _bestEffortUpdateLocalDecision(
+        merchantId: merchantId,
+        decisionId: decisionId,
+        session: session,
+        fallbackStatus: DecisionStatus.rejected.name,
+        note: note,
+        serverResult: result,
+      );
+      _remoteDecisionsChanged.add(null);
+      return;
+    }
+
     await _recordDecision(
       session,
       await _loadPendingDecision(session, decisionId),
       DecisionStatus.rejected,
       note,
     );
+  }
+
+  Future<DecisionItem> _loadRemotePendingDecision(
+    String merchantId,
+    String decisionId,
+  ) async {
+    final cached = _remotePendingCache[decisionId];
+    if (cached != null) return cached;
+    final refreshed = await getPendingDecisions(merchantId);
+    final found = refreshed.where((item) => item.id == decisionId).firstOrNull;
+    if (found == null) {
+      throw StateError(
+        l10n(
+          'الطلب غير متاح أو سبق البت فيه',
+          'Request is unavailable or already resolved',
+        ),
+      );
+    }
+    return found;
+  }
+
+  Future<void> _bestEffortUpdateLocalDecision({
+    required String merchantId,
+    required String decisionId,
+    required StaffSession session,
+    required String fallbackStatus,
+    required String? note,
+    required Map<String, dynamic> serverResult,
+  }) async {
+    try {
+      final statusRaw = serverResult['status'];
+      final resolvedStatus = statusRaw is String && statusRaw.isNotEmpty
+          ? statusRaw
+          : fallbackStatus;
+      final resolvedRaw = serverResult['resolved_at'];
+      final resolvedAt = resolvedRaw is String
+          ? DateTime.tryParse(resolvedRaw) ?? DateTime.now()
+          : DateTime.now();
+      await (_db.update(_db.approvalRequests)..where(
+            (row) =>
+                row.id.equals(decisionId) &
+                row.merchantId.equals(merchantId) &
+                row.status.equals('pending'),
+          ))
+          .write(
+            ApprovalRequestsCompanion(
+              status: Value(resolvedStatus),
+              approvedByUserId: Value(session.userId),
+              reviewerDeviceId: Value(session.deviceId),
+              emergencyOverride: const Value(false),
+              reason: Value(note),
+              resolvedAt: Value(resolvedAt),
+            ),
+          );
+    } catch (_) {
+      // Cloud decision is already committed on the server.
+    }
   }
 
   StaffSession _ownerSession(String merchantId) {
@@ -592,7 +851,7 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
 
     String id = _uuid.v4();
     final cloud = cloudClient;
-    if (cloud != null && cloud.supportsOwnerDecisions) {
+    if (cloud != null && await _ensureCloudDecisionsReady()) {
       final created = await cloud.createDecisionRequest(
         requestedBy: session.userId,
         actionType: actionType,
@@ -701,7 +960,7 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         );
       }
       final cloud = cloudClient;
-      if (cloud != null && cloud.supportsOwnerDecisions) {
+      if (cloud != null && await _ensureCloudDecisionsReady()) {
         await cloud.consumeDecision(
           requestId: decisionId,
           transactionId: transactionId,
@@ -912,9 +1171,94 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
     }).toList();
   }
 
+  Future<List<DecisionItem>> _mapCloudRowsToDecisions(
+    String merchantId,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final branches = await (_db.select(
+      _db.branches,
+    )..where((tbl) => tbl.merchantId.equals(merchantId))).get();
+    final branchMap = {
+      ..._cloudBranchNames,
+      for (final b in branches) b.id: b.name,
+    };
+
+    final users = await (_db.select(
+      _db.users,
+    )..where((tbl) => tbl.merchantId.equals(merchantId))).get();
+    final userMap = {for (final u in users) u.id: u.name};
+
+    int parseInt(Object? raw) {
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+      return int.tryParse(raw?.toString() ?? '') ?? 0;
+    }
+
+    DateTime? parseDate(Object? raw) {
+      if (raw == null) return null;
+      return DateTime.tryParse(raw.toString())?.toLocal();
+    }
+
+    return rows.map((row) {
+      final actionType = row['action_type']?.toString() ?? 'discount';
+      final category = _mapActionTypeToCategory(actionType);
+      final description = row['target_description']?.toString() ?? '';
+      final branchId = row['branch_id']?.toString() ?? '';
+      final requesterId = row['requested_by']?.toString() ?? '';
+      final reviewerId = row['reviewer_id']?.toString();
+      final statusRaw = row['status']?.toString() ?? 'pending';
+
+      final status = switch (statusRaw) {
+        'approved' || 'approvedLocally' || 'emergencyOverride' =>
+          DecisionStatus.approved,
+        'rejected' => DecisionStatus.rejected,
+        'expired' => DecisionStatus.expired,
+        'cancelled' => DecisionStatus.cancelled,
+        'consumed' => DecisionStatus.consumed,
+        _ => DecisionStatus.pending,
+      };
+
+      final rowBranchName = row['branch_name']?.toString();
+      final branchName = (rowBranchName != null && rowBranchName.isNotEmpty)
+          ? rowBranchName
+          : (branchMap[branchId] ?? l10n('الفرع', 'Branch'));
+
+      return DecisionItem(
+        id: row['id']?.toString() ?? '',
+        branchId: branchId,
+        branchName: branchName,
+        requesterId: requesterId,
+        requesterName: userMap[requesterId] ??
+            (requesterId.isNotEmpty ? requesterId : l10n('موظف', 'Staff')),
+        category: category,
+        title: _buildDecisionTitle(category, description),
+        description: description,
+        requestedValue: parseInt(row['requested_value']),
+        thresholdLimit: parseInt(row['policy_limit']),
+        createdAt: parseDate(row['created_at']) ?? DateTime.now(),
+        status: status,
+        resolutionNote: row['reason']?.toString(),
+        resolvedBy: reviewerId != null && reviewerId.isNotEmpty
+            ? (userMap[reviewerId] ?? reviewerId)
+            : null,
+        resolvedAt: parseDate(row['resolved_at']),
+        transactionId: row['transaction_id']?.toString(),
+        payloadHash: row['payload_hash']?.toString(),
+        policyVersion: row['policy_version']?.toString(),
+        expiresAt: parseDate(row['expires_at']),
+        reviewerDeviceId: row['reviewer_device_id']?.toString(),
+        isEmergencyOverride:
+            row['emergency_override'] == true ||
+            statusRaw == 'emergencyOverride',
+        consumedAt: parseDate(row['consumed_at']),
+      );
+    }).toList();
+  }
+
   DecisionCategory _mapActionTypeToCategory(String actionType) {
     switch (actionType) {
       case 'discount':
+      case 'priceOverride':
         return DecisionCategory.discountOverride;
       case 'credit_limit':
         return DecisionCategory.creditLimitOverride;
@@ -922,6 +1266,7 @@ class OwnerRemoteRepositoryImpl implements OwnerRemoteRepository {
         return DecisionCategory.largeExpense;
       case 'refund':
       case 'return':
+      case 'cancellation':
         return DecisionCategory.unusualReturn;
       case 'shiftVariance':
         return DecisionCategory.shiftVariance;

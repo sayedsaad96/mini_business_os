@@ -18,7 +18,13 @@ class OwnerPulseView extends StatelessWidget {
   final VoidCallback? onTapDecisions;
 
   final Widget? tools;
-  const OwnerPulseView({super.key, this.onTapDecisions, this.tools});
+  final Widget? desktopDetails;
+  const OwnerPulseView({
+    super.key,
+    this.onTapDecisions,
+    this.tools,
+    this.desktopDetails,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -280,6 +286,10 @@ class OwnerPulseView extends StatelessWidget {
                           );
                         },
                       ),
+                      if (desktopDetails != null) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        desktopDetails!,
+                      ],
                     ],
                   ],
                 ),

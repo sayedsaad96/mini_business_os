@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,6 +19,7 @@ import '../../data/services/commercial_client.dart';
 import '../../domain/models/business_preset.dart';
 import 'trial_signup_dialog.dart';
 import '../../domain/models/device_role.dart';
+import '../../domain/repositories/activation_repository.dart';
 import '../cubit/activation_cubit.dart';
 import '../cubit/activation_state.dart';
 
@@ -118,7 +120,18 @@ class _ActivationViewState extends State<_ActivationView> {
   Future<void> _scanActivationCode() async {
     try {
       final code = await scanWithCamera(context, qrOnly: true);
-      if (mounted && code != null) _codeController.text = code;
+      if (!mounted || code == null) return;
+      final trimmed = code.trim();
+      _codeController.text = trimmed;
+      if (!widget.allowDemoSelection && trimmed.isNotEmpty) {
+        final device = _deviceController.text.trim();
+        await context.read<ActivationCubit>().authorizeCode(
+          code: trimmed,
+          deviceName: device.isNotEmpty
+              ? device
+              : context.tr('جهاز الكاشير 1', 'Cashier Device 1'),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       showAppSnackBar(
@@ -210,17 +223,32 @@ class _ActivationViewState extends State<_ActivationView> {
     final strings = context.l10n;
 
     return BlocConsumer<ActivationCubit, ActivationState>(
-      listener: (context, state) {
+      listener: (context, state) async {
         if (state is ActivationSuccess) {
+          var isOwnerOnly = false;
+          if (getIt.isRegistered<ActivationRepository>()) {
+            try {
+              isOwnerOnly = await getIt<ActivationRepository>()
+                  .isOwnerOnlyDevice();
+            } catch (_) {
+              isOwnerOnly = false;
+            }
+          }
+          if (!context.mounted) return;
           showAppSnackBar(
             context,
-            strings.tr(
-              'تم تفعيل نقطة البيع لـ "${state.merchant.businessName}" (${state.branch.name}) بنجاح!',
-              'POS activated for "${state.merchant.businessName}" (${state.branch.name}) successfully!',
-            ),
+            isOwnerOnly
+                ? strings.tr(
+                    'تم تفعيل جهاز المالك بنجاح!',
+                    'Owner device activated successfully!',
+                  )
+                : strings.tr(
+                    'تم تفعيل نقطة البيع لـ "${state.merchant.businessName}" (${state.branch.name}) بنجاح!',
+                    'POS activated for "${state.merchant.businessName}" (${state.branch.name}) successfully!',
+                  ),
             type: AppSnackBarType.success,
           );
-          context.go('/home');
+          context.go(isOwnerOnly ? '/owner' : '/home');
         }
       },
       builder: (context, state) {
@@ -447,6 +475,28 @@ class _ActivationViewState extends State<_ActivationView> {
                       ],
 
                       if (!pendingLocalPin) ...[
+                        if (!kIsWeb &&
+                            (defaultTargetPlatform == TargetPlatform.android ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.iOS)) ...[
+                          OutlinedButton.icon(
+                            key: const Key('activation-qr-scan-cta'),
+                            onPressed: state is ActivationLoading
+                                ? null
+                                : _scanActivationCode,
+                            icon: const Icon(AppIcons.qrCode),
+                            label: Text(
+                              strings.tr(
+                                'مسح رمز QR للربط السريع',
+                                'Scan QR code for quick pairing',
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
                         // Input 1: Activation Code
                         _buildStepLabel(
                           semantic,
