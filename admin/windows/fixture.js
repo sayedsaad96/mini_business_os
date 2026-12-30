@@ -49,6 +49,7 @@
     if (path==='/admin/kpis') return admin({merchants_total:2});
     if (path==='/admin/merchants') {
       if (options.method==='GET') return admin([{...merchant,merchant_id:merchant.id,merchant_code:merchant.code}]);
+      if (body.business_preset!=='factory') throw Error('Missing factory preset');
       if (body.trial_days!==14 || body.grace_days!==0 || !body.start_trial || !body.idempotency_key) throw Error('initial period');
       Object.assign(merchant, body);
       return admin({merchant_code:merchant.code,merchant_id:merchant.id});

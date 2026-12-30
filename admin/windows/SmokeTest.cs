@@ -23,7 +23,7 @@ namespace MiniBusiness.Admin
                         await Check(web, "$('mfaCode').offsetWidth>0 && $('loginForm').offsetWidth===0");
                         await Run(web, "$('mfaCode').value='١٢٣٤٥٦';$('mfaCode').dispatchEvent(new Event('input'));$('verifyMfaBtn').click()");
                         await Check(web, "$('workspace').offsetWidth>0 && $('kpiCards').children.length===8 && !$('authSection').offsetWidth");
-                        await Run(web, "document.querySelector('[data-tab=merchants]').click();$('newMerchant').open=true;$('newName').value='متجر تجريبي';$('newPhone').value='01000000000';$('createMerchantBtn').click()");
+                        await Run(web, "document.querySelector('[data-tab=merchants]').click();$('newMerchant').open=true;$('newPreset').value='factory';$('newName').value='متجر تجريبي';$('newPhone').value='01000000000';$('createMerchantBtn').click()");
                         await Check(web, "$('detail').offsetWidth>0 && $('d_phone').value==='01000000000' && $('d_codeBranch').value==='first'");
                         await Check(web, "!!document.querySelector('[data-review=yes]')");
                         await Run(web, "document.querySelector('[data-review=yes]').click()");

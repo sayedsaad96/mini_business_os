@@ -39,6 +39,13 @@ activity uses `mini_business_os_demo.sqlite` and a separate backup directory and
 staff credential key. The original `mini_business_os.sqlite` stays at its
 existing path.
 
+Each installation is paired with one merchant and branch. Use separate
+installations for independent businesses. The factory sales and purchasing
+preset (`factory`, demo code `ACT-FACTORY-2026`) starts a fresh catalog with
+raw materials, packaging and finished goods. It covers stock and trading
+operations. Production orders and bills of materials are outside its scope.
+Existing nonempty unit and category lists are preserved.
+
 Run `flutter run -d windows` and sign in as the demo owner to access all four
 commercial feature groups from Home. Staff permissions still apply. To test
 the local demo without the tools, pass `--dart-define=MBOS_VALUE_PILOT=false`.
