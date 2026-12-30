@@ -7,6 +7,7 @@ import 'package:mini_business_os/core/money/currency.dart';
 import 'package:mini_business_os/core/money/money.dart';
 import 'package:mini_business_os/features/parties/data/repositories/party_repository_impl.dart';
 import 'package:mini_business_os/features/parties/domain/models/customer.dart';
+import 'package:mini_business_os/features/parties/domain/models/money_account.dart';
 import 'package:mini_business_os/features/parties/domain/models/supplier.dart';
 import 'package:mini_business_os/features/parties/domain/models/party_transaction.dart';
 import 'package:mini_business_os/features/parties/domain/repositories/party_repository.dart';
@@ -437,6 +438,68 @@ void main() {
 
       final totalPayables = await repository.getTotalPayables(merchantId: 'm-repo-test');
       expect(totalPayables, const Money(300000)); // 3,000 EGP
+    });
+
+    test('creates new bank account with opening balance, switches default, and rejects empty name', () async {
+      await repository.seedDefaultPartiesIfEmpty('m-repo-test', 'b-repo-test');
+      final initialAccounts = await repository.getMoneyAccounts(
+        merchantId: 'm-repo-test',
+        branchId: 'b-repo-test',
+      );
+      final oldDefault = initialAccounts.singleWhere((a) => a.isDefault);
+
+      // Empty name rejected
+      await expectLater(
+        repository.saveMoneyAccount(
+          MoneyAccount(
+            id: 'acc-empty-name',
+            merchantId: 'm-repo-test',
+            branchId: 'b-repo-test',
+            name: '   ',
+            type: MoneyAccountType.bank,
+          ),
+        ),
+        throwsArgumentError,
+      );
+
+      // Create bank account with opening balance
+      final bank = MoneyAccount(
+        id: 'acc-bank-1',
+        merchantId: 'm-repo-test',
+        branchId: 'b-repo-test',
+        name: '  حساب البنك الأهلي  ',
+        type: MoneyAccountType.bank,
+        openingBalance: const Money(500000),
+        currentBalance: const Money(500000),
+        isDefault: false,
+      );
+      await repository.saveMoneyAccount(bank);
+
+      final created = (await repository.getMoneyAccountById('acc-bank-1'))!;
+      expect(created.name, 'حساب البنك الأهلي');
+      expect(created.type, MoneyAccountType.bank);
+      expect(created.openingBalance, const Money(500000));
+      expect(created.currentBalance, const Money(500000));
+      expect(created.isDefault, isFalse);
+
+      // Update name, type, and make default
+      await repository.saveMoneyAccount(
+        created.copyWith(
+          name: 'بنك مصر الرئيسي',
+          type: MoneyAccountType.posTerminal,
+          isDefault: true,
+        ),
+      );
+
+      final updated = (await repository.getMoneyAccountById('acc-bank-1'))!;
+      final oldDefaultAfter =
+          (await repository.getMoneyAccountById(oldDefault.id))!;
+      expect(updated.name, 'بنك مصر الرئيسي');
+      expect(updated.type, MoneyAccountType.posTerminal);
+      expect(updated.isDefault, isTrue);
+      expect(updated.openingBalance, const Money(500000));
+      expect(updated.currentBalance, const Money(500000));
+      expect(oldDefaultAfter.isDefault, isFalse);
     });
   });
 }

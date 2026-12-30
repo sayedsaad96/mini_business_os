@@ -202,7 +202,7 @@ class PurchaseInvoice extends Equatable {
   });
 
   bool get isFullyPaid => remainingAmount.isZero;
-  bool get isCreditPurchase => remainingAmount > Money.zero();
+  bool get isCreditPurchase => remainingAmount.isPositive;
 
   static final RegExp _technicalRefPattern = RegExp(
     r'^P-[0-9a-fA-F]+-[0-9a-fA-F]+-(\d+)-(\d+)$',

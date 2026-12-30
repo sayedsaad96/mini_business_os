@@ -10,6 +10,7 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
@@ -209,9 +210,21 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
 
   Widget _buildContent(BuildContext context, PurchasesState state) {
     final semantic = AppSemanticColors.of(context);
-    final totalPurchases = state.purchases.fold(Money.zero(), (sum, p) => sum + p.totalAmount);
-    final totalPaid = state.purchases.fold(Money.zero(), (sum, p) => sum + p.paidAmount);
-    final totalRemaining = state.purchases.fold(Money.zero(), (sum, p) => sum + p.remainingAmount);
+    final currency = state.purchases.isEmpty
+        ? Currency.egp
+        : state.purchases.first.totalAmount.currency;
+    final totalPurchases = state.purchases.fold(
+      Money.zero(currency: currency),
+      (sum, p) => sum + p.totalAmount,
+    );
+    final totalPaid = state.purchases.fold(
+      Money.zero(currency: currency),
+      (sum, p) => sum + p.paidAmount,
+    );
+    final totalRemaining = state.purchases.fold(
+      Money.zero(currency: currency),
+      (sum, p) => sum + p.remainingAmount,
+    );
 
     return Column(
       children: [
@@ -466,7 +479,7 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(dateStr, style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
-              if (purchase.remainingAmount > Money.zero())
+              if (purchase.remainingAmount.isPositive)
                 Text(
                   context.tr(
                     'متبقي: ${context.formatMoney(purchase.remainingAmount)}',

@@ -11,7 +11,6 @@ import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/documents/business_document_service.dart';
 import '../../../../core/files/export_destination.dart';
-import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
@@ -621,11 +620,11 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
           Text(context.tr('الملخص المالي', 'Financial Summary'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
           const SizedBox(height: 12),
           _buildDetailRow(context.tr('إجمالي الأصناف:', 'Items subtotal:'), context.formatMoney(purchase.subtotal)),
-          if (purchase.discountAmount > Money.zero()) ...[
+          if (purchase.discountAmount.isPositive) ...[
             const SizedBox(height: 6),
             _buildDetailRow(context.tr('الخصم:', 'Discount:'), '- ${context.formatMoney(purchase.discountAmount)}', valueColor: semantic.danger),
           ],
-          if (purchase.taxAmount > Money.zero()) ...[
+          if (purchase.taxAmount.isPositive) ...[
             const SizedBox(height: 6),
             _buildDetailRow(context.tr('الضريبة:', 'Tax:'), '+ ${context.formatMoney(purchase.taxAmount)}'),
           ],
@@ -668,7 +667,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             context.tr('المتبقي (آجل للمورد):', 'Remaining (Supplier Due):'),
             context.formatMoney(purchase.remainingAmount),
             isBold: true,
-            valueColor: purchase.remainingAmount > Money.zero() ? semantic.danger : semantic.textSecondary,
+            valueColor: purchase.remainingAmount.isPositive ? semantic.danger : semantic.textSecondary,
           ),
         ],
       ),

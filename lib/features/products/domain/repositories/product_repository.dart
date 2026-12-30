@@ -37,11 +37,36 @@ abstract class ProductRepository {
     String? merchantId,
     String? branchId,
   });
+  Future<Category> updateCategory(
+    String id, {
+    required String name,
+    String? description,
+    String? merchantId,
+    String? branchId,
+  });
+  Future<void> deleteCategory(
+    String id, {
+    String? merchantId,
+    String? branchId,
+  });
   Future<List<Unit>> getUnits({String? merchantId, String? branchId});
   Future<Unit> createUnit(
     String name,
     String symbol, {
     int scale = 1,
+    String? merchantId,
+    String? branchId,
+  });
+  Future<Unit> updateUnit(
+    String id, {
+    required String name,
+    required String symbol,
+    int? scale,
+    String? merchantId,
+    String? branchId,
+  });
+  Future<void> deleteUnit(
+    String id, {
     String? merchantId,
     String? branchId,
   });

@@ -84,13 +84,13 @@ class CashShift {
   bool get isClosed => status == ShiftStatus.closed;
 
   /// Returns true if actual cash matches expected cash exactly (zero variance).
-  bool get isBalanced => variance == null || variance! == Money.zero();
+  bool get isBalanced => variance == null || variance!.isZero;
 
   /// Returns true if there is a cash deficit (عجز).
-  bool get hasDeficit => variance != null && variance! < Money.zero();
+  bool get hasDeficit => variance != null && variance!.isNegative;
 
   /// Returns true if there is a cash surplus (زيادة).
-  bool get hasSurplus => variance != null && variance! > Money.zero();
+  bool get hasSurplus => variance != null && variance!.isPositive;
 
   CashShift copyWith({
     String? id,

@@ -9,20 +9,24 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
-import '../../../../core/money/money.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money_input.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/party_transaction.dart';
+import '../../domain/repositories/party_repository.dart';
 import '../cubit/parties_cubit.dart';
 
 class CustomerFormScreen extends StatefulWidget {
   final Customer? customerToEdit;
+  final String? customerId;
 
-  const CustomerFormScreen({super.key, this.customerToEdit});
+  const CustomerFormScreen({super.key, this.customerToEdit, this.customerId});
 
   @override
   State<CustomerFormScreen> createState() => _CustomerFormScreenState();
@@ -39,8 +43,12 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
 
   TransactionDirection _openingDirection =
       TransactionDirection.debit; // Default: debtor (عليه فلوس)
+  Customer? _editingCustomer;
+  bool _isLoading = true;
+  bool _notFound = false;
   bool _isSaving = false;
   late final PartiesCubit _partiesCubit;
+  Currency _currency = Currency.egp;
   String? _merchantId;
   String? _branchId;
 
@@ -53,21 +61,47 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
 
   Future<void> _loadMetadata() async {
     final activationRepo = getIt<ActivationRepository>();
+    final merchant = await activationRepo.getActiveMerchant();
     final device = await activationRepo.getActiveDevice();
+    _currency = Currency.fromCode(merchant?.currency);
     _merchantId = device?.merchantId;
     _branchId = device?.branchId;
 
-    if (widget.customerToEdit != null) {
-      final c = widget.customerToEdit!;
-      _nameController.text = c.name;
-      _phoneController.text = c.phone ?? '';
-      _addressController.text = c.address ?? '';
-      _notesController.text = c.notes ?? '';
-      if (c.creditLimit != null) {
-        _creditLimitController.text = (c.creditLimit!.minorUnits / 100).toStringAsFixed(2);
+    Customer? editing = widget.customerToEdit;
+    if (editing == null &&
+        widget.customerId != null &&
+        _merchantId != null &&
+        _branchId != null) {
+      editing = await getIt<PartyRepository>().getCustomerById(
+        widget.customerId!,
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
+    }
+
+    if (widget.customerId != null && editing == null) {
+      if (mounted) {
+        setState(() {
+          _editingCustomer = null;
+          _notFound = true;
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
+    _editingCustomer = editing;
+    if (editing != null) {
+      _nameController.text = editing.name;
+      _phoneController.text = editing.phone ?? '';
+      _addressController.text = editing.address ?? '';
+      _notesController.text = editing.notes ?? '';
+      if (editing.creditLimit != null) {
+        _creditLimitController.text =
+            (editing.creditLimit!.minorUnits / 100).toStringAsFixed(2);
       }
     }
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _isLoading = false);
   }
 
   @override
@@ -99,14 +133,15 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
         _creditLimitController.text,
       );
 
-      final parsedOpening = parseOptionalNonNegativeMoney(
-        _openingBalanceController.text,
-      );
+      final existing = _editingCustomer;
+      final parsedOpening = existing == null
+          ? parseOptionalNonNegativeMoney(_openingBalanceController.text)
+          : null;
       final openingBalance = parsedOpening != null && parsedOpening.isPositive
           ? parsedOpening
           : null;
 
-      final custId = widget.customerToEdit?.id ?? const Uuid().v4();
+      final custId = existing?.id ?? const Uuid().v4();
 
       final customer = Customer(
         id: custId,
@@ -123,13 +158,17 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
             ? null
             : _notesController.text.trim(),
         creditLimit: creditLimit,
-        isActive: true,
+        openingBalance: existing?.openingBalance,
+        currentBalance: existing?.currentBalance,
+        isWalkIn: existing?.isWalkIn ?? false,
+        isActive: existing?.isActive ?? true,
+        createdAt: existing?.createdAt,
       );
 
       await _partiesCubit.saveCustomer(
         customer,
-        initialBalance: openingBalance,
-        initialDirection: _openingDirection,
+        initialBalance: existing == null ? openingBalance : null,
+        initialDirection: existing == null ? _openingDirection : null,
         branchId: _branchId,
       );
 
@@ -158,20 +197,30 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final strings = context.l10n;
-    final currencySymbol = Money.zero().currency.localizedSymbol(strings.isEnglish);
+    final currencySymbol = _currency.localizedSymbol(strings.isEnglish);
     return BlocProvider.value(
       value: _partiesCubit,
       child: Scaffold(
         appBar: AppBar(
           title: AppBarTitle(
             icon: AppIcons.person,
-            title: widget.customerToEdit == null
+            title: _editingCustomer == null && widget.customerId == null
                 ? strings.tr('إضافة عميل جديد', 'Add New Customer')
                 : strings.tr('تعديل بيانات العميل', 'Edit Customer'),
             tone: AppTone.warning,
           ),
         ),
-        body: SingleChildScrollView(
+        body: _isLoading
+            ? const LoadingView(items: 5)
+            : _notFound
+            ? EmptyStateView(
+                icon: AppIcons.person,
+                title: strings.tr(
+                  'العميل غير متاح في هذا الفرع',
+                  'Customer is not available in this branch',
+                ),
+              )
+            : SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: PageContainer(
             maxWidth: 800,
@@ -188,12 +237,12 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                         controller: _nameController,
                         decoration: InputDecoration(
                           labelText: strings.tr(
-                            'اسم العميل / الأتيليه / المشغل (مطلوب) *',
-                            'Customer / Atelier / Workshop Name (Required) *',
+                            'اسم العميل (مطلوب) *',
+                            'Customer Name (Required) *',
                           ),
                           hintText: strings.tr(
-                            'مثال: مشغل الفردوس أو أحمد عبد الله',
-                            'e.g. Al-Firdaws Workshop or Ahmed Abdullah',
+                            'مثال: أحمد عبد الله أو شركة النور',
+                            'e.g. Ahmed Abdullah or Al-Nour Co.',
                           ),
                           prefixIcon: const Icon(AppIcons.person),
                         ),
@@ -250,8 +299,8 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                             'Address or Workplace (Optional)',
                           ),
                           hintText: strings.tr(
-                            'مثال: حي الأزهر - القاهرة',
-                            'e.g. Al-Azhar District - Cairo',
+                            'مثال: العنوان التفصيلي أو اسم المنطقة',
+                            'e.g. Street address or district',
                           ),
                           prefixIcon: const Icon(AppIcons.location),
                         ),
@@ -271,7 +320,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                       ),
                       const SizedBox(height: 24),
 
-                      if (widget.customerToEdit == null) ...[
+                      if (_editingCustomer == null) ...[
                         _buildSectionTitle(strings.tr('2. الرصيد الافتتاحي السابق (إن وجد)', '2. Previous Opening Balance (if any)')),
                         const SizedBox(height: 8),
                         Text(

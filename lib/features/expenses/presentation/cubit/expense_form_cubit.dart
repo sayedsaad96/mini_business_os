@@ -33,6 +33,22 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
         merchantId: merchantId,
         branchId: branchId,
       );
+      final existingExpenses = await _expenseRepo.getExpenses(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final customById = <String, ExpenseCategory>{};
+      for (final exp in existingExpenses) {
+        final name = exp.categoryName.trim();
+        if (!ExpenseCategory.isStandardId(exp.categoryId) && name.isNotEmpty) {
+          customById.putIfAbsent(
+            exp.categoryId,
+            () => ExpenseCategory.custom(id: exp.categoryId, name: name),
+          );
+        }
+      }
+      final customCategories = customById.values.toList()
+        ..sort((a, b) => a.nameArabic.compareTo(b.nameArabic));
 
       final defaultAccount = accounts.isNotEmpty
           ? accounts.firstWhere((a) => a.isDefault, orElse: () => accounts.first)
@@ -42,6 +58,10 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
       emit(state.copyWith(
         isLoading: false,
         moneyAccounts: accounts,
+        categories: [
+          ...ExpenseCategory.standardCategories,
+          ...customCategories,
+        ],
         selectedAccount: defaultAccount,
       ));
     } catch (e) {
@@ -60,7 +80,17 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
 
   void selectCategory(ExpenseCategory category) {
     if (state.isSubmitting) return;
-    emit(state.copyWith(selectedCategory: category));
+    emit(state.copyWith(selectedCategory: category, isCustomCategory: false));
+  }
+
+  void selectCustomCategoryMode() {
+    if (state.isSubmitting) return;
+    emit(state.copyWith(isCustomCategory: true));
+  }
+
+  void setCustomCategoryName(String name) {
+    if (state.isSubmitting) return;
+    emit(state.copyWith(customCategoryName: name));
   }
 
   void selectAccount(MoneyAccount? account) {
@@ -115,7 +145,7 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
       );
       return false;
     }
-    if (state.amount <= Money.zero()) {
+    if (!state.amount.isPositive) {
       emit(
         state.copyWith(
           errorMessage: l10n(
@@ -127,6 +157,30 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
       return false;
     }
 
+    final String categoryId;
+    final String categoryName;
+    if (state.isCustomCategory) {
+      final trimmedName = state.customCategoryName.trim();
+      if (trimmedName.isEmpty) {
+        emit(
+          state.copyWith(
+            errorMessage: l10n(
+              'يرجى إدخال اسم بند المصروف المخصص',
+              'Please enter the custom expense category name',
+            ),
+          ),
+        );
+        return false;
+      }
+      categoryId = ExpenseCategory.buildCustomCategoryId(trimmedName);
+      categoryName = trimmedName;
+    } else {
+      categoryId = state.selectedCategory.id;
+      categoryName = ExpenseCategory.isStandardId(state.selectedCategory.id)
+          ? state.selectedCategory.localizedName(AppLocaleState.isEnglish)
+          : state.selectedCategory.nameArabic;
+    }
+
     emit(state.copyWith(isSubmitting: true, errorMessage: null));
 
     try {
@@ -136,10 +190,8 @@ class ExpenseFormCubit extends Cubit<ExpenseFormState> {
         branchId: branchId,
         moneyAccountId: state.selectedAccount!.id,
         moneyAccountName: state.selectedAccount!.name,
-        categoryId: state.selectedCategory.id,
-        categoryName: state.selectedCategory.localizedName(
-          AppLocaleState.isEnglish,
-        ),
+        categoryId: categoryId,
+        categoryName: categoryName,
         amount: state.amount,
         paymentMethod: state.paymentMethod,
         recipientName: state.recipientName.trim().isEmpty ? null : state.recipientName.trim(),

@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../../parties/domain/models/supplier.dart';
@@ -78,21 +79,32 @@ class PurchaseFormState extends Equatable {
     );
   }
 
+  Currency get currency => cart.isNotEmpty
+      ? cart.currency
+      : (products.isNotEmpty
+            ? products.first.purchaseCost.currency
+            : (moneyAccounts.isNotEmpty
+                  ? moneyAccounts.first.currentBalance.currency
+                  : cart.currency));
+
   Money get effectivePaidAmount {
     switch (paymentMode) {
       case PurchasePaymentMode.cash:
         return cart.total;
       case PurchasePaymentMode.credit:
-        return Money.zero();
+        return Money.zero(currency: cart.currency);
       case PurchasePaymentMode.split:
-        if (paidAmount > cart.total) return cart.total;
-        return paidAmount;
+        final effective = paidAmount.isZero
+            ? Money.zero(currency: cart.currency)
+            : paidAmount;
+        if (effective > cart.total) return cart.total;
+        return effective;
     }
   }
 
   Money get remainingAmount {
     final remaining = cart.total - effectivePaidAmount;
-    return remaining.isNegative ? Money.zero() : remaining;
+    return remaining.isNegative ? Money.zero(currency: cart.currency) : remaining;
   }
 
   PurchasePaymentStatus get paymentStatus {

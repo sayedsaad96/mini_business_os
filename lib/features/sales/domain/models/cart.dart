@@ -1,4 +1,5 @@
 import 'package:uuid/uuid.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
@@ -19,7 +20,7 @@ class CartItem {
   final Money lineDiscount;
   final InvoiceTaxRule? taxRule;
 
-  const CartItem({
+  CartItem({
     required this.id,
     this.rollSelection,
     required this.product,
@@ -28,9 +29,9 @@ class CartItem {
     this.baseUnitMultiplier = 1,
     required this.unitPrice,
     required this.costPrice,
-    this.lineDiscount = const Money(0),
+    Money? lineDiscount,
     this.taxRule,
-  });
+  }) : lineDiscount = lineDiscount ?? Money.zero(currency: unitPrice.currency);
 
   Money get subtotal {
     final totalMinorUnits = (unitPrice.minorUnits * quantity.rawValue) ~/ quantity.scale;
@@ -87,16 +88,45 @@ class Cart {
   final Money _manualTaxAmount;
 
   Cart({
-    this.customerId = 'cust-general-cash',
-    this.customerName = 'عميل نقدي عام',
+    String customerId = 'cust-general-cash',
+    String customerName = 'عميل نقدي عام',
     List<CartItem> items = const [],
-    Money invoiceDiscount = const Money(0),
-    Money taxAmount = const Money(0),
+    Money? invoiceDiscount,
+    Money? taxAmount,
+  }) : this._internal(
+         customerId: customerId,
+         customerName: customerName,
+         items: items,
+         targetCurrency: items.isNotEmpty
+             ? items.first.unitPrice.currency
+             : (invoiceDiscount?.currency ??
+                   taxAmount?.currency ??
+                   Currency.egp),
+         invoiceDiscount: invoiceDiscount,
+         taxAmount: taxAmount,
+       );
+
+  Cart._internal({
+    required this.customerId,
+    required this.customerName,
+    required List<CartItem> items,
+    required Currency targetCurrency,
+    Money? invoiceDiscount,
+    Money? taxAmount,
   }) : items = List.unmodifiable(items),
        invoiceDiscount = items.any((item) => item.taxRule != null)
-           ? limitInvoiceDiscount(invoiceDiscount, items.map((item) => item.netTotal))
-           : invoiceDiscount,
-       _manualTaxAmount = taxAmount;
+           ? limitInvoiceDiscount(
+               _alignZero(invoiceDiscount, targetCurrency),
+               items.map((item) => item.netTotal),
+             )
+           : _alignZero(invoiceDiscount, targetCurrency),
+       _manualTaxAmount = _alignZero(taxAmount, targetCurrency);
+
+  static Money _alignZero(Money? value, Currency target) =>
+      value == null || value.isZero ? Money.zero(currency: target) : value;
+
+  Currency get currency =>
+      items.isNotEmpty ? items.first.unitPrice.currency : invoiceDiscount.currency;
 
   bool get isEmpty => items.isEmpty;
   bool get isNotEmpty => items.isNotEmpty;
@@ -120,14 +150,15 @@ class Cart {
   );
 
   Money get taxAmount => _taxQuote == null
-      ? _manualTaxAmount : Money(_taxQuote.taxAmount, currency: invoiceDiscount.currency);
+      ? _manualTaxAmount : Money(_taxQuote.taxAmount, currency: currency);
 
   Money get subtotal {
-    if (_taxQuote case final tax?) return Money(tax.subtotal, currency: invoiceDiscount.currency);
+    if (_taxQuote case final tax?) return Money(tax.subtotal, currency: currency);
     return quotedSubtotal;
   }
 
-  Money get quotedSubtotal => items.fold(Money.zero(), (sum, item) => sum + item.netTotal);
+  Money get quotedSubtotal =>
+      items.fold(Money.zero(currency: currency), (sum, item) => sum + item.netTotal);
 
   Money get total {
     return (subtotal - invoiceDiscount + taxAmount).clampAtZero();
@@ -223,7 +254,12 @@ class Cart {
   }
 
   Cart clear() {
-    return Cart(customerId: customerId, customerName: customerName);
+    return Cart(
+      customerId: customerId,
+      customerName: customerName,
+      invoiceDiscount: Money.zero(currency: currency),
+      taxAmount: Money.zero(currency: currency),
+    );
   }
 
   Cart copyWith({

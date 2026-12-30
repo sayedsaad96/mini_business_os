@@ -87,7 +87,7 @@ void main() {
       await tester.tap(accountsTab);
       await tester.pumpAndSettle();
       expect(find.text('درج الكاشير الرئيسي'), findsOneWidget);
-      expect(find.text('محفظة إنستاباي / كاش'), findsOneWidget);
+      expect(find.text('محفظة إلكترونية / تحويل'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
@@ -140,7 +140,7 @@ void main() {
 
       // Fill Customer Form
       expect(find.text('إضافة عميل جديد'), findsWidgets);
-      final nameField = find.widgetWithText(TextFormField, 'اسم العميل / الأتيليه / المشغل (مطلوب) *');
+      final nameField = find.widgetWithText(TextFormField, 'اسم العميل (مطلوب) *');
       await tester.enterText(nameField, 'أتيليه مروة للأزياء');
 
       final phoneField = find.widgetWithText(TextFormField, 'رقم الهاتف / واتساب (اختياري)');
@@ -296,6 +296,220 @@ void main() {
       // New transaction should be in the list
       expect(find.text('دفعة نقدية تحت الحساب'), findsOneWidget);
       expect(find.text('-400.00 ج.م'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('adds a new bank account with opening balance and edits it', (tester) async {
+      tester.view.physicalSize = const Size(1200, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+
+      final partiesNav = find.text('العملاء والموردين والحسابات');
+      await tester.ensureVisible(partiesNav);
+      await tester.tap(partiesNav);
+      await tester.pumpAndSettle();
+
+      // Switch to Money Accounts tab
+      await tester.tap(find.text('الخزائن والحسابات'));
+      await tester.pumpAndSettle();
+
+      // Add new bank account with opening balance
+      await tester.tap(find.byKey(const Key('parties-add-account-fab')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('money-account-name-field')),
+        'حساب البنك الأهلي',
+      );
+      await tester.tap(find.byKey(const Key('money-account-type-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('حساب بنكي').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('money-account-opening-field')),
+        '5000.00',
+      );
+      await tester.tap(find.byKey(const Key('money-account-save-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('حساب البنك الأهلي'), findsOneWidget);
+      expect(find.text('5000.00 ج.م'), findsOneWidget);
+
+      final bankAcc = (await db.select(db.moneyAccounts).get()).singleWhere(
+        (a) => a.name == 'حساب البنك الأهلي',
+      );
+
+      // Edit account name and make it default
+      await tester.tap(find.byKey(ValueKey('edit-money-account-${bankAcc.id}')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('money-account-name-field')),
+        'حساب بنك مصر',
+      );
+      await tester.tap(find.byKey(const Key('money-account-default-switch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('money-account-save-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('حساب بنك مصر'), findsOneWidget);
+      expect(find.text('5000.00 ج.م'), findsOneWidget);
+
+      final allAccounts = await db.select(db.moneyAccounts).get();
+      expect(allAccounts.where((a) => a.isDefault).single.id, bankAcc.id);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('edits customer details from PartyDetailScreen', (tester) async {
+      tester.view.physicalSize = const Size(1200, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final merchant = (await getIt<ActivationRepository>().getActiveMerchant())!;
+      final branch = (await getIt<ActivationRepository>().getActiveBranch())!;
+
+      await getIt<PartyRepository>().saveCustomer(
+        Customer(
+          id: 'c-edit-test',
+          merchantId: merchant.id,
+          name: 'عميل قبل التعديل',
+          phone: '01000000001',
+        ),
+        branchId: branch.id,
+      );
+
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+
+      final partiesNav = find.text('العملاء والموردين والحسابات');
+      await tester.ensureVisible(partiesNav);
+      await tester.tap(partiesNav);
+      await tester.pumpAndSettle();
+
+      final card = find.ancestor(
+        of: find.text('عميل قبل التعديل'),
+        matching: find.byType(AppCard),
+      );
+      await tester.tap(
+        find.descendant(of: card, matching: find.byType(PopupMenuButton<String>)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('كشف الحساب والذاكرة'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('party-detail-edit-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('تعديل بيانات العميل'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'اسم العميل (مطلوب) *',
+        ),
+        'عميل بعد التعديل',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'رقم الهاتف / واتساب (اختياري)'),
+        '01234567890',
+      );
+      final saveBtn = find.text('حفظ بيانات العميل');
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('كشف حساب عميل: عميل بعد التعديل'), findsOneWidget);
+      expect(find.text('01234567890'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('creates and edits a supplier from PartiesListScreen menu', (tester) async {
+      tester.view.physicalSize = const Size(1200, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+
+      final partiesNav = find.text('العملاء والموردين والحسابات');
+      await tester.ensureVisible(partiesNav);
+      await tester.tap(partiesNav);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الموردين'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('إضافة مورد جديد').first);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'اسم الشركة / المصنع / المورد (مطلوب) *',
+        ),
+        'شركة النور للتوريدات',
+      );
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'اسم مسؤول المبيعات / الموزع (اختياري)',
+        ),
+        'أحمد علي',
+      );
+      final saveBtn = find.text('حفظ بيانات المورد');
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('شركة النور للتوريدات'), findsOneWidget);
+
+      // Clear transient SnackBar before opening popup menu
+      ScaffoldMessenger.of(
+        tester.element(find.byType(Scaffold).last),
+      ).clearSnackBars();
+      await tester.pumpAndSettle();
+
+      final card = find.ancestor(
+        of: find.text('شركة النور للتوريدات'),
+        matching: find.byType(AppCard),
+      );
+      await tester.tap(
+        find.descendant(of: card, matching: find.byType(PopupMenuButton<String>)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تعديل البيانات'));
+      await tester.pumpAndSettle();
+      expect(find.text('تعديل بيانات المورد'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'اسم الشركة / المصنع / المورد (مطلوب) *',
+        ),
+        'شركة النور الحديثة',
+      );
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'اسم مسؤول المبيعات / الموزع (اختياري)',
+        ),
+        'محمود حسن',
+      );
+      final updateBtn = find.text('حفظ بيانات المورد');
+      await tester.ensureVisible(updateBtn);
+      await tester.tap(updateBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('شركة النور الحديثة'), findsOneWidget);
+      expect(find.text('مسؤول التواصل: محمود حسن'), findsOneWidget);
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });

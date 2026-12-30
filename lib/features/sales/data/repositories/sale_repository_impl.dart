@@ -13,10 +13,12 @@ import '../../../parties/domain/models/party_transaction.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
+import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
@@ -344,7 +346,7 @@ class SaleRepositoryImpl implements SaleRepository {
       );
     }
     for (final payment in checkoutPayments) {
-      if (payment.amount > Money.zero()) {
+      if (payment.amount.isPositive) {
         await _db
             .into(_db.payments)
             .insert(
@@ -392,7 +394,7 @@ class SaleRepositoryImpl implements SaleRepository {
         issuedAt: sale.createdAt,
       );
     }
-    if (sale.remainingAmount > Money.zero()) {
+    if (sale.remainingAmount.isPositive) {
       final balance = MoneyAccountLedger.checkedMinorUnits(
         BigInt.from(customer.currentBalance) +
             BigInt.from(sale.remainingAmount.minorUnits),
@@ -550,6 +552,10 @@ class SaleRepositoryImpl implements SaleRepository {
     query.orderBy([OrderingTerm.desc(_db.sales.createdAt)]);
 
     final rows = await query.get();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      rows.map((row) => row.readTable(_db.sales).merchantId),
+    );
     final settlements = await PaymentAllocator(_db).invoiceSettlements(
       PartyType.customer,
       rows.map((row) => row.readTable(_db.sales).id),
@@ -562,6 +568,7 @@ class SaleRepositoryImpl implements SaleRepository {
         customerName: customerEntry?.name,
         customerIsWalkIn: customerEntry?.isWalkIn ?? true,
         settlement: settlements[saleEntry.id],
+        currency: currencies[saleEntry.merchantId] ?? Currency.egp,
       );
     }).toList();
   }
@@ -581,6 +588,7 @@ class SaleRepositoryImpl implements SaleRepository {
 
     final saleEntry = row.readTable(_db.sales);
     final customerEntry = row.readTableOrNull(_db.customers);
+    final currency = await resolveMerchantCurrency(_db, saleEntry.merchantId);
     final settlements = await PaymentAllocator(_db)
         .invoiceSettlements(PartyType.customer, [saleId]);
     return _mapSaleEntryToDomain(
@@ -588,6 +596,7 @@ class SaleRepositoryImpl implements SaleRepository {
       customerName: customerEntry?.name,
       customerIsWalkIn: customerEntry?.isWalkIn ?? true,
       settlement: settlements[saleEntry.id],
+      currency: currency,
     );
   }
 
@@ -597,8 +606,11 @@ class SaleRepositoryImpl implements SaleRepository {
       _db.sales,
     )..where((row) => row.id.equals(saleId))).getSingleOrNull();
     if (sale == null) return [];
+    final currency = await resolveMerchantCurrency(_db, sale.merchantId);
     final prices = await loadEffectiveSalePrices(_db, sale);
-    return prices.items.map(_mapSaleItemEntryToDomain).toList();
+    return prices.items
+        .map((entry) => _mapSaleItemEntryToDomain(entry, currency: currency))
+        .toList();
   }
 
   @override
@@ -611,12 +623,17 @@ class SaleRepositoryImpl implements SaleRepository {
     ])..where(_db.payments.saleId.equals(saleId));
 
     final rows = await query.get();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      rows.map((row) => row.readTable(_db.payments).merchantId),
+    );
     return rows.map((row) {
       final paymentEntry = row.readTable(_db.payments);
       final accountEntry = row.readTableOrNull(_db.moneyAccounts);
       return _mapPaymentEntryToDomain(
         paymentEntry,
         moneyAccountName: accountEntry?.name,
+        currency: currencies[paymentEntry.merchantId] ?? Currency.egp,
       );
     }).toList();
   }
@@ -655,6 +672,7 @@ class SaleRepositoryImpl implements SaleRepository {
     String? customerName,
     required bool customerIsWalkIn,
     InvoiceSettlement? settlement,
+    Currency currency = Currency.egp,
   }) {
     final active =
         entry.status == 'completed' || entry.status == 'partially_returned';
@@ -682,17 +700,18 @@ class SaleRepositoryImpl implements SaleRepository {
       customerId: entry.customerId,
       customerName: customerName,
       customerIsWalkIn: customerIsWalkIn,
-      subtotal: Money(entry.subtotal - credit + taxCredit),
-      discountAmount: Money(entry.discountAmount),
-      taxAmount: Money(entry.taxAmount - taxCredit),
-      totalAmount: Money(entry.totalAmount - credit),
-      paidAmount: Money(paid),
-      remainingAmount: Money(remaining),
-      customerBalanceCredit: Money(balanceCredit),
+      subtotal: Money(entry.subtotal - credit + taxCredit, currency: currency),
+      discountAmount: Money(entry.discountAmount, currency: currency),
+      taxAmount: Money(entry.taxAmount - taxCredit, currency: currency),
+      totalAmount: Money(entry.totalAmount - credit, currency: currency),
+      paidAmount: Money(paid, currency: currency),
+      remainingAmount: Money(remaining, currency: currency),
+      customerBalanceCredit: Money(balanceCredit, currency: currency),
       priceRefundAmount: Money(
         MoneyAccountLedger.checkedMinorUnits(
           settlement?.priceRefund ?? BigInt.zero,
         ),
+        currency: currency,
       ),
       paymentStatus: !active || settlement == null
           ? PaymentStatus.fromString(entry.paymentStatus)
@@ -713,7 +732,10 @@ class SaleRepositoryImpl implements SaleRepository {
     );
   }
 
-  SaleItem _mapSaleItemEntryToDomain(SaleItemEntry entry) {
+  SaleItem _mapSaleItemEntryToDomain(
+    SaleItemEntry entry, {
+    Currency currency = Currency.egp,
+  }) {
     return SaleItem(
       id: entry.id,
       saleId: entry.saleId,
@@ -724,23 +746,23 @@ class SaleRepositoryImpl implements SaleRepository {
       unitName: entry.unitName,
       quantity: Quantity(entry.quantityValue, scale: entry.quantityScale),
       baseUnitMultiplier: entry.baseUnitMultiplier,
-      unitPrice: Money(entry.unitPrice),
-      costPriceSnapshot: Money(entry.costPriceSnapshot),
-      discountAmount: Money(entry.discountAmount),
-      totalPrice: Money(entry.totalPrice),
+      unitPrice: Money(entry.unitPrice, currency: currency),
+      costPriceSnapshot: Money(entry.costPriceSnapshot, currency: currency),
+      discountAmount: Money(entry.discountAmount, currency: currency),
+      totalPrice: Money(entry.totalPrice, currency: currency),
       invoiceDiscountShare: entry.invoiceDiscountShare == null
           ? null
-          : Money(entry.invoiceDiscountShare!),
+          : Money(entry.invoiceDiscountShare!, currency: currency),
       lineTaxAmount: entry.lineTaxAmount == null
           ? null
-          : Money(entry.lineTaxAmount!),
+          : Money(entry.lineTaxAmount!, currency: currency),
       taxRule: InvoiceTaxRule.fromStorage(
         entry.taxMode,
         entry.taxRateBasisPoints,
       ),
       lineNetAmount: entry.lineNetAmount == null
           ? null
-          : Money(entry.lineNetAmount!),
+          : Money(entry.lineNetAmount!, currency: currency),
       createdAt: entry.createdAt,
     );
   }
@@ -772,8 +794,9 @@ class SaleRepositoryImpl implements SaleRepository {
     if (row == null) return null;
     final sale = row.readTable(sales);
     final item = row.readTable(items);
+    final currency = await resolveMerchantCurrency(_db, sale.merchantId);
     return CustomerLastPrice(
-      unitPrice: Money(item.unitPrice),
+      unitPrice: Money(item.unitPrice, currency: currency),
       soldAt: sale.createdAt,
       invoiceNumber: sale.invoiceNumber,
     );
@@ -782,6 +805,7 @@ class SaleRepositoryImpl implements SaleRepository {
   SalePayment _mapPaymentEntryToDomain(
     PaymentEntry entry, {
     String? moneyAccountName,
+    Currency currency = Currency.egp,
   }) {
     return SalePayment(
       id: entry.id,
@@ -790,7 +814,7 @@ class SaleRepositoryImpl implements SaleRepository {
       saleId: entry.saleId,
       moneyAccountId: entry.moneyAccountId,
       moneyAccountName: moneyAccountName,
-      amount: Money(entry.amount),
+      amount: Money(entry.amount, currency: currency),
       paymentMethod: PaymentMethod.values.firstWhere(
         (e) => e.name == entry.paymentMethod,
         orElse: () => PaymentMethod.cash,

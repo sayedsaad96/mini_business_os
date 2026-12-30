@@ -8,6 +8,7 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
@@ -120,8 +121,17 @@ class _SalesListScreenViewState extends State<_SalesListScreenView> {
 
   Widget _buildContent(BuildContext context, SalesState state) {
     final semantic = AppSemanticColors.of(context);
-    final totalSalesRevenue = state.sales.fold(Money.zero(), (sum, s) => sum + s.totalAmount);
-    final totalPaidRevenue = state.sales.fold(Money.zero(), (sum, s) => sum + s.paidAmount);
+    final currency = state.sales.isEmpty
+        ? Currency.egp
+        : state.sales.first.totalAmount.currency;
+    final totalSalesRevenue = state.sales.fold(
+      Money.zero(currency: currency),
+      (sum, s) => sum + s.totalAmount,
+    );
+    final totalPaidRevenue = state.sales.fold(
+      Money.zero(currency: currency),
+      (sum, s) => sum + s.paidAmount,
+    );
 
     return Column(
       children: [

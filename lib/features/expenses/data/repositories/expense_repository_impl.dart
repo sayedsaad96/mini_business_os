@@ -5,9 +5,11 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/posting_accounts.dart';
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../domain/models/expense.dart';
@@ -293,6 +295,10 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
     }
 
     final rows = await query.get();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      rows.map((row) => row.readTable(_db.expenses).merchantId),
+    );
 
     return rows.map((row) {
       final expenseEntry = row.readTable(_db.expenses);
@@ -306,7 +312,10 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
         moneyAccountName: accountEntry?.name,
         categoryId: expenseEntry.categoryId,
         categoryName: expenseEntry.categoryName,
-        amount: Money(expenseEntry.amount),
+        amount: Money(
+          expenseEntry.amount,
+          currency: currencies[expenseEntry.merchantId] ?? Currency.egp,
+        ),
         paymentMethod: expenseEntry.paymentMethod,
         recipientName: expenseEntry.recipientName,
         receiptNumber: expenseEntry.receiptNumber,
@@ -344,7 +353,8 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
 
     final result = await query.getSingle();
     final totalMinor = result.read(sumColumn) ?? 0;
-    return Money(totalMinor);
+    final currency = await resolveMerchantCurrency(_db, merchantId);
+    return Money(totalMinor, currency: currency);
   }
 
   @override

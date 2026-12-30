@@ -8,6 +8,8 @@ class ExpenseFormState {
   final List<MoneyAccount> moneyAccounts;
   final List<ExpenseCategory> categories;
   final ExpenseCategory selectedCategory;
+  final bool isCustomCategory;
+  final String customCategoryName;
   final MoneyAccount? selectedAccount;
   final String paymentMethod;
   final Money amount;
@@ -24,6 +26,8 @@ class ExpenseFormState {
     this.moneyAccounts = const [],
     List<ExpenseCategory>? categories,
     ExpenseCategory? selectedCategory,
+    this.isCustomCategory = false,
+    this.customCategoryName = '',
     this.selectedAccount,
     this.paymentMethod = 'cash',
     this.amount = const Money(0),
@@ -43,6 +47,8 @@ class ExpenseFormState {
     List<MoneyAccount>? moneyAccounts,
     List<ExpenseCategory>? categories,
     ExpenseCategory? selectedCategory,
+    bool? isCustomCategory,
+    String? customCategoryName,
     MoneyAccount? selectedAccount,
     String? paymentMethod,
     Money? amount,
@@ -59,6 +65,8 @@ class ExpenseFormState {
       moneyAccounts: moneyAccounts ?? this.moneyAccounts,
       categories: categories ?? this.categories,
       selectedCategory: selectedCategory ?? this.selectedCategory,
+      isCustomCategory: isCustomCategory ?? this.isCustomCategory,
+      customCategoryName: customCategoryName ?? this.customCategoryName,
       selectedAccount: selectedAccount ?? this.selectedAccount,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       amount: amount ?? this.amount,

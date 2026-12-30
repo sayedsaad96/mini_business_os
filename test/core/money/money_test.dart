@@ -82,5 +82,30 @@ void main() {
       expect(m.formatArabic(includeCurrency: false), '1250.50');
       expect(m.formatArabic(includeCurrency: true), '1250.50 ج.م');
     });
+
+    test('Currency.fromCode and tryFromCode resolve known, ISO, and invalid codes', () {
+      expect(Currency.tryFromCode('egp'), Currency.egp);
+      expect(Currency.tryFromCode(' SAR '), Currency.sar);
+      expect(Currency.tryFromCode('aed'), Currency.aed);
+      expect(Currency.tryFromCode('KWD'), Currency.kwd);
+      expect(Currency.tryFromCode('USD'), Currency.usd);
+      expect(Currency.tryFromCode('eur'), Currency.eur);
+
+      final custom = Currency.tryFromCode('gbp');
+      expect(custom, isNotNull);
+      expect(custom!.code, 'GBP');
+      expect(custom.symbol, 'GBP');
+      expect(custom.symbolArabic, 'GBP');
+      expect(custom.decimalDigits, 2);
+
+      expect(Currency.tryFromCode(''), isNull);
+      expect(Currency.tryFromCode('   '), isNull);
+      expect(Currency.tryFromCode('INVALID'), isNull);
+      expect(Currency.tryFromCode(null), isNull);
+
+      expect(Currency.fromCode(''), Currency.egp);
+      expect(Currency.fromCode('BAD1'), Currency.egp);
+      expect(Currency.fromCode('sar'), Currency.sar);
+    });
   });
 }

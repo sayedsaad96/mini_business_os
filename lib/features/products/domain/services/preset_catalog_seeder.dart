@@ -126,6 +126,9 @@ class PresetCatalogSeeder {
   static PresetSeedData _generalTradeData(String merchantId) {
     final units = [
       _unit(merchantId, 'قطعة', 'Piece', 'قطعة', 'pc', 1),
+      _unit(merchantId, 'متر', 'Meter', 'م', 'm', 1000),
+      _unit(merchantId, 'كيلو', 'Kilogram', 'كجم', 'kg', 1000),
+      _unit(merchantId, 'لتر', 'Liter', 'لتر', 'L', 1000),
       _unit(merchantId, 'علبة', 'Box', 'علبة', 'box', 1),
       _unit(merchantId, 'طرد', 'Parcel', 'طرد', 'pkg', 1),
       _unit(merchantId, 'كرتونة', 'Carton', 'كرتونة', 'ctn', 1),

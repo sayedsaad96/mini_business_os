@@ -4,7 +4,9 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/posting_context.dart';
 import '../../../auth/domain/models/posting_approval_required.dart';
@@ -42,7 +44,9 @@ class ShiftRepositoryImpl implements ShiftRepository {
               ..limit(1))
             .getSingleOrNull();
 
-    return entry != null ? _mapEntryToDomain(entry) : null;
+    if (entry == null) return null;
+    final currency = await resolveMerchantCurrency(_db, entry.merchantId);
+    return _mapEntryToDomain(entry, currency: currency);
   }
 
   @override
@@ -315,16 +319,17 @@ class ShiftRepositoryImpl implements ShiftRepository {
       transfersOutTotal = outRes.read(outSumCol) ?? 0;
     }
 
+    final currency = await resolveMerchantCurrency(_db, shiftEntry.merchantId);
     return ShiftSummary(
-      openingCash: Money(shiftEntry.openingCash),
-      cashSales: Money(cashSalesTotal),
-      cashCollections: Money(cashCollectionsTotal),
-      cashDisbursements: Money(cashDisbursementsTotal),
-      cashExpenses: Money(cashExpensesTotal),
-      cashRefunds: Money(-(cashRefunds['customer_refund'] ?? 0)),
-      cashSupplierRefunds: Money(cashRefunds['supplier_refund'] ?? 0),
-      cashTransfersIn: Money(transfersInTotal),
-      cashTransfersOut: Money(transfersOutTotal),
+      openingCash: Money(shiftEntry.openingCash, currency: currency),
+      cashSales: Money(cashSalesTotal, currency: currency),
+      cashCollections: Money(cashCollectionsTotal, currency: currency),
+      cashDisbursements: Money(cashDisbursementsTotal, currency: currency),
+      cashExpenses: Money(cashExpensesTotal, currency: currency),
+      cashRefunds: Money(-(cashRefunds['customer_refund'] ?? 0), currency: currency),
+      cashSupplierRefunds: Money(cashRefunds['supplier_refund'] ?? 0, currency: currency),
+      cashTransfersIn: Money(transfersInTotal, currency: currency),
+      cashTransfersOut: Money(transfersOutTotal, currency: currency),
     );
   }
 
@@ -504,11 +509,11 @@ class ShiftRepositoryImpl implements ShiftRepository {
             ),
           );
       if (context != null) authority!.verifyCurrentSession(context);
-      return _mapEntryToDomain(
-        await (_db.select(
-          _db.cashShifts,
-        )..where((s) => s.id.equals(shiftId))).getSingle(),
-      );
+      final closedEntry = await (_db.select(
+        _db.cashShifts,
+      )..where((s) => s.id.equals(shiftId))).getSingle();
+      final currency = await resolveMerchantCurrency(_db, closedEntry.merchantId);
+      return _mapEntryToDomain(closedEntry, currency: currency);
     });
     if (review != null) throw review!;
     return result!;
@@ -526,10 +531,24 @@ class ShiftRepositoryImpl implements ShiftRepository {
               ..limit(limit))
             .get();
 
-    return entries.map(_mapEntryToDomain).toList();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      entries.map((entry) => entry.merchantId),
+    );
+    return entries
+        .map(
+          (entry) => _mapEntryToDomain(
+            entry,
+            currency: currencies[entry.merchantId] ?? Currency.egp,
+          ),
+        )
+        .toList();
   }
 
-  CashShift _mapEntryToDomain(CashShiftEntry entry) {
+  CashShift _mapEntryToDomain(
+    CashShiftEntry entry, {
+    Currency currency = Currency.egp,
+  }) {
     return CashShift(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -538,13 +557,17 @@ class ShiftRepositoryImpl implements ShiftRepository {
       deviceId: entry.deviceId,
       shiftNumber: entry.shiftNumber,
       openedAt: entry.openedAt,
-      openingCash: Money(entry.openingCash),
+      openingCash: Money(entry.openingCash, currency: currency),
       closedAt: entry.closedAt,
       expectedCash: entry.expectedCash != null
-          ? Money(entry.expectedCash!)
+          ? Money(entry.expectedCash!, currency: currency)
           : null,
-      actualCash: entry.actualCash != null ? Money(entry.actualCash!) : null,
-      variance: entry.variance != null ? Money(entry.variance!) : null,
+      actualCash: entry.actualCash != null
+          ? Money(entry.actualCash!, currency: currency)
+          : null,
+      variance: entry.variance != null
+          ? Money(entry.variance!, currency: currency)
+          : null,
       status: ShiftStatus.fromDbString(entry.status),
       closingNotes: entry.closingNotes,
       createdAt: entry.createdAt,

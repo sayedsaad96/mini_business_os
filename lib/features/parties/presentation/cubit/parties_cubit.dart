@@ -188,15 +188,15 @@ class PartiesCubit extends Cubit<PartiesState> {
   }
 
   Future<void> saveMoneyAccount(MoneyAccount account) async {
-    try {
-      await _partyRepo.saveMoneyAccount(account);
-      await loadParties(
-        merchantId: account.merchantId,
-        branchId: account.branchId,
-      );
-    } catch (e) {
-      emit(PartiesError(l10n('فشل حفظ بيانات الحساب النقدي: $e', 'Failed to save cash account details: $e')));
-    }
+    final currentTab = state is PartiesLoaded
+        ? (state as PartiesLoaded).activeTab
+        : 2;
+    await _partyRepo.saveMoneyAccount(account);
+    await loadParties(
+      merchantId: account.merchantId,
+      branchId: account.branchId,
+      activeTab: currentTab,
+    );
   }
 
   Future<void> recordTransaction(

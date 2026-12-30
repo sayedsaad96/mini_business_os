@@ -556,7 +556,7 @@ class PosCubit extends Cubit<PosState> {
       taxAmount: state.cart.taxAmount,
       totalAmount: state.cart.total,
       paidAmount: state.cart.total,
-      remainingAmount: Money.zero(),
+      remainingAmount: Money.zero(currency: state.cart.currency),
       paymentStatus: PaymentStatus.paid,
       status: SaleStatus.completed,
       createdAt: now,
@@ -641,7 +641,7 @@ class PosCubit extends Cubit<PosState> {
       discountAmount: state.cart.invoiceDiscount,
       taxAmount: state.cart.taxAmount,
       totalAmount: state.cart.total,
-      paidAmount: Money.zero(),
+      paidAmount: Money.zero(currency: state.cart.currency),
       remainingAmount: state.cart.total,
       paymentStatus: PaymentStatus.unpaid,
       status: SaleStatus.completed,
@@ -689,7 +689,10 @@ class PosCubit extends Cubit<PosState> {
       (c) => c.id == selectedCustomerId && c.isWalkIn,
     );
 
-    final totalPaid = payments.fold(Money.zero(), (sum, p) => sum + p.amount);
+    final totalPaid = payments.fold(
+      Money.zero(currency: state.cart.currency),
+      (sum, p) => sum + p.amount,
+    );
     if (hasPendingCheque) {
       if (isWalkIn) {
         emit(

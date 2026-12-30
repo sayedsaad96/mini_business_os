@@ -125,7 +125,7 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
           }
 
           // Sync controller text if amount changed externally
-          if (state.amount > Money.zero() && _amountController.text.isEmpty) {
+          if (state.amount.isPositive && _amountController.text.isEmpty) {
             _amountController.text = state.amount.majorUnits.toStringAsFixed(2);
           }
 
@@ -328,7 +328,7 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             onChanged: (val) {
                               final d = double.tryParse(val) ?? 0.0;
-                              context.read<DisbursementVoucherCubit>().setAmount(Money.fromMajor(d));
+                              context.read<DisbursementVoucherCubit>().setAmount(Money.fromMajor(d, currency: state.amount.currency));
                             },
                             validator: (val) {
                               final d = double.tryParse(val ?? '') ?? 0.0;

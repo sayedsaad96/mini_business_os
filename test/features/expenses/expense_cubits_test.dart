@@ -111,6 +111,71 @@ void main() {
       expect(listCubit.state.totalAmount.minorUnits, equals(15000));
     });
 
+    test('ExpenseFormCubit supports custom categories and ExpensesListCubit filters and resets cleanly', () async {
+      final formCubit = ExpenseFormCubit(expenseRepo, partyRepo);
+      await formCubit.loadMoneyAccounts(merchantId: 'm-1', branchId: 'b-1');
+
+      // Record one standard expense
+      formCubit.selectCategory(ExpenseCategory.findById('rent'));
+      formCubit.setAmount(const Money(10000));
+      expect(
+        await formCubit.submitExpense(merchantId: 'm-1', branchId: 'b-1'),
+        isTrue,
+      );
+
+      // Custom category mode rejects empty name
+      final customForm = ExpenseFormCubit(expenseRepo, partyRepo);
+      await customForm.loadMoneyAccounts(merchantId: 'm-1', branchId: 'b-1');
+      customForm.selectCustomCategoryMode();
+      customForm.setAmount(const Money(12000));
+      expect(
+        await customForm.submitExpense(merchantId: 'm-1', branchId: 'b-1'),
+        isFalse,
+      );
+      expect(customForm.state.errorMessage, isNotNull);
+
+      // Submit valid custom category
+      customForm.setCustomCategoryName('  عمولة فنيين  ');
+      expect(
+        await customForm.submitExpense(merchantId: 'm-1', branchId: 'b-1'),
+        isTrue,
+      );
+      const expectedCustomId = 'custom:عمولة_فنيين';
+
+      // Reloading ExpenseFormCubit surfaces the saved custom category
+      final reloadedForm = ExpenseFormCubit(expenseRepo, partyRepo);
+      await reloadedForm.loadMoneyAccounts(merchantId: 'm-1', branchId: 'b-1');
+      expect(
+        reloadedForm.state.categories.any(
+          (c) => c.id == expectedCustomId && c.nameArabic == 'عمولة فنيين',
+        ),
+        isTrue,
+      );
+
+      // ExpensesListCubit exposes customCategories, filters, and clears filter on null
+      final listCubit = ExpensesListCubit(expenseRepo);
+      await listCubit.loadExpenses(merchantId: 'm-1', branchId: 'b-1');
+      expect(listCubit.state.expenses.length, 2);
+      expect(
+        listCubit.state.customCategories.map((c) => c.id),
+        contains(expectedCustomId),
+      );
+
+      await listCubit.filterByCategory(expectedCustomId);
+      expect(listCubit.state.selectedCategoryId, expectedCustomId);
+      expect(listCubit.state.expenses.length, 1);
+      expect(listCubit.state.expenses.single.categoryName, 'عمولة فنيين');
+
+      await listCubit.filterByCategory(null);
+      expect(listCubit.state.selectedCategoryId, isNull);
+      expect(listCubit.state.expenses.length, 2);
+
+      await formCubit.close();
+      await customForm.close();
+      await reloadedForm.close();
+      await listCubit.close();
+    });
+
     test('receipt customer list excludes the branch walk-in', () async {
       await partyRepo.seedDefaultPartiesIfEmpty('m-1', 'b-1');
       final walkIn = (await partyRepo.getCustomers(merchantId: 'm-1', branchId: 'b-1'))

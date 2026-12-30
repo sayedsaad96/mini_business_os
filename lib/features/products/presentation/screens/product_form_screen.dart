@@ -8,6 +8,7 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/quantity_input.dart';
@@ -19,19 +20,46 @@ import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../domain/models/product.dart';
 import '../../domain/models/product_packaging_unit.dart';
 import '../../domain/models/unit.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../cubit/products_cubit.dart';
+import '../widgets/category_unit_dialogs.dart';
 
 class ProductFormScreen extends StatefulWidget {
   final Product? productToEdit;
+  final String? productId;
 
-  const ProductFormScreen({super.key, this.productToEdit});
+  const ProductFormScreen({super.key, this.productToEdit, this.productId});
 
   @override
   State<ProductFormScreen> createState() => _ProductFormScreenState();
+}
+
+class _PackagingDraft {
+  _PackagingDraft({
+    required this.id,
+    this.unit,
+    String factor = '12',
+    String price = '',
+    String barcode = '',
+  }) : factorController = TextEditingController(text: factor),
+       priceController = TextEditingController(text: price),
+       barcodeController = TextEditingController(text: barcode);
+
+  final String id;
+  Unit? unit;
+  final TextEditingController factorController;
+  final TextEditingController priceController;
+  final TextEditingController barcodeController;
+
+  void dispose() {
+    factorController.dispose();
+    priceController.dispose();
+    barcodeController.dispose();
+  }
 }
 
 class _ProductFormScreenState extends State<ProductFormScreen> {
@@ -44,20 +72,20 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   final _minPriceController = TextEditingController();
   final _initialStockController = TextEditingController();
 
-  // Secondary packaging unit controllers
-  bool _hasPackagingUnit = false;
-  final _packFactorController = TextEditingController(text: '12');
-  final _packPriceController = TextEditingController();
-  final _packBarcodeController = TextEditingController();
-  Unit? _selectedPackUnit;
+  final List<_PackagingDraft> _packagingDrafts = [];
 
   List<Category> _categories = [];
   List<Unit> _units = [];
   Category? _selectedCategory;
   Unit? _selectedBaseUnit;
+  Product? _editingProduct;
+  bool _notFound = false;
   bool _isLoadingMeta = true;
   bool _isSaving = false;
+  bool _trackStock = true;
   bool _isTaxable = true;
+  bool _isActive = true;
+  Currency _currency = Currency.egp;
   String? _merchantId;
   String? _branchId;
   late final ProductsCubit _productsCubit;
@@ -83,6 +111,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     final merchant = await activationRepo.getActiveMerchant();
     if (merchant != null && merchant.id == branch.merchantId) {
+      _currency = Currency.fromCode(merchant.currency);
       await productRepo.seedDefaultsIfEmpty(
         BusinessPreset.fromCode(merchant.businessPreset), merchantId: branch.merchantId, branchId: branch.id,
       );
@@ -90,8 +119,16 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     final cats = await productRepo.getCategories(merchantId: _merchantId, branchId: _branchId);
     final units = await productRepo.getUnits(merchantId: _merchantId, branchId: _branchId);
+    Product? editing = widget.productToEdit;
+    if (editing == null && widget.productId != null) {
+      editing = await productRepo.getProductById(
+        widget.productId!,
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
+    }
     var defaultTaxable = true;
-    if (widget.productToEdit == null && getIt.isRegistered<SettingsRepository>()) {
+    if (editing == null && widget.productId == null && getIt.isRegistered<SettingsRepository>()) {
       try {
         final settings = await getIt<SettingsRepository>().getSettings(
           _merchantId!,
@@ -108,46 +145,57 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _categories = cats.where((c) => c.branchId == _branchId && c.merchantId == _merchantId).toList();
       _units = units.where((u) => u.branchId == _branchId && u.merchantId == _merchantId).toList();
       _isLoadingMeta = false;
+      for (final draft in _packagingDrafts) {
+        draft.dispose();
+      }
+      _packagingDrafts.clear();
 
-      if (widget.productToEdit != null) {
-        final p = widget.productToEdit!;
-        _nameController.text = p.name;
-        _barcodeController.text = p.barcode ?? '';
-        _skuController.text = p.sku ?? '';
-        _sellingPriceController.text = (p.defaultSellingPrice.minorUnits / 100).toStringAsFixed(2);
-        _costPriceController.text = (p.purchaseCost.minorUnits / 100).toStringAsFixed(2);
-        if (p.minSellingPrice != null) {
-          _minPriceController.text = (p.minSellingPrice!.minorUnits / 100).toStringAsFixed(2);
+      if (widget.productId != null && editing == null) {
+        _editingProduct = null;
+        _notFound = true;
+        return;
+      }
+
+      _editingProduct = editing;
+      _notFound = false;
+
+      if (editing != null) {
+        _nameController.text = editing.name;
+        _barcodeController.text = editing.barcode ?? '';
+        _skuController.text = editing.sku ?? '';
+        _sellingPriceController.text = (editing.defaultSellingPrice.minorUnits / 100).toStringAsFixed(2);
+        _costPriceController.text = (editing.purchaseCost.minorUnits / 100).toStringAsFixed(2);
+        if (editing.minSellingPrice != null) {
+          _minPriceController.text = (editing.minSellingPrice!.minorUnits / 100).toStringAsFixed(2);
         }
-        _selectedCategory = _categories.where((c) => c.id == p.categoryId).firstOrNull;
-        _selectedBaseUnit = _units.where((u) => u.id == p.baseUnit.id).firstOrNull;
-        _isTaxable = p.isTaxable;
+        _selectedCategory = _categories.where((c) => c.id == editing!.categoryId).firstOrNull;
+        _selectedBaseUnit = _units.where((u) => u.id == editing!.baseUnit.id).firstOrNull;
+        _trackStock = editing.trackStock;
+        _isTaxable = editing.isTaxable;
+        _isActive = editing.isActive;
 
-        if (p.packagingUnits.isNotEmpty) {
-          _hasPackagingUnit = true;
-          final pu = p.packagingUnits.first;
-          _packFactorController.text = pu.conversionFactor.toString();
-          if (pu.sellingPrice != null) {
-            _packPriceController.text = (pu.sellingPrice!.minorUnits / 100).toStringAsFixed(2);
-          }
-          _packBarcodeController.text = pu.barcode ?? '';
-          _selectedPackUnit = _units.where((u) => u.id == pu.unit.id).firstOrNull;
+        for (final pu in editing.packagingUnits) {
+          _packagingDrafts.add(
+            _PackagingDraft(
+              id: pu.id,
+              unit: _units.where((u) => u.id == pu.unit.id).firstOrNull,
+              factor: pu.conversionFactor.toString(),
+              price: pu.sellingPrice != null
+                  ? (pu.sellingPrice!.minorUnits / 100).toStringAsFixed(2)
+                  : '',
+              barcode: pu.barcode ?? '',
+            ),
+          );
         }
       } else {
+        _trackStock = true;
         _isTaxable = defaultTaxable;
+        _isActive = true;
         if (_categories.isNotEmpty) _selectedCategory = _categories.first;
         if (_units.isNotEmpty) {
           _selectedBaseUnit = _units.firstWhere(
             (u) => u.name == 'قطعة' || u.name == 'Piece',
             orElse: () => _units.first,
-          );
-          _selectedPackUnit = _units.firstWhere(
-            (u) =>
-                u.name == 'علبة' ||
-                u.name == 'Box' ||
-                u.name == 'دستة' ||
-                u.name == 'Dozen',
-            orElse: () => _units.last,
           );
         }
       }
@@ -163,9 +211,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _costPriceController.dispose();
     _minPriceController.dispose();
     _initialStockController.dispose();
-    _packFactorController.dispose();
-    _packPriceController.dispose();
-    _packBarcodeController.dispose();
+    for (final draft in _packagingDrafts) {
+      draft.dispose();
+    }
     _productsCubit.close();
     super.dispose();
   }
@@ -173,6 +221,116 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   void _generateBarcode() {
     final rand = DateTime.now().millisecondsSinceEpoch.toString();
     _barcodeController.text = rand.substring(rand.length - 12);
+  }
+
+  String _formatError(Object error) {
+    if (error is StateError) return error.message;
+    if (error is ArgumentError) {
+      return error.message?.toString() ?? error.toString();
+    }
+    return error.toString();
+  }
+
+  Future<void> _quickAddCategory() async {
+    if (_merchantId == null || _branchId == null) return;
+    final result = await showCategoryEditorDialog(context);
+    if (result == null || !mounted) return;
+    try {
+      final repo = getIt<ProductRepository>();
+      final created = await repo.createCategory(
+        result.name,
+        description: result.description,
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
+      final cats = await repo.getCategories(
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _categories = cats
+            .where((c) => c.branchId == _branchId && c.merchantId == _merchantId)
+            .toList();
+        _selectedCategory =
+            _categories.where((c) => c.id == created.id).firstOrNull ?? created;
+      });
+      showAppSnackBar(
+        context,
+        context.tr('تمت إضافة التصنيف بنجاح', 'Category added successfully'),
+        type: AppSnackBarType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(context, _formatError(e), type: AppSnackBarType.error);
+    }
+  }
+
+  Future<void> _quickAddUnit({_PackagingDraft? targetDraft}) async {
+    if (_merchantId == null || _branchId == null) return;
+    final result = await showUnitEditorDialog(context);
+    if (result == null || !mounted) return;
+    try {
+      final repo = getIt<ProductRepository>();
+      final created = await repo.createUnit(
+        result.name,
+        result.symbol,
+        scale: result.scale,
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
+      final units = await repo.getUnits(
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _units = units
+            .where((u) => u.branchId == _branchId && u.merchantId == _merchantId)
+            .toList();
+        final match =
+            _units.where((u) => u.id == created.id).firstOrNull ?? created;
+        if (targetDraft != null) {
+          targetDraft.unit = match;
+        } else {
+          _selectedBaseUnit = match;
+        }
+      });
+      showAppSnackBar(
+        context,
+        context.tr('تمت إضافة الوحدة بنجاح', 'Unit added successfully'),
+        type: AppSnackBarType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showAppSnackBar(context, _formatError(e), type: AppSnackBarType.error);
+    }
+  }
+
+  void _addPackagingDraft() {
+    final usedIds = <String>{
+      if (_selectedBaseUnit != null) _selectedBaseUnit!.id,
+      for (final d in _packagingDrafts)
+        if (d.unit != null) d.unit!.id,
+    };
+    final candidate =
+        _units.where((u) => !usedIds.contains(u.id)).firstOrNull ??
+        (_units.isNotEmpty ? _units.last : null);
+    setState(() {
+      _packagingDrafts.add(
+        _PackagingDraft(
+          id: const Uuid().v4(),
+          unit: candidate,
+        ),
+      );
+    });
+  }
+
+  void _removePackagingDraft(int index) {
+    setState(() {
+      final removed = _packagingDrafts.removeAt(index);
+      removed.dispose();
+    });
   }
 
   Future<void> _submit() async {
@@ -184,8 +342,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       );
       return;
     }
-    if (widget.productToEdit != null &&
-        (widget.productToEdit!.merchantId != _merchantId || widget.productToEdit!.branchId != _branchId)) {
+    final existing = _editingProduct;
+    if (existing != null &&
+        (existing.merchantId != _merchantId || existing.branchId != _branchId)) {
       showAppSnackBar(
         context,
         context.tr(
@@ -208,13 +367,70 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       );
       return;
     }
-    if (_hasPackagingUnit && _selectedPackUnit == null) {
-      showAppSnackBar(
-        context,
-        context.tr('يرجى تحديد وحدة العبوة', 'Please select a packaging unit'),
-        type: AppSnackBarType.warning,
+
+    final seenPackIds = <String>{};
+    final packagingUnits = <ProductPackagingUnit>[];
+    final pId = existing?.id ?? const Uuid().v4();
+
+    for (final draft in _packagingDrafts) {
+      final unit = draft.unit;
+      if (unit == null) {
+        showAppSnackBar(
+          context,
+          context.tr('يرجى تحديد وحدة العبوة', 'Please select a packaging unit'),
+          type: AppSnackBarType.warning,
+        );
+        return;
+      }
+      if (unit.id == _selectedBaseUnit!.id) {
+        showAppSnackBar(
+          context,
+          context.tr(
+            'وحدة التعبئة يجب أن تختلف عن وحدة القياس الأساسية',
+            'Packaging unit must differ from the base unit',
+          ),
+          type: AppSnackBarType.warning,
+        );
+        return;
+      }
+      if (!seenPackIds.add(unit.id)) {
+        showAppSnackBar(
+          context,
+          context.tr(
+            'لا يمكن تكرار نفس وحدة التعبئة لنفس الصنف',
+            'Cannot duplicate the same packaging unit on one product',
+          ),
+          type: AppSnackBarType.warning,
+        );
+        return;
+      }
+      final factor = int.tryParse(draft.factorController.text.trim()) ?? 0;
+      if (factor <= 0) {
+        showAppSnackBar(
+          context,
+          context.tr(
+            'معامل تحويل العبوة يجب أن يكون أكبر من صفر',
+            'Packaging conversion factor must be greater than zero',
+          ),
+          type: AppSnackBarType.warning,
+        );
+        return;
+      }
+      final packPriceDouble = double.tryParse(draft.priceController.text.trim());
+      final packPrice = packPriceDouble != null
+          ? Money((packPriceDouble * 100).round())
+          : null;
+      final barcode = draft.barcodeController.text.trim();
+      packagingUnits.add(
+        ProductPackagingUnit(
+          id: draft.id,
+          productId: pId,
+          unit: unit,
+          conversionFactor: factor,
+          barcode: barcode.isEmpty ? null : barcode,
+          sellingPrice: packPrice,
+        ),
       );
-      return;
     }
 
     setState(() => _isSaving = true);
@@ -227,29 +443,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       final sellingPrice = Money((sellingPriceDouble * 100).round());
       final costPrice = Money((costPriceDouble * 100).round());
       final minSellingPrice = minPriceDouble != null ? Money((minPriceDouble * 100).round()) : null;
-
-      final existing = widget.productToEdit;
-      final pId = existing?.id ?? const Uuid().v4();
-      final existingPackages = existing?.packagingUnits ?? const <ProductPackagingUnit>[];
-
-      final packagingUnits = <ProductPackagingUnit>[];
-      if (_hasPackagingUnit && _selectedPackUnit != null) {
-        final factor = int.tryParse(_packFactorController.text.trim()) ?? 1;
-        final packPriceDouble = double.tryParse(_packPriceController.text.trim());
-        final packPrice = packPriceDouble != null ? Money((packPriceDouble * 100).round()) : null;
-
-        packagingUnits.add(
-          ProductPackagingUnit(
-            id: existingPackages.firstOrNull?.id ?? const Uuid().v4(),
-            productId: pId,
-            unit: _selectedPackUnit!,
-            conversionFactor: factor,
-            barcode: _packBarcodeController.text.trim().isEmpty ? null : _packBarcodeController.text.trim(),
-            sellingPrice: packPrice,
-          ),
-        );
-      }
-      packagingUnits.addAll(existingPackages.skip(1));
 
       final product = Product(
         id: pId,
@@ -265,15 +458,20 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         defaultSellingPrice: sellingPrice,
         purchaseCost: costPrice,
         minSellingPrice: minSellingPrice,
-        trackStock: existing?.trackStock ?? true,
+        trackStock: _trackStock,
         isTaxable: _isTaxable,
-        isActive: existing?.isActive ?? true,
+        isActive: _isActive,
         createdAt: existing?.createdAt,
       );
 
       Quantity? initialStock;
-      if (_initialStockController.text.trim().isNotEmpty) {
-        initialStock = parseQuantityInput(_initialStockController.text, scale: _selectedBaseUnit!.scale);
+      if (existing == null &&
+          _trackStock &&
+          _initialStockController.text.trim().isNotEmpty) {
+        initialStock = parseQuantityInput(
+          _initialStockController.text,
+          scale: _selectedBaseUnit!.scale,
+        );
         if (initialStock.isNegative) {
           throw ArgumentError(
             context.tr(
@@ -285,11 +483,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       }
 
       await _productsCubit.saveProduct(
-            product,
-            branchId: _branchId,
-            initialStock: initialStock,
-            initialCost: costPrice,
-          );
+        product,
+        branchId: _branchId,
+        initialStock: initialStock,
+        initialCost: costPrice,
+      );
 
       if (mounted) {
         showAppSnackBar(
@@ -306,7 +504,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       if (mounted) {
         showAppSnackBar(
           context,
-          context.tr('حدث خطأ أثناء الحفظ: $e', 'Failed to save product: $e'),
+          context.tr(
+            'حدث خطأ أثناء الحفظ: ${_formatError(e)}',
+            'Failed to save product: ${_formatError(e)}',
+          ),
           type: AppSnackBarType.error,
         );
       }
@@ -324,7 +525,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         appBar: AppBar(
           title: AppBarTitle(
             icon: AppIcons.products,
-            title: widget.productToEdit == null
+            title: _editingProduct == null && widget.productId == null
                 ? context.tr('إضافة صنف جديد', 'Add New Product')
                 : context.tr('تعديل الصنف', 'Edit Product'),
             tone: AppTone.success,
@@ -332,6 +533,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         ),
         body: _isLoadingMeta
             ? const LoadingView(items: 6)
+            : _notFound
+            ? EmptyStateView(
+                icon: AppIcons.products,
+                title: context.tr(
+                  'الصنف غير موجود في هذا الفرع',
+                  'Product not found in this branch',
+                ),
+              )
             : SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
                 child: PageContainer(
@@ -358,8 +567,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 'Product Name (required) *',
                               ),
                               hintText: context.tr(
-                                'مثال: خيط أبيض 40/2 تركي أو قماش ستان كحلي',
-                                'e.g., White cotton thread 40/2 or navy satin fabric',
+                                'مثال: اسم المنتج، المقاس أو النوع',
+                                'e.g., Product name, size or variant',
                               ),
                               prefixIcon: const Icon(AppIcons.products),
                             ),
@@ -401,54 +610,141 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             ],
                           ),
                           const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: DropdownButtonFormField<Category>(
-                                  initialValue: _selectedCategory,
-                                  isExpanded: true,
-                                  decoration: InputDecoration(
-                                    labelText: context.tr(
-                                      'التصنيف / القسم',
-                                      'Category / Section',
-                                    ),
-                                    prefixIcon: const Icon(AppIcons.category),
-                                  ),
-                                  items: _categories.map((c) {
-                                    return DropdownMenuItem(value: c, child: Text(c.name));
-                                  }).toList(),
-                                  onChanged: (val) => setState(() => _selectedCategory = val),
-                                ),
+                          TextFormField(
+                            key: const Key('product-sku-field'),
+                            controller: _skuController,
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'كود الصنف / SKU (اختياري)',
+                                'Item Code / SKU (optional)',
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: DropdownButtonFormField<Unit>(
-                                  initialValue: _selectedBaseUnit,
-                                  isExpanded: true,
-                                  decoration: InputDecoration(
-                                    labelText: context.tr(
-                                      'وحدة القياس الأساسية *',
-                                      'Base Unit *',
+                              prefixIcon: const Icon(AppIcons.tag),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final categoryPicker = Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: DropdownButtonFormField<Category>(
+                                      key: ValueKey(
+                                        'category-dropdown-${_selectedCategory?.id ?? 'none'}',
+                                      ),
+                                      initialValue: _selectedCategory,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        labelText: context.tr(
+                                          'التصنيف / القسم',
+                                          'Category / Section',
+                                        ),
+                                        prefixIcon: const Icon(
+                                          AppIcons.category,
+                                        ),
+                                      ),
+                                      items: _categories.map((c) {
+                                        return DropdownMenuItem(
+                                          value: c,
+                                          child: Text(c.name),
+                                        );
+                                      }).toList(),
+                                      onChanged: (val) => setState(
+                                        () => _selectedCategory = val,
+                                      ),
                                     ),
-                                    prefixIcon: const Icon(AppIcons.straighten),
                                   ),
-                                  items: _units.map((u) {
-                                    final scaleDesc = u.scale > 1
-                                        ? context.tr(' (كسرية)', ' (fractional)')
-                                        : context.tr(' (صحيحة)', ' (whole)');
-                                    return DropdownMenuItem(value: u, child: Text('${u.name}$scaleDesc'));
-                                  }).toList(),
-                                  onChanged: (val) => setState(() => _selectedBaseUnit = val),
-                                ),
-                              ),
-                            ],
+                                  const SizedBox(width: 8),
+                                  IconButton.outlined(
+                                    key: const Key(
+                                      'product-quick-add-category',
+                                    ),
+                                    tooltip: context.tr(
+                                      'إضافة تصنيف جديد',
+                                      'Add new category',
+                                    ),
+                                    onPressed: _quickAddCategory,
+                                    icon: const Icon(AppIcons.add),
+                                  ),
+                                ],
+                              );
+                              final baseUnitPicker = Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: DropdownButtonFormField<Unit>(
+                                      key: ValueKey(
+                                        'base-unit-dropdown-${_selectedBaseUnit?.id ?? 'none'}',
+                                      ),
+                                      initialValue: _selectedBaseUnit,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        labelText: context.tr(
+                                          'وحدة القياس الأساسية *',
+                                          'Base Unit *',
+                                        ),
+                                        prefixIcon: const Icon(
+                                          AppIcons.straighten,
+                                        ),
+                                      ),
+                                      items: _units.map((u) {
+                                        final scaleDesc = u.scale > 1
+                                            ? context.tr(
+                                                ' (كسرية)',
+                                                ' (fractional)',
+                                              )
+                                            : context.tr(
+                                                ' (صحيحة)',
+                                                ' (whole)',
+                                              );
+                                        return DropdownMenuItem(
+                                          value: u,
+                                          child: Text('${u.name}$scaleDesc'),
+                                        );
+                                      }).toList(),
+                                      onChanged: (val) => setState(
+                                        () => _selectedBaseUnit = val,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton.outlined(
+                                    key: const Key('product-quick-add-unit'),
+                                    tooltip: context.tr(
+                                      'إضافة وحدة قياس جديدة',
+                                      'Add new unit',
+                                    ),
+                                    onPressed: () => _quickAddUnit(),
+                                    icon: const Icon(AppIcons.add),
+                                  ),
+                                ],
+                              );
+                              if (constraints.maxWidth >= 560) {
+                                return Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: categoryPicker),
+                                    const SizedBox(width: 12),
+                                    Expanded(child: baseUnitPicker),
+                                  ],
+                                );
+                              }
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  categoryPicker,
+                                  const SizedBox(height: 12),
+                                  baseUnitPicker,
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 24),
 
                           _buildSectionTitle(
                             context.tr(
-                              '2. التسعير والتكلفة (بالجنيه المصري)',
-                              '2. Pricing & Cost (EGP)',
+                              '2. التسعير والتكلفة (${_currency.localizedSymbol(context.isEnglish)})',
+                              '2. Pricing & Cost (${_currency.localizedSymbol(context.isEnglish)})',
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -536,9 +832,48 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             activeThumbColor: semantic.success,
                             onChanged: (val) => setState(() => _isTaxable = val),
                           ),
+                          SwitchListTile(
+                            key: const Key('product-track-stock-switch'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              context.tr(
+                                'تتبع المخزون لهذا الصنف',
+                                'Track inventory for this item',
+                              ),
+                            ),
+                            subtitle: Text(
+                              context.tr(
+                                'عطّل هذا الخيار للخدمات مثل التركيب أو الصيانة أو التوصيل بدون رصيد مخزني',
+                                'Turn off for services like installation, maintenance, or delivery without stock',
+                              ),
+                            ),
+                            value: _trackStock,
+                            activeThumbColor: semantic.success,
+                            onChanged: (val) => setState(() => _trackStock = val),
+                          ),
+                          if (_editingProduct != null)
+                            SwitchListTile(
+                              key: const Key('product-active-switch'),
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                context.tr(
+                                  'الصنف نشط ومتاح للبيع',
+                                  'Product is active and available for sale',
+                                ),
+                              ),
+                              subtitle: Text(
+                                context.tr(
+                                  'عند إيقاف الصنف يختفي من نقطة البيع مع الاحتفاظ بسجلاته وفواتيره السابقة',
+                                  'Inactive products are hidden from POS while preserving past records and invoices',
+                                ),
+                              ),
+                              value: _isActive,
+                              activeThumbColor: semantic.success,
+                              onChanged: (val) => setState(() => _isActive = val),
+                            ),
                           const SizedBox(height: 12),
 
-                          if (widget.productToEdit == null) ...[
+                          if (_editingProduct == null && _trackStock) ...[
                             _buildSectionTitle(
                               context.tr(
                                 '3. الرصيد الافتتاحي الأولي بالمخزن',
@@ -575,105 +910,36 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                               '4. Multi-Unit Packaging',
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              context.tr(
-                                'إضافة وحدة بيع وتعبئة كبرى (كرتونة / علبة / دستة / ثوب)',
-                                'Add larger packaging unit (carton / box / dozen / roll)',
-                              ),
+                          const SizedBox(height: 4),
+                          Text(
+                            context.tr(
+                              'تتيح بيع الصنف بوحدات كبرى (كرتونة / علبة / دستة / ثوب) مع التحويل التلقائي للوحدة الأساسية',
+                              'Allows selling by larger units (carton / box / dozen / roll) with automatic conversion to the base unit',
                             ),
-                            subtitle: Text(
-                              context.tr(
-                                'تتيح بيع الصنف بوحدة كبرى مع التحويل التلقائي للوحدة الأساسية',
-                                'Allows selling by larger unit with automatic conversion to the base unit',
-                              ),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: semantic.textSecondary,
                             ),
-                            value: _hasPackagingUnit,
-                            activeThumbColor: semantic.success,
-                            onChanged: (val) => setState(() => _hasPackagingUnit = val),
                           ),
-                          if (_hasPackagingUnit) ...[
-                            Container(
-                              padding: const EdgeInsets.all(16),
-                              margin: const EdgeInsets.only(top: 8),
-                              decoration: BoxDecoration(
-                                color: semantic.successContainer,
-                                borderRadius: BorderRadius.circular(AppRadius.md),
-                                border: Border.all(color: semantic.success.withValues(alpha: 0.3)),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: DropdownButtonFormField<Unit>(
-                                          initialValue: _selectedPackUnit,
-                                          isExpanded: true,
-                                          decoration: InputDecoration(
-                                            labelText: context.tr(
-                                              'وحدة التعبئة',
-                                              'Packaging Unit',
-                                            ),
-                                          ),
-                                          items: _units.map((u) {
-                                            return DropdownMenuItem(value: u, child: Text(u.name));
-                                          }).toList(),
-                                          onChanged: (val) => setState(() => _selectedPackUnit = val),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: TextFormField(
-                                          controller: _packFactorController,
-                                          keyboardType: TextInputType.number,
-                                          decoration: InputDecoration(
-                                            labelText: context.tr(
-                                              'معامل التحويل (تحتوي على)',
-                                              'Conversion Factor (contains)',
-                                            ),
-                                            suffixText: _selectedBaseUnit?.name ?? '',
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: TextFormField(
-                                          controller: _packPriceController,
-                                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                          decoration: InputDecoration(
-                                            labelText: context.tr(
-                                              'سعر بيع الوحدة الكبرى (اختياري)',
-                                              'Packaging Selling Price (optional)',
-                                            ),
-                                            hintText: context.tr('0.00 ج.م', '0.00 EGP'),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: TextFormField(
-                                          controller: _packBarcodeController,
-                                          decoration: InputDecoration(
-                                            labelText: context.tr(
-                                              'باركود الوحدة الكبرى (اختياري)',
-                                              'Packaging Barcode (optional)',
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                          const SizedBox(height: 10),
+                          for (var i = 0; i < _packagingDrafts.length; i++) ...[
+                            _buildPackagingCard(i, _packagingDrafts[i]),
+                            const SizedBox(height: 10),
+                          ],
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: OutlinedButton.icon(
+                              key: const Key('product-add-packaging-button'),
+                              onPressed: _units.isEmpty ? null : _addPackagingDraft,
+                              icon: const Icon(AppIcons.add),
+                              label: Text(
+                                context.tr(
+                                  'إضافة وحدة تعبئة',
+                                  'Add Packaging Unit',
+                                ),
                               ),
                             ),
-                          ],
+                          ),
                           const SizedBox(height: 32),
 
                           FilledButton.icon(
@@ -695,6 +961,171 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ),
               ),
+      ),
+    );
+  }
+
+  Widget _buildPackagingCard(int index, _PackagingDraft draft) {
+    final semantic = AppSemanticColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: semantic.successContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: semantic.success.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.tr(
+                    'وحدة تعبئة ${index + 1}',
+                    'Packaging Unit ${index + 1}',
+                  ),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: semantic.textPrimary,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: ValueKey('remove-packaging-$index'),
+                icon: Icon(AppIcons.delete, color: semantic.danger, size: 20),
+                tooltip: context.tr(
+                  'حذف وحدة التعبئة',
+                  'Remove packaging unit',
+                ),
+                onPressed: () => _removePackagingDraft(index),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final packUnitPicker = Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<Unit>(
+                      key: ValueKey(
+                        'pack-unit-dropdown-$index-${draft.unit?.id ?? 'none'}',
+                      ),
+                      initialValue: draft.unit,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: context.tr('وحدة التعبئة', 'Packaging Unit'),
+                      ),
+                      items: _units.map((u) {
+                        return DropdownMenuItem(value: u, child: Text(u.name));
+                      }).toList(),
+                      onChanged: (val) => setState(() => draft.unit = val),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    key: ValueKey('product-quick-add-pack-unit-$index'),
+                    tooltip: context.tr(
+                      'إضافة وحدة تعبئة جديدة',
+                      'Add new packaging unit',
+                    ),
+                    onPressed: () => _quickAddUnit(targetDraft: draft),
+                    icon: const Icon(AppIcons.add),
+                  ),
+                ],
+              );
+              final factorField = TextFormField(
+                key: ValueKey('pack-factor-field-$index'),
+                controller: draft.factorController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: context.tr(
+                    'معامل التحويل (تحتوي على)',
+                    'Conversion Factor (contains)',
+                  ),
+                  suffixText: _selectedBaseUnit?.name ?? '',
+                ),
+                validator: (v) {
+                  final parsed = int.tryParse(v?.trim() ?? '');
+                  if (parsed == null || parsed <= 0) {
+                    return context.tr(
+                      'أدخل عدداً صحيحاً أكبر من صفر',
+                      'Enter a whole number greater than zero',
+                    );
+                  }
+                  return null;
+                },
+              );
+              if (constraints.maxWidth >= 520) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: packUnitPicker),
+                    const SizedBox(width: 12),
+                    Expanded(child: factorField),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  packUnitPicker,
+                  const SizedBox(height: 12),
+                  factorField,
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final priceField = TextFormField(
+                key: ValueKey('pack-price-field-$index'),
+                controller: draft.priceController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: context.tr(
+                    'سعر بيع الوحدة الكبرى (اختياري)',
+                    'Packaging Selling Price (optional)',
+                  ),
+                  hintText: '0.00 ${_currency.localizedSymbol(context.isEnglish)}',
+                ),
+              );
+              final barcodeField = TextFormField(
+                key: ValueKey('pack-barcode-field-$index'),
+                controller: draft.barcodeController,
+                decoration: InputDecoration(
+                  labelText: context.tr(
+                    'باركود الوحدة الكبرى (اختياري)',
+                    'Packaging Barcode (optional)',
+                  ),
+                ),
+              );
+              if (constraints.maxWidth >= 520) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: priceField),
+                    const SizedBox(width: 12),
+                    Expanded(child: barcodeField),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  priceField,
+                  const SizedBox(height: 12),
+                  barcodeField,
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }

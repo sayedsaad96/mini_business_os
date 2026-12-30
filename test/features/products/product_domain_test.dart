@@ -117,5 +117,20 @@ void main() {
       expect(presetData.units.any((u) => u.name == 'قطعة' && u.scale == 1), isTrue);
       expect(presetData.categories.any((c) => c.name.contains('ألبان')), isTrue);
     });
+
+    test('seeds General Trade with both whole and fractional common units', () {
+      final presetData = PresetCatalogSeeder.getSeedData(
+        preset: BusinessPreset.generalTrade,
+        merchantId: 'merch-test',
+      );
+
+      expect(presetData.units.any((u) => u.name == 'قطعة' && u.scale == 1), isTrue);
+      expect(presetData.units.any((u) => u.name == 'علبة' && u.scale == 1), isTrue);
+      expect(presetData.units.any((u) => u.name == 'كرتونة' && u.scale == 1), isTrue);
+      expect(presetData.units.any((u) => u.name == 'طرد' && u.scale == 1), isTrue);
+      expect(presetData.units.any((u) => u.name == 'متر' && u.scale == 1000), isTrue);
+      expect(presetData.units.any((u) => u.name == 'كيلو' && u.scale == 1000), isTrue);
+      expect(presetData.units.any((u) => u.name == 'لتر' && u.scale == 1000), isTrue);
+    });
   });
 }

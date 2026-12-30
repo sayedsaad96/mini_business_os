@@ -101,6 +101,7 @@ void main() {
             ),
           );
       final units = <String, String>{};
+      final packUnits = <String, String>{};
       for (final scope in [otherBranch, branchId]) {
         final unit = await productRepo.createUnit(
           'Piece',
@@ -108,7 +109,14 @@ void main() {
           merchantId: merchantId,
           branchId: scope,
         );
+        final packUnit = await productRepo.createUnit(
+          'Box',
+          'box',
+          merchantId: merchantId,
+          branchId: scope,
+        );
         units[scope] = unit.id;
+        packUnits[scope] = packUnit.id;
         await productRepo.saveProduct(
           Product(
             id: 'product-$scope',
@@ -122,7 +130,7 @@ void main() {
               ProductPackagingUnit(
                 id: 'package-$scope',
                 productId: 'product-$scope',
-                unit: unit,
+                unit: packUnit,
                 conversionFactor: 10,
                 barcode: 'equal-package-code',
               ),
@@ -156,7 +164,10 @@ void main() {
           'product-$otherBranch',
         );
       }
-      expect((await productRepo.getUnits()).single.id, units[branchId]);
+      expect(
+        (await productRepo.getUnits()).map((u) => u.id).toSet(),
+        {units[branchId]!, packUnits[branchId]!},
+      );
       expect(await productRepo.getProductById('product-$otherBranch'), isNull);
       await db
           .into(db.products)
@@ -374,6 +385,392 @@ void main() {
       expect(movements.length, equals(1));
       expect(movements.first.movementType, equals('opening'));
       expect(movements.first.quantityValue, equals(BigInt.from(100)));
+    });
+
+    test('manages categories with validation, deduplication, and safe unlink on delete', () async {
+      final created = await productRepo.createCategory(
+        '  سباكة  ',
+        description: '  مواسير  ',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      expect(created.name, 'سباكة');
+      expect(created.description, 'مواسير');
+
+      await expectLater(
+        productRepo.createCategory('   ', merchantId: merchantId, branchId: branchId),
+        throwsArgumentError,
+      );
+      await expectLater(
+        productRepo.createCategory('سباكة', merchantId: merchantId, branchId: branchId),
+        throwsStateError,
+      );
+
+      await productRepo.createCategory(
+        'كهرباء',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      await expectLater(
+        productRepo.updateCategory(
+          created.id,
+          name: 'كهرباء',
+          merchantId: merchantId,
+          branchId: branchId,
+        ),
+        throwsStateError,
+      );
+
+      final updated = await productRepo.updateCategory(
+        created.id,
+        name: '  سباكة وصحي  ',
+        description: '   ',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      expect(updated.name, 'سباكة وصحي');
+      expect(updated.description, isNull);
+
+      final unit = await productRepo.createUnit(
+        'قطعة',
+        'قطعة',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      await productRepo.saveProduct(
+        Product(
+          id: 'p-plumbing',
+          merchantId: merchantId,
+          name: 'محبس مياه',
+          categoryId: updated.id,
+          baseUnit: unit,
+          defaultSellingPrice: const Money(5000),
+          purchaseCost: const Money(3000),
+        ),
+        branchId: branchId,
+      );
+
+      await productRepo.deleteCategory(
+        updated.id,
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final remainingCats = await productRepo.getCategories(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      expect(remainingCats.any((c) => c.id == updated.id), isFalse);
+
+      final productAfter = await productRepo.getProductById(
+        'p-plumbing',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      expect(productAfter, isNotNull);
+      expect(productAfter!.categoryId, isNull);
+    });
+
+    test('protects units in use and prevents deleting the last remaining unit', () async {
+      final piece = await productRepo.createUnit(
+        '  قطعة  ',
+        '  ق  ',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      expect(piece.name, 'قطعة');
+      expect(piece.symbol, 'ق');
+
+      // Cannot delete the only unit in branch
+      await expectLater(
+        productRepo.deleteUnit(piece.id, merchantId: merchantId, branchId: branchId),
+        throwsStateError,
+      );
+
+      // Duplicate name rejected
+      await expectLater(
+        productRepo.createUnit('قطعة', 'pc', merchantId: merchantId, branchId: branchId),
+        throwsStateError,
+      );
+
+      final unused = await productRepo.createUnit(
+        'ماسورة',
+        'مس',
+        scale: 1,
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      // Unused unit scale can change freely
+      final rescaled = await productRepo.updateUnit(
+        unused.id,
+        name: 'ماسورة',
+        symbol: 'م',
+        scale: 1000,
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      expect(rescaled.scale, 1000);
+      expect(rescaled.symbol, 'م');
+
+      // Unused unit can be deleted
+      await productRepo.deleteUnit(unused.id, merchantId: merchantId, branchId: branchId);
+      expect(
+        (await productRepo.getUnits(merchantId: merchantId, branchId: branchId)).length,
+        1,
+      );
+
+      // Create packaging and sale-only units
+      final packUnit = await productRepo.createUnit(
+        'كرتونة',
+        'ctn',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final saleOnlyUnit = await productRepo.createUnit(
+        'ربطة',
+        'bdl',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+
+      await productRepo.saveProduct(
+        Product(
+          id: 'p-pipe',
+          merchantId: merchantId,
+          name: 'كوع سباكة',
+          baseUnit: piece,
+          defaultSellingPrice: const Money(1500),
+          purchaseCost: const Money(1000),
+          packagingUnits: [
+            ProductPackagingUnit(
+              id: 'pu-pack',
+              productId: 'p-pipe',
+              unit: packUnit,
+              conversionFactor: 10,
+            ),
+          ],
+        ),
+        branchId: branchId,
+      );
+
+      // Renaming in-use unit without changing scale succeeds
+      final renamed = await productRepo.updateUnit(
+        piece.id,
+        name: 'حبة',
+        symbol: 'حبة',
+        scale: 1,
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      expect(renamed.name, 'حبة');
+      expect(renamed.symbol, 'حبة');
+
+      // Changing scale on in-use unit is rejected
+      await expectLater(
+        productRepo.updateUnit(
+          piece.id,
+          name: 'حبة',
+          symbol: 'حبة',
+          scale: 1000,
+          merchantId: merchantId,
+          branchId: branchId,
+        ),
+        throwsStateError,
+      );
+
+      // Deleting base-unit-in-use or packaging-unit-in-use is rejected
+      await expectLater(
+        productRepo.deleteUnit(piece.id, merchantId: merchantId, branchId: branchId),
+        throwsStateError,
+      );
+      await expectLater(
+        productRepo.deleteUnit(packUnit.id, merchantId: merchantId, branchId: branchId),
+        throwsStateError,
+      );
+
+      // Insert historical sale referencing saleOnlyUnit
+      await db.into(db.customers).insert(
+            CustomersCompanion.insert(
+              id: 'cust-1',
+              merchantId: merchantId,
+              branchId: const Value(branchId),
+              name: 'عميل نقدي',
+            ),
+          );
+      await db.into(db.sales).insert(
+            SalesCompanion.insert(
+              id: 'sale-1',
+              merchantId: merchantId,
+              branchId: branchId,
+              invoiceNumber: 'INV-001',
+              customerId: 'cust-1',
+              subtotal: 1500,
+              totalAmount: 1500,
+            ),
+          );
+      await db.into(db.saleItems).insert(
+            SaleItemsCompanion.insert(
+              id: 'si-1',
+              saleId: 'sale-1',
+              productId: 'p-pipe',
+              productName: 'كوع سباكة',
+              unitId: saleOnlyUnit.id,
+              unitName: saleOnlyUnit.name,
+              quantityValue: 1,
+              quantityScale: 1,
+              unitPrice: 1500,
+              totalPrice: 1500,
+            ),
+          );
+
+      await expectLater(
+        productRepo.deleteUnit(saleOnlyUnit.id, merchantId: merchantId, branchId: branchId),
+        throwsStateError,
+      );
+      await expectLater(
+        productRepo.updateUnit(
+          saleOnlyUnit.id,
+          name: saleOnlyUnit.name,
+          symbol: saleOnlyUnit.symbol,
+          scale: 1000,
+          merchantId: merchantId,
+          branchId: branchId,
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('saves service without stock tracking, updates sku/isActive/multi-pack, and validates packaging units', () async {
+      final piece = await productRepo.createUnit(
+        'قطعة',
+        'pc',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final box = await productRepo.createUnit(
+        'علبة',
+        'box',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final carton = await productRepo.createUnit(
+        'كرتونة',
+        'ctn',
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+
+      // Save service with trackStock: false
+      final service = await productRepo.saveProduct(
+        Product(
+          id: 'svc-install',
+          merchantId: merchantId,
+          name: 'خدمة تركيب سباكة',
+          sku: 'SVC-001',
+          baseUnit: piece,
+          trackStock: false,
+          defaultSellingPrice: const Money(15000),
+          purchaseCost: const Money(0),
+        ),
+        branchId: branchId,
+      );
+      expect(service.trackStock, isFalse);
+      expect(service.sku, 'SVC-001');
+      expect(service.isActive, isTrue);
+
+      // Save product with 2 packaging units
+      final product = await productRepo.saveProduct(
+        Product(
+          id: 'prod-multi',
+          merchantId: merchantId,
+          name: 'محبس زاوية',
+          sku: 'VLV-10',
+          baseUnit: piece,
+          defaultSellingPrice: const Money(4000),
+          purchaseCost: const Money(2500),
+          packagingUnits: [
+            ProductPackagingUnit(
+              id: 'pu-box',
+              productId: 'prod-multi',
+              unit: box,
+              conversionFactor: 10,
+              sellingPrice: const Money(38000),
+            ),
+            ProductPackagingUnit(
+              id: 'pu-carton',
+              productId: 'prod-multi',
+              unit: carton,
+              conversionFactor: 100,
+              sellingPrice: const Money(350000),
+            ),
+          ],
+        ),
+        branchId: branchId,
+      );
+      expect(product.packagingUnits.length, 2);
+
+      // Update sku, isActive, and packaging units
+      final updated = await productRepo.saveProduct(
+        product.copyWith(
+          sku: 'VLV-10-PRO',
+          isActive: false,
+          packagingUnits: [
+            ProductPackagingUnit(
+              id: 'pu-box',
+              productId: 'prod-multi',
+              unit: box,
+              conversionFactor: 12,
+              sellingPrice: const Money(45000),
+            ),
+          ],
+        ),
+        branchId: branchId,
+      );
+      expect(updated.sku, 'VLV-10-PRO');
+      expect(updated.isActive, isFalse);
+      expect(updated.packagingUnits.length, 1);
+      expect(updated.packagingUnits.single.conversionFactor, 12);
+
+      // Reject packaging unit equal to base unit
+      await expectLater(
+        productRepo.saveProduct(
+          product.copyWith(
+            packagingUnits: [
+              ProductPackagingUnit(
+                id: 'pu-same',
+                productId: 'prod-multi',
+                unit: piece,
+                conversionFactor: 2,
+              ),
+            ],
+          ),
+          branchId: branchId,
+        ),
+        throwsArgumentError,
+      );
+
+      // Reject duplicate packaging unit
+      await expectLater(
+        productRepo.saveProduct(
+          product.copyWith(
+            packagingUnits: [
+              ProductPackagingUnit(
+                id: 'pu-dup-1',
+                productId: 'prod-multi',
+                unit: box,
+                conversionFactor: 10,
+              ),
+              ProductPackagingUnit(
+                id: 'pu-dup-2',
+                productId: 'prod-multi',
+                unit: box,
+                conversionFactor: 20,
+              ),
+            ],
+          ),
+          branchId: branchId,
+        ),
+        throwsArgumentError,
+      );
     });
   });
 }

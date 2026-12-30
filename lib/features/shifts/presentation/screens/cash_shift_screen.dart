@@ -8,6 +8,7 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/money/money_input.dart';
 import '../../../../core/motion/motion.dart';
@@ -46,6 +47,7 @@ class _CashShiftContentState extends State<_CashShiftContent> {
   final _actualCashController = TextEditingController();
   final _closingNotesController = TextEditingController();
 
+  Currency _currency = Currency.egp;
   String? _merchantId;
   String? _branchId;
   String? _openingCashError;
@@ -64,6 +66,7 @@ class _CashShiftContentState extends State<_CashShiftContent> {
 
     if (merchant != null && branch != null && mounted) {
       setState(() {
+        _currency = Currency.fromCode(merchant.currency);
         _merchantId = merchant.id;
         _branchId = branch.id;
       });
@@ -208,8 +211,8 @@ class _CashShiftContentState extends State<_CashShiftContent> {
             },
             decoration: InputDecoration(
               labelText: context.tr(
-                'نقدية بداية الوردية (ج.م) *',
-                'Opening Cash (EGP) *',
+                'نقدية بداية الوردية (${_currency.localizedSymbol(context.isEnglish)}) *',
+                'Opening Cash (${_currency.localizedSymbol(context.isEnglish)}) *',
               ),
               prefixIcon: const Icon(AppIcons.pointOfSale),
               hintText: '0.00',
@@ -240,7 +243,10 @@ class _CashShiftContentState extends State<_CashShiftContent> {
                       }
                       Money? parsed;
                       try {
-                        parsed = parseOptionalNonNegativeMoney(raw);
+                        parsed = parseOptionalNonNegativeMoney(
+                          raw,
+                          currency: _currency,
+                        );
                       } on ArgumentError {
                         parsed = null;
                       }
@@ -433,8 +439,8 @@ class _CashShiftContentState extends State<_CashShiftContent> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
                     labelText: context.tr(
-                      'النقدية الفعلية بالدرج (العد الفعلي) ج.م *',
-                      'Actual Cash in Drawer (EGP) *',
+                      'النقدية الفعلية بالدرج (العد الفعلي) ${_currency.localizedSymbol(context.isEnglish)} *',
+                      'Actual Cash in Drawer (${_currency.localizedSymbol(context.isEnglish)}) *',
                     ),
                     prefixIcon: const Icon(AppIcons.price),
                   ),
@@ -445,7 +451,10 @@ class _CashShiftContentState extends State<_CashShiftContent> {
                   onChanged: (val) {
                     final d = double.tryParse(val) ?? 0.0;
                     setState(() {
-                      _liveCountedCash = Money.fromMajor(d);
+                      _liveCountedCash = Money.fromMajor(
+                        d,
+                        currency: summary.expectedCash.currency,
+                      );
                     });
                   },
                 ),
@@ -455,8 +464,8 @@ class _CashShiftContentState extends State<_CashShiftContent> {
                 if (_actualCashController.text.isNotEmpty) ...[
                   Builder(builder: (context) {
                     final variance = summary.calculateVariance(_liveCountedCash);
-                    final isMatched = variance == Money.zero();
-                    final isDeficit = variance < Money.zero();
+                    final isMatched = variance.isZero;
+                    final isDeficit = variance.isNegative;
 
                     final tone = isMatched
                         ? AppTone.success

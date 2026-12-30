@@ -1,3 +1,4 @@
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../parties/domain/models/money_account.dart';
 import '../../domain/models/return_enums.dart';
@@ -38,8 +39,18 @@ class ReturnState {
     this.createdReturnId,
   });
 
-  Money get subtotal => items.fold(const Money(0), (sum, item) => sum + item.totalAmount);
-  Money get taxAmount => items.fold(const Money(0), (sum, item) => sum + (item.taxAmount ?? const Money(0)));
+  Currency get currency => items.isNotEmpty
+      ? items.first.totalAmount.currency
+      : (moneyAccounts.isNotEmpty
+            ? moneyAccounts.first.currentBalance.currency
+            : Currency.egp);
+
+  Money get subtotal =>
+      items.fold(Money.zero(currency: currency), (sum, item) => sum + item.totalAmount);
+  Money get taxAmount => items.fold(
+    Money.zero(currency: currency),
+    (sum, item) => sum + (item.taxAmount ?? Money.zero(currency: currency)),
+  );
   Money get totalAmount => subtotal + taxAmount;
 
   ReturnState copyWith({

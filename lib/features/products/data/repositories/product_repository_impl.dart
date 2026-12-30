@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../../core/quantity/stock_valuation.dart';
@@ -287,6 +288,10 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
       for (final unit in await (_db.select(units)..where((_) => unitScope)).get())
         unit.id: _mapUnit(unit),
     };
+    final merchantRow = await (_db.select(_db.merchants)
+          ..where((m) => m.id.equals(branch.merchantId)))
+        .getSingleOrNull();
+    final currency = Currency.fromCode(merchantRow?.currency);
     final categoriesById = {
       for (final category in await (_db.select(categories)
             ..where((_) => categoryScope)).get())
@@ -309,7 +314,7 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
           barcode: pack.barcode,
           sellingPrice: pack.sellingPrice == null
               ? null
-              : Money(pack.sellingPrice!),
+              : Money(pack.sellingPrice!, currency: currency),
         ),
       );
     }
@@ -332,11 +337,14 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
           symbol: '',
         ),
         packagingUnits: packagingByProduct[product.id] ?? const [],
-        defaultSellingPrice: Money(product.defaultSellingPrice),
-        purchaseCost: Money(product.purchaseCost),
+        defaultSellingPrice: Money(
+          product.defaultSellingPrice,
+          currency: currency,
+        ),
+        purchaseCost: Money(product.purchaseCost, currency: currency),
         minSellingPrice: product.minSellingPrice == null
             ? null
-            : Money(product.minSellingPrice!),
+            : Money(product.minSellingPrice!, currency: currency),
         trackStock: product.trackStock,
         isTaxable: product.isTaxable,
         isActive: product.isActive,
@@ -448,6 +456,25 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
           'Packaging conversion factor must be greater than zero',
         ),
       );
+    }
+    final seenPackUnits = <String>{};
+    for (final unit in product.packagingUnits) {
+      if (unit.unit.id == product.baseUnit.id) {
+        throw ArgumentError(
+          l10n(
+            'وحدة التعبئة يجب أن تختلف عن وحدة القياس الأساسية',
+            'Packaging unit must differ from the base unit',
+          ),
+        );
+      }
+      if (!seenPackUnits.add(unit.unit.id)) {
+        throw ArgumentError(
+          l10n(
+            'لا يمكن تكرار نفس وحدة التعبئة لنفس الصنف',
+            'Cannot duplicate the same packaging unit on one product',
+          ),
+        );
+      }
     }
     return _db.transaction(() async {
       final branch = await _requireBranch(
@@ -715,29 +742,158 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
       merchantId: merchantId,
       branchId: branchId,
     );
-    final branch = await _requireBranch(
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      throw ArgumentError(
+        l10n('اسم التصنيف مطلوب', 'Category name is required'),
+      );
+    }
+    final cleanDesc = _cleanOptional(description);
+    return _db.transaction(() async {
+      final branch = await _requireBranch(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      if (await _hasDuplicateCategoryName(branch, trimmedName)) {
+        throw StateError(
+          l10n(
+            'يوجد تصنيف آخر بنفس الاسم في هذا الفرع',
+            'A category with this name already exists in this branch',
+          ),
+        );
+      }
+      final id = _uuid.v4();
+      await _db
+          .into(_db.categories)
+          .insert(
+            CategoriesCompanion.insert(
+              id: id,
+              merchantId: branch.merchantId,
+              branchId: Value(branch.id),
+              name: trimmedName,
+              description: Value(cleanDesc),
+            ),
+          );
+      return Category(
+        id: id,
+        merchantId: branch.merchantId,
+        branchId: branch.id,
+        name: trimmedName,
+        description: cleanDesc,
+      );
+    });
+  }
+
+  @override
+  Future<Category> updateCategory(
+    String id, {
+    required String name,
+    String? description,
+    String? merchantId,
+    String? branchId,
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageProducts,
       merchantId: merchantId,
       branchId: branchId,
     );
-    final id = _uuid.v4();
-    await _db
-        .into(_db.categories)
-        .insert(
-          CategoriesCompanion.insert(
-            id: id,
-            merchantId: branch.merchantId,
-            branchId: Value(branch.id),
-            name: name,
-            description: Value(description),
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      throw ArgumentError(
+        l10n('اسم التصنيف مطلوب', 'Category name is required'),
+      );
+    }
+    final cleanDesc = _cleanOptional(description);
+    return _db.transaction(() async {
+      final branch = await _requireBranch(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final existing =
+          await (_db.select(_db.categories)..where(
+                (c) =>
+                    c.id.equals(id) &
+                    c.merchantId.equals(branch.merchantId) &
+                    c.branchId.equals(branch.id),
+              ))
+              .getSingleOrNull();
+      if (existing == null) {
+        throw StateError(
+          l10n(
+            'التصنيف غير موجود في هذا الفرع',
+            'Category does not exist in this branch',
           ),
         );
-    return Category(
-      id: id,
-      merchantId: branch.merchantId,
-      branchId: branch.id,
-      name: name,
-      description: description,
+      }
+      if (await _hasDuplicateCategoryName(
+        branch,
+        trimmedName,
+        excludeId: id,
+      )) {
+        throw StateError(
+          l10n(
+            'يوجد تصنيف آخر بنفس الاسم في هذا الفرع',
+            'A category with this name already exists in this branch',
+          ),
+        );
+      }
+      await (_db.update(_db.categories)..where((c) => c.id.equals(id))).write(
+        CategoriesCompanion(
+          name: Value(trimmedName),
+          description: Value(cleanDesc),
+        ),
+      );
+      return Category(
+        id: id,
+        merchantId: branch.merchantId,
+        branchId: branch.id,
+        name: trimmedName,
+        description: cleanDesc,
+      );
+    });
+  }
+
+  @override
+  Future<void> deleteCategory(
+    String id, {
+    String? merchantId,
+    String? branchId,
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageProducts,
+      merchantId: merchantId,
+      branchId: branchId,
     );
+    await _db.transaction(() async {
+      final branch = await _requireBranch(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final existing =
+          await (_db.select(_db.categories)..where(
+                (c) =>
+                    c.id.equals(id) &
+                    c.merchantId.equals(branch.merchantId) &
+                    c.branchId.equals(branch.id),
+              ))
+              .getSingleOrNull();
+      if (existing == null) {
+        throw StateError(
+          l10n(
+            'التصنيف غير موجود في هذا الفرع',
+            'Category does not exist in this branch',
+          ),
+        );
+      }
+      await (_db.update(_db.products)..where(
+            (p) =>
+                p.merchantId.equals(branch.merchantId) &
+                p.branchId.equals(branch.id) &
+                p.categoryId.equals(id),
+          ))
+          .write(const ProductsCompanion(categoryId: Value(null)));
+      await (_db.delete(_db.categories)..where((c) => c.id.equals(id))).go();
+    });
   }
 
   @override
@@ -768,32 +924,247 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
       merchantId: merchantId,
       branchId: branchId,
     );
+    final trimmedName = name.trim();
+    final trimmedSymbol = symbol.trim();
+    if (trimmedName.isEmpty) {
+      throw ArgumentError(
+        l10n('اسم وحدة القياس مطلوب', 'Unit name is required'),
+      );
+    }
+    if (trimmedSymbol.isEmpty) {
+      throw ArgumentError(
+        l10n('رمز وحدة القياس مطلوب', 'Unit symbol is required'),
+      );
+    }
     if (scale <= 0) throw ArgumentError.value(scale, 'scale');
-    final branch = await _requireBranch(
+    return _db.transaction(() async {
+      final branch = await _requireBranch(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      if (await _hasDuplicateUnitName(branch, trimmedName)) {
+        throw StateError(
+          l10n(
+            'توجد وحدة قياس أخرى بنفس الاسم في هذا الفرع',
+            'A unit with this name already exists in this branch',
+          ),
+        );
+      }
+      final id = _uuid.v4();
+      await _db
+          .into(_db.units)
+          .insert(
+            UnitsCompanion.insert(
+              id: id,
+              merchantId: branch.merchantId,
+              branchId: Value(branch.id),
+              name: trimmedName,
+              symbol: trimmedSymbol,
+              scale: Value(scale),
+            ),
+          );
+      return Unit(
+        id: id,
+        merchantId: branch.merchantId,
+        branchId: branch.id,
+        name: trimmedName,
+        symbol: trimmedSymbol,
+        scale: scale,
+      );
+    });
+  }
+
+  @override
+  Future<Unit> updateUnit(
+    String id, {
+    required String name,
+    required String symbol,
+    int? scale,
+    String? merchantId,
+    String? branchId,
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageProducts,
       merchantId: merchantId,
       branchId: branchId,
     );
-    final id = _uuid.v4();
-    await _db
-        .into(_db.units)
-        .insert(
-          UnitsCompanion.insert(
-            id: id,
-            merchantId: branch.merchantId,
-            branchId: Value(branch.id),
-            name: name,
-            symbol: symbol,
-            scale: Value(scale),
+    final trimmedName = name.trim();
+    final trimmedSymbol = symbol.trim();
+    if (trimmedName.isEmpty) {
+      throw ArgumentError(
+        l10n('اسم وحدة القياس مطلوب', 'Unit name is required'),
+      );
+    }
+    if (trimmedSymbol.isEmpty) {
+      throw ArgumentError(
+        l10n('رمز وحدة القياس مطلوب', 'Unit symbol is required'),
+      );
+    }
+    if (scale != null && scale <= 0) {
+      throw ArgumentError.value(scale, 'scale');
+    }
+    return _db.transaction(() async {
+      final branch = await _requireBranch(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final existing =
+          await (_db.select(_db.units)..where(
+                (u) =>
+                    u.id.equals(id) &
+                    u.merchantId.equals(branch.merchantId) &
+                    u.branchId.equals(branch.id),
+              ))
+              .getSingleOrNull();
+      if (existing == null) {
+        throw StateError(
+          l10n(
+            'وحدة القياس غير موجودة في هذا الفرع',
+            'Unit does not exist in this branch',
           ),
         );
-    return Unit(
-      id: id,
-      merchantId: branch.merchantId,
-      branchId: branch.id,
-      name: name,
-      symbol: symbol,
-      scale: scale,
+      }
+      if (await _hasDuplicateUnitName(branch, trimmedName, excludeId: id)) {
+        throw StateError(
+          l10n(
+            'توجد وحدة قياس أخرى بنفس الاسم في هذا الفرع',
+            'A unit with this name already exists in this branch',
+          ),
+        );
+      }
+      final nextScale = scale ?? existing.scale;
+      if (nextScale != existing.scale && await _isUnitInUse(id)) {
+        throw StateError(
+          l10n(
+            'لا يمكن تغيير مقياس وحدة مستخدمة في أصناف أو فواتير',
+            'Cannot change the scale of a unit used by products or invoices',
+          ),
+        );
+      }
+      await (_db.update(_db.units)..where((u) => u.id.equals(id))).write(
+        UnitsCompanion(
+          name: Value(trimmedName),
+          symbol: Value(trimmedSymbol),
+          scale: Value(nextScale),
+        ),
+      );
+      return Unit(
+        id: id,
+        merchantId: branch.merchantId,
+        branchId: branch.id,
+        name: trimmedName,
+        symbol: trimmedSymbol,
+        scale: nextScale,
+      );
+    });
+  }
+
+  @override
+  Future<void> deleteUnit(
+    String id, {
+    String? merchantId,
+    String? branchId,
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.manageProducts,
+      merchantId: merchantId,
+      branchId: branchId,
     );
+    await _db.transaction(() async {
+      final branch = await _requireBranch(
+        merchantId: merchantId,
+        branchId: branchId,
+      );
+      final units = await _units(branch);
+      final existing = units.where((u) => u.id == id).singleOrNull;
+      if (existing == null) {
+        throw StateError(
+          l10n(
+            'وحدة القياس غير موجودة في هذا الفرع',
+            'Unit does not exist in this branch',
+          ),
+        );
+      }
+      if (units.length <= 1) {
+        throw StateError(
+          l10n(
+            'يجب الإبقاء على وحدة قياس واحدة على الأقل للفرع',
+            'At least one unit of measure must remain for the branch',
+          ),
+        );
+      }
+      if (await _isUnitInUse(id)) {
+        throw StateError(
+          l10n(
+            'لا يمكن حذف وحدة مستخدمة في أصناف أو فواتير',
+            'Cannot delete a unit used by products or invoices',
+          ),
+        );
+      }
+      await (_db.delete(_db.units)..where((u) => u.id.equals(id))).go();
+    });
+  }
+
+  String? _cleanOptional(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  Future<bool> _hasDuplicateCategoryName(
+    Branch branch,
+    String name, {
+    String? excludeId,
+  }) async {
+    final normalized = name.toLowerCase();
+    final rows = await _categories(branch);
+    return rows.any(
+      (c) => c.id != excludeId && c.name.trim().toLowerCase() == normalized,
+    );
+  }
+
+  Future<bool> _hasDuplicateUnitName(
+    Branch branch,
+    String name, {
+    String? excludeId,
+  }) async {
+    final normalized = name.toLowerCase();
+    final rows = await _units(branch);
+    return rows.any(
+      (u) => u.id != excludeId && u.name.trim().toLowerCase() == normalized,
+    );
+  }
+
+  Future<bool> _isUnitInUse(String unitId) async {
+    final productMatch =
+        await (_db.select(_db.products)
+              ..where((p) => p.baseUnitId.equals(unitId))
+              ..limit(1))
+            .getSingleOrNull();
+    if (productMatch != null) return true;
+    final packMatch =
+        await (_db.select(_db.productUnits)
+              ..where((p) => p.unitId.equals(unitId))
+              ..limit(1))
+            .getSingleOrNull();
+    if (packMatch != null) return true;
+    final saleMatch =
+        await (_db.select(_db.saleItems)
+              ..where((s) => s.unitId.equals(unitId))
+              ..limit(1))
+            .getSingleOrNull();
+    if (saleMatch != null) return true;
+    final purchaseMatch =
+        await (_db.select(_db.purchaseItems)
+              ..where((p) => p.unitId.equals(unitId))
+              ..limit(1))
+            .getSingleOrNull();
+    if (purchaseMatch != null) return true;
+    final returnMatch =
+        await (_db.select(_db.returnItems)
+              ..where((r) => r.unitId.equals(unitId))
+              ..limit(1))
+            .getSingleOrNull();
+    return returnMatch != null;
   }
 
   @override

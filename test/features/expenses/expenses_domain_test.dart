@@ -48,5 +48,24 @@ void main() {
       expect(updated.notes, equals('تم تعديل الفاتورة'));
       expect(updated.id, equals('exp-1'));
     });
+
+    test('ExpenseCategory supports custom category identifiers and factory', () {
+      expect(ExpenseCategory.isStandardId('rent'), isTrue);
+      expect(ExpenseCategory.isStandardId('custom:tech_fee'), isFalse);
+      expect(ExpenseCategory.isCustomId('custom:tech_fee'), isTrue);
+      expect(ExpenseCategory.isCustomId('rent'), isFalse);
+
+      final customId = ExpenseCategory.buildCustomCategoryId('  عمولة   فنيين  ');
+      expect(customId, 'custom:عمولة_فنيين');
+      expect(ExpenseCategory.isCustomId(customId), isTrue);
+
+      final customCat = ExpenseCategory.custom(
+        id: customId,
+        name: 'عمولة فنيين',
+      );
+      expect(customCat.id, customId);
+      expect(customCat.nameArabic, 'عمولة فنيين');
+      expect(customCat.nameEnglish, 'عمولة فنيين');
+    });
   });
 }

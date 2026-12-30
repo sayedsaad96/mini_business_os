@@ -75,6 +75,28 @@ class ExpenseCategory {
     ),
   ];
 
+  static const String customCategoryIdPrefix = 'custom:';
+
+  static bool isStandardId(String id) =>
+      standardCategories.any((c) => c.id == id);
+
+  static bool isCustomId(String id) => id.startsWith(customCategoryIdPrefix);
+
+  static String buildCustomCategoryId(String name) {
+    final normalized = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+    return '$customCategoryIdPrefix$normalized';
+  }
+
+  static ExpenseCategory custom({
+    required String id,
+    required String name,
+  }) => ExpenseCategory(
+    id: id,
+    nameArabic: name,
+    nameEnglish: name,
+    icon: AppIcons.tag,
+  );
+
   static ExpenseCategory findById(String id) {
     return standardCategories.firstWhere(
       (c) => c.id == id,

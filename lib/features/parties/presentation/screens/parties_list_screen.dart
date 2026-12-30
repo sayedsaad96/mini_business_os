@@ -25,6 +25,7 @@ import '../../domain/repositories/party_repository.dart';
 import '../cubit/parties_cubit.dart';
 import '../cubit/parties_state.dart';
 import 'cheques_screen.dart';
+import 'dialogs/money_account_dialog.dart';
 import 'dialogs/payment_collection_dialog.dart';
 import 'dialogs/money_transfer_dialog.dart';
 
@@ -106,6 +107,26 @@ class _PartiesListViewState extends State<_PartiesListView>
     );
   }
 
+  Future<void> _openMoneyAccountDialog({MoneyAccount? initial}) async {
+    if (_merchantId == null || _branchId == null) return;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => MoneyAccountDialog(
+        merchantId: _merchantId!,
+        branchId: _branchId!,
+        partyRepository: getIt<PartyRepository>(),
+        initial: initial,
+      ),
+    );
+    if (saved == true && mounted) {
+      context.read<PartiesCubit>().loadParties(
+        merchantId: _merchantId,
+        branchId: _branchId,
+        activeTab: 2,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
@@ -159,7 +180,7 @@ class _PartiesListViewState extends State<_PartiesListView>
               onPressed: () async {
                 await context.push('/parties/customers/new');
                 if (context.mounted) {
-                  context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
+                  context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId, activeTab: 0);
                 }
               },
               icon: const Icon(AppIcons.person),
@@ -170,11 +191,20 @@ class _PartiesListViewState extends State<_PartiesListView>
               onPressed: () async {
                 await context.push('/parties/suppliers/new');
                 if (context.mounted) {
-                  context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId);
+                  context.read<PartiesCubit>().loadParties(merchantId: _merchantId, branchId: _branchId, activeTab: 1);
                 }
               },
               icon: const Icon(AppIcons.suppliers),
               label: Text(strings.tr('إضافة مورد جديد', 'Add New Supplier')),
+            );
+          } else if (_tabController.index == 2) {
+            return FloatingActionButton.extended(
+              key: const Key('parties-add-account-fab'),
+              onPressed: _merchantId == null || _branchId == null
+                  ? null
+                  : () => _openMoneyAccountDialog(),
+              icon: const Icon(AppIcons.add),
+              label: Text(strings.tr('إضافة خزينة / حساب', 'Add Account')),
             );
           }
           return const SizedBox.shrink();
@@ -307,7 +337,12 @@ class _PartiesListViewState extends State<_PartiesListView>
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        88,
+      ),
       itemCount: state.customers.length,
       separatorBuilder: (context, index) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
@@ -393,11 +428,20 @@ class _PartiesListViewState extends State<_PartiesListView>
                 const SizedBox(width: 12),
                 if (c.branchId != null && !c.isWalkIn)
                   PopupMenuButton<String>(
-                  onSelected: (val) {
+                  onSelected: (val) async {
                     if (val == 'collect') {
                       _openPaymentDialog(customer: c, accounts: state.moneyAccounts);
                     } else if (val == 'details') {
                       context.push('/parties/details/customer/${c.id}');
+                    } else if (val == 'edit') {
+                      await context.push('/parties/customers/${c.id}/edit');
+                      if (mounted && context.mounted) {
+                        context.read<PartiesCubit>().loadParties(
+                          merchantId: _merchantId,
+                          branchId: _branchId,
+                          activeTab: 0,
+                        );
+                      }
                     }
                   },
                   itemBuilder: (context) => [
@@ -408,6 +452,16 @@ class _PartiesListViewState extends State<_PartiesListView>
                           Icon(AppIcons.moneyIn, size: 18, color: semantic.success),
                           const SizedBox(width: 8),
                           Expanded(child: Text(strings.tr('سجل قبض / تحصيل', 'Record Receipt / Collection'), overflow: TextOverflow.ellipsis)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Row(
+                        children: [
+                          Icon(AppIcons.edit, size: 18, color: semantic.textPrimary),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(strings.tr('تعديل البيانات', 'Edit Details'), overflow: TextOverflow.ellipsis)),
                         ],
                       ),
                     ),
@@ -454,7 +508,12 @@ class _PartiesListViewState extends State<_PartiesListView>
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        88,
+      ),
       itemCount: state.suppliers.length,
       separatorBuilder: (context, index) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
@@ -540,11 +599,20 @@ class _PartiesListViewState extends State<_PartiesListView>
                 const SizedBox(width: 12),
                 if (s.branchId != null)
                   PopupMenuButton<String>(
-                  onSelected: (val) {
+                  onSelected: (val) async {
                     if (val == 'pay') {
                       _openPaymentDialog(supplier: s, accounts: state.moneyAccounts);
                     } else if (val == 'details') {
                       context.push('/parties/details/supplier/${s.id}');
+                    } else if (val == 'edit') {
+                      await context.push('/parties/suppliers/${s.id}/edit');
+                      if (mounted && context.mounted) {
+                        context.read<PartiesCubit>().loadParties(
+                          merchantId: _merchantId,
+                          branchId: _branchId,
+                          activeTab: 1,
+                        );
+                      }
                     }
                   },
                   itemBuilder: (context) => [
@@ -555,6 +623,16 @@ class _PartiesListViewState extends State<_PartiesListView>
                           Icon(AppIcons.moneyOut, size: 18, color: semantic.warning),
                           const SizedBox(width: 8),
                           Expanded(child: Text(strings.tr('سجل سداد / دفع', 'Record Payment'), overflow: TextOverflow.ellipsis)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Row(
+                        children: [
+                          Icon(AppIcons.edit, size: 18, color: semantic.textPrimary),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(strings.tr('تعديل البيانات', 'Edit Details'), overflow: TextOverflow.ellipsis)),
                         ],
                       ),
                     ),
@@ -612,7 +690,12 @@ class _PartiesListViewState extends State<_PartiesListView>
           ),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.all(AppSpacing.lg),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              88,
+            ),
             itemCount: branchAccounts + (unassigned.isEmpty ? 0 : unassigned.length + 1),
             separatorBuilder: (context, index) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
@@ -720,6 +803,13 @@ class _PartiesListViewState extends State<_PartiesListView>
                             style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                           ),
                         ],
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        key: ValueKey('edit-money-account-${acc.id}'),
+                        icon: const Icon(AppIcons.edit, size: 20),
+                        tooltip: strings.tr('تعديل الحساب', 'Edit Account'),
+                        onPressed: () => _openMoneyAccountDialog(initial: acc),
                       ),
                     ],
                   ),

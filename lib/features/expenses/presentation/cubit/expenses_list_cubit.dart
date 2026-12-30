@@ -1,5 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../domain/models/expense.dart';
+import '../../domain/models/expense_category.dart';
 import '../../domain/repositories/expense_repository.dart';
 import 'expenses_list_state.dart';
 
@@ -14,39 +16,63 @@ class ExpensesListCubit extends Cubit<ExpensesListState> {
     String? merchantId,
     String? branchId,
     String? categoryId,
+    bool clearCategory = false,
     DateTime? fromDate,
     DateTime? toDate,
   }) async {
     if (merchantId != null) _merchantId = merchantId;
     if (branchId != null) _branchId = branchId;
 
+    final effectiveCategoryId = clearCategory
+        ? null
+        : (categoryId ?? state.selectedCategoryId);
+    final effectiveFrom = fromDate ?? state.fromDate;
+    final effectiveTo = toDate ?? state.toDate;
+
     emit(state.copyWith(
       isLoading: true,
       errorMessage: null,
-      selectedCategoryId: categoryId,
-      fromDate: fromDate,
-      toDate: toDate,
+      selectedCategoryId: effectiveCategoryId,
+      clearCategory: clearCategory,
+      fromDate: effectiveFrom,
+      toDate: effectiveTo,
     ));
 
     try {
       final expenses = await _expenseRepo.getExpenses(
         merchantId: _merchantId,
         branchId: _branchId,
-        categoryId: categoryId ?? state.selectedCategoryId,
-        fromDate: fromDate ?? state.fromDate,
-        toDate: toDate ?? state.toDate,
+        categoryId: effectiveCategoryId,
+        fromDate: effectiveFrom,
+        toDate: effectiveTo,
       );
+
+      final List<ExpenseCategory> customCategories;
+      if (effectiveCategoryId == null) {
+        customCategories = _extractCustomCategories(expenses);
+      } else if (state.customCategories.isNotEmpty) {
+        customCategories = state.customCategories;
+      } else {
+        final allExpenses = await _expenseRepo.getExpenses(
+          merchantId: _merchantId,
+          branchId: _branchId,
+          fromDate: effectiveFrom,
+          toDate: effectiveTo,
+        );
+        customCategories = _extractCustomCategories(allExpenses);
+      }
 
       final total = await _expenseRepo.getTotalExpenses(
         merchantId: _merchantId,
         branchId: _branchId,
-        fromDate: fromDate ?? state.fromDate,
-        toDate: toDate ?? state.toDate,
+        fromDate: effectiveFrom,
+        toDate: effectiveTo,
       );
 
       emit(state.copyWith(
         isLoading: false,
         expenses: expenses,
+        customCategories: customCategories,
         totalAmount: total,
       ));
     } catch (e) {
@@ -62,8 +88,26 @@ class ExpensesListCubit extends Cubit<ExpensesListState> {
     }
   }
 
+  List<ExpenseCategory> _extractCustomCategories(List<Expense> expenses) {
+    final byId = <String, ExpenseCategory>{};
+    for (final exp in expenses) {
+      final name = exp.categoryName.trim();
+      if (!ExpenseCategory.isStandardId(exp.categoryId) && name.isNotEmpty) {
+        byId.putIfAbsent(
+          exp.categoryId,
+          () => ExpenseCategory.custom(id: exp.categoryId, name: name),
+        );
+      }
+    }
+    return byId.values.toList()
+      ..sort((a, b) => a.nameArabic.compareTo(b.nameArabic));
+  }
+
   Future<void> filterByCategory(String? categoryId) async {
-    await loadExpenses(categoryId: categoryId);
+    await loadExpenses(
+      categoryId: categoryId,
+      clearCategory: categoryId == null,
+    );
   }
 
   Future<void> filterByDateRange(DateTime? from, DateTime? to) async {

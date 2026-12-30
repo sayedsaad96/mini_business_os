@@ -12,6 +12,7 @@ import 'package:mini_business_os/features/auth/data/repositories/staff_repositor
 import 'package:mini_business_os/features/auth/domain/models/user_role.dart';
 import 'package:mini_business_os/features/auth/domain/services/staff_auth_service.dart';
 import 'package:mini_business_os/features/expenses/presentation/screens/expense_form_screen.dart';
+import 'package:mini_business_os/features/expenses/presentation/screens/expenses_list_screen.dart';
 import 'package:mini_business_os/features/parties/domain/models/customer.dart';
 import 'package:mini_business_os/features/parties/domain/models/money_account.dart';
 import 'package:mini_business_os/features/parties/domain/models/supplier.dart';
@@ -186,5 +187,92 @@ void main() {
       expect((await db.select(db.postingApprovals).getSingle()).consumedAtMillis, isNotNull);
       expect(getIt<StaffAuthService>().activeSession?.userId, cashier.id);
     });
+
+    testWidgets(
+      'records a custom expense category and filters by it in ExpensesListScreen',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 1000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        await db.update(db.moneyAccounts).write(
+          const MoneyAccountsCompanion(type: Value('bank')),
+        );
+
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => const ExpensesListScreen(),
+            ),
+            GoRoute(
+              path: '/expenses/new',
+              builder: (_, _) => const ExpenseFormScreen(),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('مصروف جديد'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('expense-custom-category-chip')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('expense-custom-category-field')),
+          'عمولة فنيين',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'مبلغ المصروف (ج.م) *'),
+          '120',
+        );
+
+        final submit = find.text('تسجيل المصروف');
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+
+        // Returned to ExpensesListScreen; expense card and filter chip both display custom category
+        expect(find.text('سجل المصروفات التشغيلية'), findsOneWidget);
+        expect(find.text('عمولة فنيين'), findsWidgets);
+        final filterChip = find.byKey(
+          const ValueKey('expense-filter-custom:عمولة_فنيين'),
+        );
+        expect(filterChip, findsOneWidget);
+
+        await tester.ensureVisible(filterChip);
+        await tester.tap(filterChip);
+        await tester.pumpAndSettle();
+        expect(find.text('120.00 ج.م'), findsWidgets);
+
+        await tester.ensureVisible(find.text('الكل'));
+        await tester.tap(find.text('الكل'));
+        await tester.pumpAndSettle();
+        expect(find.text('120.00 ج.م'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      'displays active merchant currency symbol in ExpenseFormScreen',
+      (tester) async {
+        await db.update(db.merchants).write(
+          const MerchantsCompanion(currency: Value('SAR')),
+        );
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: ExpenseFormScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('مبلغ المصروف (ر.س) *'), findsOneWidget);
+        expect(find.text('مبلغ المصروف (ج.م) *'), findsNothing);
+      },
+    );
   });
 }

@@ -79,7 +79,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             final semantic = AppSemanticColors.of(context);
-            final currencySymbol = (selectedProduct?.purchaseCost.currency ?? Money.zero().currency)
+            final currencySymbol = (selectedProduct?.purchaseCost.currency ?? cubit.state.currency)
                 .localizedSymbol(context.isEnglish);
             return AlertDialog(
               title: Text(
@@ -240,7 +240,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                       baseUnitMultiplier: baseUnitMultiplier,
                     );
 
-                    if (disc > Money.zero()) {
+                    if (disc.isPositive) {
                       final addedItem = cubit.state.cart.items.last;
                       cubit.updateItemDiscount(addedItem.id, disc);
                     }
@@ -655,7 +655,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                     ),
                     onChanged: (val) {
                       final disc = double.tryParse(val) ?? 0.0;
-                      context.read<PurchaseFormCubit>().applyInvoiceDiscount(Money((disc * 100).round()));
+                      context.read<PurchaseFormCubit>().applyInvoiceDiscount(Money((disc * 100).round(), currency: state.currency));
                     },
                   ),
                 ),
@@ -670,7 +670,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                     ),
                     onChanged: (val) {
                       final tax = double.tryParse(val) ?? 0.0;
-                      context.read<PurchaseFormCubit>().setTaxAmount(Money((tax * 100).round()));
+                      context.read<PurchaseFormCubit>().setTaxAmount(Money((tax * 100).round(), currency: state.currency));
                     },
                   ),
                 ),
@@ -731,12 +731,12 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
                 ),
                 onChanged: (val) {
                   final paid = double.tryParse(val) ?? 0.0;
-                  context.read<PurchaseFormCubit>().setPaidAmount(Money((paid * 100).round()));
+                  context.read<PurchaseFormCubit>().setPaidAmount(Money((paid * 100).round(), currency: state.currency));
                 },
               ),
               const SizedBox(height: 8),
             ],
-            if (state.effectivePaidAmount > Money.zero()) ...[
+            if (state.effectivePaidAmount.isPositive) ...[
               DropdownButtonFormField<MoneyAccount>(
                 initialValue: state.selectedMoneyAccount,
                 isExpanded: true,
@@ -770,7 +770,7 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
             _buildSummaryRow(
               context.tr('المتبقي آجل على النشاط:', 'Remaining Supplier Balance:'),
               context.formatMoney(state.remainingAmount),
-              valueColor: state.remainingAmount > Money.zero() ? semantic.danger : semantic.textSecondary,
+              valueColor: state.remainingAmount.isPositive ? semantic.danger : semantic.textSecondary,
             ),
           ],
         ),

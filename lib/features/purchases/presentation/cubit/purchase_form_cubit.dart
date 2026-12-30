@@ -250,7 +250,9 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   void setPaymentMode(PurchasePaymentMode mode) {
     emit(state.copyWith(
       paymentMode: mode,
-      paidAmount: mode == PurchasePaymentMode.cash ? state.cart.total : Money.zero(),
+      paidAmount: mode == PurchasePaymentMode.cash
+          ? state.cart.total
+          : Money.zero(currency: state.cart.currency),
     ));
   }
 
@@ -269,7 +271,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
   void clearCart() {
     emit(state.copyWith(
       cart: PurchaseCart(),
-      paidAmount: Money.zero(),
+      paidAmount: Money.zero(currency: state.currency),
       paymentMode: PurchasePaymentMode.cash,
     ));
   }
@@ -307,7 +309,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     }
 
     final supplierId = state.selectedSupplier?.id ?? state.cart.supplierId;
-    if ((state.paymentMode == PurchasePaymentMode.credit || state.remainingAmount > Money.zero()) &&
+    if ((state.paymentMode == PurchasePaymentMode.credit || state.remainingAmount.isPositive) &&
         (supplierId == null || supplierId.isEmpty)) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
@@ -331,7 +333,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
     }
 
     final paid = state.effectivePaidAmount;
-    if (paid > Money.zero() && state.selectedMoneyAccount == null) {
+    if (paid.isPositive && state.selectedMoneyAccount == null) {
       emit(state.copyWith(
         status: PurchaseFormStatus.failure,
         errorMessage: l10n(
@@ -402,7 +404,7 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
       }).toList();
 
       final purchasePayments = <PurchasePayment>[];
-      if (paid > Money.zero() && state.selectedMoneyAccount != null) {
+      if (paid.isPositive && state.selectedMoneyAccount != null) {
         purchasePayments.add(
           PurchasePayment(
             id: submission.paymentId,

@@ -7,12 +7,14 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
+import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/policy_input_validator.dart';
 import '../../domain/models/policy_limit.dart';
 import '../../domain/models/user_role.dart';
@@ -68,12 +70,25 @@ class _PolicySettingsViewState extends State<_PolicySettingsView> {
   bool _managerCanEditPrice = true;
   bool _managerCanCancel = true;
 
+  Currency _currency = Currency.egp;
   bool _isInitialized = false;
 
   @override
   void initState() {
     super.initState();
+    _loadCurrency();
     context.read<PolicySettingsCubit>().loadPolicies(widget.merchantId);
+  }
+
+  Future<void> _loadCurrency() async {
+    if (!getIt.isRegistered<ActivationRepository>()) return;
+    try {
+      final merchant = await getIt<ActivationRepository>().getActiveMerchant();
+      if (!mounted || merchant == null) return;
+      setState(() => _currency = Currency.fromCode(merchant.currency));
+    } catch (_) {
+      // Keep default currency when merchant metadata is unavailable.
+    }
   }
 
   void _initFields(Map<UserRole, PolicyLimit> policies) {
@@ -182,7 +197,7 @@ class _PolicySettingsViewState extends State<_PolicySettingsView> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final egpSuffix = strings.tr('ج.م', 'EGP');
+    final currencySuffix = _currency.localizedSymbol(strings.isEnglish);
     return Scaffold(
       appBar: AppBar(
         title: AppBarTitle(
@@ -261,10 +276,10 @@ class _PolicySettingsViewState extends State<_PolicySettingsView> {
                                 ),
                                 decoration: InputDecoration(
                                   labelText: strings.tr(
-                                    'أقصى رد نقدي لمرتجع دون موافقة ($egpSuffix)',
-                                    'Max cash refund without approval ($egpSuffix)',
+                                    'أقصى رد نقدي لمرتجع دون موافقة ($currencySuffix)',
+                                    'Max cash refund without approval ($currencySuffix)',
                                   ),
-                                  suffixText: egpSuffix,
+                                  suffixText: currencySuffix,
                                   border: const OutlineInputBorder(),
                                 ),
                               ),
@@ -281,10 +296,10 @@ class _PolicySettingsViewState extends State<_PolicySettingsView> {
                                 ),
                                 decoration: InputDecoration(
                                   labelText: strings.tr(
-                                    'أقصى مصروف نقدي دون موافقة ($egpSuffix)',
-                                    'Max cash expense without approval ($egpSuffix)',
+                                    'أقصى مصروف نقدي دون موافقة ($currencySuffix)',
+                                    'Max cash expense without approval ($currencySuffix)',
                                   ),
-                                  suffixText: egpSuffix,
+                                  suffixText: currencySuffix,
                                   border: const OutlineInputBorder(),
                                 ),
                               ),
@@ -301,10 +316,10 @@ class _PolicySettingsViewState extends State<_PolicySettingsView> {
                                 ),
                                 decoration: InputDecoration(
                                   labelText: strings.tr(
-                                    'أقصى عجز وردية مسموح به دون موافقة ($egpSuffix)',
-                                    'Max shift variance without approval ($egpSuffix)',
+                                    'أقصى عجز وردية مسموح به دون موافقة ($currencySuffix)',
+                                    'Max shift variance without approval ($currencySuffix)',
                                   ),
-                                  suffixText: egpSuffix,
+                                  suffixText: currencySuffix,
                                   border: const OutlineInputBorder(),
                                 ),
                               ),
@@ -355,10 +370,10 @@ class _PolicySettingsViewState extends State<_PolicySettingsView> {
                                 ),
                                 decoration: InputDecoration(
                                   labelText: strings.tr(
-                                    'سقف موافقة المرتجع للمدير ($egpSuffix)',
-                                    'Manager refund approval cap ($egpSuffix)',
+                                    'سقف موافقة المرتجع للمدير ($currencySuffix)',
+                                    'Manager refund approval cap ($currencySuffix)',
                                   ),
-                                  suffixText: egpSuffix,
+                                  suffixText: currencySuffix,
                                   border: const OutlineInputBorder(),
                                 ),
                               ),
@@ -375,10 +390,10 @@ class _PolicySettingsViewState extends State<_PolicySettingsView> {
                                 ),
                                 decoration: InputDecoration(
                                   labelText: strings.tr(
-                                    'سقف موافقة المصروف للمدير ($egpSuffix)',
-                                    'Manager expense approval cap ($egpSuffix)',
+                                    'سقف موافقة المصروف للمدير ($currencySuffix)',
+                                    'Manager expense approval cap ($currencySuffix)',
                                   ),
-                                  suffixText: egpSuffix,
+                                  suffixText: currencySuffix,
                                   border: const OutlineInputBorder(),
                                 ),
                               ),

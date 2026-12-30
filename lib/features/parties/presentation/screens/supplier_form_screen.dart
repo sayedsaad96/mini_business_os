@@ -9,20 +9,24 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
-import '../../../../core/money/money.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money_input.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
+import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
+import '../../../../core/ui/state_views.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/supplier.dart';
 import '../../domain/models/party_transaction.dart';
+import '../../domain/repositories/party_repository.dart';
 import '../cubit/parties_cubit.dart';
 
 class SupplierFormScreen extends StatefulWidget {
   final Supplier? supplierToEdit;
+  final String? supplierId;
 
-  const SupplierFormScreen({super.key, this.supplierToEdit});
+  const SupplierFormScreen({super.key, this.supplierToEdit, this.supplierId});
 
   @override
   State<SupplierFormScreen> createState() => _SupplierFormScreenState();
@@ -39,8 +43,12 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
 
   TransactionDirection _openingDirection = TransactionDirection
       .credit; // Default for supplier: payable (علينا فلوس له)
+  Supplier? _editingSupplier;
+  bool _isLoading = true;
+  bool _notFound = false;
   bool _isSaving = false;
   late final PartiesCubit _partiesCubit;
+  Currency _currency = Currency.egp;
   String? _merchantId;
   String? _branchId;
 
@@ -53,19 +61,44 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
 
   Future<void> _loadMetadata() async {
     final activationRepo = getIt<ActivationRepository>();
+    final merchant = await activationRepo.getActiveMerchant();
     final device = await activationRepo.getActiveDevice();
+    _currency = Currency.fromCode(merchant?.currency);
     _merchantId = device?.merchantId;
     _branchId = device?.branchId;
 
-    if (widget.supplierToEdit != null) {
-      final s = widget.supplierToEdit!;
-      _nameController.text = s.name;
-      _contactPersonController.text = s.contactPerson ?? '';
-      _phoneController.text = s.phone ?? '';
-      _addressController.text = s.address ?? '';
-      _notesController.text = s.notes ?? '';
+    Supplier? editing = widget.supplierToEdit;
+    if (editing == null &&
+        widget.supplierId != null &&
+        _merchantId != null &&
+        _branchId != null) {
+      editing = await getIt<PartyRepository>().getSupplierById(
+        widget.supplierId!,
+        merchantId: _merchantId,
+        branchId: _branchId,
+      );
     }
-    if (mounted) setState(() {});
+
+    if (widget.supplierId != null && editing == null) {
+      if (mounted) {
+        setState(() {
+          _editingSupplier = null;
+          _notFound = true;
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
+    _editingSupplier = editing;
+    if (editing != null) {
+      _nameController.text = editing.name;
+      _contactPersonController.text = editing.contactPerson ?? '';
+      _phoneController.text = editing.phone ?? '';
+      _addressController.text = editing.address ?? '';
+      _notesController.text = editing.notes ?? '';
+    }
+    if (mounted) setState(() => _isLoading = false);
   }
 
   @override
@@ -93,14 +126,15 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
     setState(() => _isSaving = true);
 
     try {
-      final parsedOpening = parseOptionalNonNegativeMoney(
-        _openingBalanceController.text,
-      );
+      final existing = _editingSupplier;
+      final parsedOpening = existing == null
+          ? parseOptionalNonNegativeMoney(_openingBalanceController.text)
+          : null;
       final openingBalance = parsedOpening != null && parsedOpening.isPositive
           ? parsedOpening
           : null;
 
-      final suppId = widget.supplierToEdit?.id ?? const Uuid().v4();
+      final suppId = existing?.id ?? const Uuid().v4();
 
       final supplier = Supplier(
         id: suppId,
@@ -119,13 +153,16 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
         notes: _notesController.text.trim().isEmpty
             ? null
             : _notesController.text.trim(),
-        isActive: true,
+        openingBalance: existing?.openingBalance,
+        currentBalance: existing?.currentBalance,
+        isActive: existing?.isActive ?? true,
+        createdAt: existing?.createdAt,
       );
 
       await _partiesCubit.saveSupplier(
         supplier,
-        initialBalance: openingBalance,
-        initialDirection: _openingDirection,
+        initialBalance: existing == null ? openingBalance : null,
+        initialDirection: existing == null ? _openingDirection : null,
         branchId: _branchId,
       );
 
@@ -154,20 +191,30 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final strings = context.l10n;
-    final currencySymbol = Money.zero().currency.localizedSymbol(strings.isEnglish);
+    final currencySymbol = _currency.localizedSymbol(strings.isEnglish);
     return BlocProvider.value(
       value: _partiesCubit,
       child: Scaffold(
         appBar: AppBar(
           title: AppBarTitle(
             icon: AppIcons.suppliers,
-            title: widget.supplierToEdit == null
+            title: _editingSupplier == null && widget.supplierId == null
                 ? strings.tr('إضافة مورد جديد', 'Add New Supplier')
                 : strings.tr('تعديل بيانات المورد', 'Edit Supplier'),
             tone: AppTone.warning,
           ),
         ),
-        body: SingleChildScrollView(
+        body: _isLoading
+            ? const LoadingView(items: 5)
+            : _notFound
+            ? EmptyStateView(
+                icon: AppIcons.suppliers,
+                title: strings.tr(
+                  'المورد غير متاح في هذا الفرع',
+                  'Supplier is not available in this branch',
+                ),
+              )
+            : SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: PageContainer(
             maxWidth: 800,
@@ -188,8 +235,8 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                             'Company / Factory / Supplier Name (Required) *',
                           ),
                           hintText: strings.tr(
-                            'مثال: شركة النصر للخيوط أو مؤسسة الهدى للأزرار',
-                            'e.g. Al-Nasr Yarns Co. or Al-Huda Buttons',
+                            'مثال: شركة النور للتوريدات أو مؤسسة الأمل',
+                            'e.g. Al-Nour Supplies or Al-Amal Trading',
                           ),
                           prefixIcon: const Icon(AppIcons.store),
                         ),
@@ -238,8 +285,8 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                             'Factory / Warehouse Address',
                           ),
                           hintText: strings.tr(
-                            'مثال: العاشر من رمضان - المنطقة الصناعية',
-                            'e.g. 10th of Ramadan - Industrial Zone',
+                            'مثال: عنوان المورد أو المخزن',
+                            'e.g. Supplier or warehouse address',
                           ),
                           prefixIcon: const Icon(AppIcons.location),
                         ),
@@ -259,7 +306,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                       ),
                       const SizedBox(height: 24),
 
-                      if (widget.supplierToEdit == null) ...[
+                      if (_editingSupplier == null) ...[
                         _buildSectionTitle(strings.tr('2. الرصيد الافتتاحي السابق (إن وجد)', '2. Previous Opening Balance (if any)')),
                         const SizedBox(height: 8),
                         Text(

@@ -7,6 +7,7 @@ import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
 import '../../../../core/design/design_tokens.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/app_snack_bar.dart';
@@ -48,7 +49,9 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
   final _recipientController = TextEditingController();
   final _receiptController = TextEditingController();
   final _notesController = TextEditingController();
+  final _customCategoryController = TextEditingController();
 
+  Currency _currency = Currency.egp;
   String? _merchantId;
   String? _branchId;
   ModalRoute<dynamic>? _approvalRoute;
@@ -66,6 +69,7 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
 
     if (merchant != null && mounted) {
       setState(() {
+        _currency = Currency.fromCode(merchant.currency);
         _merchantId = merchant.id;
         _branchId = branch?.id;
       });
@@ -89,6 +93,7 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
     _recipientController.dispose();
     _receiptController.dispose();
     _notesController.dispose();
+    _customCategoryController.dispose();
     super.dispose();
   }
 
@@ -179,25 +184,74 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
-                            children: state.categories.map((cat) {
-                              final isSelected = state.selectedCategory.id == cat.id;
-                              return ChoiceChip(
-                                avatar: Icon(
-                                  cat.icon,
-                                  size: 16,
-                                ),
+                            children: [
+                              ...state.categories.map((cat) {
+                                final isSelected = !state.isCustomCategory &&
+                                    state.selectedCategory.id == cat.id;
+                                return ChoiceChip(
+                                  avatar: Icon(
+                                    cat.icon,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    cat.localizedName(context.isEnglish),
+                                  ),
+                                  selected: isSelected,
+                                  onSelected: (selected) {
+                                    if (selected) {
+                                      context
+                                          .read<ExpenseFormCubit>()
+                                          .selectCategory(cat);
+                                    }
+                                  },
+                                );
+                              }),
+                              ChoiceChip(
+                                key: const Key('expense-custom-category-chip'),
+                                avatar: const Icon(AppIcons.add, size: 16),
                                 label: Text(
-                                  cat.localizedName(context.isEnglish),
+                                  context.tr('بند مخصص', 'Custom Category'),
                                 ),
-                                selected: isSelected,
+                                selected: state.isCustomCategory,
                                 onSelected: (selected) {
                                   if (selected) {
-                                    context.read<ExpenseFormCubit>().selectCategory(cat);
+                                    context
+                                        .read<ExpenseFormCubit>()
+                                        .selectCustomCategoryMode();
                                   }
                                 },
-                              );
-                            }).toList(),
+                              ),
+                            ],
                           ),
+                          if (state.isCustomCategory) ...[
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              key: const Key('expense-custom-category-field'),
+                              controller: _customCategoryController,
+                              maxLength: 80,
+                              decoration: InputDecoration(
+                                labelText: context.tr(
+                                  'اسم البند المخصص *',
+                                  'Custom Category Name *',
+                                ),
+                                hintText: context.tr(
+                                  'مثال: عمولة فنيين، هالك تشغيل، شحن',
+                                  'e.g., Technician commission, scrap, shipping',
+                                ),
+                                prefixIcon: const Icon(AppIcons.tag),
+                              ),
+                              onChanged: (val) => context
+                                  .read<ExpenseFormCubit>()
+                                  .setCustomCategoryName(val),
+                              validator: (val) =>
+                                  (val == null || val.trim().isEmpty)
+                                  ? context.tr(
+                                      'يرجى إدخال اسم البند المخصص',
+                                      'Please enter the custom category name',
+                                    )
+                                  : null,
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -240,8 +294,8 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             decoration: InputDecoration(
                               labelText: context.tr(
-                                'مبلغ المصروف (ج.م) *',
-                                'Expense Amount (EGP) *',
+                                'مبلغ المصروف (${_currency.localizedSymbol(context.isEnglish)}) *',
+                                'Expense Amount (${_currency.localizedSymbol(context.isEnglish)}) *',
                               ),
                               prefixIcon: const Icon(AppIcons.price),
                             ),
@@ -252,7 +306,9 @@ class _ExpenseFormContentState extends State<_ExpenseFormContent> {
                             ),
                             onChanged: (val) {
                               final d = double.tryParse(val) ?? 0.0;
-                              context.read<ExpenseFormCubit>().setAmount(Money.fromMajor(d));
+                              context.read<ExpenseFormCubit>().setAmount(
+                                Money.fromMajor(d, currency: _currency),
+                              );
                             },
                             validator: (val) {
                               final d = double.tryParse(val ?? '') ?? 0.0;

@@ -125,7 +125,7 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
           }
 
           // Sync controller text if amount changed externally (e.g. auto filled)
-          if (state.amount > Money.zero() && _amountController.text.isEmpty) {
+          if (state.amount.isPositive && _amountController.text.isEmpty) {
             _amountController.text = state.amount.majorUnits.toStringAsFixed(2);
           }
 
@@ -329,7 +329,7 @@ class _ReceiptVoucherContentState extends State<_ReceiptVoucherContent> {
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             onChanged: (val) {
                               final d = double.tryParse(val) ?? 0.0;
-                              context.read<ReceiptVoucherCubit>().setAmount(Money.fromMajor(d));
+                              context.read<ReceiptVoucherCubit>().setAmount(Money.fromMajor(d, currency: state.amount.currency));
                             },
                             validator: (val) {
                               final d = double.tryParse(val ?? '') ?? 0.0;

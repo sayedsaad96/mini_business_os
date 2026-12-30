@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../domain/models/customer.dart';
 import '../../domain/models/money_account.dart';
@@ -41,8 +42,13 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
           ? accounts.firstWhere((a) => a.isDefault, orElse: () => accounts.first)
           : null;
 
-      Money defaultAmount = const Money(0);
-      if (preselectedCustomer != null && preselectedCustomer.currentBalance > Money.zero()) {
+      Money defaultAmount = Money.zero(
+        currency:
+            defaultAccount?.currentBalance.currency ??
+            preselectedCustomer?.currentBalance.currency ??
+            Currency.egp,
+      );
+      if (preselectedCustomer != null && preselectedCustomer.currentBalance.isPositive) {
         defaultAmount = preselectedCustomer.currentBalance;
       }
 
@@ -63,7 +69,7 @@ class ReceiptVoucherCubit extends Cubit<ReceiptVoucherState> {
     _chequeDraft = null;
     emit(state.copyWith(
       selectedCustomer: customer,
-      amount: customer != null && customer.currentBalance > Money.zero() ? customer.currentBalance : state.amount,
+      amount: customer != null && customer.currentBalance.isPositive ? customer.currentBalance : state.amount,
     ));
   }
 

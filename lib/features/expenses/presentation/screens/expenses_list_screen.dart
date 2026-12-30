@@ -214,6 +214,19 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
                   ),
                 );
               }),
+              ...state.customCategories.map((cat) {
+                final isSelected = state.selectedCategoryId == cat.id;
+                return Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: FilterChip(
+                    key: ValueKey('expense-filter-${cat.id}'),
+                    label: Text(cat.nameArabic),
+                    selected: isSelected,
+                    onSelected: (_) =>
+                        context.read<ExpensesListCubit>().filterByCategory(isSelected ? null : cat.id),
+                  ),
+                );
+              }),
             ],
           ),
         ),
@@ -250,7 +263,12 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                    88,
+                  ),
                   itemCount: state.expenses.length,
                   separatorBuilder: (context, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {

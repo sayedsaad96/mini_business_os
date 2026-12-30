@@ -12,6 +12,7 @@ import '../features/activation/domain/repositories/activation_repository.dart';
 import '../features/activation/data/repositories/activation_repository_impl.dart';
 import '../features/activation/presentation/screens/subscription_restricted_screen.dart';
 import '../features/activation/presentation/screens/activation_screen.dart';
+import '../features/products/presentation/screens/catalog_setup_screen.dart';
 import '../features/products/presentation/screens/products_list_screen.dart';
 import '../features/products/presentation/screens/product_form_screen.dart';
 import '../features/inventory/presentation/screens/inventory_screen.dart';
@@ -84,8 +85,13 @@ Future<String?> _redirectProduction(GoRouterState state) async {
     final destination = restricted ? '/subscription-restricted' : '/activation';
     return location == destination ? null : destination;
   }
+  final isOwnerOnly = await getIt<ActivationRepository>().isOwnerOnlyDevice();
+  final homeDestination = isOwnerOnly ? '/owner' : '/home';
   if (location == '/activation' || location == '/subscription-restricted') {
-    return '/home';
+    return homeDestination;
+  }
+  if (isOwnerOnly && (location == '/home' || location == '/pos')) {
+    return '/owner';
   }
   return null;
 }
@@ -133,12 +139,33 @@ GoRouter createAppRouter({
         ),
       ),
       GoRoute(
+        path: '/products/catalog-setup',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.manageProducts,
+          promptAr: 'سجّل الدخول بحساب مخوّل لإدارة التصنيفات والوحدات',
+          promptEn:
+              'Sign in with an authorized account to manage categories and units',
+          builder: (_) => const CatalogSetupScreen(),
+        ),
+      ),
+      GoRoute(
         path: '/products/new',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.manageProducts,
           promptAr: 'سجّل الدخول بحساب مخوّل لإدارة الأصناف',
           promptEn: 'Sign in with an authorized account to manage products',
           builder: (_) => const ProductFormScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/products/:id/edit',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.manageProducts,
+          promptAr: 'سجّل الدخول بحساب مخوّل لإدارة الأصناف',
+          promptEn: 'Sign in with an authorized account to manage products',
+          builder: (_) => ProductFormScreen(
+            productId: state.pathParameters['id'],
+          ),
         ),
       ),
       GoRoute(
@@ -175,6 +202,28 @@ GoRouter createAppRouter({
           promptAr: 'سجّل الدخول بحساب مخوّل لإدارة الموردين',
           promptEn: 'Sign in with an authorized account to manage suppliers',
           builder: (_) => const SupplierFormScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/parties/customers/:id/edit',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.manageParties,
+          promptAr: 'سجّل الدخول بحساب مخوّل لإدارة العملاء',
+          promptEn: 'Sign in with an authorized account to manage customers',
+          builder: (_) => CustomerFormScreen(
+            customerId: state.pathParameters['id'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/parties/suppliers/:id/edit',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.manageParties,
+          promptAr: 'سجّل الدخول بحساب مخوّل لإدارة الموردين',
+          promptEn: 'Sign in with an authorized account to manage suppliers',
+          builder: (_) => SupplierFormScreen(
+            supplierId: state.pathParameters['id'],
+          ),
         ),
       ),
       GoRoute(
@@ -441,15 +490,21 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/owner',
-        builder: (context, state) => _ownerAccess((session) => _ownerShell(session, 0)),
+        builder: (context, state) => _ownerAccess(
+          (session, isOwnerOnly) => _ownerShell(session, 0, isOwnerOnly),
+        ),
       ),
       GoRoute(
         path: '/owner/decisions',
-        builder: (context, state) => _ownerAccess((session) => _ownerShell(session, 1)),
+        builder: (context, state) => _ownerAccess(
+          (session, isOwnerOnly) => _ownerShell(session, 1, isOwnerOnly),
+        ),
       ),
       GoRoute(
         path: '/owner/branches',
-        builder: (context, state) => _ownerAccess((session) => _ownerShell(session, 2)),
+        builder: (context, state) => _ownerAccess(
+          (session, isOwnerOnly) => _ownerShell(session, 2, isOwnerOnly),
+        ),
       ),
     ],
   );
@@ -457,47 +512,61 @@ GoRouter createAppRouter({
 
 GoRouter appRouter = createAppRouter();
 
-Widget _ownerAccess(Widget Function(StaffSession) builder) => _StaffAccessScreen(
-  capability: AppCapability.viewOwnerControl,
-  promptAr: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
-  promptEn: 'Sign in with the owner account to open this page',
-  builder: builder,
-);
+Widget _ownerAccess(Widget Function(StaffSession, bool isOwnerOnly) builder) =>
+    _StaffAccessScreen(
+      capability: AppCapability.viewOwnerControl,
+      promptAr: 'سجّل الدخول بحساب المالك لفتح هذه الصفحة',
+      promptEn: 'Sign in with the owner account to open this page',
+      ownerBuilder: builder,
+    );
 
-Widget _ownerShell(StaffSession session, int tab) => OwnerShellScreen(
-  key: ValueKey(session.id),
-  merchantId: session.merchantId,
-  decisionBranchId: session.branchId,
-  initialTab: tab,
-);
+Widget _ownerShell(StaffSession session, int tab, bool isOwnerOnly) =>
+    OwnerShellScreen(
+      key: ValueKey('${session.id}:$isOwnerOnly'),
+      merchantId: session.merchantId,
+      decisionBranchId: session.branchId,
+      isOwnerOnlyDevice: isOwnerOnly,
+      initialTab: tab,
+    );
 
 class _StaffAccessScreen extends StatefulWidget {
   const _StaffAccessScreen({
     required this.capability,
     required this.promptAr,
     required this.promptEn,
-    required this.builder,
-  });
+    this.builder,
+    this.ownerBuilder,
+  }) : assert(builder != null || ownerBuilder != null);
 
   final AppCapability capability;
   final String promptAr;
   final String promptEn;
-  final Widget Function(StaffSession) builder;
+  final Widget Function(StaffSession)? builder;
+  final Widget Function(StaffSession, bool isOwnerOnly)? ownerBuilder;
 
   @override
   State<_StaffAccessScreen> createState() => _StaffAccessScreenState();
 }
 
 class _StaffAccessScreenState extends State<_StaffAccessScreen> {
-  late final _device = getIt<ActivationRepository>().getActiveDevice();
+  late final Future<({Device? device, bool isOwnerOnly})> _deviceScope =
+      _loadDeviceScope();
+
+  Future<({Device? device, bool isOwnerOnly})> _loadDeviceScope() async {
+    final repo = getIt<ActivationRepository>();
+    final device = await repo.getActiveDevice();
+    final isOwnerOnly = device == null ? false : await repo.isOwnerOnlyDevice();
+    return (device: device, isOwnerOnly: isOwnerOnly);
+  }
 
   @override
   Widget build(BuildContext context) {
     final cubit = getIt<StaffAuthCubit>();
-    return FutureBuilder<Device?>(
-      future: _device,
+    return FutureBuilder<({Device? device, bool isOwnerOnly})>(
+      future: _deviceScope,
       builder: (context, snapshot) {
-        final device = snapshot.data;
+        final device = snapshot.data?.device;
+        final isOwnerOnly = snapshot.data?.isOwnerOnly ?? false;
         if (!snapshot.hasError && snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
@@ -512,12 +581,16 @@ class _StaffAccessScreenState extends State<_StaffAccessScreen> {
                 session.branchId == device.branchId &&
                 authorizer.canAccess(widget.capability, branchId: device.branchId) &&
                 !state.isLocked) {
-              return KeyedSubtree(key: ValueKey(session.id), child: widget.builder(session));
+              final child = widget.ownerBuilder != null
+                  ? widget.ownerBuilder!(session, isOwnerOnly)
+                  : widget.builder!(session);
+              return KeyedSubtree(key: ValueKey(session.id), child: child);
             }
             return _LockedOrLogin(
               key: ValueKey('${auth.activeUser?.id}:${state.isLocked}:${widget.capability.name}'),
               cubit: cubit,
               device: device,
+              isOwnerOnly: isOwnerOnly,
               promptAr: widget.promptAr,
               promptEn: widget.promptEn,
               isLocked: state.isLocked,
@@ -534,6 +607,7 @@ class _LockedOrLogin extends StatefulWidget {
     super.key,
     required this.cubit,
     required this.device,
+    required this.isOwnerOnly,
     required this.promptAr,
     required this.promptEn,
     required this.isLocked,
@@ -541,6 +615,7 @@ class _LockedOrLogin extends StatefulWidget {
 
   final StaffAuthCubit cubit;
   final Device? device;
+  final bool isOwnerOnly;
   final String promptAr;
   final String promptEn;
   final bool isLocked;
@@ -586,7 +661,7 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
     final canPop = Navigator.of(context).canPop();
     return AppBar(
       title: Text(title),
-      leading: canPop
+      leading: canPop || widget.isOwnerOnly
           ? null
           : BackButton(
               key: const Key('locked-return-home-back'),
@@ -607,7 +682,7 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final canPop = Navigator.of(context).canPop();
+    final showReturnHome = !Navigator.of(context).canPop() && !widget.isOwnerOnly;
     return FutureBuilder<({bool revoked, bool mustChangePin})>(
       future: _status,
       builder: (context, snapshot) {
@@ -647,7 +722,7 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
                               : _switchUser,
                           child: Text(strings.switchUser),
                         ),
-                        if (!canPop) _returnHomeButton(context),
+                        if (showReturnHome) _returnHomeButton(context),
                       ],
                     ),
                   ],
@@ -694,7 +769,7 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
                             ),
                           ),
                         ),
-                        if (!canPop) _returnHomeButton(context),
+                        if (showReturnHome) _returnHomeButton(context),
                       ],
                     ),
                   ],
@@ -745,7 +820,7 @@ class _LockedOrLoginState extends State<_LockedOrLogin> {
                               : strings.signIn,
                         ),
                       ),
-                      if (!canPop) _returnHomeButton(context),
+                      if (showReturnHome) _returnHomeButton(context),
                     ],
                   ),
                 ],

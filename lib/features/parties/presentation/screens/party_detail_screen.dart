@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
@@ -254,6 +255,26 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
             tone: isCustomer ? AppTone.success : AppTone.warning,
           ),
           actions: [
+            if ((isCustomer &&
+                    _customer != null &&
+                    !_customer!.isWalkIn &&
+                    _customer!.branchId != null) ||
+                (!isCustomer &&
+                    _supplier != null &&
+                    _supplier!.branchId != null))
+              IconButton(
+                key: const Key('party-detail-edit-button'),
+                icon: const Icon(AppIcons.edit),
+                tooltip: strings.tr('تعديل البيانات', 'Edit Details'),
+                onPressed: () async {
+                  await context.push(
+                    isCustomer
+                        ? '/parties/customers/${widget.partyId}/edit'
+                        : '/parties/suppliers/${widget.partyId}/edit',
+                  );
+                  if (mounted) await _loadData();
+                },
+              ),
             if (_customer != null || _supplier != null)
               IconButton(
                 key: const Key('party-export-statement-button'),

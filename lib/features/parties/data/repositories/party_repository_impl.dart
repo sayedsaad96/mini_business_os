@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
+import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/currency.dart';
@@ -112,7 +113,18 @@ class PartyRepositoryImpl implements PartyRepository {
     query = query..orderBy([(c) => OrderingTerm.asc(c.name)]);
 
     final entries = await query.get();
-    return entries.map(_mapCustomerEntryToDomain).toList();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      entries.map((entry) => entry.merchantId),
+    );
+    return entries
+        .map(
+          (entry) => _mapCustomerEntryToDomain(
+            entry,
+            currency: currencies[entry.merchantId] ?? Currency.egp,
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -130,7 +142,9 @@ class PartyRepositoryImpl implements PartyRepository {
     if (merchantId != null) query.where((c) => c.merchantId.equals(merchantId));
     if (branchId != null) query.where((c) => c.branchId.equals(branchId));
     final entry = await query.getSingleOrNull();
-    return entry != null ? _mapCustomerEntryToDomain(entry) : null;
+    if (entry == null) return null;
+    final currency = await resolveMerchantCurrency(_db, entry.merchantId);
+    return _mapCustomerEntryToDomain(entry, currency: currency);
   }
 
   @override
@@ -201,7 +215,7 @@ class PartyRepositoryImpl implements PartyRepository {
             );
       } else {
         var signedOpening = customer.openingBalance.minorUnits;
-        if (initialBalance != null && initialBalance > Money.zero()) {
+        if (initialBalance != null && initialBalance.isPositive) {
           final isCredit = initialDirection == TransactionDirection.credit;
           signedOpening = isCredit
               ? -initialBalance.minorUnits
@@ -398,7 +412,18 @@ class PartyRepositoryImpl implements PartyRepository {
     query = query..orderBy([(s) => OrderingTerm.asc(s.name)]);
 
     final entries = await query.get();
-    return entries.map(_mapSupplierEntryToDomain).toList();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      entries.map((entry) => entry.merchantId),
+    );
+    return entries
+        .map(
+          (entry) => _mapSupplierEntryToDomain(
+            entry,
+            currency: currencies[entry.merchantId] ?? Currency.egp,
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -416,7 +441,9 @@ class PartyRepositoryImpl implements PartyRepository {
     if (merchantId != null) query.where((s) => s.merchantId.equals(merchantId));
     if (branchId != null) query.where((s) => s.branchId.equals(branchId));
     final entry = await query.getSingleOrNull();
-    return entry != null ? _mapSupplierEntryToDomain(entry) : null;
+    if (entry == null) return null;
+    final currency = await resolveMerchantCurrency(_db, entry.merchantId);
+    return _mapSupplierEntryToDomain(entry, currency: currency);
   }
 
   @override
@@ -484,7 +511,7 @@ class PartyRepositoryImpl implements PartyRepository {
             );
       } else {
         var signedOpening = supplier.openingBalance.minorUnits;
-        if (initialBalance != null && initialBalance > Money.zero()) {
+        if (initialBalance != null && initialBalance.isPositive) {
           // For supplier, default credit is payable (we owe supplier). Debit is advance credit (supplier owes us).
           final isDebit = initialDirection == TransactionDirection.debit;
           signedOpening = isDebit
@@ -672,7 +699,18 @@ class PartyRepositoryImpl implements PartyRepository {
     query = query..orderBy([(m) => OrderingTerm.asc(m.name)]);
 
     final entries = await query.get();
-    return entries.map(_mapMoneyAccountEntryToDomain).toList();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      entries.map((entry) => entry.merchantId),
+    );
+    return entries
+        .map(
+          (entry) => _mapMoneyAccountEntryToDomain(
+            entry,
+            currency: currencies[entry.merchantId] ?? Currency.egp,
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -689,7 +727,9 @@ class PartyRepositoryImpl implements PartyRepository {
             (entry.branchId != null && entry.branchId != session.branchId))) {
       throw StateError(StaffAccessAuthorizer.accessDeniedMessage);
     }
-    return entry != null ? _mapMoneyAccountEntryToDomain(entry) : null;
+    if (entry == null) return null;
+    final currency = await resolveMerchantCurrency(_db, entry.merchantId);
+    return _mapMoneyAccountEntryToDomain(entry, currency: currency);
   }
 
   @override
@@ -751,6 +791,12 @@ class PartyRepositoryImpl implements PartyRepository {
 
   Future<void> _saveMoneyAccountInternal(MoneyAccount account) =>
       _db.transaction(() async {
+        final trimmedName = account.name.trim();
+        if (trimmedName.isEmpty) {
+          throw ArgumentError(
+            l10n('اسم الحساب المالي مطلوب', 'Account name is required'),
+          );
+        }
         final existing = await (_db.select(
           _db.moneyAccounts,
         )..where((m) => m.id.equals(account.id))).getSingleOrNull();
@@ -766,11 +812,20 @@ class PartyRepositoryImpl implements PartyRepository {
               ),
             );
           }
+          if (account.isDefault && account.branchId != null) {
+            await (_db.update(_db.moneyAccounts)..where(
+                  (m) =>
+                      m.merchantId.equals(account.merchantId) &
+                      m.branchId.equals(account.branchId!) &
+                      m.id.isNotValue(account.id),
+                ))
+                .write(const MoneyAccountsCompanion(isDefault: Value(false)));
+          }
           await (_db.update(
             _db.moneyAccounts,
           )..where((m) => m.id.equals(account.id))).write(
             MoneyAccountsCompanion(
-              name: Value(account.name),
+              name: Value(trimmedName),
               type: Value(account.type.toDbString()),
               isDefault: Value(account.isDefault),
               isActive: Value(account.isActive),
@@ -788,6 +843,15 @@ class PartyRepositoryImpl implements PartyRepository {
               ),
             );
           }
+          if (account.isDefault) {
+            await (_db.update(_db.moneyAccounts)..where(
+                  (m) =>
+                      m.merchantId.equals(account.merchantId) &
+                      m.branchId.equals(branchId) &
+                      m.id.isNotValue(account.id),
+                ))
+                .write(const MoneyAccountsCompanion(isDefault: Value(false)));
+          }
           await _db
               .into(_db.moneyAccounts)
               .insert(
@@ -795,7 +859,7 @@ class PartyRepositoryImpl implements PartyRepository {
                   id: account.id,
                   merchantId: account.merchantId,
                   branchId: Value(account.branchId),
-                  name: account.name,
+                  name: trimmedName,
                   type: account.type.toDbString(),
                   openingBalance: Value(account.openingBalance.minorUnits),
                   currentBalance: const Value(0),
@@ -1862,6 +1926,10 @@ class PartyRepositoryImpl implements PartyRepository {
     if (branchId != null) query.where((t) => t.branchId.equals(branchId));
 
     final entries = await query.get();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      entries.map((entry) => entry.merchantId),
+    );
 
     // Map and attach moneyAccountName if available
     final List<PartyTransaction> result = [];
@@ -1884,7 +1952,10 @@ class PartyRepositoryImpl implements PartyRepository {
           transactionType: PartyTransactionType.fromString(
             entry.transactionType,
           ),
-          amount: Money(entry.amount),
+          amount: Money(
+            entry.amount,
+            currency: currencies[entry.merchantId] ?? Currency.egp,
+          ),
           direction: TransactionDirection.fromString(entry.direction),
           moneyAccountId: entry.moneyAccountId,
           moneyAccountName: accountName,
@@ -1918,7 +1989,11 @@ class PartyRepositoryImpl implements PartyRepository {
     if (branchId != null) query.where((c) => c.branchId.equals(branchId));
     final list = await query.get();
     final totalUnits = list.fold<int>(0, (sum, c) => sum + c.currentBalance);
-    return Money(totalUnits);
+    final currency = await resolveMerchantCurrency(
+      _db,
+      merchantId ?? (list.isNotEmpty ? list.first.merchantId : null),
+    );
+    return Money(totalUnits, currency: currency);
   }
 
   @override
@@ -1938,7 +2013,11 @@ class PartyRepositoryImpl implements PartyRepository {
     if (branchId != null) query.where((s) => s.branchId.equals(branchId));
     final list = await query.get();
     final totalUnits = list.fold<int>(0, (sum, s) => sum + s.currentBalance);
-    return Money(totalUnits);
+    final currency = await resolveMerchantCurrency(
+      _db,
+      merchantId ?? (list.isNotEmpty ? list.first.merchantId : null),
+    );
+    return Money(totalUnits, currency: currency);
   }
 
   @override
@@ -1984,6 +2063,10 @@ class PartyRepositoryImpl implements PartyRepository {
                   ..limit(1))
                 .getSingleOrNull();
         if (account == null) {
+          final merchantRow = await (_db.select(
+            _db.merchants,
+          )..where((m) => m.id.equals(merchantId))).getSingleOrNull();
+          final currency = Currency.fromCode(merchantRow?.currency);
           await _saveMoneyAccountInternal(
             MoneyAccount(
               id: _uuid.v4(),
@@ -1991,6 +2074,8 @@ class PartyRepositoryImpl implements PartyRepository {
               branchId: branchId,
               name: l10n('درج الكاشير الرئيسي', 'Main Cash Drawer'),
               type: MoneyAccountType.cash,
+              openingBalance: Money.zero(currency: currency),
+              currentBalance: Money.zero(currency: currency),
               isDefault: true,
             ),
           );
@@ -1999,8 +2084,10 @@ class PartyRepositoryImpl implements PartyRepository {
               id: _uuid.v4(),
               merchantId: merchantId,
               branchId: branchId,
-              name: l10n('محفظة إنستاباي / كاش', 'InstaPay / Cash Wallet'),
+              name: l10n('محفظة إلكترونية / تحويل', 'E-Wallet / Transfer'),
               type: MoneyAccountType.wallet,
+              openingBalance: Money.zero(currency: currency),
+              currentBalance: Money.zero(currency: currency),
             ),
           );
         }
@@ -2275,6 +2362,10 @@ class PartyRepositoryImpl implements PartyRepository {
     query.orderBy([OrderingTerm.desc(_db.moneyTransfers.createdAt)]);
 
     final rows = await query.get();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      rows.map((row) => row.readTable(_db.moneyTransfers).merchantId),
+    );
 
     return rows.map((row) {
       final transfer = row.readTable(_db.moneyTransfers);
@@ -2289,7 +2380,10 @@ class PartyRepositoryImpl implements PartyRepository {
         fromAccountName: fromAccount?.name,
         toAccountId: transfer.toAccountId,
         toAccountName: toAccount?.name,
-        amount: Money(transfer.amount),
+        amount: Money(
+          transfer.amount,
+          currency: currencies[transfer.merchantId] ?? Currency.egp,
+        ),
         referenceNumber: transfer.referenceNumber,
         notes: transfer.notes,
         createdAt: transfer.createdAt,
@@ -2297,7 +2391,10 @@ class PartyRepositoryImpl implements PartyRepository {
     }).toList();
   }
 
-  Customer _mapCustomerEntryToDomain(CustomerEntry entry) {
+  Customer _mapCustomerEntryToDomain(
+    CustomerEntry entry, {
+    Currency currency = Currency.egp,
+  }) {
     return Customer(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -2307,16 +2404,21 @@ class PartyRepositoryImpl implements PartyRepository {
       phone: entry.phone,
       address: entry.address,
       notes: entry.notes,
-      creditLimit: entry.creditLimit != null ? Money(entry.creditLimit!) : null,
-      openingBalance: Money(entry.openingBalance),
-      currentBalance: Money(entry.currentBalance),
+      creditLimit: entry.creditLimit != null
+          ? Money(entry.creditLimit!, currency: currency)
+          : null,
+      openingBalance: Money(entry.openingBalance, currency: currency),
+      currentBalance: Money(entry.currentBalance, currency: currency),
       isActive: entry.isActive,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
     );
   }
 
-  Supplier _mapSupplierEntryToDomain(SupplierEntry entry) {
+  Supplier _mapSupplierEntryToDomain(
+    SupplierEntry entry, {
+    Currency currency = Currency.egp,
+  }) {
     return Supplier(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -2326,23 +2428,26 @@ class PartyRepositoryImpl implements PartyRepository {
       address: entry.address,
       contactPerson: entry.contactPerson,
       notes: entry.notes,
-      openingBalance: Money(entry.openingBalance),
-      currentBalance: Money(entry.currentBalance),
+      openingBalance: Money(entry.openingBalance, currency: currency),
+      currentBalance: Money(entry.currentBalance, currency: currency),
       isActive: entry.isActive,
       createdAt: entry.createdAt,
       updatedAt: entry.updatedAt,
     );
   }
 
-  MoneyAccount _mapMoneyAccountEntryToDomain(MoneyAccountEntry entry) {
+  MoneyAccount _mapMoneyAccountEntryToDomain(
+    MoneyAccountEntry entry, {
+    Currency currency = Currency.egp,
+  }) {
     return MoneyAccount(
       id: entry.id,
       merchantId: entry.merchantId,
       branchId: entry.branchId,
       name: entry.name,
       type: MoneyAccountType.fromString(entry.type),
-      openingBalance: Money(entry.openingBalance),
-      currentBalance: Money(entry.currentBalance),
+      openingBalance: Money(entry.openingBalance, currency: currency),
+      currentBalance: Money(entry.currentBalance, currency: currency),
       isDefault: entry.isDefault,
       isActive: entry.isActive,
       createdAt: entry.createdAt,

@@ -79,13 +79,14 @@ class PaymentAllocator {
     final merchant = await (_db.select(
       _db.merchants,
     )..where((m) => m.id.equals(merchantId))).getSingleOrNull();
-    return switch (merchant?.currency) {
-      'EGP' => Currency.egp,
-      'USD' => Currency.usd,
-      'SAR' => Currency.sar,
-      null => null,
-      _ => throw StateError(l10n('عملة النشاط غير متاحة للتخصيص', 'Business currency is not available for allocation')),
-    };
+    if (merchant == null) return null;
+    return Currency.tryFromCode(merchant.currency) ??
+        (throw StateError(
+          l10n(
+            'عملة النشاط غير متاحة للتخصيص',
+            'Business currency is not available for allocation',
+          ),
+        ));
   }
 
   Future<void> _requireParty(PaymentScope scope) async {

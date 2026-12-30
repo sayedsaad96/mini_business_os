@@ -10,10 +10,12 @@ import '../../../parties/domain/models/party_transaction.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/branch_parties.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/posting_accounts.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
 import '../../../../core/money/invoice_tax.dart';
 import '../../../../core/money/money.dart';
@@ -294,7 +296,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
 
       // 4. Process payments: record payment & outflow from money account (drawer)
       for (final payment in payments) {
-        if (payment.amount > Money.zero()) {
+        if (payment.amount.isPositive) {
           await _db.into(_db.purchasePayments).insert(
                 PurchasePaymentsCompanion.insert(
                   id: payment.id,
@@ -330,7 +332,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       await InvoicePartyLedger(_db).record(merchantId: purchase.merchantId, branchId: purchase.branchId,
         partyType: PartyType.supplier, partyId: supplier.id, invoiceId: purchase.id, invoiceNumber: invoiceNum,
         total: purchase.totalAmount, outstanding: purchase.remainingAmount, issuedAt: purchase.createdAt);
-      if (purchase.remainingAmount > Money.zero()) {
+      if (purchase.remainingAmount.isPositive) {
         final balance = MoneyAccountLedger.checkedMinorUnits(
           BigInt.from(supplier.currentBalance) + BigInt.from(purchase.remainingAmount.minorUnits),
         );
@@ -437,6 +439,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     query.orderBy([OrderingTerm.desc(_db.purchases.createdAt)]);
 
     final rows = await query.get();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      rows.map((row) => row.readTable(_db.purchases).merchantId),
+    );
     final settlements = await PaymentAllocator(_db).invoiceSettlements(
       PartyType.supplier, rows.map((row) => row.readTable(_db.purchases).id),
     );
@@ -444,7 +450,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       final purchaseEntry = row.readTable(_db.purchases);
       final supplierEntry = row.readTableOrNull(_db.suppliers);
       return _mapPurchaseEntryToDomain(purchaseEntry, supplierName: supplierEntry?.name,
-        settlement: settlements[purchaseEntry.id]);
+        settlement: settlements[purchaseEntry.id],
+        currency: currencies[purchaseEntry.merchantId] ?? Currency.egp);
     }).toList();
   }
 
@@ -460,9 +467,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
 
     final purchaseEntry = row.readTable(_db.purchases);
     final supplierEntry = row.readTableOrNull(_db.suppliers);
+    final currency = await resolveMerchantCurrency(_db, purchaseEntry.merchantId);
     final settlements = await PaymentAllocator(_db).invoiceSettlements(PartyType.supplier, [purchaseId]);
     return _mapPurchaseEntryToDomain(purchaseEntry, supplierName: supplierEntry?.name,
-      settlement: settlements[purchaseEntry.id]);
+      settlement: settlements[purchaseEntry.id],
+      currency: currency);
   }
 
   @override
@@ -470,8 +479,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     final purchase = await (_db.select(_db.purchases)
       ..where((row) => row.id.equals(purchaseId))).getSingleOrNull();
     if (purchase == null) return [];
+    final currency = await resolveMerchantCurrency(_db, purchase.merchantId);
     final effective = await loadEffectivePurchasePrices(_db, purchase);
-    return effective.items.map(_mapPurchaseItemEntryToDomain).toList();
+    return effective.items
+        .map((entry) => _mapPurchaseItemEntryToDomain(entry, currency: currency))
+        .toList();
   }
 
   @override
@@ -481,10 +493,18 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     ])..where(_db.purchasePayments.purchaseId.equals(purchaseId));
 
     final rows = await query.get();
+    final currencies = await resolveMerchantCurrencies(
+      _db,
+      rows.map((row) => row.readTable(_db.purchasePayments).merchantId),
+    );
     return rows.map((row) {
       final paymentEntry = row.readTable(_db.purchasePayments);
       final accountEntry = row.readTableOrNull(_db.moneyAccounts);
-      return _mapPurchasePaymentEntryToDomain(paymentEntry, moneyAccountName: accountEntry?.name);
+      return _mapPurchasePaymentEntryToDomain(
+        paymentEntry,
+        moneyAccountName: accountEntry?.name,
+        currency: currencies[paymentEntry.merchantId] ?? Currency.egp,
+      );
     }).toList();
   }
 
@@ -509,7 +529,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     return 'PUR-${nextSeq.toString().padLeft(4, '0')}';
   }
 
-  PurchaseInvoice _mapPurchaseEntryToDomain(PurchaseEntry entry, {String? supplierName, InvoiceSettlement? settlement}) {
+  PurchaseInvoice _mapPurchaseEntryToDomain(
+    PurchaseEntry entry, {
+    String? supplierName,
+    InvoiceSettlement? settlement,
+    Currency currency = Currency.egp,
+  }) {
     final active = entry.status == 'received' || entry.status == 'partially_returned';
     final remaining = active ? settlement?.outstanding(entry.remainingAmount) ?? entry.remainingAmount : 0;
     final paid = settlement?.paid(entry.paidAmount) ?? entry.paidAmount;
@@ -533,19 +558,19 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       supplierInvoiceNumber: entry.supplierInvoiceNumber,
       supplierId: entry.supplierId,
       supplierName: supplierName,
-      subtotal: Money(entry.subtotal - credit + taxCredit),
-      discountAmount: Money(entry.discountAmount),
-      taxAmount: Money(entry.taxAmount - taxCredit),
-      totalAmount: Money(entry.totalAmount - credit),
-      paidAmount: Money(paid),
-      remainingAmount: Money(remaining),
-      returnedCreditAmount: Money(returnedCredit),
+      subtotal: Money(entry.subtotal - credit + taxCredit, currency: currency),
+      discountAmount: Money(entry.discountAmount, currency: currency),
+      taxAmount: Money(entry.taxAmount - taxCredit, currency: currency),
+      totalAmount: Money(entry.totalAmount - credit, currency: currency),
+      paidAmount: Money(paid, currency: currency),
+      remainingAmount: Money(remaining, currency: currency),
+      returnedCreditAmount: Money(returnedCredit, currency: currency),
       supplierBalanceCredit: Money(MoneyAccountLedger.checkedMinorUnits(
         settlement?.supplierBalanceCredit ?? BigInt.zero,
-      )),
+      ), currency: currency),
       priceRefundAmount: Money(MoneyAccountLedger.checkedMinorUnits(
         settlement?.priceRefund ?? BigInt.zero,
-      )),
+      ), currency: currency),
       paymentStatus: !active || settlement == null
           ? paymentStatus
           : remaining == 0
@@ -572,7 +597,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     );
   }
 
-  PurchaseItem _mapPurchaseItemEntryToDomain(PurchaseItemEntry entry) {
+  PurchaseItem _mapPurchaseItemEntryToDomain(
+    PurchaseItemEntry entry, {
+    Currency currency = Currency.egp,
+  }) {
     return PurchaseItem(
       id: entry.id,
       purchaseId: entry.purchaseId,
@@ -582,19 +610,19 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       unitName: entry.unitName,
       quantity: Quantity(entry.quantityValue, scale: entry.quantityScale),
       baseUnitMultiplier: entry.baseUnitMultiplier,
-      unitCost: Money(entry.unitCost),
-      discountAmount: Money(entry.discountAmount),
-      totalCost: Money(entry.totalCost),
+      unitCost: Money(entry.unitCost, currency: currency),
+      discountAmount: Money(entry.discountAmount, currency: currency),
+      totalCost: Money(entry.totalCost, currency: currency),
       invoiceDiscountShare: entry.invoiceDiscountShare == null
           ? null
-          : Money(entry.invoiceDiscountShare!),
+          : Money(entry.invoiceDiscountShare!, currency: currency),
       lineTaxAmount: entry.lineTaxAmount == null
           ? null
-          : Money(entry.lineTaxAmount!),
+          : Money(entry.lineTaxAmount!, currency: currency),
       taxRule: InvoiceTaxRule.fromStorage(entry.taxMode, entry.taxRateBasisPoints),
-      lineNetAmount: entry.lineNetAmount == null ? null : Money(entry.lineNetAmount!),
-      previousAverageCost: Money(entry.previousAverageCost),
-      newAverageCost: Money(entry.newAverageCost),
+      lineNetAmount: entry.lineNetAmount == null ? null : Money(entry.lineNetAmount!, currency: currency),
+      previousAverageCost: Money(entry.previousAverageCost, currency: currency),
+      newAverageCost: Money(entry.newAverageCost, currency: currency),
       createdAt: entry.createdAt,
     );
   }
@@ -634,7 +662,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     }
   }
 
-  PurchasePayment _mapPurchasePaymentEntryToDomain(PurchasePaymentEntry entry, {String? moneyAccountName}) {
+  PurchasePayment _mapPurchasePaymentEntryToDomain(
+    PurchasePaymentEntry entry, {
+    String? moneyAccountName,
+    Currency currency = Currency.egp,
+  }) {
     return PurchasePayment(
       id: entry.id,
       merchantId: entry.merchantId,
@@ -642,7 +674,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       purchaseId: entry.purchaseId,
       moneyAccountId: entry.moneyAccountId,
       moneyAccountName: moneyAccountName,
-      amount: Money(entry.amount),
+      amount: Money(entry.amount, currency: currency),
       paymentMethod: PaymentMethod.values.firstWhere(
         (e) => e.name == entry.paymentMethod,
         orElse: () => PaymentMethod.cash,
