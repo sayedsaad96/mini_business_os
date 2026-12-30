@@ -10,12 +10,15 @@ import '../../core/design/app_icons.dart';
 import '../../core/design/app_tone.dart';
 import '../../core/design/design_tokens.dart';
 import '../../core/di/injection.dart';
+import '../../core/money/currency.dart';
 import '../../core/money/money.dart';
 import '../../core/motion/motion.dart';
 import '../../core/ui/app_card.dart';
 import '../../core/ui/kpi_card.dart';
 import '../../core/ui/loading_view.dart';
 import '../../core/ui/section_header.dart';
+import '../../core/ui/status_pill.dart';
+import '../../features/activation/domain/models/business_preset.dart';
 import '../../features/activation/domain/repositories/activation_repository.dart';
 import '../../features/activation/presentation/widgets/subscription_monitor.dart';
 import '../../features/auth/domain/models/app_capability.dart';
@@ -26,7 +29,10 @@ import '../../features/auth/presentation/cubit/staff_auth_state.dart';
 import '../../features/auth/presentation/dialogs/staff_switch_dialog.dart';
 import '../../features/auth/presentation/widgets/active_staff_badge.dart';
 import '../../core/time/business_time_zone.dart';
+import '../../features/manufacturing/domain/repositories/mrp_repository.dart';
+import '../../features/manufacturing/domain/repositories/work_order_repository.dart';
 import '../../features/reports/domain/repositories/report_repository.dart';
+import '../../features/settings/domain/repositories/settings_repository.dart';
 import '../../features/shifts/domain/models/cash_shift.dart';
 import '../../features/shifts/domain/repositories/shift_repository.dart';
 import '../../features/sync/presentation/cubit/sync_cubit.dart';
@@ -58,8 +64,11 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
   DateTime? _lastLoadedAt;
   Map<String, Money>? _pulse;
   _AttentionData? _attention;
+  _ManufacturingHomeSummary? _mfgSummary;
   bool _pulseLoading = true;
   bool _canViewReportsPulse = false;
+  bool _manufacturingEnabled = false;
+  bool _multiWarehouseEnabled = false;
   bool _isSidebarVisible = true;
   ModalRoute<void>? _subscribedRoute;
   int _loadGeneration = 0;
@@ -117,15 +126,38 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
       // Home still renders with generic identity when lookup fails.
     }
     if (!mounted || generation != _loadGeneration) return;
+    final isFactoryPreset =
+        merchant != null &&
+        merchant.businessPreset == BusinessPreset.factoryOperations.code;
+    var manufacturingEnabled = isFactoryPreset;
+    var multiWarehouseEnabled = isFactoryPreset;
+    if (merchant != null && getIt.isRegistered<SettingsRepository>()) {
+      try {
+        final settings = await getIt<SettingsRepository>().getSettings(
+          merchant.id,
+          branchId: branch?.id,
+        );
+        manufacturingEnabled = isFactoryPreset || settings.manufacturingEnabled;
+        multiWarehouseEnabled = settings.multiWarehouseEnabled;
+      } catch (_) {}
+    }
+
     final canViewReports = branch != null &&
         getIt<StaffAccessAuthorizer>().canAccess(
           AppCapability.viewReports,
+          branchId: branch.id,
+        );
+    final canViewMfg = branch != null &&
+        getIt<StaffAccessAuthorizer>().canAccess(
+          AppCapability.viewManufacturing,
           branchId: branch.id,
         );
     setState(() {
       _merchant = merchant;
       _branch = branch;
       _canViewReportsPulse = canViewReports;
+      _manufacturingEnabled = manufacturingEnabled;
+      _multiWarehouseEnabled = multiWarehouseEnabled;
     });
 
     CashShift? activeShift;
@@ -137,13 +169,23 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
       }
     }
 
+    final mfgSummary = (manufacturingEnabled && canViewMfg)
+        ? await _loadManufacturingSummary(merchant, branch)
+        : null;
     final pulse = canViewReports ? await _loadPulseData(merchant, branch) : null;
-    final attention = canViewReports ? await _loadAttention(merchant, branch) : null;
+    final attention = canViewReports
+        ? await _loadAttention(
+            merchant,
+            branch,
+            materialShortageCount: mfgSummary?.shortageMaterialCount ?? 0,
+          )
+        : null;
     if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _activeShift = activeShift;
       _pulse = pulse;
       _attention = attention;
+      _mfgSummary = mfgSummary;
       _lastLoadedAt = DateTime.now();
       _pulseLoading = false;
     });
@@ -279,6 +321,15 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
                   onRetry: _load,
                   strings: strings,
                 ),
+                if (_manufacturingEnabled &&
+                    allowed(AppCapability.viewManufacturing)) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  _buildManufacturingPulseStrip(
+                    context,
+                    strings,
+                    canManage: allowed(AppCapability.manageManufacturing),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.sm),
                 const CommercialTools(),
                 const OwnerTools(),
@@ -746,10 +797,155 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
     }
   }
 
-  Future<_AttentionData?> _loadAttention(
+  Future<_ManufacturingHomeSummary?> _loadManufacturingSummary(
     Merchant? merchant,
     Branch? branch,
   ) async {
+    if (merchant == null || branch == null) return null;
+    try {
+      final currency = Currency.fromCode(merchant.currency);
+      var inProgressCount = 0;
+      var draftCount = 0;
+      var wipMinor = 0;
+      if (getIt.isRegistered<WorkOrderRepository>()) {
+        final orders = await getIt<WorkOrderRepository>().getWorkOrders(
+          merchantId: merchant.id,
+          branchId: branch.id,
+        );
+        for (final o in orders) {
+          if (o.isInProgress) {
+            inProgressCount++;
+            wipMinor += o.materialCost.minorUnits + o.overheadCost.minorUnits;
+          } else if (o.isDraft) {
+            draftCount++;
+          }
+        }
+      }
+      var shortageCount = 0;
+      if (getIt.isRegistered<MrpRepository>()) {
+        final plan = await getIt<MrpRepository>().calculateRequirements(
+          merchantId: merchant.id,
+          branchId: branch.id,
+        );
+        shortageCount = plan.shortageItems.length;
+      }
+      return _ManufacturingHomeSummary(
+        inProgressCount: inProgressCount,
+        draftCount: draftCount,
+        shortageMaterialCount: shortageCount,
+        wipValue: Money(wipMinor, currency: currency),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _buildManufacturingPulseStrip(
+    BuildContext context,
+    AppStrings strings, {
+    required bool canManage,
+  }) {
+    final semantic = AppSemanticColors.of(context);
+    final summary = _mfgSummary;
+    final currency = Currency.fromCode(_merchant?.currency ?? 'EGP');
+    final wipValue = summary?.wipValue ?? Money.zero(currency: currency);
+    final shortageCount = summary?.shortageMaterialCount ?? 0;
+
+    return AppCard(
+      key: const Key('home-manufacturing-strip'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(AppIcons.products, size: 18, color: semantic.info),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  strings.tr('التصنيع والإنتاج', 'Manufacturing & Production'),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    color: semantic.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              StatusPill(
+                label: strings.tr(
+                  'قيد التشغيل: ${summary?.inProgressCount ?? 0}',
+                  'In progress: ${summary?.inProgressCount ?? 0}',
+                ),
+                tone: AppTone.info,
+              ),
+              StatusPill(
+                label: strings.tr(
+                  'مسودة: ${summary?.draftCount ?? 0}',
+                  'Draft: ${summary?.draftCount ?? 0}',
+                ),
+                tone: AppTone.neutral,
+              ),
+              StatusPill(
+                label: strings.tr(
+                  'تحت التشغيل (WIP): ${strings.formatMoney(wipValue)}',
+                  'WIP: ${strings.formatMoney(wipValue)}',
+                ),
+                tone: AppTone.success,
+              ),
+              StatusPill(
+                label: strings.tr(
+                  'عجز خامات: $shortageCount',
+                  'Shortages: $shortageCount',
+                ),
+                tone: shortageCount > 0 ? AppTone.danger : AppTone.success,
+                showDot: shortageCount > 0,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => context.push('/manufacturing/orders'),
+                icon: const Icon(AppIcons.products, size: 16),
+                label: Text(strings.tr('أوامر التشغيل', 'Work Orders')),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/manufacturing/mrp'),
+                icon: const Icon(AppIcons.reports, size: 16),
+                label: Text(
+                  strings.tr('تخطيط الخامات (MRP)', 'Material Planning (MRP)'),
+                ),
+              ),
+              if (canManage)
+                FilledButton.icon(
+                  onPressed: () => context.push('/manufacturing/orders/new'),
+                  icon: const Icon(AppIcons.add, size: 16),
+                  label: Text(
+                    strings.tr('أمر تشغيل جديد', 'New Work Order'),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<_AttentionData?> _loadAttention(
+    Merchant? merchant,
+    Branch? branch, {
+    int materialShortageCount = 0,
+  }) async {
     if (merchant == null || branch == null) return null;
     try {
       final reports = getIt<ReportRepository>();
@@ -769,6 +965,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
         outOfStockCount: inventory.outOfStockCount,
         lowStockCount: inventory.lowStockCount,
         overdueAmount: overdue,
+        materialShortageCount: materialShortageCount,
       );
     } catch (_) {
       return null;
@@ -800,6 +997,57 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
         icon: AppIcons.inventory,
         tone: AppTone.info,
       ),
+      if (_multiWarehouseEnabled)
+        HomeNavEntry(
+          title: strings.tr('المخازن والتحويلات', 'Warehouses & Transfers'),
+          sidebarLabel: strings.tr('المخازن', 'Warehouses'),
+          subtitle: strings.tr(
+            'إدارة المخازن والتحويلات الداخلية',
+            'Manage warehouses and internal transfers',
+          ),
+          route: '/inventory/warehouses',
+          capability: AppCapability.viewInventory,
+          icon: AppIcons.inventory,
+          tone: AppTone.info,
+        ),
+      if (_manufacturingEnabled) ...[
+        HomeNavEntry(
+          title: strings.tr('أوامر التشغيل', 'Work Orders'),
+          sidebarLabel: strings.tr('أوامر التشغيل', 'Work Orders'),
+          subtitle: strings.tr(
+            'متابعة التصنيع وتكلفة الإنتاج',
+            'Track manufacturing and production costing',
+          ),
+          route: '/manufacturing/orders',
+          capability: AppCapability.viewManufacturing,
+          icon: AppIcons.products,
+          tone: AppTone.info,
+        ),
+        HomeNavEntry(
+          title: strings.tr('الوصفات (BOM)', 'Recipes (BOM)'),
+          sidebarLabel: strings.tr('الوصفات (BOM)', 'Recipes (BOM)'),
+          subtitle: strings.tr(
+            'قوائم الخامات والتكلفة المعيارية',
+            'Bill of materials and standard cost',
+          ),
+          route: '/manufacturing/boms',
+          capability: AppCapability.viewManufacturing,
+          icon: AppIcons.calculate,
+          tone: AppTone.success,
+        ),
+        HomeNavEntry(
+          title: strings.tr('تخطيط الخامات (MRP)', 'Material Planning (MRP)'),
+          sidebarLabel: strings.tr('تخطيط الخامات', 'MRP'),
+          subtitle: strings.tr(
+            'نواقص الخامات والربط بالمشتريات',
+            'Material shortages and purchase planning',
+          ),
+          route: '/manufacturing/mrp',
+          capability: AppCapability.viewManufacturing,
+          icon: AppIcons.reports,
+          tone: AppTone.warning,
+        ),
+      ],
       HomeNavEntry(
         title: strings.catParties,
         sidebarLabel: strings.sideParties,
@@ -1355,15 +1603,31 @@ class _SheetMenuTile extends StatelessWidget {
   }
 }
 
+class _ManufacturingHomeSummary {
+  final int inProgressCount;
+  final int draftCount;
+  final int shortageMaterialCount;
+  final Money wipValue;
+
+  const _ManufacturingHomeSummary({
+    required this.inProgressCount,
+    required this.draftCount,
+    required this.shortageMaterialCount,
+    required this.wipValue,
+  });
+}
+
 class _AttentionData {
   final int outOfStockCount;
   final int lowStockCount;
   final Money overdueAmount;
+  final int materialShortageCount;
 
   const _AttentionData({
     required this.outOfStockCount,
     required this.lowStockCount,
     required this.overdueAmount,
+    this.materialShortageCount = 0,
   });
 
   List<String> formatSignals(AppStrings strings) => [
@@ -1381,6 +1645,11 @@ class _AttentionData {
       strings.tr(
         'مستحقات متأخرة: ${strings.formatMoney(overdueAmount)}',
         'Overdue receivables: ${strings.formatMoney(overdueAmount)}',
+      ),
+    if (materialShortageCount > 0)
+      strings.tr(
+        '$materialShortageCount خامات بها عجز لأوامر التشغيل',
+        '$materialShortageCount materials short for work orders',
       ),
   ];
 }

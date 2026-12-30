@@ -143,6 +143,69 @@ class BackupSerializer {
       _db.select(_db.stockCountLocks)
         ..where((t) => t.merchantId.equals(merchantId)),
     );
+    await collect(
+      _db.warehouses,
+      'warehouses',
+      _db.select(_db.warehouses)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
+    await collect(
+      _db.warehouseStockLevels,
+      'warehouseStockLevels',
+      _db.select(_db.warehouseStockLevels)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
+    await collect(
+      _db.warehouseTransfers,
+      'warehouseTransfers',
+      _db.select(_db.warehouseTransfers)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
+    await collect(
+      _db.billOfMaterials,
+      'billOfMaterials',
+      _db.select(_db.billOfMaterials)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
+    await collect(
+      _db.bomItems,
+      'bomItems',
+      _db.select(_db.bomItems)..where(
+        (t) => t.bomId.isInQuery(
+          _db.selectOnly(_db.billOfMaterials)
+            ..addColumns([_db.billOfMaterials.id])
+            ..where(_db.billOfMaterials.merchantId.equals(merchantId)),
+        ),
+      ),
+    );
+    await collect(
+      _db.productionOrders,
+      'productionOrders',
+      _db.select(_db.productionOrders)
+        ..where((t) => t.merchantId.equals(merchantId)),
+    );
+    await collect(
+      _db.productionOrderMaterials,
+      'productionOrderMaterials',
+      _db.select(_db.productionOrderMaterials)..where(
+        (t) => t.orderId.isInQuery(
+          _db.selectOnly(_db.productionOrders)
+            ..addColumns([_db.productionOrders.id])
+            ..where(_db.productionOrders.merchantId.equals(merchantId)),
+        ),
+      ),
+    );
+    await collect(
+      _db.productionOrderCosts,
+      'productionOrderCosts',
+      _db.select(_db.productionOrderCosts)..where(
+        (t) => t.orderId.isInQuery(
+          _db.selectOnly(_db.productionOrders)
+            ..addColumns([_db.productionOrders.id])
+            ..where(_db.productionOrders.merchantId.equals(merchantId)),
+        ),
+      ),
+    );
     await collect(_db.customers, 'customers',
         _db.select(_db.customers)..where((t) => t.merchantId.equals(merchantId)));
     await collect(_db.suppliers, 'suppliers',

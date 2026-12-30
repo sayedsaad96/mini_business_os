@@ -14,6 +14,10 @@ enum StockMovementType {
   loss('عجز / مفقود', 'Loss / Shortage'),
   adjustmentIn('تسوية بالزيادة', 'Adjustment (+)'),
   adjustmentOut('تسوية بالعجز', 'Adjustment (-)'),
+  productionIssue('صرف خامات', 'Material issue'),
+  productionReturn('رد فائض خامات', 'Material Return'),
+  productionReceipt('استلام إنتاج', 'Production receipt'),
+  productionScrap('هالك إنتاج', 'Production Scrap'),
   transfer('تحويل بين الفروع', 'Branch Transfer');
 
   final String arabicName;
@@ -26,12 +30,16 @@ enum StockMovementType {
       this == opening ||
       this == purchase ||
       this == saleReturn ||
+      this == productionReturn ||
+      this == productionReceipt ||
       this == adjustmentIn;
   bool get isDecrement =>
       this == sale ||
       this == purchaseReturn ||
       this == damage ||
       this == loss ||
+      this == productionIssue ||
+      this == productionScrap ||
       this == adjustmentOut;
   bool get isValueRevaluation =>
       this == purchasePriceRevaluation || this == saleReturnPriceRevaluation;
@@ -60,6 +68,14 @@ enum StockMovementType {
         return StockMovementType.adjustmentIn;
       case 'adjustment_out':
         return StockMovementType.adjustmentOut;
+      case 'production_issue':
+        return StockMovementType.productionIssue;
+      case 'production_return':
+        return StockMovementType.productionReturn;
+      case 'production_receipt':
+        return StockMovementType.productionReceipt;
+      case 'production_scrap':
+        return StockMovementType.productionScrap;
       case 'transfer':
         return StockMovementType.transfer;
       default:
@@ -91,6 +107,14 @@ enum StockMovementType {
         return 'adjustment_in';
       case StockMovementType.adjustmentOut:
         return 'adjustment_out';
+      case StockMovementType.productionIssue:
+        return 'production_issue';
+      case StockMovementType.productionReturn:
+        return 'production_return';
+      case StockMovementType.productionReceipt:
+        return 'production_receipt';
+      case StockMovementType.productionScrap:
+        return 'production_scrap';
       case StockMovementType.transfer:
         return 'transfer';
     }
@@ -110,6 +134,7 @@ class StockMovement extends Equatable {
   final String? referenceType;
   final String? referenceId;
   final String? notes;
+  final String? warehouseId;
   final DateTime createdAt;
   final String? createdByUserId;
 
@@ -126,6 +151,7 @@ class StockMovement extends Equatable {
     this.referenceType,
     this.referenceId,
     this.notes,
+    this.warehouseId,
     required this.createdAt,
     this.createdByUserId,
   });
@@ -144,6 +170,7 @@ class StockMovement extends Equatable {
         referenceType,
         referenceId,
         notes,
+        warehouseId,
         createdAt,
         createdByUserId,
       ];

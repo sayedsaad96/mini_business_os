@@ -4,6 +4,7 @@ import '../../data/services/csv_export_service.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/manufacturing_report.dart';
 import '../../domain/models/operations_activity_report.dart';
 import '../../domain/models/report_date_filter.dart';
 import '../../domain/models/report_filter.dart';
@@ -166,6 +167,20 @@ class ReportsCubit extends Cubit<ReportsState> {
             operationsReport: ops,
           ));
           break;
+
+        case ReportsTab.manufacturing:
+          final mfg = await _reportRepository.getManufacturingReport(
+            merchantId: merchantId,
+            branchId: effectiveBranchId,
+            startDate: start,
+            endDate: end,
+            filter: activeFilter,
+          );
+          emit(state.copyWith(
+            isLoading: false,
+            manufacturingReport: mfg,
+          ));
+          break;
       }
     } catch (e) {
       emit(state.copyWith(
@@ -218,6 +233,14 @@ class ReportsCubit extends Cubit<ReportsState> {
               endDate: state.dateRange.endExclusive,
             );
         csv = _csvExportService.exportOperationsReport(s, filter: activeFilter);
+        break;
+      case ReportsTab.manufacturing:
+        final s = state.manufacturingReport ??
+            ManufacturingReport.empty(
+              startDate: state.dateRange.startInclusive,
+              endDate: state.dateRange.endExclusive,
+            );
+        csv = _csvExportService.exportManufacturingReport(s, filter: activeFilter);
         break;
     }
 

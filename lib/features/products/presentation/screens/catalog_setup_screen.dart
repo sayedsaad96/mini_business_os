@@ -12,6 +12,7 @@ import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../../core/ui/status_pill.dart';
+import '../../../activation/domain/models/business_preset.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/unit.dart';
@@ -42,7 +43,7 @@ class _CatalogSetupScreenState extends State<CatalogSetupScreen>
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(initialize: true);
   }
 
   @override
@@ -65,13 +66,14 @@ class _CatalogSetupScreenState extends State<CatalogSetupScreen>
     return error.toString();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool initialize = false}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final branch = await getIt<ActivationRepository>().getActiveBranch();
+      final activation = getIt<ActivationRepository>();
+      final branch = await activation.getActiveBranch();
       if (branch == null) {
         if (!mounted) return;
         setState(() {
@@ -84,6 +86,17 @@ class _CatalogSetupScreenState extends State<CatalogSetupScreen>
         return;
       }
       final repo = getIt<ProductRepository>();
+      // Catalog setup may be opened before the first product form.
+      if (initialize) {
+        final merchant = await activation.getActiveMerchant();
+        if (merchant != null && merchant.id == branch.merchantId) {
+          await repo.seedDefaultsIfEmpty(
+            BusinessPreset.fromCode(merchant.businessPreset),
+            merchantId: merchant.id,
+            branchId: branch.id,
+          );
+        }
+      }
       final categories = await repo.getCategories(
         merchantId: branch.merchantId,
         branchId: branch.id,

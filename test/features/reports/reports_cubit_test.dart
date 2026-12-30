@@ -4,6 +4,7 @@ import 'package:mini_business_os/features/reports/data/services/csv_export_servi
 import 'package:mini_business_os/features/reports/domain/models/daily_closing_summary.dart';
 import 'package:mini_business_os/features/reports/domain/models/debts_aging_report.dart';
 import 'package:mini_business_os/features/reports/domain/models/inventory_valuation_report.dart';
+import 'package:mini_business_os/features/reports/domain/models/manufacturing_report.dart';
 import 'package:mini_business_os/features/reports/domain/models/operations_activity_report.dart';
 import 'package:mini_business_os/features/reports/domain/models/profit_loss_report.dart';
 import 'package:mini_business_os/features/reports/domain/models/report_date_filter.dart';
@@ -78,6 +79,18 @@ class MockReportRepository implements ReportRepository {
     required DateTime endDate,
     ReportFilter? filter,
   }) async => OperationsActivityReport.empty(
+    startDate: startDate,
+    endDate: endDate,
+  );
+
+  @override
+  Future<ManufacturingReport> getManufacturingReport({
+    required String merchantId,
+    String? branchId,
+    required DateTime startDate,
+    required DateTime endDate,
+    ReportFilter? filter,
+  }) async => ManufacturingReport.empty(
     startDate: startDate,
     endDate: endDate,
   );

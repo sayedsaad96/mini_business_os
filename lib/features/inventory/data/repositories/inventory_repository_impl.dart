@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/canonical_json.dart';
 import '../../../../core/posting/posting_context.dart';
@@ -40,6 +41,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       branchId: branchId,
     );
     final q = _db.select(_db.stockLevels).join([
+      leftOuterJoin(_db.merchants, _db.merchants.id.equalsExp(_db.stockLevels.merchantId)),
       leftOuterJoin(
         _db.products,
         _db.products.id.equalsExp(_db.stockLevels.productId) &
@@ -78,6 +80,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
     );
     final result =
         await (_db.select(_db.stockLevels).join([
+              leftOuterJoin(_db.merchants, _db.merchants.id.equalsExp(_db.stockLevels.merchantId)),
               leftOuterJoin(
                 _db.products,
                 _db.products.id.equalsExp(_db.stockLevels.productId) &
@@ -100,6 +103,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   StockLevel _mapStockLevel(TypedResult result) {
+    final currency = Currency.fromCode(result.readTableOrNull(_db.merchants)?.currency ?? 'EGP');
     final row = result.readTable(_db.stockLevels);
     final product = result.readTableOrNull(_db.products);
     final unit = result.readTableOrNull(_db.units);
@@ -122,8 +126,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
       productId: row.productId,
       productName: product?.name,
       currentQuantity: quantity,
-      averageCost: Money(row.averageCost),
-      lastCost: Money(row.lastCost),
+      averageCost: Money(row.averageCost, currency: currency),
+      lastCost: Money(row.lastCost, currency: currency),
       inventoryValue: row.inventoryValue,
       needsValuationReview:
           row.needsValuationReview ||
@@ -148,6 +152,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       branchId: branchId,
     );
     final q = _db.select(_db.stockMovements).join([
+      leftOuterJoin(_db.merchants, _db.merchants.id.equalsExp(_db.stockMovements.merchantId)),
       leftOuterJoin(
         _db.products,
         _db.products.id.equalsExp(_db.stockMovements.productId) &
@@ -160,12 +165,16 @@ class InventoryRepositoryImpl implements InventoryRepository {
     }
 
     q
-      ..orderBy([OrderingTerm.desc(_db.stockMovements.createdAt)])
+      ..orderBy([
+        OrderingTerm.desc(_db.stockMovements.createdAt),
+        OrderingTerm.desc(_db.stockMovements.rowId),
+      ])
       ..limit(limit);
 
     final rows = await q.get();
     return rows.map((result) {
       final r = result.readTable(_db.stockMovements);
+      final currency = Currency.fromCode(result.readTableOrNull(_db.merchants)?.currency ?? 'EGP');
       final product = result.readTableOrNull(_db.products);
       final type = StockMovementType.fromString(r.movementType);
       final value = r.inventoryValueDelta;
@@ -180,13 +189,14 @@ class InventoryRepositoryImpl implements InventoryRepository {
           r.quantityValue.abs().toInt(),
           scale: r.quantityScale,
         ),
-        costPrice: Money(r.costPrice),
+        costPrice: Money(r.costPrice, currency: currency),
         inventoryValueChange: type.isValueRevaluation && value != null
-            ? Money(StockValuation.toMinorUnits(value.abs()) * value.sign)
+            ? Money(StockValuation.toMinorUnits(value.abs()) * value.sign, currency: currency)
             : null,
         referenceType: r.referenceType,
         referenceId: r.referenceId,
         notes: r.notes,
+        warehouseId: r.warehouseId,
         createdAt: r.createdAt,
         createdByUserId: r.createdByUserId,
       );
@@ -207,7 +217,10 @@ class InventoryRepositoryImpl implements InventoryRepository {
     final now = DateTime.now();
 
     await _db.transaction(() async {
-      if (movement.quantity.isNegative ||
+      if (movement.movementType == StockMovementType.productionIssue ||
+          movement.movementType == StockMovementType.productionReceipt ||
+          movement.referenceType == 'production_order' ||
+          movement.quantity.isNegative ||
           (!movement.movementType.isIncrement &&
               !movement.movementType.isDecrement)) {
         throw ArgumentError(
@@ -369,10 +382,11 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required String reason,
     required String userId,
   }) async {
-    await _authorizer?.requireCapability(
+    final session = await _authorizer?.requireCapability(
       AppCapability.manageInventory,
       branchId: branchId,
     );
+    final actorId = session?.userId ?? userId;
     final merchantId = (await (_db.select(
       _db.branches,
     )..where((b) => b.id.equals(branchId))).getSingle()).merchantId;
@@ -419,7 +433,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
           referenceType: 'stock_adjustment',
           notes: reason,
           createdAt: DateTime.now(),
-          createdByUserId: userId,
+          createdByUserId: actorId,
         );
         await recordMovement(movement, enqueueLegacy: enqueueLegacy);
         await _db
@@ -429,7 +443,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
                 id: _uuid.v4(),
                 merchantId: merchantId,
                 branchId: Value(branchId),
-                userId: Value(userId),
+                userId: Value(actorId),
                 action: 'STOCK_ADJUSTMENT',
                 entityType: 'product',
                 entityId: productId,
@@ -530,10 +544,11 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required String reason,
     required String userId,
   }) async {
-    await _authorizer?.requireCapability(
+    final session = await _authorizer?.requireCapability(
       AppCapability.manageInventory,
       branchId: branchId,
     );
+    final actorId = session?.userId ?? userId;
     if (!damagedQuantity.isPositive) {
       throw ArgumentError(
         l10n(
@@ -575,7 +590,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
           referenceType: 'damage_report',
           notes: reason,
           createdAt: DateTime.now(),
-          createdByUserId: userId,
+          createdByUserId: actorId,
         );
         await recordMovement(movement, enqueueLegacy: enqueueLegacy);
         await _db
@@ -585,7 +600,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
                 id: _uuid.v4(),
                 merchantId: merchantId,
                 branchId: Value(branchId),
-                userId: Value(userId),
+                userId: Value(actorId),
                 action: 'STOCK_DAMAGE',
                 entityType: 'product',
                 entityId: productId,
@@ -613,6 +628,11 @@ class InventoryRepositoryImpl implements InventoryRepository {
       BigInt.zero,
       (sum, level) => sum + level.displayInventoryValue,
     );
-    return Money(StockValuation.toMinorUnits(totalValue));
+    final currency = levels.firstOrNull?.averageCost.currency ??
+        Currency.fromCode((await (_db.select(_db.merchants).join([
+          innerJoin(_db.branches, _db.branches.merchantId.equalsExp(_db.merchants.id)),
+        ])..where(_db.branches.id.equals(branchId))).getSingleOrNull())
+            ?.readTable(_db.merchants).currency ?? 'EGP');
+    return Money(StockValuation.toMinorUnits(totalValue), currency: currency);
   }
 }

@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/quantity/quantity.dart';
+import 'product_item_type.dart';
 import 'product_packaging_unit.dart';
 import 'unit.dart';
 
@@ -20,6 +22,9 @@ class Product extends Equatable {
   final bool trackStock;
   final bool isTaxable;
   final bool isActive;
+  final ProductItemType itemType;
+  final bool isSellable;
+  final Quantity? reorderLevel;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -40,6 +45,9 @@ class Product extends Equatable {
     this.trackStock = true,
     this.isTaxable = true,
     this.isActive = true,
+    this.itemType = ProductItemType.finishedGood,
+    this.isSellable = true,
+    this.reorderLevel,
     this.createdAt,
     this.updatedAt,
   });
@@ -61,6 +69,10 @@ class Product extends Equatable {
     bool? trackStock,
     bool? isTaxable,
     bool? isActive,
+    ProductItemType? itemType,
+    bool? isSellable,
+    Quantity? reorderLevel,
+    bool clearReorderLevel = false,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -81,6 +93,9 @@ class Product extends Equatable {
       trackStock: trackStock ?? this.trackStock,
       isTaxable: isTaxable ?? this.isTaxable,
       isActive: isActive ?? this.isActive,
+      itemType: itemType ?? this.itemType,
+      isSellable: isSellable ?? this.isSellable,
+      reorderLevel: clearReorderLevel ? null : (reorderLevel ?? this.reorderLevel),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -104,5 +119,8 @@ class Product extends Equatable {
         trackStock,
         isTaxable,
         isActive,
+        itemType,
+        isSellable,
+        reorderLevel,
       ];
 }

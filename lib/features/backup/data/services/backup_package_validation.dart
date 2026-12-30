@@ -21,6 +21,14 @@ const backupPortableTables = {
   'stockCounts',
   'stockCountItems',
   'stockCountLocks',
+  'warehouses',
+  'warehouseStockLevels',
+  'warehouseTransfers',
+  'billOfMaterials',
+  'bomItems',
+  'productionOrders',
+  'productionOrderMaterials',
+  'productionOrderCosts',
   'customers',
   'suppliers',
   'moneyAccounts',
@@ -55,6 +63,9 @@ const backupPortableTables = {
 const _childTables = {
   'productUnits',
   'stockCountItems',
+  'bomItems',
+  'productionOrderMaterials',
+  'productionOrderCosts',
   'paymentScheduleItems',
   'saleItems',
   'purchaseItems',
@@ -77,7 +88,19 @@ void validateCurrentBackup(BackupPackage package) {
   final data = package.data;
   final counts = manifest.entityCounts;
   final requiredTables = {...backupPortableTables};
-  if (manifest.schemaVersion == 37) requiredTables.remove('commercialRecords');
+  if (manifest.schemaVersion < 38) requiredTables.remove('commercialRecords');
+  if (manifest.schemaVersion < 39) {
+    requiredTables.removeAll(const {
+      'warehouses',
+      'warehouseStockLevels',
+      'warehouseTransfers',
+      'billOfMaterials',
+      'bomItems',
+      'productionOrders',
+      'productionOrderMaterials',
+      'productionOrderCosts',
+    });
+  }
   if (data.length != requiredTables.length ||
       counts.length != requiredTables.length ||
       !data.keys.toSet().containsAll(requiredTables) ||

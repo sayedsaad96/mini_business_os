@@ -16,6 +16,7 @@ import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
+import '../../../activation/domain/models/business_preset.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../auth/domain/models/app_capability.dart';
 import '../../../auth/domain/models/user_profile.dart';
@@ -38,6 +39,7 @@ import '../../data/services/report_file_export.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/manufacturing_report.dart';
 import '../../domain/models/operations_activity_report.dart';
 import '../../domain/models/profit_loss_report.dart';
 import '../../domain/models/report_date_filter.dart';
@@ -48,6 +50,7 @@ import '../cubit/reports_state.dart';
 import '../widgets/daily_closing_view.dart';
 import '../widgets/debts_report_view.dart';
 import '../widgets/inventory_report_view.dart';
+import '../widgets/manufacturing_report_view.dart';
 import '../widgets/operations_report_view.dart';
 import '../widgets/profit_loss_view.dart';
 import '../widgets/sales_profit_view.dart';
@@ -86,6 +89,8 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
   bool _canViewReports = false;
   bool _canViewProfit = false;
   bool _canExport = false;
+  bool _manufacturingEnabled = false;
+  bool _canViewManufacturing = false;
   static const _zoneLabelsAr = {
     'Africa/Cairo': 'القاهرة',
     'Asia/Riyadh': 'الرياض',
@@ -101,22 +106,32 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
     'America/New_York': 'New York',
   };
 
-  List<ReportsTab> _tabs = _tabsFor(canViewProfit: false);
+  List<ReportsTab> _tabs = _tabsFor(
+    canViewProfit: false,
+    showManufacturing: false,
+  );
 
-  static List<ReportsTab> _tabsFor({required bool canViewProfit}) => [
+  static List<ReportsTab> _tabsFor({
+    required bool canViewProfit,
+    required bool showManufacturing,
+  }) => [
     ReportsTab.dailyClosing,
     ReportsTab.sales,
     if (canViewProfit) ReportsTab.profit,
     ReportsTab.inventory,
     ReportsTab.debts,
     ReportsTab.operations,
+    if (showManufacturing) ReportsTab.manufacturing,
   ];
 
   @override
   void initState() {
     super.initState();
     _syncAccessFlags(reloadTabs: false);
-    _tabs = _tabsFor(canViewProfit: _canViewProfit);
+    _tabs = _tabsFor(
+      canViewProfit: _canViewProfit,
+      showManufacturing: _manufacturingEnabled && _canViewManufacturing,
+    );
     _tabController = TabController(length: _tabs.length, vsync: this);
     _tabController.addListener(_handleTabSelection);
     _initMerchantContext();
@@ -176,7 +191,14 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       AppCapability.exportReports,
       branchId: _branchId,
     );
-    final nextTabs = _tabsFor(canViewProfit: viewProfit);
+    final viewManufacturing = authorizer.canAccess(
+      AppCapability.viewManufacturing,
+      branchId: _branchId,
+    );
+    final nextTabs = _tabsFor(
+      canViewProfit: viewProfit,
+      showManufacturing: _manufacturingEnabled && viewManufacturing,
+    );
     final tabsChanged = nextTabs.length != _tabs.length;
     if (reloadTabs && tabsChanged) {
       final previousTab = _tabs[_tabController.index];
@@ -197,6 +219,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
     _canViewReports = viewReports;
     _canViewProfit = viewProfit;
     _canExport = exportReports;
+    _canViewManufacturing = viewManufacturing;
   }
 
   void _handleTabSelection() {
@@ -215,12 +238,26 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       final actRepo = getIt<ActivationRepository>();
       final merchant = await actRepo.getActiveMerchant();
       final branch = await actRepo.getActiveBranch();
+      var manufacturingEnabled =
+          merchant?.businessPreset == BusinessPreset.factoryOperations.code;
+      if (merchant != null &&
+          !manufacturingEnabled &&
+          getIt.isRegistered<SettingsRepository>()) {
+        try {
+          final settings = await getIt<SettingsRepository>().getSettings(
+            merchant.id,
+            branchId: branch?.id,
+          );
+          manufacturingEnabled = settings.manufacturingEnabled;
+        } catch (_) {}
+      }
 
       if (mounted) {
         setState(() {
           _merchantId = merchant?.id ?? 'm-default';
           _branchId = branch?.id;
           _timeZoneId = branch?.businessTimeZone ?? BusinessTimeZone.defaultId;
+          _manufacturingEnabled = manufacturingEnabled;
           _syncAccessFlags();
         });
 
@@ -467,6 +504,7 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
       ReportsTab.inventory => state.inventoryReport != null,
       ReportsTab.debts => state.debtsReport != null,
       ReportsTab.operations => state.operationsReport != null,
+      ReportsTab.manufacturing => state.manufacturingReport != null,
     };
     if (state.isLoading || state.errorMessage != null || !available) {
       showAppSnackBar(
@@ -1147,6 +1185,17 @@ class _ReportsDashboardViewState extends State<_ReportsDashboardView>
             AppCapability.manageStaff,
             branchId: _branchId,
           ),
+        );
+
+      case ReportsTab.manufacturing:
+        return ManufacturingReportView(
+          report:
+              state.manufacturingReport ??
+              ManufacturingReport.empty(
+                startDate: state.dateRange.startInclusive,
+                endDate: state.dateRange.endExclusive,
+              ),
+          onOpenOrder: (id) => _pushAndRefresh('/manufacturing/orders/$id'),
         );
     }
   }

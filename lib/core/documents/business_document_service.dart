@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../l10n/app_locale_state.dart';
 import '../money/money.dart';
 import 'document_text.dart';
+import '../../features/manufacturing/domain/models/work_order.dart';
 import '../../features/parties/domain/models/party_transaction.dart';
 import '../../features/purchases/domain/models/purchase_invoice.dart';
 import '../../features/purchases/domain/models/purchase_item.dart';
@@ -545,6 +546,85 @@ class BusinessDocumentService {
       discountAmount: Money.zero(currency: currentBalance.currency),
       taxAmount: Money.zero(currency: currentBalance.currency),
       totalAmount: currentBalance,
+    );
+    return buildPdf(
+      snapshot,
+      format: DocumentPaperFormat.a4,
+      language: effectiveLanguage,
+      fontOverride: fontOverride,
+    );
+  }
+
+  Future<Uint8List> buildWorkOrderJobCardPdf({
+    required WorkOrder order,
+    required String businessName,
+    String? branchName,
+    DocumentLanguage? language,
+    pw.Font? fontOverride,
+  }) {
+    final effectiveLanguage =
+        language ??
+        (AppLocaleState.isEnglish
+            ? DocumentLanguage.english
+            : DocumentLanguage.arabic);
+    final isEn = effectiveLanguage == DocumentLanguage.english;
+    final zero = Money.zero(currency: order.totalCost.currency);
+
+    final metaParts = <String>[
+      '${isEn ? 'Planned' : 'المخطط'}: ${order.plannedQuantity.toDisplayString()} ${order.outputUnitSymbol ?? ''}',
+      if (order.producedQuantity.isPositive)
+        '${isEn ? 'Produced' : 'المنتج'}: ${order.producedQuantity.toDisplayString()} ${order.outputUnitSymbol ?? ''}',
+      if (order.scrapQuantity.isPositive)
+        '${isEn ? 'Scrap' : 'الهالك'}: ${order.scrapQuantity.toDisplayString()} ${order.outputUnitSymbol ?? ''}',
+      if (order.batchCode != null && order.batchCode!.isNotEmpty)
+        '${isEn ? 'Batch' : 'تشغيلة'}: ${order.batchCode}',
+      if (order.expiryDate != null)
+        '${isEn ? 'Expiry' : 'الصلاحية'}: ${formatLocalizedDate(order.expiryDate!)}',
+      if (order.sourceWarehouseName != null || order.targetWarehouseName != null)
+        '${order.sourceWarehouseName ?? '-'} -> ${order.targetWarehouseName ?? '-'}',
+      if (order.notes != null && order.notes!.isNotEmpty) order.notes!,
+    ];
+
+    final summary =
+        '${isEn ? 'Materials' : 'الخامات'}: ${order.materialCost.formatted} | '
+        '${isEn ? 'Overhead' : 'التكاليف الصناعية'}: ${order.overheadCost.formatted} | '
+        '${isEn ? 'Unit Cost' : 'تكلفة الوحدة'}: ${order.unitCost.formatted}';
+
+    final snapshot = BusinessDocumentSnapshot(
+      docType: 'work_order',
+      branchId: order.branchId,
+      businessName: businessName,
+      branchName: branchName,
+      documentNumber: order.orderNumber,
+      issuedAt: order.createdAt,
+      partyName:
+          '${order.outputProductName ?? order.outputProductId} • ${order.status.localizedName(isEn)}',
+      lines: [
+        for (final m in order.materials)
+          DocumentLineItem(
+            name: m.materialProductName ?? m.materialProductId,
+            unit: m.unitSymbol ?? '',
+            quantityDisplay:
+                '${m.plannedQuantity.toDisplayString()} / ${m.netIssuedQuantity.toDisplayString()}',
+            unitPrice: m.unitCostSnapshot,
+            lineTotal: m.totalCost,
+          ),
+        for (final c in order.costs)
+          DocumentLineItem(
+            name: '${c.costType.localizedName(isEn)}: ${c.description}',
+            unit: '',
+            quantityDisplay: '1',
+            unitPrice: c.amount,
+            lineTotal: c.amount,
+          ),
+      ],
+      subtotal: order.totalCost,
+      discountAmount: zero,
+      taxAmount: zero,
+      totalAmount: order.totalCost,
+      paymentSummary: summary,
+      notes: metaParts.join(' • '),
+      isCancelled: order.isCancelled,
     );
     return buildPdf(
       snapshot,

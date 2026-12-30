@@ -10,11 +10,14 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/ui/app_card.dart';
 import '../../../../core/ui/status_pill.dart';
+import '../../../activation/domain/models/business_preset.dart';
+import '../../../activation/domain/repositories/activation_repository.dart';
 import '../../../reports/domain/models/debts_aging_report.dart';
 import '../../../reports/domain/models/inventory_valuation_report.dart';
 import '../../../reports/domain/repositories/report_repository.dart';
 import '../../../sales/domain/models/sale_invoice.dart';
 import '../../../sales/domain/repositories/sale_repository.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 
 /// Full-detail desktop panel for shop owners working on a writer PC.
 ///
@@ -43,6 +46,7 @@ class _OwnerDesktopDetailsSectionState
   List<SaleInvoice> _todaySales = const [];
   InventoryValuationReport? _inventory;
   DebtsAgingReport? _debts;
+  bool _manufacturingEnabled = false;
   bool _loading = true;
   bool _hasError = false;
   int _generation = 0;
@@ -76,9 +80,27 @@ class _OwnerDesktopDetailsSectionState
     List<SaleInvoice> sales = const [];
     InventoryValuationReport? inventory;
     DebtsAgingReport? debts;
+    var manufacturingEnabled = false;
     var failed = false;
 
     try {
+      if (getIt.isRegistered<ActivationRepository>()) {
+        final merchant = await getIt<ActivationRepository>().getActiveMerchant();
+        if (merchant != null &&
+            merchant.id == widget.merchantId &&
+            merchant.businessPreset == BusinessPreset.factoryOperations.code) {
+          manufacturingEnabled = true;
+        }
+      }
+      if (!manufacturingEnabled && getIt.isRegistered<SettingsRepository>()) {
+        try {
+          final settings = await getIt<SettingsRepository>().getSettings(
+            widget.merchantId,
+            branchId: widget.branchId,
+          );
+          manufacturingEnabled = settings.manufacturingEnabled;
+        } catch (_) {}
+      }
       if (getIt.isRegistered<SaleRepository>()) {
         final loaded = await getIt<SaleRepository>().getSales(
           merchantId: widget.merchantId,
@@ -112,6 +134,7 @@ class _OwnerDesktopDetailsSectionState
       _todaySales = sales;
       _inventory = inventory;
       _debts = debts;
+      _manufacturingEnabled = manufacturingEnabled;
       _hasError = failed;
       _loading = false;
     });
@@ -207,6 +230,26 @@ class _OwnerDesktopDetailsSectionState
         icon: AppIcons.audit,
         tone: AppTone.neutral,
       ),
+      if (_manufacturingEnabled) ...[
+        (
+          label: strings.tr('أوامر التشغيل', 'Work Orders'),
+          route: '/manufacturing/orders',
+          icon: AppIcons.products,
+          tone: AppTone.info,
+        ),
+        (
+          label: strings.tr('الوصفات (BOM)', 'Recipes (BOM)'),
+          route: '/manufacturing/boms',
+          icon: AppIcons.calculate,
+          tone: AppTone.success,
+        ),
+        (
+          label: strings.tr('تخطيط الخامات (MRP)', 'Material Planning (MRP)'),
+          route: '/manufacturing/mrp',
+          icon: AppIcons.reports,
+          tone: AppTone.warning,
+        ),
+      ],
     ];
 
     final inventory = _inventory;

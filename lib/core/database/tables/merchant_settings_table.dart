@@ -17,6 +17,10 @@ class MerchantSettings extends Table {
       boolean().withDefault(const Constant(true))();
   BoolColumn get allowNegativeStock =>
       boolean().withDefault(const Constant(false))();
+  BoolColumn get manufacturingEnabled =>
+      boolean().withDefault(const Constant(false))();
+  BoolColumn get multiWarehouseEnabled =>
+      boolean().withDefault(const Constant(false))();
   IntColumn get defaultCreditLimit => integer().nullable()();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 

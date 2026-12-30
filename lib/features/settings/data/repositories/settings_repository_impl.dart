@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/l10n/app_locale_state.dart';
+import '../../../activation/domain/models/business_preset.dart';
 import '../../../auth/domain/models/app_capability.dart';
 import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../domain/models/merchant_settings.dart';
@@ -46,6 +47,8 @@ class SettingsRepositoryImpl implements SettingsRepository {
           ..where((s) => s.merchantId.equals(merchantId)))
         .getSingleOrNull();
 
+    final isFactoryPreset =
+        merchant.businessPreset == BusinessPreset.factoryOperations.code;
     return MerchantSettingsModel(
       merchantId: merchant.id,
       businessName: merchant.businessName,
@@ -63,6 +66,8 @@ class SettingsRepositoryImpl implements SettingsRepository {
       pricesIncludeTax: row?.pricesIncludeTax ?? false,
       defaultProductTaxable: row?.defaultProductTaxable ?? true,
       allowNegativeStock: row?.allowNegativeStock ?? false,
+      manufacturingEnabled: row?.manufacturingEnabled ?? isFactoryPreset,
+      multiWarehouseEnabled: row?.multiWarehouseEnabled ?? isFactoryPreset,
       defaultCreditLimit: row?.defaultCreditLimit,
       updatedAt: row?.updatedAt,
     );
@@ -163,6 +168,8 @@ class SettingsRepositoryImpl implements SettingsRepository {
               pricesIncludeTax: Value(settings.pricesIncludeTax),
               defaultProductTaxable: Value(settings.defaultProductTaxable),
               allowNegativeStock: Value(settings.allowNegativeStock),
+              manufacturingEnabled: Value(settings.manufacturingEnabled),
+              multiWarehouseEnabled: Value(settings.multiWarehouseEnabled),
               defaultCreditLimit: Value(settings.defaultCreditLimit),
               updatedAt: Value(now),
             ),
@@ -186,6 +193,8 @@ class SettingsRepositoryImpl implements SettingsRepository {
                       settings.defaultTaxRateBasisPoints,
                   'pricesIncludeTax': settings.pricesIncludeTax,
                   'defaultProductTaxable': settings.defaultProductTaxable,
+                  'manufacturingEnabled': settings.manufacturingEnabled,
+                  'multiWarehouseEnabled': settings.multiWarehouseEnabled,
                 }),
               ),
               createdAt: Value(now),

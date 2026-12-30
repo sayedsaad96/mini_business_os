@@ -7,8 +7,7 @@ enum BusinessPreset {
     nameEnglish: 'Garment & Sewing Supplies',
     descriptionArabic:
         'وحدات قياس كسرية (متر، طاقة، بكرة)، فواتير آجلة ومتابعة ديون العملاء',
-    descriptionEnglish:
-        'Fractional units (meter, roll, spool), credit invoices and customer debt tracking',
+    descriptionEnglish: 'Fractional units (meter, roll, spool), credit invoices and customer debt tracking',
     defaultUnits: ['متر', 'طاقة', 'بكرة', 'كرتونة', 'دستة'],
     defaultUnitsEnglish: ['Meter', 'Roll', 'Spool', 'Carton', 'Dozen'],
     isFractionalEnabled: true,
@@ -33,18 +32,30 @@ enum BusinessPreset {
     nameEnglish: 'Clothing & Footwear',
     descriptionArabic:
         'بيع بالقطعة، استبدال ومرتجعات مرنة مع تتبع المقاسات مستقبلاً',
-    descriptionEnglish:
-        'Per-piece selling, flexible exchanges and returns with future size tracking',
+    descriptionEnglish: 'Per-piece selling, flexible exchanges and returns with future size tracking',
     defaultUnits: ['قطعة', 'علبة', 'دستة'],
     defaultUnitsEnglish: ['Piece', 'Box', 'Dozen'],
     isFractionalEnabled: false,
     isCreditDefault: false,
   ),
+  factoryOperations(
+    code: 'factory',
+    nameArabic: 'مبيعات ومشتريات المصانع',
+    nameEnglish: 'Factory Sales & Purchasing',
+    descriptionArabic:
+        'مخزون المواد الخام ومستلزمات التعبئة والمنتجات التامة، وبيع نقدي وآجل',
+    descriptionEnglish: 'Raw materials, packaging and finished goods, with cash and credit sales',
+    defaultUnits: ['قطعة', 'كرتونة', 'كجم', 'طن', 'متر', 'لتر'],
+    defaultUnitsEnglish: ['Piece', 'Carton', 'Kg', 'Tonne', 'Meter', 'Liter'],
+    isFractionalEnabled: true,
+    isCreditDefault: true,
+  ),
   generalTrade(
     code: 'general_trade',
     nameArabic: 'تجارة عامة',
     nameEnglish: 'General Trade',
-    descriptionArabic: 'وحدات متنوعة، أسعار مرنة، ودعم كامل للبيع النقدي والآجل',
+    descriptionArabic:
+        'وحدات متنوعة، أسعار مرنة، ودعم كامل للبيع النقدي والآجل',
     descriptionEnglish:
         'Mixed units, flexible pricing, and full cash & credit sales support',
     defaultUnits: ['قطعة', 'كرتونة', 'متر', 'كجم'],

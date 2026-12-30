@@ -209,6 +209,14 @@ class BackupDeserializer {
       await _db.delete(_db.postingApprovals).go();
       // Step A: Clear all tables in child-to-parent order
       await _db.delete(_db.commercialRecords).go();
+      await _db.delete(_db.productionOrderCosts).go();
+      await _db.delete(_db.productionOrderMaterials).go();
+      await _db.delete(_db.productionOrders).go();
+      await _db.delete(_db.bomItems).go();
+      await _db.delete(_db.billOfMaterials).go();
+      await _db.delete(_db.warehouseTransfers).go();
+      await _db.delete(_db.warehouseStockLevels).go();
+      await _db.delete(_db.warehouses).go();
       await _db.delete(_db.invoiceRevisions).go();
       await _db.delete(_db.paymentCheques).go();
       await _db.delete(_db.paymentAllocations).go();
@@ -262,11 +270,26 @@ class BackupDeserializer {
           batch.insertAll(
             _db.merchantSettings,
             data['merchantSettings']!.map(
-              (r) => MerchantSettingRow.fromJson(r),
+              (r) => MerchantSettingRow.fromJson(
+                package.manifest.schemaVersion < 39
+                    ? {
+                        ...r,
+                        'manufacturingEnabled': false,
+                        'multiWarehouseEnabled': false,
+                      }
+                    : r,
+              ),
             ),
           );
         }
         batch.insertAll(_db.branches, branches);
+        if (package.manifest.schemaVersion >= 39 &&
+            data.containsKey('warehouses')) {
+          batch.insertAll(
+            _db.warehouses,
+            data['warehouses']!.map((r) => WarehouseEntry.fromJson(r)),
+          );
+        }
         if (package.manifest.schemaVersion >= 38) {
           batch.insertAll(_db.commercialRecords,
               data['commercialRecords']!.map((row) => CommercialRecord.fromJson(
@@ -294,11 +317,21 @@ class BackupDeserializer {
           batch.insertAll(_db.units, rows);
         }
         if (data.containsKey('products')) {
-          final rows = data['products']!.map((r) => ProductEntry.fromJson({
-            ...r,
-            if (legacyCatalog) 'branchId': null,
-            if (package.manifest.schemaVersion < 37) 'isTaxable': true,
-          }));
+          final rows = data['products']!.map(
+            (r) => ProductEntry.fromJson(
+              {
+                ...r,
+                if (legacyCatalog) 'branchId': null,
+                if (package.manifest.schemaVersion < 37) 'isTaxable': true,
+                if (package.manifest.schemaVersion < 39) ...{
+                  'itemType': 'finished_good',
+                  'isSellable': true,
+                  'reorderLevelValue': null,
+                },
+              },
+              serializer: stockSerializer,
+            ),
+          );
           batch.insertAll(_db.products, rows);
         }
         if (data.containsKey('productUnits')) {
@@ -349,9 +382,55 @@ class BackupDeserializer {
           batch.insertAll(_db.stockLevels, rows);
         }
         if (data.containsKey('stockMovements')) {
-          final rows =
-              data['stockMovements']!.map((r) => StockMovementEntry.fromJson(r, serializer: stockSerializer));
+          final rows = data['stockMovements']!.map(
+            (r) => StockMovementEntry.fromJson(
+              package.manifest.schemaVersion < 39
+                  ? {...r, 'warehouseId': null}
+                  : r,
+              serializer: stockSerializer,
+            ),
+          );
           batch.insertAll(_db.stockMovements, rows);
+        }
+        if (package.manifest.schemaVersion >= 39) {
+          if (data.containsKey('warehouseStockLevels')) {
+            batch.insertAll(
+              _db.warehouseStockLevels,
+              data['warehouseStockLevels']!.map(
+                (r) => WarehouseStockLevelEntry.fromJson(
+                  r,
+                  serializer: stockSerializer,
+                ),
+              ),
+            );
+          }
+          if (data.containsKey('warehouseTransfers')) {
+            batch.insertAll(
+              _db.warehouseTransfers,
+              data['warehouseTransfers']!.map(
+                (r) => WarehouseTransferEntry.fromJson(
+                  r,
+                  serializer: stockSerializer,
+                ),
+              ),
+            );
+          }
+          if (data.containsKey('billOfMaterials')) {
+            batch.insertAll(
+              _db.billOfMaterials,
+              data['billOfMaterials']!.map(
+                (r) => BomEntry.fromJson(r, serializer: stockSerializer),
+              ),
+            );
+          }
+          if (data.containsKey('bomItems')) {
+            batch.insertAll(
+              _db.bomItems,
+              data['bomItems']!.map(
+                (r) => BomItemEntry.fromJson(r, serializer: stockSerializer),
+              ),
+            );
+          }
         }
 
         if (data.containsKey('stockCounts')) {
@@ -419,6 +498,41 @@ class BackupDeserializer {
         if (data.containsKey('expenses')) {
           final rows = data['expenses']!.map((r) => ExpenseEntry.fromJson(r));
           batch.insertAll(_db.expenses, rows);
+        }
+        if (package.manifest.schemaVersion >= 39) {
+          if (data.containsKey('productionOrders')) {
+            batch.insertAll(
+              _db.productionOrders,
+              data['productionOrders']!.map(
+                (r) => ProductionOrderEntry.fromJson(
+                  r,
+                  serializer: stockSerializer,
+                ),
+              ),
+            );
+          }
+          if (data.containsKey('productionOrderMaterials')) {
+            batch.insertAll(
+              _db.productionOrderMaterials,
+              data['productionOrderMaterials']!.map(
+                (r) => ProductionOrderMaterialEntry.fromJson(
+                  r,
+                  serializer: stockSerializer,
+                ),
+              ),
+            );
+          }
+          if (data.containsKey('productionOrderCosts')) {
+            batch.insertAll(
+              _db.productionOrderCosts,
+              data['productionOrderCosts']!.map(
+                (r) => ProductionOrderCostEntry.fromJson(
+                  r,
+                  serializer: stockSerializer,
+                ),
+              ),
+            );
+          }
         }
         if (data.containsKey('moneyTransfers')) {
           final rows =

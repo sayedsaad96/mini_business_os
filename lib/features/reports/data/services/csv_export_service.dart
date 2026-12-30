@@ -3,6 +3,7 @@ import '../../../../core/time/business_time_zone.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/manufacturing_report.dart';
 import '../../domain/models/operations_activity_report.dart';
 import '../../domain/models/profit_loss_report.dart';
 import '../../domain/models/report_filter.dart';
@@ -381,6 +382,98 @@ class CsvExportService {
     ]));
     for (final ch in report.cheques) {
       buffer.write(_toCsvLine([ch.localizedStatus(en), ch.count, ch.totalAmount.formatted]));
+    }
+    return buffer.toString();
+  }
+
+  /// Exports Manufacturing & Production Report to CSV.
+  String exportManufacturingReport(
+    ManufacturingReport report, {
+    ReportFilter? filter,
+  }) {
+    final en = AppLocaleState.isEnglish;
+    final buffer = StringBuffer(utf8Bom);
+    buffer.write(_toCsvLine([l10n('تقرير التصنيع والإنتاج', 'Manufacturing & Production Report')]));
+    buffer.write(_toCsvLine([
+      l10n('الفترة من', 'From'),
+      _reportDate(report.startDate, report.businessTimeZoneId),
+      l10n('إلى', 'To'),
+      _reportDate(
+        report.endDate.subtract(const Duration(microseconds: 1)),
+        report.businessTimeZoneId,
+      ),
+    ]));
+    _writeFiltersHeader(buffer, filter);
+    buffer.write(_toCsvLine([]));
+
+    buffer.write(_toCsvLine([l10n('المؤشر', 'Metric'), l10n('القيمة', 'Value')]));
+    buffer.write(_toCsvLine([l10n('إجمالي أوامر التشغيل', 'Total Work Orders'), report.totalOrdersCount]));
+    buffer.write(_toCsvLine([l10n('مسودة', 'Draft'), report.draftOrdersCount]));
+    buffer.write(_toCsvLine([l10n('قيد التشغيل', 'In Progress'), report.inProgressOrdersCount]));
+    buffer.write(_toCsvLine([l10n('مكتمل', 'Completed'), report.completedOrdersCount]));
+    buffer.write(_toCsvLine([l10n('ملغي', 'Cancelled'), report.cancelledOrdersCount]));
+    buffer.write(_toCsvLine([l10n('تكلفة الخامات', 'Materials Cost'), report.totalMaterialCost.formatted]));
+    buffer.write(_toCsvLine([l10n('التكاليف الصناعية', 'Overhead Cost'), report.totalOverheadCost.formatted]));
+    buffer.write(_toCsvLine([l10n('إجمالي تكلفة الإنتاج', 'Total Production Cost'), report.totalProductionCost.formatted]));
+    buffer.write(_toCsvLine([l10n('تحت التشغيل (WIP)', 'WIP Value'), report.wipInventoryValue.formatted]));
+    buffer.write(_toCsvLine([l10n('نسبة الجودة (%)', 'Yield (%)'), report.overallYieldPercent.toStringAsFixed(1)]));
+    buffer.write(_toCsvLine([]));
+
+    buffer.write(_toCsvLine([
+      l10n('رقم الأمر', 'Order #'),
+      l10n('المنتج', 'Product'),
+      l10n('الحالة', 'Status'),
+      l10n('الكمية المخططة', 'Planned Qty'),
+      l10n('الكمية المنتجة', 'Produced Qty'),
+      l10n('الهالك', 'Scrap Qty'),
+      l10n('تكلفة الخامات', 'Materials Cost'),
+      l10n('التكاليف الصناعية', 'Overhead Cost'),
+      l10n('إجمالي التكلفة', 'Total Cost'),
+      l10n('تكلفة الوحدة', 'Unit Cost'),
+    ]));
+    for (final o in report.orders) {
+      buffer.write(_toCsvLine([
+        o.orderNumber,
+        o.outputProductName,
+        o.status.localizedName(en),
+        o.plannedQuantity.toDisplayString(),
+        o.producedQuantity.toDisplayString(),
+        o.scrapQuantity.toDisplayString(),
+        o.materialCost.formatted,
+        o.overheadCost.formatted,
+        o.totalCost.formatted,
+        o.unitCost.formatted,
+      ]));
+    }
+    buffer.write(_toCsvLine([]));
+
+    buffer.write(_toCsvLine([
+      l10n('أكثر الخامات استهلاكاً', 'Top Consumed Materials'),
+      l10n('الكمية الصافية', 'Net Consumed'),
+      l10n('الوحدة', 'Unit'),
+      l10n('إجمالي التكلفة', 'Total Cost'),
+    ]));
+    for (final m in report.topMaterialsConsumed) {
+      buffer.write(_toCsvLine([
+        m.materialProductName,
+        m.netConsumedQuantity.toDisplayString(),
+        m.unitSymbol,
+        m.totalCost.formatted,
+      ]));
+    }
+    buffer.write(_toCsvLine([]));
+
+    buffer.write(_toCsvLine([
+      l10n('توزيع التكاليف الصناعية', 'Overhead Breakdown'),
+      l10n('العدد', 'Count'),
+      l10n('الإجمالي', 'Total'),
+    ]));
+    for (final oh in report.overheadBreakdown) {
+      buffer.write(_toCsvLine([
+        oh.costType.localizedName(en),
+        oh.count,
+        oh.totalAmount.formatted,
+      ]));
     }
     return buffer.toString();
   }

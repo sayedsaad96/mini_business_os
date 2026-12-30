@@ -16,6 +16,7 @@ import '../../../../core/ui/app_snack_bar.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../../core/ui/camera_scanner_screen.dart';
 import '../../data/services/commercial_client.dart';
+import '../../domain/models/activation_payload.dart';
 import '../../domain/models/business_preset.dart';
 import 'trial_signup_dialog.dart';
 import '../../domain/models/device_role.dart';
@@ -91,11 +92,11 @@ class _ActivationViewState extends State<_ActivationView> {
     super.dispose();
   }
 
-  void _fillDemo(String code, BusinessPreset preset) {
-    setState(() {
-      _codeController.text = code;
-      _selectedPreset = preset;
-    });
+  void _syncDemoPreset(String code) {
+    final preset = ActivationPayload.demoPresetFor(code);
+    if (preset != null && preset != _selectedPreset) {
+      setState(() => _selectedPreset = preset);
+    }
   }
 
   Future<void> _openTrial({required bool recovery}) async {
@@ -123,6 +124,7 @@ class _ActivationViewState extends State<_ActivationView> {
       if (!mounted || code == null) return;
       final trimmed = code.trim();
       _codeController.text = trimmed;
+      if (widget.allowDemoSelection) _syncDemoPreset(trimmed);
       if (!widget.allowDemoSelection && trimmed.isNotEmpty) {
         final device = _deviceController.text.trim();
         await context.read<ActivationCubit>().authorizeCode(
@@ -434,42 +436,9 @@ class _ActivationViewState extends State<_ActivationView> {
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
-                          children: [
-                            ActionChip(
-                              avatar: Icon(
-                                AppIcons.cut,
-                                size: 15,
-                                color: semantic.success,
-                              ),
-                              label: Text(
-                                strings.tr(
-                                  'محل أقمشة وخياطة (ACT-GARMENT-2026)',
-                                  'Fabrics & Sewing (ACT-GARMENT-2026)',
-                                ),
-                              ),
-                              onPressed: () => _fillDemo(
-                                'ACT-GARMENT-2026',
-                                BusinessPreset.garmentSupplies,
-                              ),
-                            ),
-                            ActionChip(
-                              avatar: Icon(
-                                AppIcons.cart,
-                                size: 15,
-                                color: semantic.success,
-                              ),
-                              label: Text(
-                                strings.tr(
-                                  'سوبرماركت الخير (ACT-SUPERMARKET-2026)',
-                                  'Al-Khair Supermarket (ACT-SUPERMARKET-2026)',
-                                ),
-                              ),
-                              onPressed: () => _fillDemo(
-                                'ACT-SUPERMARKET-2026',
-                                BusinessPreset.supermarket,
-                              ),
-                            ),
-                          ],
+                          children: BusinessPreset.values
+                              .map(_demoChip)
+                              .toList(),
                         ),
                         const SizedBox(height: 20),
                       ],
@@ -514,6 +483,9 @@ class _ActivationViewState extends State<_ActivationView> {
                         const SizedBox(height: 8),
                         TextField(
                           controller: _codeController,
+                          onChanged: widget.allowDemoSelection
+                              ? _syncDemoPreset
+                              : null,
                           textCapitalization: TextCapitalization.characters,
                           decoration: InputDecoration(
                             hintText: strings.tr(
@@ -791,7 +763,39 @@ class _ActivationViewState extends State<_ActivationView> {
     );
   }
 
+  Widget _demoChip(BusinessPreset preset) {
+    final code = ActivationPayload.demoCodeFor(preset);
+    final label = switch (preset) {
+      BusinessPreset.garmentSupplies => context.tr(
+        'محل أقمشة وخياطة',
+        'Fabrics & Sewing',
+      ),
+      BusinessPreset.supermarket => context.tr(
+        'سوبرماركت الخير',
+        'Al-Khair Supermarket',
+      ),
+      BusinessPreset.factoryOperations => context.tr(
+        'مصنع النور',
+        'Al-Nour Factory',
+      ),
+      _ => preset.localizedName(context.l10n.isEnglish),
+    };
+    return ActionChip(
+      avatar: Icon(
+        _presetIcon(preset),
+        size: 15,
+        color: AppSemanticColors.of(context).success,
+      ),
+      label: Text('$label ($code)'),
+      onPressed: () {
+        _codeController.text = code;
+        _syncDemoPreset(code);
+      },
+    );
+  }
+
   IconData _presetIcon(BusinessPreset preset) => switch (preset) {
+    BusinessPreset.factoryOperations => AppIcons.inventory,
     BusinessPreset.garmentSupplies => AppIcons.cut,
     BusinessPreset.supermarket => AppIcons.cart,
     BusinessPreset.clothing => AppIcons.price,

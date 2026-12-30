@@ -40,6 +40,20 @@ class ActivationPayload extends Equatable {
     );
   }
 
+  static String demoCodeFor(BusinessPreset preset) {
+    if (!buildActivationMode.allowsDemo) {
+      throw StateError(productionActivationUnavailableMessage);
+    }
+    return _demoProfiles.entries
+        .singleWhere((e) => e.value.preset == preset)
+        .key;
+  }
+
+  static BusinessPreset? demoPresetFor(String code) =>
+      buildActivationMode.allowsDemo
+      ? _demoProfiles[code.trim().toUpperCase()]?.preset
+      : null;
+
   static const _demoProfiles = {
     'ACT-GARMENT-2026': ActivationPayload._(
       merchantCode: 'MER-00101',
@@ -68,6 +82,13 @@ class ActivationPayload extends Equatable {
       branchCode: 'MER-00104-B01',
       branchName: 'الفرع الرئيسي',
       preset: BusinessPreset.generalTrade,
+    ),
+    'ACT-FACTORY-2026': ActivationPayload._(
+      merchantCode: 'MER-00105',
+      businessName: 'مصنع النور',
+      branchCode: 'MER-00105-B01',
+      branchName: 'مخزن المصنع',
+      preset: BusinessPreset.factoryOperations,
     ),
   };
 

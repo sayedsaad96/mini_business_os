@@ -204,7 +204,9 @@ class PosCubit extends Cubit<PosState> {
       );
     }
     return ProductCatalogPage(
-      await repo.getProducts(merchantId: merchantId, branchId: branchId),
+      (await repo.getProducts(merchantId: merchantId, branchId: branchId))
+          .where((p) => p.isSellable)
+          .toList(),
       null,
     );
   }

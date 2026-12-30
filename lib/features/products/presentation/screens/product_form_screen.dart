@@ -22,6 +22,7 @@ import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../domain/models/product.dart';
+import '../../domain/models/product_item_type.dart';
 import '../../domain/models/product_packaging_unit.dart';
 import '../../domain/models/unit.dart';
 import '../../domain/repositories/product_repository.dart';
@@ -71,6 +72,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   final _costPriceController = TextEditingController();
   final _minPriceController = TextEditingController();
   final _initialStockController = TextEditingController();
+  final _reorderLevelController = TextEditingController();
 
   final List<_PackagingDraft> _packagingDrafts = [];
 
@@ -85,6 +87,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   bool _trackStock = true;
   bool _isTaxable = true;
   bool _isActive = true;
+  ProductItemType _itemType = ProductItemType.finishedGood;
+  bool _isSellable = true;
   Currency _currency = Currency.egp;
   String? _merchantId;
   String? _branchId;
@@ -173,6 +177,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         _trackStock = editing.trackStock;
         _isTaxable = editing.isTaxable;
         _isActive = editing.isActive;
+        _itemType = editing.itemType;
+        _isSellable = editing.isSellable;
+        _reorderLevelController.text =
+            editing.reorderLevel?.toDisplayString() ?? '';
 
         for (final pu in editing.packagingUnits) {
           _packagingDrafts.add(
@@ -191,6 +199,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         _trackStock = true;
         _isTaxable = defaultTaxable;
         _isActive = true;
+        _itemType = ProductItemType.finishedGood;
+        _isSellable = true;
+        _reorderLevelController.clear();
         if (_categories.isNotEmpty) _selectedCategory = _categories.first;
         if (_units.isNotEmpty) {
           _selectedBaseUnit = _units.firstWhere(
@@ -211,6 +222,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _costPriceController.dispose();
     _minPriceController.dispose();
     _initialStockController.dispose();
+    _reorderLevelController.dispose();
     for (final draft in _packagingDrafts) {
       draft.dispose();
     }
@@ -444,6 +456,32 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       final costPrice = Money((costPriceDouble * 100).round());
       final minSellingPrice = minPriceDouble != null ? Money((minPriceDouble * 100).round()) : null;
 
+      Quantity? reorderLevel;
+      final reorderText = _reorderLevelController.text.trim();
+      if (reorderText.isNotEmpty) {
+        try {
+          final parsed = parseQuantityInput(
+            reorderText,
+            scale: _selectedBaseUnit!.scale,
+          );
+          if (parsed.isNegative) {
+            throw ArgumentError('Negative reorder level');
+          }
+          reorderLevel = parsed;
+        } on ArgumentError {
+          setState(() => _isSaving = false);
+          showAppSnackBar(
+            context,
+            context.tr(
+              'أدخل قيمة صالحة لحد إعادة الطلب',
+              'Enter a valid reorder level',
+            ),
+            type: AppSnackBarType.warning,
+          );
+          return;
+        }
+      }
+
       final product = Product(
         id: pId,
         merchantId: _merchantId!,
@@ -461,6 +499,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         trackStock: _trackStock,
         isTaxable: _isTaxable,
         isActive: _isActive,
+        itemType: _itemType,
+        isSellable: _isSellable,
+        reorderLevel: reorderLevel,
         createdAt: existing?.createdAt,
       );
 
@@ -619,6 +660,73 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 'Item Code / SKU (optional)',
                               ),
                               prefixIcon: const Icon(AppIcons.tag),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<ProductItemType>(
+                            key: ValueKey('product-item-type-${_itemType.dbValue}'),
+                            initialValue: _itemType,
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: context.tr('نوع الصنف', 'Item Type'),
+                              prefixIcon: const Icon(AppIcons.category),
+                            ),
+                            items: ProductItemType.values
+                                .map(
+                                  (type) => DropdownMenuItem(
+                                    value: type,
+                                    child: Text(
+                                      type.localizedName(context.isEnglish),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (next) {
+                              if (next == null) return;
+                              setState(() {
+                                _itemType = next;
+                                if (_editingProduct == null) {
+                                  _isSellable = next.defaultSellable;
+                                  if (next == ProductItemType.service) {
+                                    _trackStock = false;
+                                  }
+                                }
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          SwitchListTile(
+                            key: const Key('product-sellable-switch'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              context.tr(
+                                'متاح للبيع في نقطة البيع (POS)',
+                                'Available for sale in POS',
+                              ),
+                            ),
+                            subtitle: Text(
+                              context.tr(
+                                'أوقف الخيار للمواد الخام ومواد التعبئة حتى لا تزحم شاشة البيع',
+                                'Turn off for raw materials and packaging to keep POS clean',
+                              ),
+                            ),
+                            value: _isSellable,
+                            onChanged: (v) => setState(() => _isSellable = v),
+                          ),
+                          const SizedBox(height: 8),
+                          TextFormField(
+                            key: const Key('product-reorder-level-field'),
+                            controller: _reorderLevelController,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'حد إعادة الطلب (اختياري)',
+                                'Reorder Level (optional)',
+                              ),
+                              prefixIcon: const Icon(AppIcons.inventory),
                             ),
                           ),
                           const SizedBox(height: 16),

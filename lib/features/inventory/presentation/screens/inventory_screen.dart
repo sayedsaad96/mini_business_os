@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../app/app_strings.dart';
-import '../../../../core/database/app_database.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
 import '../../../../core/design/app_tone.dart';
@@ -17,10 +17,17 @@ import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../../core/ui/status_pill.dart';
+import '../../../activation/domain/models/business_preset.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../auth/domain/models/app_capability.dart';
+import '../../../auth/domain/services/staff_access_authorizer.dart';
+import '../../../auth/domain/services/staff_auth_service.dart';
+import '../../domain/repositories/production_repository.dart';
+import 'production_order_screen.dart';
 import '../../domain/models/stock_level.dart';
 import '../../domain/repositories/stock_count_repository.dart';
 import '../../../products/domain/repositories/product_repository.dart';
+import '../../../settings/domain/repositories/settings_repository.dart';
 import 'stock_count_screen.dart';
 import '../cubit/inventory_cubit.dart';
 import '../cubit/inventory_state.dart';
@@ -34,25 +41,48 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   String? _branchId;
-  String? _userId;
+  String? _factoryId;
+  bool _multiWarehouseEnabled = false;
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _initBranchAndUser();
+    _initBranch();
   }
 
-  Future<void> _initBranchAndUser() async {
+  Future<void> _initBranch() async {
     final actRepo = getIt<ActivationRepository>();
     final branch = await actRepo.getActiveBranch();
-    final db = getIt<AppDatabase>();
-    final user = await (db.select(db.users)..limit(1)).getSingleOrNull();
+    final merchant = await actRepo.getActiveMerchant();
+    final isFactoryPreset = merchant != null &&
+        merchant.id == branch?.merchantId &&
+        merchant.businessPreset == BusinessPreset.factoryOperations.code;
+    var manufacturingEnabled = isFactoryPreset;
+    var multiWarehouseEnabled = isFactoryPreset;
+    if (merchant != null &&
+        merchant.id == branch?.merchantId &&
+        getIt.isRegistered<SettingsRepository>()) {
+      try {
+        final settings = await getIt<SettingsRepository>().getSettings(
+          merchant.id,
+          branchId: branch?.id,
+        );
+        manufacturingEnabled = isFactoryPreset || settings.manufacturingEnabled;
+        multiWarehouseEnabled = settings.multiWarehouseEnabled;
+      } catch (_) {}
+    }
 
     if (mounted) {
       setState(() {
         _branchId = branch?.id;
-        _userId = user?.id ?? 'default-user';
+        _factoryId =
+            (merchant != null &&
+                merchant.id == branch?.merchantId &&
+                manufacturingEnabled)
+            ? merchant.id
+            : null;
+        _multiWarehouseEnabled = multiWarehouseEnabled;
         _loading = false;
       });
     }
@@ -73,16 +103,43 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
     return BlocProvider(
       create: (context) => getIt<InventoryCubit>()..loadInventory(_branchId!),
-      child: _InventoryView(branchId: _branchId!, userId: _userId ?? 'default-user'),
+      child: _InventoryView(
+        branchId: _branchId!,
+        factoryId: _factoryId,
+        multiWarehouseEnabled: _multiWarehouseEnabled,
+      ),
     );
   }
 }
 
 class _InventoryView extends StatelessWidget {
   final String branchId;
-  final String userId;
+  final String? factoryId;
+  final bool multiWarehouseEnabled;
+  String get userId => getIt<StaffAuthService>().activeSession?.userId ?? '';
 
-  const _InventoryView({required this.branchId, required this.userId});
+  const _InventoryView({
+    required this.branchId,
+    required this.factoryId,
+    required this.multiWarehouseEnabled,
+  });
+
+  Future<void> _produce(BuildContext context) async {
+    final posted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ProductionOrderScreen(
+        merchantId: factoryId!,
+        branchId: branchId,
+        products: getIt<ProductRepository>(),
+        repository: getIt<ProductionRepository>(),
+      )),
+    );
+    if (!context.mounted || posted != true) return;
+    context.read<InventoryCubit>().loadInventory(branchId);
+    showAppSnackBar(context,
+      context.tr('تم صرف الخامات واستلام الإنتاج', 'Materials issued and output received'),
+      type: AppSnackBarType.success,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +221,97 @@ class _InventoryView extends StatelessWidget {
                 maxWidth: 1080,
                 child: Column(
                   children: [
-                    _buildKpiCards(context, state),
+                      if ((factoryId != null &&
+                              (getIt<StaffAccessAuthorizer>().canAccess(
+                                    AppCapability.manageInventory,
+                                    branchId: branchId,
+                                  ) ||
+                                  getIt<StaffAccessAuthorizer>().canAccess(
+                                    AppCapability.viewManufacturing,
+                                    branchId: branchId,
+                                  ))) ||
+                          multiWarehouseEnabled)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (factoryId != null &&
+                                  getIt<StaffAccessAuthorizer>().canAccess(
+                                    AppCapability.manageInventory,
+                                    branchId: branchId,
+                                  ))
+                                FilledButton.icon(
+                                  key: const Key('inventory-production-order'),
+                                  onPressed: () => _produce(context),
+                                  icon: const Icon(AppIcons.products),
+                                  label: Text(
+                                    context.tr(
+                                      'أمر إنتاج جديد',
+                                      'New production order',
+                                    ),
+                                  ),
+                                ),
+                              if (factoryId != null &&
+                                  getIt<StaffAccessAuthorizer>().canAccess(
+                                    AppCapability.viewManufacturing,
+                                    branchId: branchId,
+                                  )) ...[
+                                OutlinedButton.icon(
+                                  key: const Key('inventory-boms-button'),
+                                  onPressed: () =>
+                                      context.push('/manufacturing/boms'),
+                                  icon: const Icon(AppIcons.calculate),
+                                  label: Text(
+                                    context.tr(
+                                      'الوصفات (BOM)',
+                                      'Recipes (BOM)',
+                                    ),
+                                  ),
+                                ),
+                                OutlinedButton.icon(
+                                  key: const Key('inventory-work-orders-button'),
+                                  onPressed: () =>
+                                      context.push('/manufacturing/orders'),
+                                  icon: const Icon(AppIcons.products),
+                                  label: Text(
+                                    context.tr(
+                                      'أوامر التشغيل',
+                                      'Work Orders',
+                                    ),
+                                  ),
+                                ),
+                                OutlinedButton.icon(
+                                  key: const Key('inventory-mrp-button'),
+                                  onPressed: () =>
+                                      context.push('/manufacturing/mrp'),
+                                  icon: const Icon(AppIcons.reports),
+                                  label: Text(
+                                    context.tr(
+                                      'تخطيط الخامات (MRP)',
+                                      'Material Planning (MRP)',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              if (multiWarehouseEnabled)
+                                OutlinedButton.icon(
+                                  key: const Key('inventory-warehouses-button'),
+                                  onPressed: () =>
+                                      context.push('/inventory/warehouses'),
+                                  icon: const Icon(AppIcons.inventory),
+                                  label: Text(
+                                    context.tr(
+                                      'المخازن والتحويلات',
+                                      'Warehouses & Transfers',
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      _buildKpiCards(context, state),
                     Expanded(
                       child: TabBarView(
                         children: [
@@ -189,6 +336,23 @@ class _InventoryView extends StatelessWidget {
     final lowStockCount = state.stockLevels
         .where((s) => s.currentQuantity <= const Quantity(5))
         .length;
+
+    if (MediaQuery.sizeOf(context).width < 620) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Text('${context.tr("قيمة المخزون", "Stock value")} · ${context.formatMoney(state.totalValuation)}',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(context.tr('${state.stockLevels.length} صنف', '${state.stockLevels.length} items')),
+            Text(context.tr('$lowStockCount قارب على النفاد', '$lowStockCount low stock')),
+          ],
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -250,14 +414,13 @@ class _InventoryView extends StatelessWidget {
     }
 
     return ListView.separated(
+      key: const Key('inventory-balances'),
       padding: const EdgeInsets.all(AppSpacing.lg),
       itemCount: state.stockLevels.length,
       separatorBuilder: (context, index) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final level = state.stockLevels[index];
-        final qtyStr = level.currentQuantity.scale > 1
-            ? (level.currentQuantity.rawValue / level.currentQuantity.scale).toStringAsFixed(2)
-            : level.currentQuantity.rawValue.toString();
+        final qtyStr = level.currentQuantity.toDisplayString();
 
         return StaggeredEntrance(
           index: index,
@@ -409,9 +572,7 @@ class _InventoryView extends StatelessWidget {
         final revaluation = m.movementType.isValueRevaluation;
         final color = isInc ? semantic.success : semantic.danger;
         final sign = isInc ? '+' : '-';
-        final qtyStr = m.quantity.scale > 1
-            ? (m.quantity.rawValue / m.quantity.scale).toStringAsFixed(2)
-            : m.quantity.rawValue.toString();
+        final qtyStr = m.quantity.toDisplayString();
 
         return StaggeredEntrance(
           index: index,
@@ -472,6 +633,10 @@ class _InventoryView extends StatelessWidget {
                           ],
                         ],
                       ),
+                      if (m.referenceType == 'production_order' && m.referenceId != null)
+                        Text(context.tr('أمر إنتاج #${m.referenceId!.split('-').first}',
+                            'Order #${m.referenceId!.split('-').first}'),
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
                       if (m.notes != null && m.notes!.isNotEmpty)
                         Text(
                           context.tr(

@@ -619,6 +619,35 @@ class $MerchantSettingsTable extends MerchantSettings
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _manufacturingEnabledMeta =
+      const VerificationMeta('manufacturingEnabled');
+  @override
+  late final GeneratedColumn<bool> manufacturingEnabled = GeneratedColumn<bool>(
+    'manufacturing_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("manufacturing_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _multiWarehouseEnabledMeta =
+      const VerificationMeta('multiWarehouseEnabled');
+  @override
+  late final GeneratedColumn<bool> multiWarehouseEnabled =
+      GeneratedColumn<bool>(
+        'multi_warehouse_enabled',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("multi_warehouse_enabled" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
   static const VerificationMeta _defaultCreditLimitMeta =
       const VerificationMeta('defaultCreditLimit');
   @override
@@ -654,6 +683,8 @@ class $MerchantSettingsTable extends MerchantSettings
     pricesIncludeTax,
     defaultProductTaxable,
     allowNegativeStock,
+    manufacturingEnabled,
+    multiWarehouseEnabled,
     defaultCreditLimit,
     updatedAt,
   ];
@@ -752,6 +783,24 @@ class $MerchantSettingsTable extends MerchantSettings
         ),
       );
     }
+    if (data.containsKey('manufacturing_enabled')) {
+      context.handle(
+        _manufacturingEnabledMeta,
+        manufacturingEnabled.isAcceptableOrUnknown(
+          data['manufacturing_enabled']!,
+          _manufacturingEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('multi_warehouse_enabled')) {
+      context.handle(
+        _multiWarehouseEnabledMeta,
+        multiWarehouseEnabled.isAcceptableOrUnknown(
+          data['multi_warehouse_enabled']!,
+          _multiWarehouseEnabledMeta,
+        ),
+      );
+    }
     if (data.containsKey('default_credit_limit')) {
       context.handle(
         _defaultCreditLimitMeta,
@@ -820,6 +869,14 @@ class $MerchantSettingsTable extends MerchantSettings
         DriftSqlType.bool,
         data['${effectivePrefix}allow_negative_stock'],
       )!,
+      manufacturingEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}manufacturing_enabled'],
+      )!,
+      multiWarehouseEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}multi_warehouse_enabled'],
+      )!,
       defaultCreditLimit: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}default_credit_limit'],
@@ -850,6 +907,8 @@ class MerchantSettingRow extends DataClass
   final bool pricesIncludeTax;
   final bool defaultProductTaxable;
   final bool allowNegativeStock;
+  final bool manufacturingEnabled;
+  final bool multiWarehouseEnabled;
   final int? defaultCreditLimit;
   final DateTime updatedAt;
   const MerchantSettingRow({
@@ -864,6 +923,8 @@ class MerchantSettingRow extends DataClass
     required this.pricesIncludeTax,
     required this.defaultProductTaxable,
     required this.allowNegativeStock,
+    required this.manufacturingEnabled,
+    required this.multiWarehouseEnabled,
     this.defaultCreditLimit,
     required this.updatedAt,
   });
@@ -893,6 +954,8 @@ class MerchantSettingRow extends DataClass
     map['prices_include_tax'] = Variable<bool>(pricesIncludeTax);
     map['default_product_taxable'] = Variable<bool>(defaultProductTaxable);
     map['allow_negative_stock'] = Variable<bool>(allowNegativeStock);
+    map['manufacturing_enabled'] = Variable<bool>(manufacturingEnabled);
+    map['multi_warehouse_enabled'] = Variable<bool>(multiWarehouseEnabled);
     if (!nullToAbsent || defaultCreditLimit != null) {
       map['default_credit_limit'] = Variable<int>(defaultCreditLimit);
     }
@@ -923,6 +986,8 @@ class MerchantSettingRow extends DataClass
       pricesIncludeTax: Value(pricesIncludeTax),
       defaultProductTaxable: Value(defaultProductTaxable),
       allowNegativeStock: Value(allowNegativeStock),
+      manufacturingEnabled: Value(manufacturingEnabled),
+      multiWarehouseEnabled: Value(multiWarehouseEnabled),
       defaultCreditLimit: defaultCreditLimit == null && nullToAbsent
           ? const Value.absent()
           : Value(defaultCreditLimit),
@@ -951,6 +1016,12 @@ class MerchantSettingRow extends DataClass
         json['defaultProductTaxable'],
       ),
       allowNegativeStock: serializer.fromJson<bool>(json['allowNegativeStock']),
+      manufacturingEnabled: serializer.fromJson<bool>(
+        json['manufacturingEnabled'],
+      ),
+      multiWarehouseEnabled: serializer.fromJson<bool>(
+        json['multiWarehouseEnabled'],
+      ),
       defaultCreditLimit: serializer.fromJson<int?>(json['defaultCreditLimit']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -972,6 +1043,8 @@ class MerchantSettingRow extends DataClass
       'pricesIncludeTax': serializer.toJson<bool>(pricesIncludeTax),
       'defaultProductTaxable': serializer.toJson<bool>(defaultProductTaxable),
       'allowNegativeStock': serializer.toJson<bool>(allowNegativeStock),
+      'manufacturingEnabled': serializer.toJson<bool>(manufacturingEnabled),
+      'multiWarehouseEnabled': serializer.toJson<bool>(multiWarehouseEnabled),
       'defaultCreditLimit': serializer.toJson<int?>(defaultCreditLimit),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -989,6 +1062,8 @@ class MerchantSettingRow extends DataClass
     bool? pricesIncludeTax,
     bool? defaultProductTaxable,
     bool? allowNegativeStock,
+    bool? manufacturingEnabled,
+    bool? multiWarehouseEnabled,
     Value<int?> defaultCreditLimit = const Value.absent(),
     DateTime? updatedAt,
   }) => MerchantSettingRow(
@@ -1004,6 +1079,8 @@ class MerchantSettingRow extends DataClass
     pricesIncludeTax: pricesIncludeTax ?? this.pricesIncludeTax,
     defaultProductTaxable: defaultProductTaxable ?? this.defaultProductTaxable,
     allowNegativeStock: allowNegativeStock ?? this.allowNegativeStock,
+    manufacturingEnabled: manufacturingEnabled ?? this.manufacturingEnabled,
+    multiWarehouseEnabled: multiWarehouseEnabled ?? this.multiWarehouseEnabled,
     defaultCreditLimit: defaultCreditLimit.present
         ? defaultCreditLimit.value
         : this.defaultCreditLimit,
@@ -1034,6 +1111,12 @@ class MerchantSettingRow extends DataClass
       allowNegativeStock: data.allowNegativeStock.present
           ? data.allowNegativeStock.value
           : this.allowNegativeStock,
+      manufacturingEnabled: data.manufacturingEnabled.present
+          ? data.manufacturingEnabled.value
+          : this.manufacturingEnabled,
+      multiWarehouseEnabled: data.multiWarehouseEnabled.present
+          ? data.multiWarehouseEnabled.value
+          : this.multiWarehouseEnabled,
       defaultCreditLimit: data.defaultCreditLimit.present
           ? data.defaultCreditLimit.value
           : this.defaultCreditLimit,
@@ -1055,6 +1138,8 @@ class MerchantSettingRow extends DataClass
           ..write('pricesIncludeTax: $pricesIncludeTax, ')
           ..write('defaultProductTaxable: $defaultProductTaxable, ')
           ..write('allowNegativeStock: $allowNegativeStock, ')
+          ..write('manufacturingEnabled: $manufacturingEnabled, ')
+          ..write('multiWarehouseEnabled: $multiWarehouseEnabled, ')
           ..write('defaultCreditLimit: $defaultCreditLimit, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1074,6 +1159,8 @@ class MerchantSettingRow extends DataClass
     pricesIncludeTax,
     defaultProductTaxable,
     allowNegativeStock,
+    manufacturingEnabled,
+    multiWarehouseEnabled,
     defaultCreditLimit,
     updatedAt,
   );
@@ -1092,6 +1179,8 @@ class MerchantSettingRow extends DataClass
           other.pricesIncludeTax == this.pricesIncludeTax &&
           other.defaultProductTaxable == this.defaultProductTaxable &&
           other.allowNegativeStock == this.allowNegativeStock &&
+          other.manufacturingEnabled == this.manufacturingEnabled &&
+          other.multiWarehouseEnabled == this.multiWarehouseEnabled &&
           other.defaultCreditLimit == this.defaultCreditLimit &&
           other.updatedAt == this.updatedAt);
 }
@@ -1108,6 +1197,8 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
   final Value<bool> pricesIncludeTax;
   final Value<bool> defaultProductTaxable;
   final Value<bool> allowNegativeStock;
+  final Value<bool> manufacturingEnabled;
+  final Value<bool> multiWarehouseEnabled;
   final Value<int?> defaultCreditLimit;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -1123,6 +1214,8 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
     this.pricesIncludeTax = const Value.absent(),
     this.defaultProductTaxable = const Value.absent(),
     this.allowNegativeStock = const Value.absent(),
+    this.manufacturingEnabled = const Value.absent(),
+    this.multiWarehouseEnabled = const Value.absent(),
     this.defaultCreditLimit = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1139,6 +1232,8 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
     this.pricesIncludeTax = const Value.absent(),
     this.defaultProductTaxable = const Value.absent(),
     this.allowNegativeStock = const Value.absent(),
+    this.manufacturingEnabled = const Value.absent(),
+    this.multiWarehouseEnabled = const Value.absent(),
     this.defaultCreditLimit = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1155,6 +1250,8 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
     Expression<bool>? pricesIncludeTax,
     Expression<bool>? defaultProductTaxable,
     Expression<bool>? allowNegativeStock,
+    Expression<bool>? manufacturingEnabled,
+    Expression<bool>? multiWarehouseEnabled,
     Expression<int>? defaultCreditLimit,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -1174,6 +1271,10 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
         'default_product_taxable': defaultProductTaxable,
       if (allowNegativeStock != null)
         'allow_negative_stock': allowNegativeStock,
+      if (manufacturingEnabled != null)
+        'manufacturing_enabled': manufacturingEnabled,
+      if (multiWarehouseEnabled != null)
+        'multi_warehouse_enabled': multiWarehouseEnabled,
       if (defaultCreditLimit != null)
         'default_credit_limit': defaultCreditLimit,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -1193,6 +1294,8 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
     Value<bool>? pricesIncludeTax,
     Value<bool>? defaultProductTaxable,
     Value<bool>? allowNegativeStock,
+    Value<bool>? manufacturingEnabled,
+    Value<bool>? multiWarehouseEnabled,
     Value<int?>? defaultCreditLimit,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -1211,6 +1314,9 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
       defaultProductTaxable:
           defaultProductTaxable ?? this.defaultProductTaxable,
       allowNegativeStock: allowNegativeStock ?? this.allowNegativeStock,
+      manufacturingEnabled: manufacturingEnabled ?? this.manufacturingEnabled,
+      multiWarehouseEnabled:
+          multiWarehouseEnabled ?? this.multiWarehouseEnabled,
       defaultCreditLimit: defaultCreditLimit ?? this.defaultCreditLimit,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1257,6 +1363,14 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
     if (allowNegativeStock.present) {
       map['allow_negative_stock'] = Variable<bool>(allowNegativeStock.value);
     }
+    if (manufacturingEnabled.present) {
+      map['manufacturing_enabled'] = Variable<bool>(manufacturingEnabled.value);
+    }
+    if (multiWarehouseEnabled.present) {
+      map['multi_warehouse_enabled'] = Variable<bool>(
+        multiWarehouseEnabled.value,
+      );
+    }
     if (defaultCreditLimit.present) {
       map['default_credit_limit'] = Variable<int>(defaultCreditLimit.value);
     }
@@ -1283,6 +1397,8 @@ class MerchantSettingsCompanion extends UpdateCompanion<MerchantSettingRow> {
           ..write('pricesIncludeTax: $pricesIncludeTax, ')
           ..write('defaultProductTaxable: $defaultProductTaxable, ')
           ..write('allowNegativeStock: $allowNegativeStock, ')
+          ..write('manufacturingEnabled: $manufacturingEnabled, ')
+          ..write('multiWarehouseEnabled: $multiWarehouseEnabled, ')
           ..write('defaultCreditLimit: $defaultCreditLimit, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -6116,6 +6232,45 @@ class $ProductsTable extends Products
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _itemTypeMeta = const VerificationMeta(
+    'itemType',
+  );
+  @override
+  late final GeneratedColumn<String> itemType = GeneratedColumn<String>(
+    'item_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('finished_good'),
+  );
+  static const VerificationMeta _isSellableMeta = const VerificationMeta(
+    'isSellable',
+  );
+  @override
+  late final GeneratedColumn<bool> isSellable = GeneratedColumn<bool>(
+    'is_sellable',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_sellable" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _reorderLevelValueMeta = const VerificationMeta(
+    'reorderLevelValue',
+  );
+  @override
+  late final GeneratedColumn<BigInt> reorderLevelValue =
+      GeneratedColumn<BigInt>(
+        'reorder_level_value',
+        aliasedName,
+        true,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -6156,6 +6311,9 @@ class $ProductsTable extends Products
     trackStock,
     isTaxable,
     isActive,
+    itemType,
+    isSellable,
+    reorderLevelValue,
     createdAt,
     updatedAt,
   ];
@@ -6276,6 +6434,27 @@ class $ProductsTable extends Products
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
       );
     }
+    if (data.containsKey('item_type')) {
+      context.handle(
+        _itemTypeMeta,
+        itemType.isAcceptableOrUnknown(data['item_type']!, _itemTypeMeta),
+      );
+    }
+    if (data.containsKey('is_sellable')) {
+      context.handle(
+        _isSellableMeta,
+        isSellable.isAcceptableOrUnknown(data['is_sellable']!, _isSellableMeta),
+      );
+    }
+    if (data.containsKey('reorder_level_value')) {
+      context.handle(
+        _reorderLevelValueMeta,
+        reorderLevelValue.isAcceptableOrUnknown(
+          data['reorder_level_value']!,
+          _reorderLevelValueMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -6353,6 +6532,18 @@ class $ProductsTable extends Products
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
       )!,
+      itemType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_type'],
+      )!,
+      isSellable: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_sellable'],
+      )!,
+      reorderLevelValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}reorder_level_value'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -6385,6 +6576,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
   final bool trackStock;
   final bool isTaxable;
   final bool isActive;
+  final String itemType;
+  final bool isSellable;
+  final BigInt? reorderLevelValue;
   final DateTime createdAt;
   final DateTime updatedAt;
   const ProductEntry({
@@ -6402,6 +6596,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     required this.trackStock,
     required this.isTaxable,
     required this.isActive,
+    required this.itemType,
+    required this.isSellable,
+    this.reorderLevelValue,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -6432,6 +6629,11 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     map['track_stock'] = Variable<bool>(trackStock);
     map['is_taxable'] = Variable<bool>(isTaxable);
     map['is_active'] = Variable<bool>(isActive);
+    map['item_type'] = Variable<String>(itemType);
+    map['is_sellable'] = Variable<bool>(isSellable);
+    if (!nullToAbsent || reorderLevelValue != null) {
+      map['reorder_level_value'] = Variable<BigInt>(reorderLevelValue);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -6461,6 +6663,11 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       trackStock: Value(trackStock),
       isTaxable: Value(isTaxable),
       isActive: Value(isActive),
+      itemType: Value(itemType),
+      isSellable: Value(isSellable),
+      reorderLevelValue: reorderLevelValue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reorderLevelValue),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -6488,6 +6695,11 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       trackStock: serializer.fromJson<bool>(json['trackStock']),
       isTaxable: serializer.fromJson<bool>(json['isTaxable']),
       isActive: serializer.fromJson<bool>(json['isActive']),
+      itemType: serializer.fromJson<String>(json['itemType']),
+      isSellable: serializer.fromJson<bool>(json['isSellable']),
+      reorderLevelValue: serializer.fromJson<BigInt?>(
+        json['reorderLevelValue'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -6510,6 +6722,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
       'trackStock': serializer.toJson<bool>(trackStock),
       'isTaxable': serializer.toJson<bool>(isTaxable),
       'isActive': serializer.toJson<bool>(isActive),
+      'itemType': serializer.toJson<String>(itemType),
+      'isSellable': serializer.toJson<bool>(isSellable),
+      'reorderLevelValue': serializer.toJson<BigInt?>(reorderLevelValue),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -6530,6 +6745,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     bool? trackStock,
     bool? isTaxable,
     bool? isActive,
+    String? itemType,
+    bool? isSellable,
+    Value<BigInt?> reorderLevelValue = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => ProductEntry(
@@ -6549,6 +6767,11 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     trackStock: trackStock ?? this.trackStock,
     isTaxable: isTaxable ?? this.isTaxable,
     isActive: isActive ?? this.isActive,
+    itemType: itemType ?? this.itemType,
+    isSellable: isSellable ?? this.isSellable,
+    reorderLevelValue: reorderLevelValue.present
+        ? reorderLevelValue.value
+        : this.reorderLevelValue,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -6582,6 +6805,13 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
           : this.trackStock,
       isTaxable: data.isTaxable.present ? data.isTaxable.value : this.isTaxable,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      itemType: data.itemType.present ? data.itemType.value : this.itemType,
+      isSellable: data.isSellable.present
+          ? data.isSellable.value
+          : this.isSellable,
+      reorderLevelValue: data.reorderLevelValue.present
+          ? data.reorderLevelValue.value
+          : this.reorderLevelValue,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -6604,6 +6834,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
           ..write('trackStock: $trackStock, ')
           ..write('isTaxable: $isTaxable, ')
           ..write('isActive: $isActive, ')
+          ..write('itemType: $itemType, ')
+          ..write('isSellable: $isSellable, ')
+          ..write('reorderLevelValue: $reorderLevelValue, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -6626,6 +6859,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
     trackStock,
     isTaxable,
     isActive,
+    itemType,
+    isSellable,
+    reorderLevelValue,
     createdAt,
     updatedAt,
   );
@@ -6647,6 +6883,9 @@ class ProductEntry extends DataClass implements Insertable<ProductEntry> {
           other.trackStock == this.trackStock &&
           other.isTaxable == this.isTaxable &&
           other.isActive == this.isActive &&
+          other.itemType == this.itemType &&
+          other.isSellable == this.isSellable &&
+          other.reorderLevelValue == this.reorderLevelValue &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -6666,6 +6905,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
   final Value<bool> trackStock;
   final Value<bool> isTaxable;
   final Value<bool> isActive;
+  final Value<String> itemType;
+  final Value<bool> isSellable;
+  final Value<BigInt?> reorderLevelValue;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -6684,6 +6926,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     this.trackStock = const Value.absent(),
     this.isTaxable = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.itemType = const Value.absent(),
+    this.isSellable = const Value.absent(),
+    this.reorderLevelValue = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -6703,6 +6948,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     this.trackStock = const Value.absent(),
     this.isTaxable = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.itemType = const Value.absent(),
+    this.isSellable = const Value.absent(),
+    this.reorderLevelValue = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -6727,6 +6975,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     Expression<bool>? trackStock,
     Expression<bool>? isTaxable,
     Expression<bool>? isActive,
+    Expression<String>? itemType,
+    Expression<bool>? isSellable,
+    Expression<BigInt>? reorderLevelValue,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -6747,6 +6998,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
       if (trackStock != null) 'track_stock': trackStock,
       if (isTaxable != null) 'is_taxable': isTaxable,
       if (isActive != null) 'is_active': isActive,
+      if (itemType != null) 'item_type': itemType,
+      if (isSellable != null) 'is_sellable': isSellable,
+      if (reorderLevelValue != null) 'reorder_level_value': reorderLevelValue,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -6768,6 +7022,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     Value<bool>? trackStock,
     Value<bool>? isTaxable,
     Value<bool>? isActive,
+    Value<String>? itemType,
+    Value<bool>? isSellable,
+    Value<BigInt?>? reorderLevelValue,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -6787,6 +7044,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
       trackStock: trackStock ?? this.trackStock,
       isTaxable: isTaxable ?? this.isTaxable,
       isActive: isActive ?? this.isActive,
+      itemType: itemType ?? this.itemType,
+      isSellable: isSellable ?? this.isSellable,
+      reorderLevelValue: reorderLevelValue ?? this.reorderLevelValue,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -6838,6 +7098,15 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
+    if (itemType.present) {
+      map['item_type'] = Variable<String>(itemType.value);
+    }
+    if (isSellable.present) {
+      map['is_sellable'] = Variable<bool>(isSellable.value);
+    }
+    if (reorderLevelValue.present) {
+      map['reorder_level_value'] = Variable<BigInt>(reorderLevelValue.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -6867,6 +7136,9 @@ class ProductsCompanion extends UpdateCompanion<ProductEntry> {
           ..write('trackStock: $trackStock, ')
           ..write('isTaxable: $isTaxable, ')
           ..write('isActive: $isActive, ')
+          ..write('itemType: $itemType, ')
+          ..write('isSellable: $isSellable, ')
+          ..write('reorderLevelValue: $reorderLevelValue, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -8188,6 +8460,17 @@ class $StockMovementsTable extends StockMovements
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _warehouseIdMeta = const VerificationMeta(
+    'warehouseId',
+  );
+  @override
+  late final GeneratedColumn<String> warehouseId = GeneratedColumn<String>(
+    'warehouse_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -8225,6 +8508,7 @@ class $StockMovementsTable extends StockMovements
     referenceType,
     referenceId,
     notes,
+    warehouseId,
     createdAt,
     createdByUserId,
   ];
@@ -8343,6 +8627,15 @@ class $StockMovementsTable extends StockMovements
         notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
       );
     }
+    if (data.containsKey('warehouse_id')) {
+      context.handle(
+        _warehouseIdMeta,
+        warehouseId.isAcceptableOrUnknown(
+          data['warehouse_id']!,
+          _warehouseIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -8415,6 +8708,10 @@ class $StockMovementsTable extends StockMovements
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
       ),
+      warehouseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}warehouse_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -8446,6 +8743,7 @@ class StockMovementEntry extends DataClass
   final String? referenceType;
   final String? referenceId;
   final String? notes;
+  final String? warehouseId;
   final DateTime createdAt;
   final String? createdByUserId;
   const StockMovementEntry({
@@ -8461,6 +8759,7 @@ class StockMovementEntry extends DataClass
     this.referenceType,
     this.referenceId,
     this.notes,
+    this.warehouseId,
     required this.createdAt,
     this.createdByUserId,
   });
@@ -8486,6 +8785,9 @@ class StockMovementEntry extends DataClass
     }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || warehouseId != null) {
+      map['warehouse_id'] = Variable<String>(warehouseId);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     if (!nullToAbsent || createdByUserId != null) {
@@ -8516,6 +8818,9 @@ class StockMovementEntry extends DataClass
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
+      warehouseId: warehouseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(warehouseId),
       createdAt: Value(createdAt),
       createdByUserId: createdByUserId == null && nullToAbsent
           ? const Value.absent()
@@ -8543,6 +8848,7 @@ class StockMovementEntry extends DataClass
       referenceType: serializer.fromJson<String?>(json['referenceType']),
       referenceId: serializer.fromJson<String?>(json['referenceId']),
       notes: serializer.fromJson<String?>(json['notes']),
+      warehouseId: serializer.fromJson<String?>(json['warehouseId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       createdByUserId: serializer.fromJson<String?>(json['createdByUserId']),
     );
@@ -8563,6 +8869,7 @@ class StockMovementEntry extends DataClass
       'referenceType': serializer.toJson<String?>(referenceType),
       'referenceId': serializer.toJson<String?>(referenceId),
       'notes': serializer.toJson<String?>(notes),
+      'warehouseId': serializer.toJson<String?>(warehouseId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'createdByUserId': serializer.toJson<String?>(createdByUserId),
     };
@@ -8581,6 +8888,7 @@ class StockMovementEntry extends DataClass
     Value<String?> referenceType = const Value.absent(),
     Value<String?> referenceId = const Value.absent(),
     Value<String?> notes = const Value.absent(),
+    Value<String?> warehouseId = const Value.absent(),
     DateTime? createdAt,
     Value<String?> createdByUserId = const Value.absent(),
   }) => StockMovementEntry(
@@ -8600,6 +8908,7 @@ class StockMovementEntry extends DataClass
         : this.referenceType,
     referenceId: referenceId.present ? referenceId.value : this.referenceId,
     notes: notes.present ? notes.value : this.notes,
+    warehouseId: warehouseId.present ? warehouseId.value : this.warehouseId,
     createdAt: createdAt ?? this.createdAt,
     createdByUserId: createdByUserId.present
         ? createdByUserId.value
@@ -8633,6 +8942,9 @@ class StockMovementEntry extends DataClass
           ? data.referenceId.value
           : this.referenceId,
       notes: data.notes.present ? data.notes.value : this.notes,
+      warehouseId: data.warehouseId.present
+          ? data.warehouseId.value
+          : this.warehouseId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       createdByUserId: data.createdByUserId.present
           ? data.createdByUserId.value
@@ -8655,6 +8967,7 @@ class StockMovementEntry extends DataClass
           ..write('referenceType: $referenceType, ')
           ..write('referenceId: $referenceId, ')
           ..write('notes: $notes, ')
+          ..write('warehouseId: $warehouseId, ')
           ..write('createdAt: $createdAt, ')
           ..write('createdByUserId: $createdByUserId')
           ..write(')'))
@@ -8675,6 +8988,7 @@ class StockMovementEntry extends DataClass
     referenceType,
     referenceId,
     notes,
+    warehouseId,
     createdAt,
     createdByUserId,
   );
@@ -8694,6 +9008,7 @@ class StockMovementEntry extends DataClass
           other.referenceType == this.referenceType &&
           other.referenceId == this.referenceId &&
           other.notes == this.notes &&
+          other.warehouseId == this.warehouseId &&
           other.createdAt == this.createdAt &&
           other.createdByUserId == this.createdByUserId);
 }
@@ -8711,6 +9026,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
   final Value<String?> referenceType;
   final Value<String?> referenceId;
   final Value<String?> notes;
+  final Value<String?> warehouseId;
   final Value<DateTime> createdAt;
   final Value<String?> createdByUserId;
   final Value<int> rowid;
@@ -8727,6 +9043,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     this.referenceType = const Value.absent(),
     this.referenceId = const Value.absent(),
     this.notes = const Value.absent(),
+    this.warehouseId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.createdByUserId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -8744,6 +9061,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     this.referenceType = const Value.absent(),
     this.referenceId = const Value.absent(),
     this.notes = const Value.absent(),
+    this.warehouseId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.createdByUserId = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -8768,6 +9086,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     Expression<String>? referenceType,
     Expression<String>? referenceId,
     Expression<String>? notes,
+    Expression<String>? warehouseId,
     Expression<DateTime>? createdAt,
     Expression<String>? createdByUserId,
     Expression<int>? rowid,
@@ -8786,6 +9105,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
       if (referenceType != null) 'reference_type': referenceType,
       if (referenceId != null) 'reference_id': referenceId,
       if (notes != null) 'notes': notes,
+      if (warehouseId != null) 'warehouse_id': warehouseId,
       if (createdAt != null) 'created_at': createdAt,
       if (createdByUserId != null) 'created_by_user_id': createdByUserId,
       if (rowid != null) 'rowid': rowid,
@@ -8805,6 +9125,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     Value<String?>? referenceType,
     Value<String?>? referenceId,
     Value<String?>? notes,
+    Value<String?>? warehouseId,
     Value<DateTime>? createdAt,
     Value<String?>? createdByUserId,
     Value<int>? rowid,
@@ -8822,6 +9143,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
       referenceType: referenceType ?? this.referenceType,
       referenceId: referenceId ?? this.referenceId,
       notes: notes ?? this.notes,
+      warehouseId: warehouseId ?? this.warehouseId,
       createdAt: createdAt ?? this.createdAt,
       createdByUserId: createdByUserId ?? this.createdByUserId,
       rowid: rowid ?? this.rowid,
@@ -8869,6 +9191,9 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (warehouseId.present) {
+      map['warehouse_id'] = Variable<String>(warehouseId.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -8896,6 +9221,7 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovementEntry> {
           ..write('referenceType: $referenceType, ')
           ..write('referenceId: $referenceId, ')
           ..write('notes: $notes, ')
+          ..write('warehouseId: $warehouseId, ')
           ..write('createdAt: $createdAt, ')
           ..write('createdByUserId: $createdByUserId, ')
           ..write('rowid: $rowid')
@@ -35633,6 +35959,6406 @@ class CommercialRecordsCompanion extends UpdateCompanion<CommercialRecord> {
   }
 }
 
+class $WarehousesTable extends Warehouses
+    with TableInfo<$WarehousesTable, WarehouseEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WarehousesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 120,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _codeMeta = const VerificationMeta('code');
+  @override
+  late final GeneratedColumn<String> code = GeneratedColumn<String>(
+    'code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _warehouseTypeMeta = const VerificationMeta(
+    'warehouseType',
+  );
+  @override
+  late final GeneratedColumn<String> warehouseType = GeneratedColumn<String>(
+    'warehouse_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('general'),
+  );
+  static const VerificationMeta _isDefaultMeta = const VerificationMeta(
+    'isDefault',
+  );
+  @override
+  late final GeneratedColumn<bool> isDefault = GeneratedColumn<bool>(
+    'is_default',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_default" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    name,
+    code,
+    warehouseType,
+    isDefault,
+    isActive,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'warehouses';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WarehouseEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('code')) {
+      context.handle(
+        _codeMeta,
+        code.isAcceptableOrUnknown(data['code']!, _codeMeta),
+      );
+    }
+    if (data.containsKey('warehouse_type')) {
+      context.handle(
+        _warehouseTypeMeta,
+        warehouseType.isAcceptableOrUnknown(
+          data['warehouse_type']!,
+          _warehouseTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_default')) {
+      context.handle(
+        _isDefaultMeta,
+        isDefault.isAcceptableOrUnknown(data['is_default']!, _isDefaultMeta),
+      );
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WarehouseEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WarehouseEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      code: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}code'],
+      ),
+      warehouseType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}warehouse_type'],
+      )!,
+      isDefault: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_default'],
+      )!,
+      isActive: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_active'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $WarehousesTable createAlias(String alias) {
+    return $WarehousesTable(attachedDatabase, alias);
+  }
+}
+
+class WarehouseEntry extends DataClass implements Insertable<WarehouseEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String name;
+  final String? code;
+  final String warehouseType;
+  final bool isDefault;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const WarehouseEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.name,
+    this.code,
+    required this.warehouseType,
+    required this.isDefault,
+    required this.isActive,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || code != null) {
+      map['code'] = Variable<String>(code);
+    }
+    map['warehouse_type'] = Variable<String>(warehouseType);
+    map['is_default'] = Variable<bool>(isDefault);
+    map['is_active'] = Variable<bool>(isActive);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  WarehousesCompanion toCompanion(bool nullToAbsent) {
+    return WarehousesCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      name: Value(name),
+      code: code == null && nullToAbsent ? const Value.absent() : Value(code),
+      warehouseType: Value(warehouseType),
+      isDefault: Value(isDefault),
+      isActive: Value(isActive),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory WarehouseEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WarehouseEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      name: serializer.fromJson<String>(json['name']),
+      code: serializer.fromJson<String?>(json['code']),
+      warehouseType: serializer.fromJson<String>(json['warehouseType']),
+      isDefault: serializer.fromJson<bool>(json['isDefault']),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'name': serializer.toJson<String>(name),
+      'code': serializer.toJson<String?>(code),
+      'warehouseType': serializer.toJson<String>(warehouseType),
+      'isDefault': serializer.toJson<bool>(isDefault),
+      'isActive': serializer.toJson<bool>(isActive),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  WarehouseEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? name,
+    Value<String?> code = const Value.absent(),
+    String? warehouseType,
+    bool? isDefault,
+    bool? isActive,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => WarehouseEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    name: name ?? this.name,
+    code: code.present ? code.value : this.code,
+    warehouseType: warehouseType ?? this.warehouseType,
+    isDefault: isDefault ?? this.isDefault,
+    isActive: isActive ?? this.isActive,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  WarehouseEntry copyWithCompanion(WarehousesCompanion data) {
+    return WarehouseEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      name: data.name.present ? data.name.value : this.name,
+      code: data.code.present ? data.code.value : this.code,
+      warehouseType: data.warehouseType.present
+          ? data.warehouseType.value
+          : this.warehouseType,
+      isDefault: data.isDefault.present ? data.isDefault.value : this.isDefault,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WarehouseEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('name: $name, ')
+          ..write('code: $code, ')
+          ..write('warehouseType: $warehouseType, ')
+          ..write('isDefault: $isDefault, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    name,
+    code,
+    warehouseType,
+    isDefault,
+    isActive,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WarehouseEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.name == this.name &&
+          other.code == this.code &&
+          other.warehouseType == this.warehouseType &&
+          other.isDefault == this.isDefault &&
+          other.isActive == this.isActive &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class WarehousesCompanion extends UpdateCompanion<WarehouseEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> name;
+  final Value<String?> code;
+  final Value<String> warehouseType;
+  final Value<bool> isDefault;
+  final Value<bool> isActive;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const WarehousesCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.code = const Value.absent(),
+    this.warehouseType = const Value.absent(),
+    this.isDefault = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  WarehousesCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String name,
+    this.code = const Value.absent(),
+    this.warehouseType = const Value.absent(),
+    this.isDefault = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       name = Value(name);
+  static Insertable<WarehouseEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? name,
+    Expression<String>? code,
+    Expression<String>? warehouseType,
+    Expression<bool>? isDefault,
+    Expression<bool>? isActive,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (name != null) 'name': name,
+      if (code != null) 'code': code,
+      if (warehouseType != null) 'warehouse_type': warehouseType,
+      if (isDefault != null) 'is_default': isDefault,
+      if (isActive != null) 'is_active': isActive,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  WarehousesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? name,
+    Value<String?>? code,
+    Value<String>? warehouseType,
+    Value<bool>? isDefault,
+    Value<bool>? isActive,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return WarehousesCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      name: name ?? this.name,
+      code: code ?? this.code,
+      warehouseType: warehouseType ?? this.warehouseType,
+      isDefault: isDefault ?? this.isDefault,
+      isActive: isActive ?? this.isActive,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (code.present) {
+      map['code'] = Variable<String>(code.value);
+    }
+    if (warehouseType.present) {
+      map['warehouse_type'] = Variable<String>(warehouseType.value);
+    }
+    if (isDefault.present) {
+      map['is_default'] = Variable<bool>(isDefault.value);
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WarehousesCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('name: $name, ')
+          ..write('code: $code, ')
+          ..write('warehouseType: $warehouseType, ')
+          ..write('isDefault: $isDefault, ')
+          ..write('isActive: $isActive, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $WarehouseStockLevelsTable extends WarehouseStockLevels
+    with TableInfo<$WarehouseStockLevelsTable, WarehouseStockLevelEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WarehouseStockLevelsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _warehouseIdMeta = const VerificationMeta(
+    'warehouseId',
+  );
+  @override
+  late final GeneratedColumn<String> warehouseId = GeneratedColumn<String>(
+    'warehouse_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES warehouses (id)',
+    ),
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _currentQuantityValueMeta =
+      const VerificationMeta('currentQuantityValue');
+  @override
+  late final GeneratedColumn<BigInt> currentQuantityValue =
+      GeneratedColumn<BigInt>(
+        'current_quantity_value',
+        aliasedName,
+        false,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+        defaultValue: Constant(BigInt.zero),
+      );
+  static const VerificationMeta _quantityScaleMeta = const VerificationMeta(
+    'quantityScale',
+  );
+  @override
+  late final GeneratedColumn<int> quantityScale = GeneratedColumn<int>(
+    'quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    warehouseId,
+    productId,
+    currentQuantityValue,
+    quantityScale,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'warehouse_stock_levels';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WarehouseStockLevelEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('warehouse_id')) {
+      context.handle(
+        _warehouseIdMeta,
+        warehouseId.isAcceptableOrUnknown(
+          data['warehouse_id']!,
+          _warehouseIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_warehouseIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('current_quantity_value')) {
+      context.handle(
+        _currentQuantityValueMeta,
+        currentQuantityValue.isAcceptableOrUnknown(
+          data['current_quantity_value']!,
+          _currentQuantityValueMeta,
+        ),
+      );
+    }
+    if (data.containsKey('quantity_scale')) {
+      context.handle(
+        _quantityScaleMeta,
+        quantityScale.isAcceptableOrUnknown(
+          data['quantity_scale']!,
+          _quantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WarehouseStockLevelEntry map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WarehouseStockLevelEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      warehouseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}warehouse_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      currentQuantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}current_quantity_value'],
+      )!,
+      quantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity_scale'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $WarehouseStockLevelsTable createAlias(String alias) {
+    return $WarehouseStockLevelsTable(attachedDatabase, alias);
+  }
+}
+
+class WarehouseStockLevelEntry extends DataClass
+    implements Insertable<WarehouseStockLevelEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String warehouseId;
+  final String productId;
+  final BigInt currentQuantityValue;
+  final int quantityScale;
+  final DateTime updatedAt;
+  const WarehouseStockLevelEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.warehouseId,
+    required this.productId,
+    required this.currentQuantityValue,
+    required this.quantityScale,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['warehouse_id'] = Variable<String>(warehouseId);
+    map['product_id'] = Variable<String>(productId);
+    map['current_quantity_value'] = Variable<BigInt>(currentQuantityValue);
+    map['quantity_scale'] = Variable<int>(quantityScale);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  WarehouseStockLevelsCompanion toCompanion(bool nullToAbsent) {
+    return WarehouseStockLevelsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      warehouseId: Value(warehouseId),
+      productId: Value(productId),
+      currentQuantityValue: Value(currentQuantityValue),
+      quantityScale: Value(quantityScale),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory WarehouseStockLevelEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WarehouseStockLevelEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      warehouseId: serializer.fromJson<String>(json['warehouseId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      currentQuantityValue: serializer.fromJson<BigInt>(
+        json['currentQuantityValue'],
+      ),
+      quantityScale: serializer.fromJson<int>(json['quantityScale']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'warehouseId': serializer.toJson<String>(warehouseId),
+      'productId': serializer.toJson<String>(productId),
+      'currentQuantityValue': serializer.toJson<BigInt>(currentQuantityValue),
+      'quantityScale': serializer.toJson<int>(quantityScale),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  WarehouseStockLevelEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? warehouseId,
+    String? productId,
+    BigInt? currentQuantityValue,
+    int? quantityScale,
+    DateTime? updatedAt,
+  }) => WarehouseStockLevelEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    warehouseId: warehouseId ?? this.warehouseId,
+    productId: productId ?? this.productId,
+    currentQuantityValue: currentQuantityValue ?? this.currentQuantityValue,
+    quantityScale: quantityScale ?? this.quantityScale,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  WarehouseStockLevelEntry copyWithCompanion(
+    WarehouseStockLevelsCompanion data,
+  ) {
+    return WarehouseStockLevelEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      warehouseId: data.warehouseId.present
+          ? data.warehouseId.value
+          : this.warehouseId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      currentQuantityValue: data.currentQuantityValue.present
+          ? data.currentQuantityValue.value
+          : this.currentQuantityValue,
+      quantityScale: data.quantityScale.present
+          ? data.quantityScale.value
+          : this.quantityScale,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WarehouseStockLevelEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('warehouseId: $warehouseId, ')
+          ..write('productId: $productId, ')
+          ..write('currentQuantityValue: $currentQuantityValue, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    warehouseId,
+    productId,
+    currentQuantityValue,
+    quantityScale,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WarehouseStockLevelEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.warehouseId == this.warehouseId &&
+          other.productId == this.productId &&
+          other.currentQuantityValue == this.currentQuantityValue &&
+          other.quantityScale == this.quantityScale &&
+          other.updatedAt == this.updatedAt);
+}
+
+class WarehouseStockLevelsCompanion
+    extends UpdateCompanion<WarehouseStockLevelEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> warehouseId;
+  final Value<String> productId;
+  final Value<BigInt> currentQuantityValue;
+  final Value<int> quantityScale;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const WarehouseStockLevelsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.warehouseId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.currentQuantityValue = const Value.absent(),
+    this.quantityScale = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  WarehouseStockLevelsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String warehouseId,
+    required String productId,
+    this.currentQuantityValue = const Value.absent(),
+    this.quantityScale = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       warehouseId = Value(warehouseId),
+       productId = Value(productId);
+  static Insertable<WarehouseStockLevelEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? warehouseId,
+    Expression<String>? productId,
+    Expression<BigInt>? currentQuantityValue,
+    Expression<int>? quantityScale,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (warehouseId != null) 'warehouse_id': warehouseId,
+      if (productId != null) 'product_id': productId,
+      if (currentQuantityValue != null)
+        'current_quantity_value': currentQuantityValue,
+      if (quantityScale != null) 'quantity_scale': quantityScale,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  WarehouseStockLevelsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? warehouseId,
+    Value<String>? productId,
+    Value<BigInt>? currentQuantityValue,
+    Value<int>? quantityScale,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return WarehouseStockLevelsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      warehouseId: warehouseId ?? this.warehouseId,
+      productId: productId ?? this.productId,
+      currentQuantityValue: currentQuantityValue ?? this.currentQuantityValue,
+      quantityScale: quantityScale ?? this.quantityScale,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (warehouseId.present) {
+      map['warehouse_id'] = Variable<String>(warehouseId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (currentQuantityValue.present) {
+      map['current_quantity_value'] = Variable<BigInt>(
+        currentQuantityValue.value,
+      );
+    }
+    if (quantityScale.present) {
+      map['quantity_scale'] = Variable<int>(quantityScale.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WarehouseStockLevelsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('warehouseId: $warehouseId, ')
+          ..write('productId: $productId, ')
+          ..write('currentQuantityValue: $currentQuantityValue, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $WarehouseTransfersTable extends WarehouseTransfers
+    with TableInfo<$WarehouseTransfersTable, WarehouseTransferEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WarehouseTransfersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _transferNumberMeta = const VerificationMeta(
+    'transferNumber',
+  );
+  @override
+  late final GeneratedColumn<String> transferNumber = GeneratedColumn<String>(
+    'transfer_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromWarehouseIdMeta = const VerificationMeta(
+    'fromWarehouseId',
+  );
+  @override
+  late final GeneratedColumn<String> fromWarehouseId = GeneratedColumn<String>(
+    'from_warehouse_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES warehouses (id)',
+    ),
+  );
+  static const VerificationMeta _toWarehouseIdMeta = const VerificationMeta(
+    'toWarehouseId',
+  );
+  @override
+  late final GeneratedColumn<String> toWarehouseId = GeneratedColumn<String>(
+    'to_warehouse_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES warehouses (id)',
+    ),
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _quantityValueMeta = const VerificationMeta(
+    'quantityValue',
+  );
+  @override
+  late final GeneratedColumn<BigInt> quantityValue = GeneratedColumn<BigInt>(
+    'quantity_value',
+    aliasedName,
+    false,
+    type: DriftSqlType.bigInt,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _quantityScaleMeta = const VerificationMeta(
+    'quantityScale',
+  );
+  @override
+  late final GeneratedColumn<int> quantityScale = GeneratedColumn<int>(
+    'quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdByUserIdMeta = const VerificationMeta(
+    'createdByUserId',
+  );
+  @override
+  late final GeneratedColumn<String> createdByUserId = GeneratedColumn<String>(
+    'created_by_user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    transferNumber,
+    fromWarehouseId,
+    toWarehouseId,
+    productId,
+    quantityValue,
+    quantityScale,
+    notes,
+    createdByUserId,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'warehouse_transfers';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WarehouseTransferEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('transfer_number')) {
+      context.handle(
+        _transferNumberMeta,
+        transferNumber.isAcceptableOrUnknown(
+          data['transfer_number']!,
+          _transferNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transferNumberMeta);
+    }
+    if (data.containsKey('from_warehouse_id')) {
+      context.handle(
+        _fromWarehouseIdMeta,
+        fromWarehouseId.isAcceptableOrUnknown(
+          data['from_warehouse_id']!,
+          _fromWarehouseIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_fromWarehouseIdMeta);
+    }
+    if (data.containsKey('to_warehouse_id')) {
+      context.handle(
+        _toWarehouseIdMeta,
+        toWarehouseId.isAcceptableOrUnknown(
+          data['to_warehouse_id']!,
+          _toWarehouseIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_toWarehouseIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('quantity_value')) {
+      context.handle(
+        _quantityValueMeta,
+        quantityValue.isAcceptableOrUnknown(
+          data['quantity_value']!,
+          _quantityValueMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_quantityValueMeta);
+    }
+    if (data.containsKey('quantity_scale')) {
+      context.handle(
+        _quantityScaleMeta,
+        quantityScale.isAcceptableOrUnknown(
+          data['quantity_scale']!,
+          _quantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('created_by_user_id')) {
+      context.handle(
+        _createdByUserIdMeta,
+        createdByUserId.isAcceptableOrUnknown(
+          data['created_by_user_id']!,
+          _createdByUserIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  WarehouseTransferEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WarehouseTransferEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      transferNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transfer_number'],
+      )!,
+      fromWarehouseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_warehouse_id'],
+      )!,
+      toWarehouseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_warehouse_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      quantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}quantity_value'],
+      )!,
+      quantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity_scale'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      createdByUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by_user_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $WarehouseTransfersTable createAlias(String alias) {
+    return $WarehouseTransfersTable(attachedDatabase, alias);
+  }
+}
+
+class WarehouseTransferEntry extends DataClass
+    implements Insertable<WarehouseTransferEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String transferNumber;
+  final String fromWarehouseId;
+  final String toWarehouseId;
+  final String productId;
+  final BigInt quantityValue;
+  final int quantityScale;
+  final String? notes;
+  final String? createdByUserId;
+  final DateTime createdAt;
+  const WarehouseTransferEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.transferNumber,
+    required this.fromWarehouseId,
+    required this.toWarehouseId,
+    required this.productId,
+    required this.quantityValue,
+    required this.quantityScale,
+    this.notes,
+    this.createdByUserId,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['transfer_number'] = Variable<String>(transferNumber);
+    map['from_warehouse_id'] = Variable<String>(fromWarehouseId);
+    map['to_warehouse_id'] = Variable<String>(toWarehouseId);
+    map['product_id'] = Variable<String>(productId);
+    map['quantity_value'] = Variable<BigInt>(quantityValue);
+    map['quantity_scale'] = Variable<int>(quantityScale);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || createdByUserId != null) {
+      map['created_by_user_id'] = Variable<String>(createdByUserId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  WarehouseTransfersCompanion toCompanion(bool nullToAbsent) {
+    return WarehouseTransfersCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      transferNumber: Value(transferNumber),
+      fromWarehouseId: Value(fromWarehouseId),
+      toWarehouseId: Value(toWarehouseId),
+      productId: Value(productId),
+      quantityValue: Value(quantityValue),
+      quantityScale: Value(quantityScale),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      createdByUserId: createdByUserId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdByUserId),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory WarehouseTransferEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WarehouseTransferEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      transferNumber: serializer.fromJson<String>(json['transferNumber']),
+      fromWarehouseId: serializer.fromJson<String>(json['fromWarehouseId']),
+      toWarehouseId: serializer.fromJson<String>(json['toWarehouseId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      quantityValue: serializer.fromJson<BigInt>(json['quantityValue']),
+      quantityScale: serializer.fromJson<int>(json['quantityScale']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      createdByUserId: serializer.fromJson<String?>(json['createdByUserId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'transferNumber': serializer.toJson<String>(transferNumber),
+      'fromWarehouseId': serializer.toJson<String>(fromWarehouseId),
+      'toWarehouseId': serializer.toJson<String>(toWarehouseId),
+      'productId': serializer.toJson<String>(productId),
+      'quantityValue': serializer.toJson<BigInt>(quantityValue),
+      'quantityScale': serializer.toJson<int>(quantityScale),
+      'notes': serializer.toJson<String?>(notes),
+      'createdByUserId': serializer.toJson<String?>(createdByUserId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  WarehouseTransferEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? transferNumber,
+    String? fromWarehouseId,
+    String? toWarehouseId,
+    String? productId,
+    BigInt? quantityValue,
+    int? quantityScale,
+    Value<String?> notes = const Value.absent(),
+    Value<String?> createdByUserId = const Value.absent(),
+    DateTime? createdAt,
+  }) => WarehouseTransferEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    transferNumber: transferNumber ?? this.transferNumber,
+    fromWarehouseId: fromWarehouseId ?? this.fromWarehouseId,
+    toWarehouseId: toWarehouseId ?? this.toWarehouseId,
+    productId: productId ?? this.productId,
+    quantityValue: quantityValue ?? this.quantityValue,
+    quantityScale: quantityScale ?? this.quantityScale,
+    notes: notes.present ? notes.value : this.notes,
+    createdByUserId: createdByUserId.present
+        ? createdByUserId.value
+        : this.createdByUserId,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  WarehouseTransferEntry copyWithCompanion(WarehouseTransfersCompanion data) {
+    return WarehouseTransferEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      transferNumber: data.transferNumber.present
+          ? data.transferNumber.value
+          : this.transferNumber,
+      fromWarehouseId: data.fromWarehouseId.present
+          ? data.fromWarehouseId.value
+          : this.fromWarehouseId,
+      toWarehouseId: data.toWarehouseId.present
+          ? data.toWarehouseId.value
+          : this.toWarehouseId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      quantityValue: data.quantityValue.present
+          ? data.quantityValue.value
+          : this.quantityValue,
+      quantityScale: data.quantityScale.present
+          ? data.quantityScale.value
+          : this.quantityScale,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      createdByUserId: data.createdByUserId.present
+          ? data.createdByUserId.value
+          : this.createdByUserId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WarehouseTransferEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('transferNumber: $transferNumber, ')
+          ..write('fromWarehouseId: $fromWarehouseId, ')
+          ..write('toWarehouseId: $toWarehouseId, ')
+          ..write('productId: $productId, ')
+          ..write('quantityValue: $quantityValue, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('notes: $notes, ')
+          ..write('createdByUserId: $createdByUserId, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    transferNumber,
+    fromWarehouseId,
+    toWarehouseId,
+    productId,
+    quantityValue,
+    quantityScale,
+    notes,
+    createdByUserId,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WarehouseTransferEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.transferNumber == this.transferNumber &&
+          other.fromWarehouseId == this.fromWarehouseId &&
+          other.toWarehouseId == this.toWarehouseId &&
+          other.productId == this.productId &&
+          other.quantityValue == this.quantityValue &&
+          other.quantityScale == this.quantityScale &&
+          other.notes == this.notes &&
+          other.createdByUserId == this.createdByUserId &&
+          other.createdAt == this.createdAt);
+}
+
+class WarehouseTransfersCompanion
+    extends UpdateCompanion<WarehouseTransferEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> transferNumber;
+  final Value<String> fromWarehouseId;
+  final Value<String> toWarehouseId;
+  final Value<String> productId;
+  final Value<BigInt> quantityValue;
+  final Value<int> quantityScale;
+  final Value<String?> notes;
+  final Value<String?> createdByUserId;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const WarehouseTransfersCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.transferNumber = const Value.absent(),
+    this.fromWarehouseId = const Value.absent(),
+    this.toWarehouseId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.quantityValue = const Value.absent(),
+    this.quantityScale = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdByUserId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  WarehouseTransfersCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String transferNumber,
+    required String fromWarehouseId,
+    required String toWarehouseId,
+    required String productId,
+    required BigInt quantityValue,
+    this.quantityScale = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdByUserId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       transferNumber = Value(transferNumber),
+       fromWarehouseId = Value(fromWarehouseId),
+       toWarehouseId = Value(toWarehouseId),
+       productId = Value(productId),
+       quantityValue = Value(quantityValue);
+  static Insertable<WarehouseTransferEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? transferNumber,
+    Expression<String>? fromWarehouseId,
+    Expression<String>? toWarehouseId,
+    Expression<String>? productId,
+    Expression<BigInt>? quantityValue,
+    Expression<int>? quantityScale,
+    Expression<String>? notes,
+    Expression<String>? createdByUserId,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (transferNumber != null) 'transfer_number': transferNumber,
+      if (fromWarehouseId != null) 'from_warehouse_id': fromWarehouseId,
+      if (toWarehouseId != null) 'to_warehouse_id': toWarehouseId,
+      if (productId != null) 'product_id': productId,
+      if (quantityValue != null) 'quantity_value': quantityValue,
+      if (quantityScale != null) 'quantity_scale': quantityScale,
+      if (notes != null) 'notes': notes,
+      if (createdByUserId != null) 'created_by_user_id': createdByUserId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  WarehouseTransfersCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? transferNumber,
+    Value<String>? fromWarehouseId,
+    Value<String>? toWarehouseId,
+    Value<String>? productId,
+    Value<BigInt>? quantityValue,
+    Value<int>? quantityScale,
+    Value<String?>? notes,
+    Value<String?>? createdByUserId,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return WarehouseTransfersCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      transferNumber: transferNumber ?? this.transferNumber,
+      fromWarehouseId: fromWarehouseId ?? this.fromWarehouseId,
+      toWarehouseId: toWarehouseId ?? this.toWarehouseId,
+      productId: productId ?? this.productId,
+      quantityValue: quantityValue ?? this.quantityValue,
+      quantityScale: quantityScale ?? this.quantityScale,
+      notes: notes ?? this.notes,
+      createdByUserId: createdByUserId ?? this.createdByUserId,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (transferNumber.present) {
+      map['transfer_number'] = Variable<String>(transferNumber.value);
+    }
+    if (fromWarehouseId.present) {
+      map['from_warehouse_id'] = Variable<String>(fromWarehouseId.value);
+    }
+    if (toWarehouseId.present) {
+      map['to_warehouse_id'] = Variable<String>(toWarehouseId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (quantityValue.present) {
+      map['quantity_value'] = Variable<BigInt>(quantityValue.value);
+    }
+    if (quantityScale.present) {
+      map['quantity_scale'] = Variable<int>(quantityScale.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (createdByUserId.present) {
+      map['created_by_user_id'] = Variable<String>(createdByUserId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WarehouseTransfersCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('transferNumber: $transferNumber, ')
+          ..write('fromWarehouseId: $fromWarehouseId, ')
+          ..write('toWarehouseId: $toWarehouseId, ')
+          ..write('productId: $productId, ')
+          ..write('quantityValue: $quantityValue, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('notes: $notes, ')
+          ..write('createdByUserId: $createdByUserId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BillOfMaterialsTable extends BillOfMaterials
+    with TableInfo<$BillOfMaterialsTable, BomEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BillOfMaterialsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _outputProductIdMeta = const VerificationMeta(
+    'outputProductId',
+  );
+  @override
+  late final GeneratedColumn<String> outputProductId = GeneratedColumn<String>(
+    'output_product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _outputUnitIdMeta = const VerificationMeta(
+    'outputUnitId',
+  );
+  @override
+  late final GeneratedColumn<String> outputUnitId = GeneratedColumn<String>(
+    'output_unit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES units (id)',
+    ),
+  );
+  static const VerificationMeta _outputQuantityValueMeta =
+      const VerificationMeta('outputQuantityValue');
+  @override
+  late final GeneratedColumn<BigInt> outputQuantityValue =
+      GeneratedColumn<BigInt>(
+        'output_quantity_value',
+        aliasedName,
+        false,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _outputQuantityScaleMeta =
+      const VerificationMeta('outputQuantityScale');
+  @override
+  late final GeneratedColumn<int> outputQuantityScale = GeneratedColumn<int>(
+    'output_quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<int> version = GeneratedColumn<int>(
+    'version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expectedWasteBpsMeta = const VerificationMeta(
+    'expectedWasteBps',
+  );
+  @override
+  late final GeneratedColumn<int> expectedWasteBps = GeneratedColumn<int>(
+    'expected_waste_bps',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _standardOverheadMinorMeta =
+      const VerificationMeta('standardOverheadMinor');
+  @override
+  late final GeneratedColumn<int> standardOverheadMinor = GeneratedColumn<int>(
+    'standard_overhead_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _isActiveMeta = const VerificationMeta(
+    'isActive',
+  );
+  @override
+  late final GeneratedColumn<bool> isActive = GeneratedColumn<bool>(
+    'is_active',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_active" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    outputProductId,
+    outputUnitId,
+    outputQuantityValue,
+    outputQuantityScale,
+    version,
+    name,
+    expectedWasteBps,
+    standardOverheadMinor,
+    isActive,
+    notes,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bill_of_materials';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BomEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('output_product_id')) {
+      context.handle(
+        _outputProductIdMeta,
+        outputProductId.isAcceptableOrUnknown(
+          data['output_product_id']!,
+          _outputProductIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_outputProductIdMeta);
+    }
+    if (data.containsKey('output_unit_id')) {
+      context.handle(
+        _outputUnitIdMeta,
+        outputUnitId.isAcceptableOrUnknown(
+          data['output_unit_id']!,
+          _outputUnitIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_outputUnitIdMeta);
+    }
+    if (data.containsKey('output_quantity_value')) {
+      context.handle(
+        _outputQuantityValueMeta,
+        outputQuantityValue.isAcceptableOrUnknown(
+          data['output_quantity_value']!,
+          _outputQuantityValueMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_outputQuantityValueMeta);
+    }
+    if (data.containsKey('output_quantity_scale')) {
+      context.handle(
+        _outputQuantityScaleMeta,
+        outputQuantityScale.isAcceptableOrUnknown(
+          data['output_quantity_scale']!,
+          _outputQuantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('expected_waste_bps')) {
+      context.handle(
+        _expectedWasteBpsMeta,
+        expectedWasteBps.isAcceptableOrUnknown(
+          data['expected_waste_bps']!,
+          _expectedWasteBpsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('standard_overhead_minor')) {
+      context.handle(
+        _standardOverheadMinorMeta,
+        standardOverheadMinor.isAcceptableOrUnknown(
+          data['standard_overhead_minor']!,
+          _standardOverheadMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_active')) {
+      context.handle(
+        _isActiveMeta,
+        isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BomEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BomEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      outputProductId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}output_product_id'],
+      )!,
+      outputUnitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}output_unit_id'],
+      )!,
+      outputQuantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}output_quantity_value'],
+      )!,
+      outputQuantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}output_quantity_scale'],
+      )!,
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}version'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      expectedWasteBps: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expected_waste_bps'],
+      )!,
+      standardOverheadMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}standard_overhead_minor'],
+      )!,
+      isActive: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_active'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $BillOfMaterialsTable createAlias(String alias) {
+    return $BillOfMaterialsTable(attachedDatabase, alias);
+  }
+}
+
+class BomEntry extends DataClass implements Insertable<BomEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String outputProductId;
+  final String outputUnitId;
+  final BigInt outputQuantityValue;
+  final int outputQuantityScale;
+  final int version;
+  final String name;
+  final int expectedWasteBps;
+  final int standardOverheadMinor;
+  final bool isActive;
+  final String? notes;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const BomEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.outputProductId,
+    required this.outputUnitId,
+    required this.outputQuantityValue,
+    required this.outputQuantityScale,
+    required this.version,
+    required this.name,
+    required this.expectedWasteBps,
+    required this.standardOverheadMinor,
+    required this.isActive,
+    this.notes,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['output_product_id'] = Variable<String>(outputProductId);
+    map['output_unit_id'] = Variable<String>(outputUnitId);
+    map['output_quantity_value'] = Variable<BigInt>(outputQuantityValue);
+    map['output_quantity_scale'] = Variable<int>(outputQuantityScale);
+    map['version'] = Variable<int>(version);
+    map['name'] = Variable<String>(name);
+    map['expected_waste_bps'] = Variable<int>(expectedWasteBps);
+    map['standard_overhead_minor'] = Variable<int>(standardOverheadMinor);
+    map['is_active'] = Variable<bool>(isActive);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  BillOfMaterialsCompanion toCompanion(bool nullToAbsent) {
+    return BillOfMaterialsCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      outputProductId: Value(outputProductId),
+      outputUnitId: Value(outputUnitId),
+      outputQuantityValue: Value(outputQuantityValue),
+      outputQuantityScale: Value(outputQuantityScale),
+      version: Value(version),
+      name: Value(name),
+      expectedWasteBps: Value(expectedWasteBps),
+      standardOverheadMinor: Value(standardOverheadMinor),
+      isActive: Value(isActive),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory BomEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BomEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      outputProductId: serializer.fromJson<String>(json['outputProductId']),
+      outputUnitId: serializer.fromJson<String>(json['outputUnitId']),
+      outputQuantityValue: serializer.fromJson<BigInt>(
+        json['outputQuantityValue'],
+      ),
+      outputQuantityScale: serializer.fromJson<int>(
+        json['outputQuantityScale'],
+      ),
+      version: serializer.fromJson<int>(json['version']),
+      name: serializer.fromJson<String>(json['name']),
+      expectedWasteBps: serializer.fromJson<int>(json['expectedWasteBps']),
+      standardOverheadMinor: serializer.fromJson<int>(
+        json['standardOverheadMinor'],
+      ),
+      isActive: serializer.fromJson<bool>(json['isActive']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'outputProductId': serializer.toJson<String>(outputProductId),
+      'outputUnitId': serializer.toJson<String>(outputUnitId),
+      'outputQuantityValue': serializer.toJson<BigInt>(outputQuantityValue),
+      'outputQuantityScale': serializer.toJson<int>(outputQuantityScale),
+      'version': serializer.toJson<int>(version),
+      'name': serializer.toJson<String>(name),
+      'expectedWasteBps': serializer.toJson<int>(expectedWasteBps),
+      'standardOverheadMinor': serializer.toJson<int>(standardOverheadMinor),
+      'isActive': serializer.toJson<bool>(isActive),
+      'notes': serializer.toJson<String?>(notes),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  BomEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? outputProductId,
+    String? outputUnitId,
+    BigInt? outputQuantityValue,
+    int? outputQuantityScale,
+    int? version,
+    String? name,
+    int? expectedWasteBps,
+    int? standardOverheadMinor,
+    bool? isActive,
+    Value<String?> notes = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => BomEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    outputProductId: outputProductId ?? this.outputProductId,
+    outputUnitId: outputUnitId ?? this.outputUnitId,
+    outputQuantityValue: outputQuantityValue ?? this.outputQuantityValue,
+    outputQuantityScale: outputQuantityScale ?? this.outputQuantityScale,
+    version: version ?? this.version,
+    name: name ?? this.name,
+    expectedWasteBps: expectedWasteBps ?? this.expectedWasteBps,
+    standardOverheadMinor: standardOverheadMinor ?? this.standardOverheadMinor,
+    isActive: isActive ?? this.isActive,
+    notes: notes.present ? notes.value : this.notes,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  BomEntry copyWithCompanion(BillOfMaterialsCompanion data) {
+    return BomEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      outputProductId: data.outputProductId.present
+          ? data.outputProductId.value
+          : this.outputProductId,
+      outputUnitId: data.outputUnitId.present
+          ? data.outputUnitId.value
+          : this.outputUnitId,
+      outputQuantityValue: data.outputQuantityValue.present
+          ? data.outputQuantityValue.value
+          : this.outputQuantityValue,
+      outputQuantityScale: data.outputQuantityScale.present
+          ? data.outputQuantityScale.value
+          : this.outputQuantityScale,
+      version: data.version.present ? data.version.value : this.version,
+      name: data.name.present ? data.name.value : this.name,
+      expectedWasteBps: data.expectedWasteBps.present
+          ? data.expectedWasteBps.value
+          : this.expectedWasteBps,
+      standardOverheadMinor: data.standardOverheadMinor.present
+          ? data.standardOverheadMinor.value
+          : this.standardOverheadMinor,
+      isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BomEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('outputProductId: $outputProductId, ')
+          ..write('outputUnitId: $outputUnitId, ')
+          ..write('outputQuantityValue: $outputQuantityValue, ')
+          ..write('outputQuantityScale: $outputQuantityScale, ')
+          ..write('version: $version, ')
+          ..write('name: $name, ')
+          ..write('expectedWasteBps: $expectedWasteBps, ')
+          ..write('standardOverheadMinor: $standardOverheadMinor, ')
+          ..write('isActive: $isActive, ')
+          ..write('notes: $notes, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    merchantId,
+    branchId,
+    outputProductId,
+    outputUnitId,
+    outputQuantityValue,
+    outputQuantityScale,
+    version,
+    name,
+    expectedWasteBps,
+    standardOverheadMinor,
+    isActive,
+    notes,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BomEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.outputProductId == this.outputProductId &&
+          other.outputUnitId == this.outputUnitId &&
+          other.outputQuantityValue == this.outputQuantityValue &&
+          other.outputQuantityScale == this.outputQuantityScale &&
+          other.version == this.version &&
+          other.name == this.name &&
+          other.expectedWasteBps == this.expectedWasteBps &&
+          other.standardOverheadMinor == this.standardOverheadMinor &&
+          other.isActive == this.isActive &&
+          other.notes == this.notes &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class BillOfMaterialsCompanion extends UpdateCompanion<BomEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> outputProductId;
+  final Value<String> outputUnitId;
+  final Value<BigInt> outputQuantityValue;
+  final Value<int> outputQuantityScale;
+  final Value<int> version;
+  final Value<String> name;
+  final Value<int> expectedWasteBps;
+  final Value<int> standardOverheadMinor;
+  final Value<bool> isActive;
+  final Value<String?> notes;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const BillOfMaterialsCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.outputProductId = const Value.absent(),
+    this.outputUnitId = const Value.absent(),
+    this.outputQuantityValue = const Value.absent(),
+    this.outputQuantityScale = const Value.absent(),
+    this.version = const Value.absent(),
+    this.name = const Value.absent(),
+    this.expectedWasteBps = const Value.absent(),
+    this.standardOverheadMinor = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BillOfMaterialsCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String outputProductId,
+    required String outputUnitId,
+    required BigInt outputQuantityValue,
+    this.outputQuantityScale = const Value.absent(),
+    this.version = const Value.absent(),
+    required String name,
+    this.expectedWasteBps = const Value.absent(),
+    this.standardOverheadMinor = const Value.absent(),
+    this.isActive = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       outputProductId = Value(outputProductId),
+       outputUnitId = Value(outputUnitId),
+       outputQuantityValue = Value(outputQuantityValue),
+       name = Value(name);
+  static Insertable<BomEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? outputProductId,
+    Expression<String>? outputUnitId,
+    Expression<BigInt>? outputQuantityValue,
+    Expression<int>? outputQuantityScale,
+    Expression<int>? version,
+    Expression<String>? name,
+    Expression<int>? expectedWasteBps,
+    Expression<int>? standardOverheadMinor,
+    Expression<bool>? isActive,
+    Expression<String>? notes,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (outputProductId != null) 'output_product_id': outputProductId,
+      if (outputUnitId != null) 'output_unit_id': outputUnitId,
+      if (outputQuantityValue != null)
+        'output_quantity_value': outputQuantityValue,
+      if (outputQuantityScale != null)
+        'output_quantity_scale': outputQuantityScale,
+      if (version != null) 'version': version,
+      if (name != null) 'name': name,
+      if (expectedWasteBps != null) 'expected_waste_bps': expectedWasteBps,
+      if (standardOverheadMinor != null)
+        'standard_overhead_minor': standardOverheadMinor,
+      if (isActive != null) 'is_active': isActive,
+      if (notes != null) 'notes': notes,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BillOfMaterialsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? outputProductId,
+    Value<String>? outputUnitId,
+    Value<BigInt>? outputQuantityValue,
+    Value<int>? outputQuantityScale,
+    Value<int>? version,
+    Value<String>? name,
+    Value<int>? expectedWasteBps,
+    Value<int>? standardOverheadMinor,
+    Value<bool>? isActive,
+    Value<String?>? notes,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return BillOfMaterialsCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      outputProductId: outputProductId ?? this.outputProductId,
+      outputUnitId: outputUnitId ?? this.outputUnitId,
+      outputQuantityValue: outputQuantityValue ?? this.outputQuantityValue,
+      outputQuantityScale: outputQuantityScale ?? this.outputQuantityScale,
+      version: version ?? this.version,
+      name: name ?? this.name,
+      expectedWasteBps: expectedWasteBps ?? this.expectedWasteBps,
+      standardOverheadMinor:
+          standardOverheadMinor ?? this.standardOverheadMinor,
+      isActive: isActive ?? this.isActive,
+      notes: notes ?? this.notes,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (outputProductId.present) {
+      map['output_product_id'] = Variable<String>(outputProductId.value);
+    }
+    if (outputUnitId.present) {
+      map['output_unit_id'] = Variable<String>(outputUnitId.value);
+    }
+    if (outputQuantityValue.present) {
+      map['output_quantity_value'] = Variable<BigInt>(
+        outputQuantityValue.value,
+      );
+    }
+    if (outputQuantityScale.present) {
+      map['output_quantity_scale'] = Variable<int>(outputQuantityScale.value);
+    }
+    if (version.present) {
+      map['version'] = Variable<int>(version.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (expectedWasteBps.present) {
+      map['expected_waste_bps'] = Variable<int>(expectedWasteBps.value);
+    }
+    if (standardOverheadMinor.present) {
+      map['standard_overhead_minor'] = Variable<int>(
+        standardOverheadMinor.value,
+      );
+    }
+    if (isActive.present) {
+      map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BillOfMaterialsCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('outputProductId: $outputProductId, ')
+          ..write('outputUnitId: $outputUnitId, ')
+          ..write('outputQuantityValue: $outputQuantityValue, ')
+          ..write('outputQuantityScale: $outputQuantityScale, ')
+          ..write('version: $version, ')
+          ..write('name: $name, ')
+          ..write('expectedWasteBps: $expectedWasteBps, ')
+          ..write('standardOverheadMinor: $standardOverheadMinor, ')
+          ..write('isActive: $isActive, ')
+          ..write('notes: $notes, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BomItemsTable extends BomItems
+    with TableInfo<$BomItemsTable, BomItemEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BomItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bomIdMeta = const VerificationMeta('bomId');
+  @override
+  late final GeneratedColumn<String> bomId = GeneratedColumn<String>(
+    'bom_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES bill_of_materials (id)',
+    ),
+  );
+  static const VerificationMeta _materialProductIdMeta = const VerificationMeta(
+    'materialProductId',
+  );
+  @override
+  late final GeneratedColumn<String> materialProductId =
+      GeneratedColumn<String>(
+        'material_product_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES products (id)',
+        ),
+      );
+  static const VerificationMeta _unitIdMeta = const VerificationMeta('unitId');
+  @override
+  late final GeneratedColumn<String> unitId = GeneratedColumn<String>(
+    'unit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES units (id)',
+    ),
+  );
+  static const VerificationMeta _quantityValueMeta = const VerificationMeta(
+    'quantityValue',
+  );
+  @override
+  late final GeneratedColumn<BigInt> quantityValue = GeneratedColumn<BigInt>(
+    'quantity_value',
+    aliasedName,
+    false,
+    type: DriftSqlType.bigInt,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _quantityScaleMeta = const VerificationMeta(
+    'quantityScale',
+  );
+  @override
+  late final GeneratedColumn<int> quantityScale = GeneratedColumn<int>(
+    'quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _wasteAllowanceBpsMeta = const VerificationMeta(
+    'wasteAllowanceBps',
+  );
+  @override
+  late final GeneratedColumn<int> wasteAllowanceBps = GeneratedColumn<int>(
+    'waste_allowance_bps',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    bomId,
+    materialProductId,
+    unitId,
+    quantityValue,
+    quantityScale,
+    wasteAllowanceBps,
+    notes,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bom_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BomItemEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('bom_id')) {
+      context.handle(
+        _bomIdMeta,
+        bomId.isAcceptableOrUnknown(data['bom_id']!, _bomIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bomIdMeta);
+    }
+    if (data.containsKey('material_product_id')) {
+      context.handle(
+        _materialProductIdMeta,
+        materialProductId.isAcceptableOrUnknown(
+          data['material_product_id']!,
+          _materialProductIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_materialProductIdMeta);
+    }
+    if (data.containsKey('unit_id')) {
+      context.handle(
+        _unitIdMeta,
+        unitId.isAcceptableOrUnknown(data['unit_id']!, _unitIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_unitIdMeta);
+    }
+    if (data.containsKey('quantity_value')) {
+      context.handle(
+        _quantityValueMeta,
+        quantityValue.isAcceptableOrUnknown(
+          data['quantity_value']!,
+          _quantityValueMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_quantityValueMeta);
+    }
+    if (data.containsKey('quantity_scale')) {
+      context.handle(
+        _quantityScaleMeta,
+        quantityScale.isAcceptableOrUnknown(
+          data['quantity_scale']!,
+          _quantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('waste_allowance_bps')) {
+      context.handle(
+        _wasteAllowanceBpsMeta,
+        wasteAllowanceBps.isAcceptableOrUnknown(
+          data['waste_allowance_bps']!,
+          _wasteAllowanceBpsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BomItemEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BomItemEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      bomId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bom_id'],
+      )!,
+      materialProductId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}material_product_id'],
+      )!,
+      unitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unit_id'],
+      )!,
+      quantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}quantity_value'],
+      )!,
+      quantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity_scale'],
+      )!,
+      wasteAllowanceBps: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}waste_allowance_bps'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+    );
+  }
+
+  @override
+  $BomItemsTable createAlias(String alias) {
+    return $BomItemsTable(attachedDatabase, alias);
+  }
+}
+
+class BomItemEntry extends DataClass implements Insertable<BomItemEntry> {
+  final String id;
+  final String bomId;
+  final String materialProductId;
+  final String unitId;
+  final BigInt quantityValue;
+  final int quantityScale;
+  final int wasteAllowanceBps;
+  final String? notes;
+  const BomItemEntry({
+    required this.id,
+    required this.bomId,
+    required this.materialProductId,
+    required this.unitId,
+    required this.quantityValue,
+    required this.quantityScale,
+    required this.wasteAllowanceBps,
+    this.notes,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['bom_id'] = Variable<String>(bomId);
+    map['material_product_id'] = Variable<String>(materialProductId);
+    map['unit_id'] = Variable<String>(unitId);
+    map['quantity_value'] = Variable<BigInt>(quantityValue);
+    map['quantity_scale'] = Variable<int>(quantityScale);
+    map['waste_allowance_bps'] = Variable<int>(wasteAllowanceBps);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    return map;
+  }
+
+  BomItemsCompanion toCompanion(bool nullToAbsent) {
+    return BomItemsCompanion(
+      id: Value(id),
+      bomId: Value(bomId),
+      materialProductId: Value(materialProductId),
+      unitId: Value(unitId),
+      quantityValue: Value(quantityValue),
+      quantityScale: Value(quantityScale),
+      wasteAllowanceBps: Value(wasteAllowanceBps),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+    );
+  }
+
+  factory BomItemEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BomItemEntry(
+      id: serializer.fromJson<String>(json['id']),
+      bomId: serializer.fromJson<String>(json['bomId']),
+      materialProductId: serializer.fromJson<String>(json['materialProductId']),
+      unitId: serializer.fromJson<String>(json['unitId']),
+      quantityValue: serializer.fromJson<BigInt>(json['quantityValue']),
+      quantityScale: serializer.fromJson<int>(json['quantityScale']),
+      wasteAllowanceBps: serializer.fromJson<int>(json['wasteAllowanceBps']),
+      notes: serializer.fromJson<String?>(json['notes']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'bomId': serializer.toJson<String>(bomId),
+      'materialProductId': serializer.toJson<String>(materialProductId),
+      'unitId': serializer.toJson<String>(unitId),
+      'quantityValue': serializer.toJson<BigInt>(quantityValue),
+      'quantityScale': serializer.toJson<int>(quantityScale),
+      'wasteAllowanceBps': serializer.toJson<int>(wasteAllowanceBps),
+      'notes': serializer.toJson<String?>(notes),
+    };
+  }
+
+  BomItemEntry copyWith({
+    String? id,
+    String? bomId,
+    String? materialProductId,
+    String? unitId,
+    BigInt? quantityValue,
+    int? quantityScale,
+    int? wasteAllowanceBps,
+    Value<String?> notes = const Value.absent(),
+  }) => BomItemEntry(
+    id: id ?? this.id,
+    bomId: bomId ?? this.bomId,
+    materialProductId: materialProductId ?? this.materialProductId,
+    unitId: unitId ?? this.unitId,
+    quantityValue: quantityValue ?? this.quantityValue,
+    quantityScale: quantityScale ?? this.quantityScale,
+    wasteAllowanceBps: wasteAllowanceBps ?? this.wasteAllowanceBps,
+    notes: notes.present ? notes.value : this.notes,
+  );
+  BomItemEntry copyWithCompanion(BomItemsCompanion data) {
+    return BomItemEntry(
+      id: data.id.present ? data.id.value : this.id,
+      bomId: data.bomId.present ? data.bomId.value : this.bomId,
+      materialProductId: data.materialProductId.present
+          ? data.materialProductId.value
+          : this.materialProductId,
+      unitId: data.unitId.present ? data.unitId.value : this.unitId,
+      quantityValue: data.quantityValue.present
+          ? data.quantityValue.value
+          : this.quantityValue,
+      quantityScale: data.quantityScale.present
+          ? data.quantityScale.value
+          : this.quantityScale,
+      wasteAllowanceBps: data.wasteAllowanceBps.present
+          ? data.wasteAllowanceBps.value
+          : this.wasteAllowanceBps,
+      notes: data.notes.present ? data.notes.value : this.notes,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BomItemEntry(')
+          ..write('id: $id, ')
+          ..write('bomId: $bomId, ')
+          ..write('materialProductId: $materialProductId, ')
+          ..write('unitId: $unitId, ')
+          ..write('quantityValue: $quantityValue, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('wasteAllowanceBps: $wasteAllowanceBps, ')
+          ..write('notes: $notes')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    bomId,
+    materialProductId,
+    unitId,
+    quantityValue,
+    quantityScale,
+    wasteAllowanceBps,
+    notes,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BomItemEntry &&
+          other.id == this.id &&
+          other.bomId == this.bomId &&
+          other.materialProductId == this.materialProductId &&
+          other.unitId == this.unitId &&
+          other.quantityValue == this.quantityValue &&
+          other.quantityScale == this.quantityScale &&
+          other.wasteAllowanceBps == this.wasteAllowanceBps &&
+          other.notes == this.notes);
+}
+
+class BomItemsCompanion extends UpdateCompanion<BomItemEntry> {
+  final Value<String> id;
+  final Value<String> bomId;
+  final Value<String> materialProductId;
+  final Value<String> unitId;
+  final Value<BigInt> quantityValue;
+  final Value<int> quantityScale;
+  final Value<int> wasteAllowanceBps;
+  final Value<String?> notes;
+  final Value<int> rowid;
+  const BomItemsCompanion({
+    this.id = const Value.absent(),
+    this.bomId = const Value.absent(),
+    this.materialProductId = const Value.absent(),
+    this.unitId = const Value.absent(),
+    this.quantityValue = const Value.absent(),
+    this.quantityScale = const Value.absent(),
+    this.wasteAllowanceBps = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BomItemsCompanion.insert({
+    required String id,
+    required String bomId,
+    required String materialProductId,
+    required String unitId,
+    required BigInt quantityValue,
+    this.quantityScale = const Value.absent(),
+    this.wasteAllowanceBps = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       bomId = Value(bomId),
+       materialProductId = Value(materialProductId),
+       unitId = Value(unitId),
+       quantityValue = Value(quantityValue);
+  static Insertable<BomItemEntry> custom({
+    Expression<String>? id,
+    Expression<String>? bomId,
+    Expression<String>? materialProductId,
+    Expression<String>? unitId,
+    Expression<BigInt>? quantityValue,
+    Expression<int>? quantityScale,
+    Expression<int>? wasteAllowanceBps,
+    Expression<String>? notes,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (bomId != null) 'bom_id': bomId,
+      if (materialProductId != null) 'material_product_id': materialProductId,
+      if (unitId != null) 'unit_id': unitId,
+      if (quantityValue != null) 'quantity_value': quantityValue,
+      if (quantityScale != null) 'quantity_scale': quantityScale,
+      if (wasteAllowanceBps != null) 'waste_allowance_bps': wasteAllowanceBps,
+      if (notes != null) 'notes': notes,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BomItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? bomId,
+    Value<String>? materialProductId,
+    Value<String>? unitId,
+    Value<BigInt>? quantityValue,
+    Value<int>? quantityScale,
+    Value<int>? wasteAllowanceBps,
+    Value<String?>? notes,
+    Value<int>? rowid,
+  }) {
+    return BomItemsCompanion(
+      id: id ?? this.id,
+      bomId: bomId ?? this.bomId,
+      materialProductId: materialProductId ?? this.materialProductId,
+      unitId: unitId ?? this.unitId,
+      quantityValue: quantityValue ?? this.quantityValue,
+      quantityScale: quantityScale ?? this.quantityScale,
+      wasteAllowanceBps: wasteAllowanceBps ?? this.wasteAllowanceBps,
+      notes: notes ?? this.notes,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (bomId.present) {
+      map['bom_id'] = Variable<String>(bomId.value);
+    }
+    if (materialProductId.present) {
+      map['material_product_id'] = Variable<String>(materialProductId.value);
+    }
+    if (unitId.present) {
+      map['unit_id'] = Variable<String>(unitId.value);
+    }
+    if (quantityValue.present) {
+      map['quantity_value'] = Variable<BigInt>(quantityValue.value);
+    }
+    if (quantityScale.present) {
+      map['quantity_scale'] = Variable<int>(quantityScale.value);
+    }
+    if (wasteAllowanceBps.present) {
+      map['waste_allowance_bps'] = Variable<int>(wasteAllowanceBps.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BomItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('bomId: $bomId, ')
+          ..write('materialProductId: $materialProductId, ')
+          ..write('unitId: $unitId, ')
+          ..write('quantityValue: $quantityValue, ')
+          ..write('quantityScale: $quantityScale, ')
+          ..write('wasteAllowanceBps: $wasteAllowanceBps, ')
+          ..write('notes: $notes, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ProductionOrdersTable extends ProductionOrders
+    with TableInfo<$ProductionOrdersTable, ProductionOrderEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProductionOrdersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantIdMeta = const VerificationMeta(
+    'merchantId',
+  );
+  @override
+  late final GeneratedColumn<String> merchantId = GeneratedColumn<String>(
+    'merchant_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _branchIdMeta = const VerificationMeta(
+    'branchId',
+  );
+  @override
+  late final GeneratedColumn<String> branchId = GeneratedColumn<String>(
+    'branch_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES branches (id)',
+    ),
+  );
+  static const VerificationMeta _orderNumberMeta = const VerificationMeta(
+    'orderNumber',
+  );
+  @override
+  late final GeneratedColumn<String> orderNumber = GeneratedColumn<String>(
+    'order_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bomIdMeta = const VerificationMeta('bomId');
+  @override
+  late final GeneratedColumn<String> bomId = GeneratedColumn<String>(
+    'bom_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES bill_of_materials (id)',
+    ),
+  );
+  static const VerificationMeta _outputProductIdMeta = const VerificationMeta(
+    'outputProductId',
+  );
+  @override
+  late final GeneratedColumn<String> outputProductId = GeneratedColumn<String>(
+    'output_product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES products (id)',
+    ),
+  );
+  static const VerificationMeta _outputUnitIdMeta = const VerificationMeta(
+    'outputUnitId',
+  );
+  @override
+  late final GeneratedColumn<String> outputUnitId = GeneratedColumn<String>(
+    'output_unit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES units (id)',
+    ),
+  );
+  static const VerificationMeta _sourceWarehouseIdMeta = const VerificationMeta(
+    'sourceWarehouseId',
+  );
+  @override
+  late final GeneratedColumn<String> sourceWarehouseId =
+      GeneratedColumn<String>(
+        'source_warehouse_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES warehouses (id)',
+        ),
+      );
+  static const VerificationMeta _targetWarehouseIdMeta = const VerificationMeta(
+    'targetWarehouseId',
+  );
+  @override
+  late final GeneratedColumn<String> targetWarehouseId =
+      GeneratedColumn<String>(
+        'target_warehouse_id',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES warehouses (id)',
+        ),
+      );
+  static const VerificationMeta _plannedQuantityValueMeta =
+      const VerificationMeta('plannedQuantityValue');
+  @override
+  late final GeneratedColumn<BigInt> plannedQuantityValue =
+      GeneratedColumn<BigInt>(
+        'planned_quantity_value',
+        aliasedName,
+        false,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _plannedQuantityScaleMeta =
+      const VerificationMeta('plannedQuantityScale');
+  @override
+  late final GeneratedColumn<int> plannedQuantityScale = GeneratedColumn<int>(
+    'planned_quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _producedQuantityValueMeta =
+      const VerificationMeta('producedQuantityValue');
+  @override
+  late final GeneratedColumn<BigInt> producedQuantityValue =
+      GeneratedColumn<BigInt>(
+        'produced_quantity_value',
+        aliasedName,
+        false,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+        defaultValue: Constant(BigInt.zero),
+      );
+  static const VerificationMeta _producedQuantityScaleMeta =
+      const VerificationMeta('producedQuantityScale');
+  @override
+  late final GeneratedColumn<int> producedQuantityScale = GeneratedColumn<int>(
+    'produced_quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _scrapQuantityValueMeta =
+      const VerificationMeta('scrapQuantityValue');
+  @override
+  late final GeneratedColumn<BigInt> scrapQuantityValue =
+      GeneratedColumn<BigInt>(
+        'scrap_quantity_value',
+        aliasedName,
+        false,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+        defaultValue: Constant(BigInt.zero),
+      );
+  static const VerificationMeta _scrapQuantityScaleMeta =
+      const VerificationMeta('scrapQuantityScale');
+  @override
+  late final GeneratedColumn<int> scrapQuantityScale = GeneratedColumn<int>(
+    'scrap_quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('draft'),
+  );
+  static const VerificationMeta _materialCostMinorMeta = const VerificationMeta(
+    'materialCostMinor',
+  );
+  @override
+  late final GeneratedColumn<int> materialCostMinor = GeneratedColumn<int>(
+    'material_cost_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _overheadCostMinorMeta = const VerificationMeta(
+    'overheadCostMinor',
+  );
+  @override
+  late final GeneratedColumn<int> overheadCostMinor = GeneratedColumn<int>(
+    'overhead_cost_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalCostMinorMeta = const VerificationMeta(
+    'totalCostMinor',
+  );
+  @override
+  late final GeneratedColumn<int> totalCostMinor = GeneratedColumn<int>(
+    'total_cost_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _unitCostMinorMeta = const VerificationMeta(
+    'unitCostMinor',
+  );
+  @override
+  late final GeneratedColumn<int> unitCostMinor = GeneratedColumn<int>(
+    'unit_cost_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _batchCodeMeta = const VerificationMeta(
+    'batchCode',
+  );
+  @override
+  late final GeneratedColumn<String> batchCode = GeneratedColumn<String>(
+    'batch_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _expiryDateMeta = const VerificationMeta(
+    'expiryDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiryDate = GeneratedColumn<DateTime>(
+    'expiry_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _completedAtMeta = const VerificationMeta(
+    'completedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> completedAt = GeneratedColumn<DateTime>(
+    'completed_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdByUserIdMeta = const VerificationMeta(
+    'createdByUserId',
+  );
+  @override
+  late final GeneratedColumn<String> createdByUserId = GeneratedColumn<String>(
+    'created_by_user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    merchantId,
+    branchId,
+    orderNumber,
+    bomId,
+    outputProductId,
+    outputUnitId,
+    sourceWarehouseId,
+    targetWarehouseId,
+    plannedQuantityValue,
+    plannedQuantityScale,
+    producedQuantityValue,
+    producedQuantityScale,
+    scrapQuantityValue,
+    scrapQuantityScale,
+    status,
+    materialCostMinor,
+    overheadCostMinor,
+    totalCostMinor,
+    unitCostMinor,
+    batchCode,
+    expiryDate,
+    startedAt,
+    completedAt,
+    notes,
+    createdByUserId,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'production_orders';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ProductionOrderEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('merchant_id')) {
+      context.handle(
+        _merchantIdMeta,
+        merchantId.isAcceptableOrUnknown(data['merchant_id']!, _merchantIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantIdMeta);
+    }
+    if (data.containsKey('branch_id')) {
+      context.handle(
+        _branchIdMeta,
+        branchId.isAcceptableOrUnknown(data['branch_id']!, _branchIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_branchIdMeta);
+    }
+    if (data.containsKey('order_number')) {
+      context.handle(
+        _orderNumberMeta,
+        orderNumber.isAcceptableOrUnknown(
+          data['order_number']!,
+          _orderNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_orderNumberMeta);
+    }
+    if (data.containsKey('bom_id')) {
+      context.handle(
+        _bomIdMeta,
+        bomId.isAcceptableOrUnknown(data['bom_id']!, _bomIdMeta),
+      );
+    }
+    if (data.containsKey('output_product_id')) {
+      context.handle(
+        _outputProductIdMeta,
+        outputProductId.isAcceptableOrUnknown(
+          data['output_product_id']!,
+          _outputProductIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_outputProductIdMeta);
+    }
+    if (data.containsKey('output_unit_id')) {
+      context.handle(
+        _outputUnitIdMeta,
+        outputUnitId.isAcceptableOrUnknown(
+          data['output_unit_id']!,
+          _outputUnitIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_outputUnitIdMeta);
+    }
+    if (data.containsKey('source_warehouse_id')) {
+      context.handle(
+        _sourceWarehouseIdMeta,
+        sourceWarehouseId.isAcceptableOrUnknown(
+          data['source_warehouse_id']!,
+          _sourceWarehouseIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_warehouse_id')) {
+      context.handle(
+        _targetWarehouseIdMeta,
+        targetWarehouseId.isAcceptableOrUnknown(
+          data['target_warehouse_id']!,
+          _targetWarehouseIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('planned_quantity_value')) {
+      context.handle(
+        _plannedQuantityValueMeta,
+        plannedQuantityValue.isAcceptableOrUnknown(
+          data['planned_quantity_value']!,
+          _plannedQuantityValueMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_plannedQuantityValueMeta);
+    }
+    if (data.containsKey('planned_quantity_scale')) {
+      context.handle(
+        _plannedQuantityScaleMeta,
+        plannedQuantityScale.isAcceptableOrUnknown(
+          data['planned_quantity_scale']!,
+          _plannedQuantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('produced_quantity_value')) {
+      context.handle(
+        _producedQuantityValueMeta,
+        producedQuantityValue.isAcceptableOrUnknown(
+          data['produced_quantity_value']!,
+          _producedQuantityValueMeta,
+        ),
+      );
+    }
+    if (data.containsKey('produced_quantity_scale')) {
+      context.handle(
+        _producedQuantityScaleMeta,
+        producedQuantityScale.isAcceptableOrUnknown(
+          data['produced_quantity_scale']!,
+          _producedQuantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('scrap_quantity_value')) {
+      context.handle(
+        _scrapQuantityValueMeta,
+        scrapQuantityValue.isAcceptableOrUnknown(
+          data['scrap_quantity_value']!,
+          _scrapQuantityValueMeta,
+        ),
+      );
+    }
+    if (data.containsKey('scrap_quantity_scale')) {
+      context.handle(
+        _scrapQuantityScaleMeta,
+        scrapQuantityScale.isAcceptableOrUnknown(
+          data['scrap_quantity_scale']!,
+          _scrapQuantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('material_cost_minor')) {
+      context.handle(
+        _materialCostMinorMeta,
+        materialCostMinor.isAcceptableOrUnknown(
+          data['material_cost_minor']!,
+          _materialCostMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('overhead_cost_minor')) {
+      context.handle(
+        _overheadCostMinorMeta,
+        overheadCostMinor.isAcceptableOrUnknown(
+          data['overhead_cost_minor']!,
+          _overheadCostMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_cost_minor')) {
+      context.handle(
+        _totalCostMinorMeta,
+        totalCostMinor.isAcceptableOrUnknown(
+          data['total_cost_minor']!,
+          _totalCostMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('unit_cost_minor')) {
+      context.handle(
+        _unitCostMinorMeta,
+        unitCostMinor.isAcceptableOrUnknown(
+          data['unit_cost_minor']!,
+          _unitCostMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('batch_code')) {
+      context.handle(
+        _batchCodeMeta,
+        batchCode.isAcceptableOrUnknown(data['batch_code']!, _batchCodeMeta),
+      );
+    }
+    if (data.containsKey('expiry_date')) {
+      context.handle(
+        _expiryDateMeta,
+        expiryDate.isAcceptableOrUnknown(data['expiry_date']!, _expiryDateMeta),
+      );
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
+    }
+    if (data.containsKey('completed_at')) {
+      context.handle(
+        _completedAtMeta,
+        completedAt.isAcceptableOrUnknown(
+          data['completed_at']!,
+          _completedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('created_by_user_id')) {
+      context.handle(
+        _createdByUserIdMeta,
+        createdByUserId.isAcceptableOrUnknown(
+          data['created_by_user_id']!,
+          _createdByUserIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ProductionOrderEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ProductionOrderEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      merchantId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant_id'],
+      )!,
+      branchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}branch_id'],
+      )!,
+      orderNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_number'],
+      )!,
+      bomId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bom_id'],
+      ),
+      outputProductId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}output_product_id'],
+      )!,
+      outputUnitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}output_unit_id'],
+      )!,
+      sourceWarehouseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_warehouse_id'],
+      ),
+      targetWarehouseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_warehouse_id'],
+      ),
+      plannedQuantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}planned_quantity_value'],
+      )!,
+      plannedQuantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}planned_quantity_scale'],
+      )!,
+      producedQuantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}produced_quantity_value'],
+      )!,
+      producedQuantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}produced_quantity_scale'],
+      )!,
+      scrapQuantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}scrap_quantity_value'],
+      )!,
+      scrapQuantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}scrap_quantity_scale'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      materialCostMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}material_cost_minor'],
+      )!,
+      overheadCostMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}overhead_cost_minor'],
+      )!,
+      totalCostMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_cost_minor'],
+      )!,
+      unitCostMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}unit_cost_minor'],
+      )!,
+      batchCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}batch_code'],
+      ),
+      expiryDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expiry_date'],
+      ),
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      ),
+      completedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}completed_at'],
+      ),
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      createdByUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by_user_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ProductionOrdersTable createAlias(String alias) {
+    return $ProductionOrdersTable(attachedDatabase, alias);
+  }
+}
+
+class ProductionOrderEntry extends DataClass
+    implements Insertable<ProductionOrderEntry> {
+  final String id;
+  final String merchantId;
+  final String branchId;
+  final String orderNumber;
+  final String? bomId;
+  final String outputProductId;
+  final String outputUnitId;
+  final String? sourceWarehouseId;
+  final String? targetWarehouseId;
+  final BigInt plannedQuantityValue;
+  final int plannedQuantityScale;
+  final BigInt producedQuantityValue;
+  final int producedQuantityScale;
+  final BigInt scrapQuantityValue;
+  final int scrapQuantityScale;
+  final String status;
+  final int materialCostMinor;
+  final int overheadCostMinor;
+  final int totalCostMinor;
+  final int unitCostMinor;
+  final String? batchCode;
+  final DateTime? expiryDate;
+  final DateTime? startedAt;
+  final DateTime? completedAt;
+  final String? notes;
+  final String? createdByUserId;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const ProductionOrderEntry({
+    required this.id,
+    required this.merchantId,
+    required this.branchId,
+    required this.orderNumber,
+    this.bomId,
+    required this.outputProductId,
+    required this.outputUnitId,
+    this.sourceWarehouseId,
+    this.targetWarehouseId,
+    required this.plannedQuantityValue,
+    required this.plannedQuantityScale,
+    required this.producedQuantityValue,
+    required this.producedQuantityScale,
+    required this.scrapQuantityValue,
+    required this.scrapQuantityScale,
+    required this.status,
+    required this.materialCostMinor,
+    required this.overheadCostMinor,
+    required this.totalCostMinor,
+    required this.unitCostMinor,
+    this.batchCode,
+    this.expiryDate,
+    this.startedAt,
+    this.completedAt,
+    this.notes,
+    this.createdByUserId,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['merchant_id'] = Variable<String>(merchantId);
+    map['branch_id'] = Variable<String>(branchId);
+    map['order_number'] = Variable<String>(orderNumber);
+    if (!nullToAbsent || bomId != null) {
+      map['bom_id'] = Variable<String>(bomId);
+    }
+    map['output_product_id'] = Variable<String>(outputProductId);
+    map['output_unit_id'] = Variable<String>(outputUnitId);
+    if (!nullToAbsent || sourceWarehouseId != null) {
+      map['source_warehouse_id'] = Variable<String>(sourceWarehouseId);
+    }
+    if (!nullToAbsent || targetWarehouseId != null) {
+      map['target_warehouse_id'] = Variable<String>(targetWarehouseId);
+    }
+    map['planned_quantity_value'] = Variable<BigInt>(plannedQuantityValue);
+    map['planned_quantity_scale'] = Variable<int>(plannedQuantityScale);
+    map['produced_quantity_value'] = Variable<BigInt>(producedQuantityValue);
+    map['produced_quantity_scale'] = Variable<int>(producedQuantityScale);
+    map['scrap_quantity_value'] = Variable<BigInt>(scrapQuantityValue);
+    map['scrap_quantity_scale'] = Variable<int>(scrapQuantityScale);
+    map['status'] = Variable<String>(status);
+    map['material_cost_minor'] = Variable<int>(materialCostMinor);
+    map['overhead_cost_minor'] = Variable<int>(overheadCostMinor);
+    map['total_cost_minor'] = Variable<int>(totalCostMinor);
+    map['unit_cost_minor'] = Variable<int>(unitCostMinor);
+    if (!nullToAbsent || batchCode != null) {
+      map['batch_code'] = Variable<String>(batchCode);
+    }
+    if (!nullToAbsent || expiryDate != null) {
+      map['expiry_date'] = Variable<DateTime>(expiryDate);
+    }
+    if (!nullToAbsent || startedAt != null) {
+      map['started_at'] = Variable<DateTime>(startedAt);
+    }
+    if (!nullToAbsent || completedAt != null) {
+      map['completed_at'] = Variable<DateTime>(completedAt);
+    }
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || createdByUserId != null) {
+      map['created_by_user_id'] = Variable<String>(createdByUserId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ProductionOrdersCompanion toCompanion(bool nullToAbsent) {
+    return ProductionOrdersCompanion(
+      id: Value(id),
+      merchantId: Value(merchantId),
+      branchId: Value(branchId),
+      orderNumber: Value(orderNumber),
+      bomId: bomId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bomId),
+      outputProductId: Value(outputProductId),
+      outputUnitId: Value(outputUnitId),
+      sourceWarehouseId: sourceWarehouseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceWarehouseId),
+      targetWarehouseId: targetWarehouseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetWarehouseId),
+      plannedQuantityValue: Value(plannedQuantityValue),
+      plannedQuantityScale: Value(plannedQuantityScale),
+      producedQuantityValue: Value(producedQuantityValue),
+      producedQuantityScale: Value(producedQuantityScale),
+      scrapQuantityValue: Value(scrapQuantityValue),
+      scrapQuantityScale: Value(scrapQuantityScale),
+      status: Value(status),
+      materialCostMinor: Value(materialCostMinor),
+      overheadCostMinor: Value(overheadCostMinor),
+      totalCostMinor: Value(totalCostMinor),
+      unitCostMinor: Value(unitCostMinor),
+      batchCode: batchCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(batchCode),
+      expiryDate: expiryDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expiryDate),
+      startedAt: startedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startedAt),
+      completedAt: completedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(completedAt),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      createdByUserId: createdByUserId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdByUserId),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ProductionOrderEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ProductionOrderEntry(
+      id: serializer.fromJson<String>(json['id']),
+      merchantId: serializer.fromJson<String>(json['merchantId']),
+      branchId: serializer.fromJson<String>(json['branchId']),
+      orderNumber: serializer.fromJson<String>(json['orderNumber']),
+      bomId: serializer.fromJson<String?>(json['bomId']),
+      outputProductId: serializer.fromJson<String>(json['outputProductId']),
+      outputUnitId: serializer.fromJson<String>(json['outputUnitId']),
+      sourceWarehouseId: serializer.fromJson<String?>(
+        json['sourceWarehouseId'],
+      ),
+      targetWarehouseId: serializer.fromJson<String?>(
+        json['targetWarehouseId'],
+      ),
+      plannedQuantityValue: serializer.fromJson<BigInt>(
+        json['plannedQuantityValue'],
+      ),
+      plannedQuantityScale: serializer.fromJson<int>(
+        json['plannedQuantityScale'],
+      ),
+      producedQuantityValue: serializer.fromJson<BigInt>(
+        json['producedQuantityValue'],
+      ),
+      producedQuantityScale: serializer.fromJson<int>(
+        json['producedQuantityScale'],
+      ),
+      scrapQuantityValue: serializer.fromJson<BigInt>(
+        json['scrapQuantityValue'],
+      ),
+      scrapQuantityScale: serializer.fromJson<int>(json['scrapQuantityScale']),
+      status: serializer.fromJson<String>(json['status']),
+      materialCostMinor: serializer.fromJson<int>(json['materialCostMinor']),
+      overheadCostMinor: serializer.fromJson<int>(json['overheadCostMinor']),
+      totalCostMinor: serializer.fromJson<int>(json['totalCostMinor']),
+      unitCostMinor: serializer.fromJson<int>(json['unitCostMinor']),
+      batchCode: serializer.fromJson<String?>(json['batchCode']),
+      expiryDate: serializer.fromJson<DateTime?>(json['expiryDate']),
+      startedAt: serializer.fromJson<DateTime?>(json['startedAt']),
+      completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      createdByUserId: serializer.fromJson<String?>(json['createdByUserId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'merchantId': serializer.toJson<String>(merchantId),
+      'branchId': serializer.toJson<String>(branchId),
+      'orderNumber': serializer.toJson<String>(orderNumber),
+      'bomId': serializer.toJson<String?>(bomId),
+      'outputProductId': serializer.toJson<String>(outputProductId),
+      'outputUnitId': serializer.toJson<String>(outputUnitId),
+      'sourceWarehouseId': serializer.toJson<String?>(sourceWarehouseId),
+      'targetWarehouseId': serializer.toJson<String?>(targetWarehouseId),
+      'plannedQuantityValue': serializer.toJson<BigInt>(plannedQuantityValue),
+      'plannedQuantityScale': serializer.toJson<int>(plannedQuantityScale),
+      'producedQuantityValue': serializer.toJson<BigInt>(producedQuantityValue),
+      'producedQuantityScale': serializer.toJson<int>(producedQuantityScale),
+      'scrapQuantityValue': serializer.toJson<BigInt>(scrapQuantityValue),
+      'scrapQuantityScale': serializer.toJson<int>(scrapQuantityScale),
+      'status': serializer.toJson<String>(status),
+      'materialCostMinor': serializer.toJson<int>(materialCostMinor),
+      'overheadCostMinor': serializer.toJson<int>(overheadCostMinor),
+      'totalCostMinor': serializer.toJson<int>(totalCostMinor),
+      'unitCostMinor': serializer.toJson<int>(unitCostMinor),
+      'batchCode': serializer.toJson<String?>(batchCode),
+      'expiryDate': serializer.toJson<DateTime?>(expiryDate),
+      'startedAt': serializer.toJson<DateTime?>(startedAt),
+      'completedAt': serializer.toJson<DateTime?>(completedAt),
+      'notes': serializer.toJson<String?>(notes),
+      'createdByUserId': serializer.toJson<String?>(createdByUserId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  ProductionOrderEntry copyWith({
+    String? id,
+    String? merchantId,
+    String? branchId,
+    String? orderNumber,
+    Value<String?> bomId = const Value.absent(),
+    String? outputProductId,
+    String? outputUnitId,
+    Value<String?> sourceWarehouseId = const Value.absent(),
+    Value<String?> targetWarehouseId = const Value.absent(),
+    BigInt? plannedQuantityValue,
+    int? plannedQuantityScale,
+    BigInt? producedQuantityValue,
+    int? producedQuantityScale,
+    BigInt? scrapQuantityValue,
+    int? scrapQuantityScale,
+    String? status,
+    int? materialCostMinor,
+    int? overheadCostMinor,
+    int? totalCostMinor,
+    int? unitCostMinor,
+    Value<String?> batchCode = const Value.absent(),
+    Value<DateTime?> expiryDate = const Value.absent(),
+    Value<DateTime?> startedAt = const Value.absent(),
+    Value<DateTime?> completedAt = const Value.absent(),
+    Value<String?> notes = const Value.absent(),
+    Value<String?> createdByUserId = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => ProductionOrderEntry(
+    id: id ?? this.id,
+    merchantId: merchantId ?? this.merchantId,
+    branchId: branchId ?? this.branchId,
+    orderNumber: orderNumber ?? this.orderNumber,
+    bomId: bomId.present ? bomId.value : this.bomId,
+    outputProductId: outputProductId ?? this.outputProductId,
+    outputUnitId: outputUnitId ?? this.outputUnitId,
+    sourceWarehouseId: sourceWarehouseId.present
+        ? sourceWarehouseId.value
+        : this.sourceWarehouseId,
+    targetWarehouseId: targetWarehouseId.present
+        ? targetWarehouseId.value
+        : this.targetWarehouseId,
+    plannedQuantityValue: plannedQuantityValue ?? this.plannedQuantityValue,
+    plannedQuantityScale: plannedQuantityScale ?? this.plannedQuantityScale,
+    producedQuantityValue: producedQuantityValue ?? this.producedQuantityValue,
+    producedQuantityScale: producedQuantityScale ?? this.producedQuantityScale,
+    scrapQuantityValue: scrapQuantityValue ?? this.scrapQuantityValue,
+    scrapQuantityScale: scrapQuantityScale ?? this.scrapQuantityScale,
+    status: status ?? this.status,
+    materialCostMinor: materialCostMinor ?? this.materialCostMinor,
+    overheadCostMinor: overheadCostMinor ?? this.overheadCostMinor,
+    totalCostMinor: totalCostMinor ?? this.totalCostMinor,
+    unitCostMinor: unitCostMinor ?? this.unitCostMinor,
+    batchCode: batchCode.present ? batchCode.value : this.batchCode,
+    expiryDate: expiryDate.present ? expiryDate.value : this.expiryDate,
+    startedAt: startedAt.present ? startedAt.value : this.startedAt,
+    completedAt: completedAt.present ? completedAt.value : this.completedAt,
+    notes: notes.present ? notes.value : this.notes,
+    createdByUserId: createdByUserId.present
+        ? createdByUserId.value
+        : this.createdByUserId,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ProductionOrderEntry copyWithCompanion(ProductionOrdersCompanion data) {
+    return ProductionOrderEntry(
+      id: data.id.present ? data.id.value : this.id,
+      merchantId: data.merchantId.present
+          ? data.merchantId.value
+          : this.merchantId,
+      branchId: data.branchId.present ? data.branchId.value : this.branchId,
+      orderNumber: data.orderNumber.present
+          ? data.orderNumber.value
+          : this.orderNumber,
+      bomId: data.bomId.present ? data.bomId.value : this.bomId,
+      outputProductId: data.outputProductId.present
+          ? data.outputProductId.value
+          : this.outputProductId,
+      outputUnitId: data.outputUnitId.present
+          ? data.outputUnitId.value
+          : this.outputUnitId,
+      sourceWarehouseId: data.sourceWarehouseId.present
+          ? data.sourceWarehouseId.value
+          : this.sourceWarehouseId,
+      targetWarehouseId: data.targetWarehouseId.present
+          ? data.targetWarehouseId.value
+          : this.targetWarehouseId,
+      plannedQuantityValue: data.plannedQuantityValue.present
+          ? data.plannedQuantityValue.value
+          : this.plannedQuantityValue,
+      plannedQuantityScale: data.plannedQuantityScale.present
+          ? data.plannedQuantityScale.value
+          : this.plannedQuantityScale,
+      producedQuantityValue: data.producedQuantityValue.present
+          ? data.producedQuantityValue.value
+          : this.producedQuantityValue,
+      producedQuantityScale: data.producedQuantityScale.present
+          ? data.producedQuantityScale.value
+          : this.producedQuantityScale,
+      scrapQuantityValue: data.scrapQuantityValue.present
+          ? data.scrapQuantityValue.value
+          : this.scrapQuantityValue,
+      scrapQuantityScale: data.scrapQuantityScale.present
+          ? data.scrapQuantityScale.value
+          : this.scrapQuantityScale,
+      status: data.status.present ? data.status.value : this.status,
+      materialCostMinor: data.materialCostMinor.present
+          ? data.materialCostMinor.value
+          : this.materialCostMinor,
+      overheadCostMinor: data.overheadCostMinor.present
+          ? data.overheadCostMinor.value
+          : this.overheadCostMinor,
+      totalCostMinor: data.totalCostMinor.present
+          ? data.totalCostMinor.value
+          : this.totalCostMinor,
+      unitCostMinor: data.unitCostMinor.present
+          ? data.unitCostMinor.value
+          : this.unitCostMinor,
+      batchCode: data.batchCode.present ? data.batchCode.value : this.batchCode,
+      expiryDate: data.expiryDate.present
+          ? data.expiryDate.value
+          : this.expiryDate,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
+      completedAt: data.completedAt.present
+          ? data.completedAt.value
+          : this.completedAt,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      createdByUserId: data.createdByUserId.present
+          ? data.createdByUserId.value
+          : this.createdByUserId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductionOrderEntry(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('orderNumber: $orderNumber, ')
+          ..write('bomId: $bomId, ')
+          ..write('outputProductId: $outputProductId, ')
+          ..write('outputUnitId: $outputUnitId, ')
+          ..write('sourceWarehouseId: $sourceWarehouseId, ')
+          ..write('targetWarehouseId: $targetWarehouseId, ')
+          ..write('plannedQuantityValue: $plannedQuantityValue, ')
+          ..write('plannedQuantityScale: $plannedQuantityScale, ')
+          ..write('producedQuantityValue: $producedQuantityValue, ')
+          ..write('producedQuantityScale: $producedQuantityScale, ')
+          ..write('scrapQuantityValue: $scrapQuantityValue, ')
+          ..write('scrapQuantityScale: $scrapQuantityScale, ')
+          ..write('status: $status, ')
+          ..write('materialCostMinor: $materialCostMinor, ')
+          ..write('overheadCostMinor: $overheadCostMinor, ')
+          ..write('totalCostMinor: $totalCostMinor, ')
+          ..write('unitCostMinor: $unitCostMinor, ')
+          ..write('batchCode: $batchCode, ')
+          ..write('expiryDate: $expiryDate, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('notes: $notes, ')
+          ..write('createdByUserId: $createdByUserId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    id,
+    merchantId,
+    branchId,
+    orderNumber,
+    bomId,
+    outputProductId,
+    outputUnitId,
+    sourceWarehouseId,
+    targetWarehouseId,
+    plannedQuantityValue,
+    plannedQuantityScale,
+    producedQuantityValue,
+    producedQuantityScale,
+    scrapQuantityValue,
+    scrapQuantityScale,
+    status,
+    materialCostMinor,
+    overheadCostMinor,
+    totalCostMinor,
+    unitCostMinor,
+    batchCode,
+    expiryDate,
+    startedAt,
+    completedAt,
+    notes,
+    createdByUserId,
+    createdAt,
+    updatedAt,
+  ]);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProductionOrderEntry &&
+          other.id == this.id &&
+          other.merchantId == this.merchantId &&
+          other.branchId == this.branchId &&
+          other.orderNumber == this.orderNumber &&
+          other.bomId == this.bomId &&
+          other.outputProductId == this.outputProductId &&
+          other.outputUnitId == this.outputUnitId &&
+          other.sourceWarehouseId == this.sourceWarehouseId &&
+          other.targetWarehouseId == this.targetWarehouseId &&
+          other.plannedQuantityValue == this.plannedQuantityValue &&
+          other.plannedQuantityScale == this.plannedQuantityScale &&
+          other.producedQuantityValue == this.producedQuantityValue &&
+          other.producedQuantityScale == this.producedQuantityScale &&
+          other.scrapQuantityValue == this.scrapQuantityValue &&
+          other.scrapQuantityScale == this.scrapQuantityScale &&
+          other.status == this.status &&
+          other.materialCostMinor == this.materialCostMinor &&
+          other.overheadCostMinor == this.overheadCostMinor &&
+          other.totalCostMinor == this.totalCostMinor &&
+          other.unitCostMinor == this.unitCostMinor &&
+          other.batchCode == this.batchCode &&
+          other.expiryDate == this.expiryDate &&
+          other.startedAt == this.startedAt &&
+          other.completedAt == this.completedAt &&
+          other.notes == this.notes &&
+          other.createdByUserId == this.createdByUserId &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ProductionOrdersCompanion extends UpdateCompanion<ProductionOrderEntry> {
+  final Value<String> id;
+  final Value<String> merchantId;
+  final Value<String> branchId;
+  final Value<String> orderNumber;
+  final Value<String?> bomId;
+  final Value<String> outputProductId;
+  final Value<String> outputUnitId;
+  final Value<String?> sourceWarehouseId;
+  final Value<String?> targetWarehouseId;
+  final Value<BigInt> plannedQuantityValue;
+  final Value<int> plannedQuantityScale;
+  final Value<BigInt> producedQuantityValue;
+  final Value<int> producedQuantityScale;
+  final Value<BigInt> scrapQuantityValue;
+  final Value<int> scrapQuantityScale;
+  final Value<String> status;
+  final Value<int> materialCostMinor;
+  final Value<int> overheadCostMinor;
+  final Value<int> totalCostMinor;
+  final Value<int> unitCostMinor;
+  final Value<String?> batchCode;
+  final Value<DateTime?> expiryDate;
+  final Value<DateTime?> startedAt;
+  final Value<DateTime?> completedAt;
+  final Value<String?> notes;
+  final Value<String?> createdByUserId;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const ProductionOrdersCompanion({
+    this.id = const Value.absent(),
+    this.merchantId = const Value.absent(),
+    this.branchId = const Value.absent(),
+    this.orderNumber = const Value.absent(),
+    this.bomId = const Value.absent(),
+    this.outputProductId = const Value.absent(),
+    this.outputUnitId = const Value.absent(),
+    this.sourceWarehouseId = const Value.absent(),
+    this.targetWarehouseId = const Value.absent(),
+    this.plannedQuantityValue = const Value.absent(),
+    this.plannedQuantityScale = const Value.absent(),
+    this.producedQuantityValue = const Value.absent(),
+    this.producedQuantityScale = const Value.absent(),
+    this.scrapQuantityValue = const Value.absent(),
+    this.scrapQuantityScale = const Value.absent(),
+    this.status = const Value.absent(),
+    this.materialCostMinor = const Value.absent(),
+    this.overheadCostMinor = const Value.absent(),
+    this.totalCostMinor = const Value.absent(),
+    this.unitCostMinor = const Value.absent(),
+    this.batchCode = const Value.absent(),
+    this.expiryDate = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.completedAt = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdByUserId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ProductionOrdersCompanion.insert({
+    required String id,
+    required String merchantId,
+    required String branchId,
+    required String orderNumber,
+    this.bomId = const Value.absent(),
+    required String outputProductId,
+    required String outputUnitId,
+    this.sourceWarehouseId = const Value.absent(),
+    this.targetWarehouseId = const Value.absent(),
+    required BigInt plannedQuantityValue,
+    this.plannedQuantityScale = const Value.absent(),
+    this.producedQuantityValue = const Value.absent(),
+    this.producedQuantityScale = const Value.absent(),
+    this.scrapQuantityValue = const Value.absent(),
+    this.scrapQuantityScale = const Value.absent(),
+    this.status = const Value.absent(),
+    this.materialCostMinor = const Value.absent(),
+    this.overheadCostMinor = const Value.absent(),
+    this.totalCostMinor = const Value.absent(),
+    this.unitCostMinor = const Value.absent(),
+    this.batchCode = const Value.absent(),
+    this.expiryDate = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.completedAt = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.createdByUserId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       merchantId = Value(merchantId),
+       branchId = Value(branchId),
+       orderNumber = Value(orderNumber),
+       outputProductId = Value(outputProductId),
+       outputUnitId = Value(outputUnitId),
+       plannedQuantityValue = Value(plannedQuantityValue);
+  static Insertable<ProductionOrderEntry> custom({
+    Expression<String>? id,
+    Expression<String>? merchantId,
+    Expression<String>? branchId,
+    Expression<String>? orderNumber,
+    Expression<String>? bomId,
+    Expression<String>? outputProductId,
+    Expression<String>? outputUnitId,
+    Expression<String>? sourceWarehouseId,
+    Expression<String>? targetWarehouseId,
+    Expression<BigInt>? plannedQuantityValue,
+    Expression<int>? plannedQuantityScale,
+    Expression<BigInt>? producedQuantityValue,
+    Expression<int>? producedQuantityScale,
+    Expression<BigInt>? scrapQuantityValue,
+    Expression<int>? scrapQuantityScale,
+    Expression<String>? status,
+    Expression<int>? materialCostMinor,
+    Expression<int>? overheadCostMinor,
+    Expression<int>? totalCostMinor,
+    Expression<int>? unitCostMinor,
+    Expression<String>? batchCode,
+    Expression<DateTime>? expiryDate,
+    Expression<DateTime>? startedAt,
+    Expression<DateTime>? completedAt,
+    Expression<String>? notes,
+    Expression<String>? createdByUserId,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (merchantId != null) 'merchant_id': merchantId,
+      if (branchId != null) 'branch_id': branchId,
+      if (orderNumber != null) 'order_number': orderNumber,
+      if (bomId != null) 'bom_id': bomId,
+      if (outputProductId != null) 'output_product_id': outputProductId,
+      if (outputUnitId != null) 'output_unit_id': outputUnitId,
+      if (sourceWarehouseId != null) 'source_warehouse_id': sourceWarehouseId,
+      if (targetWarehouseId != null) 'target_warehouse_id': targetWarehouseId,
+      if (plannedQuantityValue != null)
+        'planned_quantity_value': plannedQuantityValue,
+      if (plannedQuantityScale != null)
+        'planned_quantity_scale': plannedQuantityScale,
+      if (producedQuantityValue != null)
+        'produced_quantity_value': producedQuantityValue,
+      if (producedQuantityScale != null)
+        'produced_quantity_scale': producedQuantityScale,
+      if (scrapQuantityValue != null)
+        'scrap_quantity_value': scrapQuantityValue,
+      if (scrapQuantityScale != null)
+        'scrap_quantity_scale': scrapQuantityScale,
+      if (status != null) 'status': status,
+      if (materialCostMinor != null) 'material_cost_minor': materialCostMinor,
+      if (overheadCostMinor != null) 'overhead_cost_minor': overheadCostMinor,
+      if (totalCostMinor != null) 'total_cost_minor': totalCostMinor,
+      if (unitCostMinor != null) 'unit_cost_minor': unitCostMinor,
+      if (batchCode != null) 'batch_code': batchCode,
+      if (expiryDate != null) 'expiry_date': expiryDate,
+      if (startedAt != null) 'started_at': startedAt,
+      if (completedAt != null) 'completed_at': completedAt,
+      if (notes != null) 'notes': notes,
+      if (createdByUserId != null) 'created_by_user_id': createdByUserId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ProductionOrdersCompanion copyWith({
+    Value<String>? id,
+    Value<String>? merchantId,
+    Value<String>? branchId,
+    Value<String>? orderNumber,
+    Value<String?>? bomId,
+    Value<String>? outputProductId,
+    Value<String>? outputUnitId,
+    Value<String?>? sourceWarehouseId,
+    Value<String?>? targetWarehouseId,
+    Value<BigInt>? plannedQuantityValue,
+    Value<int>? plannedQuantityScale,
+    Value<BigInt>? producedQuantityValue,
+    Value<int>? producedQuantityScale,
+    Value<BigInt>? scrapQuantityValue,
+    Value<int>? scrapQuantityScale,
+    Value<String>? status,
+    Value<int>? materialCostMinor,
+    Value<int>? overheadCostMinor,
+    Value<int>? totalCostMinor,
+    Value<int>? unitCostMinor,
+    Value<String?>? batchCode,
+    Value<DateTime?>? expiryDate,
+    Value<DateTime?>? startedAt,
+    Value<DateTime?>? completedAt,
+    Value<String?>? notes,
+    Value<String?>? createdByUserId,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return ProductionOrdersCompanion(
+      id: id ?? this.id,
+      merchantId: merchantId ?? this.merchantId,
+      branchId: branchId ?? this.branchId,
+      orderNumber: orderNumber ?? this.orderNumber,
+      bomId: bomId ?? this.bomId,
+      outputProductId: outputProductId ?? this.outputProductId,
+      outputUnitId: outputUnitId ?? this.outputUnitId,
+      sourceWarehouseId: sourceWarehouseId ?? this.sourceWarehouseId,
+      targetWarehouseId: targetWarehouseId ?? this.targetWarehouseId,
+      plannedQuantityValue: plannedQuantityValue ?? this.plannedQuantityValue,
+      plannedQuantityScale: plannedQuantityScale ?? this.plannedQuantityScale,
+      producedQuantityValue:
+          producedQuantityValue ?? this.producedQuantityValue,
+      producedQuantityScale:
+          producedQuantityScale ?? this.producedQuantityScale,
+      scrapQuantityValue: scrapQuantityValue ?? this.scrapQuantityValue,
+      scrapQuantityScale: scrapQuantityScale ?? this.scrapQuantityScale,
+      status: status ?? this.status,
+      materialCostMinor: materialCostMinor ?? this.materialCostMinor,
+      overheadCostMinor: overheadCostMinor ?? this.overheadCostMinor,
+      totalCostMinor: totalCostMinor ?? this.totalCostMinor,
+      unitCostMinor: unitCostMinor ?? this.unitCostMinor,
+      batchCode: batchCode ?? this.batchCode,
+      expiryDate: expiryDate ?? this.expiryDate,
+      startedAt: startedAt ?? this.startedAt,
+      completedAt: completedAt ?? this.completedAt,
+      notes: notes ?? this.notes,
+      createdByUserId: createdByUserId ?? this.createdByUserId,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (merchantId.present) {
+      map['merchant_id'] = Variable<String>(merchantId.value);
+    }
+    if (branchId.present) {
+      map['branch_id'] = Variable<String>(branchId.value);
+    }
+    if (orderNumber.present) {
+      map['order_number'] = Variable<String>(orderNumber.value);
+    }
+    if (bomId.present) {
+      map['bom_id'] = Variable<String>(bomId.value);
+    }
+    if (outputProductId.present) {
+      map['output_product_id'] = Variable<String>(outputProductId.value);
+    }
+    if (outputUnitId.present) {
+      map['output_unit_id'] = Variable<String>(outputUnitId.value);
+    }
+    if (sourceWarehouseId.present) {
+      map['source_warehouse_id'] = Variable<String>(sourceWarehouseId.value);
+    }
+    if (targetWarehouseId.present) {
+      map['target_warehouse_id'] = Variable<String>(targetWarehouseId.value);
+    }
+    if (plannedQuantityValue.present) {
+      map['planned_quantity_value'] = Variable<BigInt>(
+        plannedQuantityValue.value,
+      );
+    }
+    if (plannedQuantityScale.present) {
+      map['planned_quantity_scale'] = Variable<int>(plannedQuantityScale.value);
+    }
+    if (producedQuantityValue.present) {
+      map['produced_quantity_value'] = Variable<BigInt>(
+        producedQuantityValue.value,
+      );
+    }
+    if (producedQuantityScale.present) {
+      map['produced_quantity_scale'] = Variable<int>(
+        producedQuantityScale.value,
+      );
+    }
+    if (scrapQuantityValue.present) {
+      map['scrap_quantity_value'] = Variable<BigInt>(scrapQuantityValue.value);
+    }
+    if (scrapQuantityScale.present) {
+      map['scrap_quantity_scale'] = Variable<int>(scrapQuantityScale.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (materialCostMinor.present) {
+      map['material_cost_minor'] = Variable<int>(materialCostMinor.value);
+    }
+    if (overheadCostMinor.present) {
+      map['overhead_cost_minor'] = Variable<int>(overheadCostMinor.value);
+    }
+    if (totalCostMinor.present) {
+      map['total_cost_minor'] = Variable<int>(totalCostMinor.value);
+    }
+    if (unitCostMinor.present) {
+      map['unit_cost_minor'] = Variable<int>(unitCostMinor.value);
+    }
+    if (batchCode.present) {
+      map['batch_code'] = Variable<String>(batchCode.value);
+    }
+    if (expiryDate.present) {
+      map['expiry_date'] = Variable<DateTime>(expiryDate.value);
+    }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
+    if (completedAt.present) {
+      map['completed_at'] = Variable<DateTime>(completedAt.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (createdByUserId.present) {
+      map['created_by_user_id'] = Variable<String>(createdByUserId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductionOrdersCompanion(')
+          ..write('id: $id, ')
+          ..write('merchantId: $merchantId, ')
+          ..write('branchId: $branchId, ')
+          ..write('orderNumber: $orderNumber, ')
+          ..write('bomId: $bomId, ')
+          ..write('outputProductId: $outputProductId, ')
+          ..write('outputUnitId: $outputUnitId, ')
+          ..write('sourceWarehouseId: $sourceWarehouseId, ')
+          ..write('targetWarehouseId: $targetWarehouseId, ')
+          ..write('plannedQuantityValue: $plannedQuantityValue, ')
+          ..write('plannedQuantityScale: $plannedQuantityScale, ')
+          ..write('producedQuantityValue: $producedQuantityValue, ')
+          ..write('producedQuantityScale: $producedQuantityScale, ')
+          ..write('scrapQuantityValue: $scrapQuantityValue, ')
+          ..write('scrapQuantityScale: $scrapQuantityScale, ')
+          ..write('status: $status, ')
+          ..write('materialCostMinor: $materialCostMinor, ')
+          ..write('overheadCostMinor: $overheadCostMinor, ')
+          ..write('totalCostMinor: $totalCostMinor, ')
+          ..write('unitCostMinor: $unitCostMinor, ')
+          ..write('batchCode: $batchCode, ')
+          ..write('expiryDate: $expiryDate, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('notes: $notes, ')
+          ..write('createdByUserId: $createdByUserId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ProductionOrderMaterialsTable extends ProductionOrderMaterials
+    with
+        TableInfo<
+          $ProductionOrderMaterialsTable,
+          ProductionOrderMaterialEntry
+        > {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProductionOrderMaterialsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _orderIdMeta = const VerificationMeta(
+    'orderId',
+  );
+  @override
+  late final GeneratedColumn<String> orderId = GeneratedColumn<String>(
+    'order_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES production_orders (id)',
+    ),
+  );
+  static const VerificationMeta _materialProductIdMeta = const VerificationMeta(
+    'materialProductId',
+  );
+  @override
+  late final GeneratedColumn<String> materialProductId =
+      GeneratedColumn<String>(
+        'material_product_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES products (id)',
+        ),
+      );
+  static const VerificationMeta _unitIdMeta = const VerificationMeta('unitId');
+  @override
+  late final GeneratedColumn<String> unitId = GeneratedColumn<String>(
+    'unit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES units (id)',
+    ),
+  );
+  static const VerificationMeta _warehouseIdMeta = const VerificationMeta(
+    'warehouseId',
+  );
+  @override
+  late final GeneratedColumn<String> warehouseId = GeneratedColumn<String>(
+    'warehouse_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES warehouses (id)',
+    ),
+  );
+  static const VerificationMeta _plannedQuantityValueMeta =
+      const VerificationMeta('plannedQuantityValue');
+  @override
+  late final GeneratedColumn<BigInt> plannedQuantityValue =
+      GeneratedColumn<BigInt>(
+        'planned_quantity_value',
+        aliasedName,
+        false,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _plannedQuantityScaleMeta =
+      const VerificationMeta('plannedQuantityScale');
+  @override
+  late final GeneratedColumn<int> plannedQuantityScale = GeneratedColumn<int>(
+    'planned_quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _issuedQuantityValueMeta =
+      const VerificationMeta('issuedQuantityValue');
+  @override
+  late final GeneratedColumn<BigInt> issuedQuantityValue =
+      GeneratedColumn<BigInt>(
+        'issued_quantity_value',
+        aliasedName,
+        false,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+        defaultValue: Constant(BigInt.zero),
+      );
+  static const VerificationMeta _issuedQuantityScaleMeta =
+      const VerificationMeta('issuedQuantityScale');
+  @override
+  late final GeneratedColumn<int> issuedQuantityScale = GeneratedColumn<int>(
+    'issued_quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _returnedQuantityValueMeta =
+      const VerificationMeta('returnedQuantityValue');
+  @override
+  late final GeneratedColumn<BigInt> returnedQuantityValue =
+      GeneratedColumn<BigInt>(
+        'returned_quantity_value',
+        aliasedName,
+        false,
+        type: DriftSqlType.bigInt,
+        requiredDuringInsert: false,
+        defaultValue: Constant(BigInt.zero),
+      );
+  static const VerificationMeta _returnedQuantityScaleMeta =
+      const VerificationMeta('returnedQuantityScale');
+  @override
+  late final GeneratedColumn<int> returnedQuantityScale = GeneratedColumn<int>(
+    'returned_quantity_scale',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _unitCostSnapshotMeta = const VerificationMeta(
+    'unitCostSnapshot',
+  );
+  @override
+  late final GeneratedColumn<int> unitCostSnapshot = GeneratedColumn<int>(
+    'unit_cost_snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalCostMinorMeta = const VerificationMeta(
+    'totalCostMinor',
+  );
+  @override
+  late final GeneratedColumn<int> totalCostMinor = GeneratedColumn<int>(
+    'total_cost_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    orderId,
+    materialProductId,
+    unitId,
+    warehouseId,
+    plannedQuantityValue,
+    plannedQuantityScale,
+    issuedQuantityValue,
+    issuedQuantityScale,
+    returnedQuantityValue,
+    returnedQuantityScale,
+    unitCostSnapshot,
+    totalCostMinor,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'production_order_materials';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ProductionOrderMaterialEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('order_id')) {
+      context.handle(
+        _orderIdMeta,
+        orderId.isAcceptableOrUnknown(data['order_id']!, _orderIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_orderIdMeta);
+    }
+    if (data.containsKey('material_product_id')) {
+      context.handle(
+        _materialProductIdMeta,
+        materialProductId.isAcceptableOrUnknown(
+          data['material_product_id']!,
+          _materialProductIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_materialProductIdMeta);
+    }
+    if (data.containsKey('unit_id')) {
+      context.handle(
+        _unitIdMeta,
+        unitId.isAcceptableOrUnknown(data['unit_id']!, _unitIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_unitIdMeta);
+    }
+    if (data.containsKey('warehouse_id')) {
+      context.handle(
+        _warehouseIdMeta,
+        warehouseId.isAcceptableOrUnknown(
+          data['warehouse_id']!,
+          _warehouseIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('planned_quantity_value')) {
+      context.handle(
+        _plannedQuantityValueMeta,
+        plannedQuantityValue.isAcceptableOrUnknown(
+          data['planned_quantity_value']!,
+          _plannedQuantityValueMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_plannedQuantityValueMeta);
+    }
+    if (data.containsKey('planned_quantity_scale')) {
+      context.handle(
+        _plannedQuantityScaleMeta,
+        plannedQuantityScale.isAcceptableOrUnknown(
+          data['planned_quantity_scale']!,
+          _plannedQuantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('issued_quantity_value')) {
+      context.handle(
+        _issuedQuantityValueMeta,
+        issuedQuantityValue.isAcceptableOrUnknown(
+          data['issued_quantity_value']!,
+          _issuedQuantityValueMeta,
+        ),
+      );
+    }
+    if (data.containsKey('issued_quantity_scale')) {
+      context.handle(
+        _issuedQuantityScaleMeta,
+        issuedQuantityScale.isAcceptableOrUnknown(
+          data['issued_quantity_scale']!,
+          _issuedQuantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('returned_quantity_value')) {
+      context.handle(
+        _returnedQuantityValueMeta,
+        returnedQuantityValue.isAcceptableOrUnknown(
+          data['returned_quantity_value']!,
+          _returnedQuantityValueMeta,
+        ),
+      );
+    }
+    if (data.containsKey('returned_quantity_scale')) {
+      context.handle(
+        _returnedQuantityScaleMeta,
+        returnedQuantityScale.isAcceptableOrUnknown(
+          data['returned_quantity_scale']!,
+          _returnedQuantityScaleMeta,
+        ),
+      );
+    }
+    if (data.containsKey('unit_cost_snapshot')) {
+      context.handle(
+        _unitCostSnapshotMeta,
+        unitCostSnapshot.isAcceptableOrUnknown(
+          data['unit_cost_snapshot']!,
+          _unitCostSnapshotMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_cost_minor')) {
+      context.handle(
+        _totalCostMinorMeta,
+        totalCostMinor.isAcceptableOrUnknown(
+          data['total_cost_minor']!,
+          _totalCostMinorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ProductionOrderMaterialEntry map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ProductionOrderMaterialEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      orderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_id'],
+      )!,
+      materialProductId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}material_product_id'],
+      )!,
+      unitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unit_id'],
+      )!,
+      warehouseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}warehouse_id'],
+      ),
+      plannedQuantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}planned_quantity_value'],
+      )!,
+      plannedQuantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}planned_quantity_scale'],
+      )!,
+      issuedQuantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}issued_quantity_value'],
+      )!,
+      issuedQuantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}issued_quantity_scale'],
+      )!,
+      returnedQuantityValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}returned_quantity_value'],
+      )!,
+      returnedQuantityScale: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}returned_quantity_scale'],
+      )!,
+      unitCostSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}unit_cost_snapshot'],
+      )!,
+      totalCostMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_cost_minor'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ProductionOrderMaterialsTable createAlias(String alias) {
+    return $ProductionOrderMaterialsTable(attachedDatabase, alias);
+  }
+}
+
+class ProductionOrderMaterialEntry extends DataClass
+    implements Insertable<ProductionOrderMaterialEntry> {
+  final String id;
+  final String orderId;
+  final String materialProductId;
+  final String unitId;
+  final String? warehouseId;
+  final BigInt plannedQuantityValue;
+  final int plannedQuantityScale;
+  final BigInt issuedQuantityValue;
+  final int issuedQuantityScale;
+  final BigInt returnedQuantityValue;
+  final int returnedQuantityScale;
+  final int unitCostSnapshot;
+  final int totalCostMinor;
+  final DateTime createdAt;
+  const ProductionOrderMaterialEntry({
+    required this.id,
+    required this.orderId,
+    required this.materialProductId,
+    required this.unitId,
+    this.warehouseId,
+    required this.plannedQuantityValue,
+    required this.plannedQuantityScale,
+    required this.issuedQuantityValue,
+    required this.issuedQuantityScale,
+    required this.returnedQuantityValue,
+    required this.returnedQuantityScale,
+    required this.unitCostSnapshot,
+    required this.totalCostMinor,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['order_id'] = Variable<String>(orderId);
+    map['material_product_id'] = Variable<String>(materialProductId);
+    map['unit_id'] = Variable<String>(unitId);
+    if (!nullToAbsent || warehouseId != null) {
+      map['warehouse_id'] = Variable<String>(warehouseId);
+    }
+    map['planned_quantity_value'] = Variable<BigInt>(plannedQuantityValue);
+    map['planned_quantity_scale'] = Variable<int>(plannedQuantityScale);
+    map['issued_quantity_value'] = Variable<BigInt>(issuedQuantityValue);
+    map['issued_quantity_scale'] = Variable<int>(issuedQuantityScale);
+    map['returned_quantity_value'] = Variable<BigInt>(returnedQuantityValue);
+    map['returned_quantity_scale'] = Variable<int>(returnedQuantityScale);
+    map['unit_cost_snapshot'] = Variable<int>(unitCostSnapshot);
+    map['total_cost_minor'] = Variable<int>(totalCostMinor);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  ProductionOrderMaterialsCompanion toCompanion(bool nullToAbsent) {
+    return ProductionOrderMaterialsCompanion(
+      id: Value(id),
+      orderId: Value(orderId),
+      materialProductId: Value(materialProductId),
+      unitId: Value(unitId),
+      warehouseId: warehouseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(warehouseId),
+      plannedQuantityValue: Value(plannedQuantityValue),
+      plannedQuantityScale: Value(plannedQuantityScale),
+      issuedQuantityValue: Value(issuedQuantityValue),
+      issuedQuantityScale: Value(issuedQuantityScale),
+      returnedQuantityValue: Value(returnedQuantityValue),
+      returnedQuantityScale: Value(returnedQuantityScale),
+      unitCostSnapshot: Value(unitCostSnapshot),
+      totalCostMinor: Value(totalCostMinor),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory ProductionOrderMaterialEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ProductionOrderMaterialEntry(
+      id: serializer.fromJson<String>(json['id']),
+      orderId: serializer.fromJson<String>(json['orderId']),
+      materialProductId: serializer.fromJson<String>(json['materialProductId']),
+      unitId: serializer.fromJson<String>(json['unitId']),
+      warehouseId: serializer.fromJson<String?>(json['warehouseId']),
+      plannedQuantityValue: serializer.fromJson<BigInt>(
+        json['plannedQuantityValue'],
+      ),
+      plannedQuantityScale: serializer.fromJson<int>(
+        json['plannedQuantityScale'],
+      ),
+      issuedQuantityValue: serializer.fromJson<BigInt>(
+        json['issuedQuantityValue'],
+      ),
+      issuedQuantityScale: serializer.fromJson<int>(
+        json['issuedQuantityScale'],
+      ),
+      returnedQuantityValue: serializer.fromJson<BigInt>(
+        json['returnedQuantityValue'],
+      ),
+      returnedQuantityScale: serializer.fromJson<int>(
+        json['returnedQuantityScale'],
+      ),
+      unitCostSnapshot: serializer.fromJson<int>(json['unitCostSnapshot']),
+      totalCostMinor: serializer.fromJson<int>(json['totalCostMinor']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'orderId': serializer.toJson<String>(orderId),
+      'materialProductId': serializer.toJson<String>(materialProductId),
+      'unitId': serializer.toJson<String>(unitId),
+      'warehouseId': serializer.toJson<String?>(warehouseId),
+      'plannedQuantityValue': serializer.toJson<BigInt>(plannedQuantityValue),
+      'plannedQuantityScale': serializer.toJson<int>(plannedQuantityScale),
+      'issuedQuantityValue': serializer.toJson<BigInt>(issuedQuantityValue),
+      'issuedQuantityScale': serializer.toJson<int>(issuedQuantityScale),
+      'returnedQuantityValue': serializer.toJson<BigInt>(returnedQuantityValue),
+      'returnedQuantityScale': serializer.toJson<int>(returnedQuantityScale),
+      'unitCostSnapshot': serializer.toJson<int>(unitCostSnapshot),
+      'totalCostMinor': serializer.toJson<int>(totalCostMinor),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  ProductionOrderMaterialEntry copyWith({
+    String? id,
+    String? orderId,
+    String? materialProductId,
+    String? unitId,
+    Value<String?> warehouseId = const Value.absent(),
+    BigInt? plannedQuantityValue,
+    int? plannedQuantityScale,
+    BigInt? issuedQuantityValue,
+    int? issuedQuantityScale,
+    BigInt? returnedQuantityValue,
+    int? returnedQuantityScale,
+    int? unitCostSnapshot,
+    int? totalCostMinor,
+    DateTime? createdAt,
+  }) => ProductionOrderMaterialEntry(
+    id: id ?? this.id,
+    orderId: orderId ?? this.orderId,
+    materialProductId: materialProductId ?? this.materialProductId,
+    unitId: unitId ?? this.unitId,
+    warehouseId: warehouseId.present ? warehouseId.value : this.warehouseId,
+    plannedQuantityValue: plannedQuantityValue ?? this.plannedQuantityValue,
+    plannedQuantityScale: plannedQuantityScale ?? this.plannedQuantityScale,
+    issuedQuantityValue: issuedQuantityValue ?? this.issuedQuantityValue,
+    issuedQuantityScale: issuedQuantityScale ?? this.issuedQuantityScale,
+    returnedQuantityValue: returnedQuantityValue ?? this.returnedQuantityValue,
+    returnedQuantityScale: returnedQuantityScale ?? this.returnedQuantityScale,
+    unitCostSnapshot: unitCostSnapshot ?? this.unitCostSnapshot,
+    totalCostMinor: totalCostMinor ?? this.totalCostMinor,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  ProductionOrderMaterialEntry copyWithCompanion(
+    ProductionOrderMaterialsCompanion data,
+  ) {
+    return ProductionOrderMaterialEntry(
+      id: data.id.present ? data.id.value : this.id,
+      orderId: data.orderId.present ? data.orderId.value : this.orderId,
+      materialProductId: data.materialProductId.present
+          ? data.materialProductId.value
+          : this.materialProductId,
+      unitId: data.unitId.present ? data.unitId.value : this.unitId,
+      warehouseId: data.warehouseId.present
+          ? data.warehouseId.value
+          : this.warehouseId,
+      plannedQuantityValue: data.plannedQuantityValue.present
+          ? data.plannedQuantityValue.value
+          : this.plannedQuantityValue,
+      plannedQuantityScale: data.plannedQuantityScale.present
+          ? data.plannedQuantityScale.value
+          : this.plannedQuantityScale,
+      issuedQuantityValue: data.issuedQuantityValue.present
+          ? data.issuedQuantityValue.value
+          : this.issuedQuantityValue,
+      issuedQuantityScale: data.issuedQuantityScale.present
+          ? data.issuedQuantityScale.value
+          : this.issuedQuantityScale,
+      returnedQuantityValue: data.returnedQuantityValue.present
+          ? data.returnedQuantityValue.value
+          : this.returnedQuantityValue,
+      returnedQuantityScale: data.returnedQuantityScale.present
+          ? data.returnedQuantityScale.value
+          : this.returnedQuantityScale,
+      unitCostSnapshot: data.unitCostSnapshot.present
+          ? data.unitCostSnapshot.value
+          : this.unitCostSnapshot,
+      totalCostMinor: data.totalCostMinor.present
+          ? data.totalCostMinor.value
+          : this.totalCostMinor,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductionOrderMaterialEntry(')
+          ..write('id: $id, ')
+          ..write('orderId: $orderId, ')
+          ..write('materialProductId: $materialProductId, ')
+          ..write('unitId: $unitId, ')
+          ..write('warehouseId: $warehouseId, ')
+          ..write('plannedQuantityValue: $plannedQuantityValue, ')
+          ..write('plannedQuantityScale: $plannedQuantityScale, ')
+          ..write('issuedQuantityValue: $issuedQuantityValue, ')
+          ..write('issuedQuantityScale: $issuedQuantityScale, ')
+          ..write('returnedQuantityValue: $returnedQuantityValue, ')
+          ..write('returnedQuantityScale: $returnedQuantityScale, ')
+          ..write('unitCostSnapshot: $unitCostSnapshot, ')
+          ..write('totalCostMinor: $totalCostMinor, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    orderId,
+    materialProductId,
+    unitId,
+    warehouseId,
+    plannedQuantityValue,
+    plannedQuantityScale,
+    issuedQuantityValue,
+    issuedQuantityScale,
+    returnedQuantityValue,
+    returnedQuantityScale,
+    unitCostSnapshot,
+    totalCostMinor,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProductionOrderMaterialEntry &&
+          other.id == this.id &&
+          other.orderId == this.orderId &&
+          other.materialProductId == this.materialProductId &&
+          other.unitId == this.unitId &&
+          other.warehouseId == this.warehouseId &&
+          other.plannedQuantityValue == this.plannedQuantityValue &&
+          other.plannedQuantityScale == this.plannedQuantityScale &&
+          other.issuedQuantityValue == this.issuedQuantityValue &&
+          other.issuedQuantityScale == this.issuedQuantityScale &&
+          other.returnedQuantityValue == this.returnedQuantityValue &&
+          other.returnedQuantityScale == this.returnedQuantityScale &&
+          other.unitCostSnapshot == this.unitCostSnapshot &&
+          other.totalCostMinor == this.totalCostMinor &&
+          other.createdAt == this.createdAt);
+}
+
+class ProductionOrderMaterialsCompanion
+    extends UpdateCompanion<ProductionOrderMaterialEntry> {
+  final Value<String> id;
+  final Value<String> orderId;
+  final Value<String> materialProductId;
+  final Value<String> unitId;
+  final Value<String?> warehouseId;
+  final Value<BigInt> plannedQuantityValue;
+  final Value<int> plannedQuantityScale;
+  final Value<BigInt> issuedQuantityValue;
+  final Value<int> issuedQuantityScale;
+  final Value<BigInt> returnedQuantityValue;
+  final Value<int> returnedQuantityScale;
+  final Value<int> unitCostSnapshot;
+  final Value<int> totalCostMinor;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const ProductionOrderMaterialsCompanion({
+    this.id = const Value.absent(),
+    this.orderId = const Value.absent(),
+    this.materialProductId = const Value.absent(),
+    this.unitId = const Value.absent(),
+    this.warehouseId = const Value.absent(),
+    this.plannedQuantityValue = const Value.absent(),
+    this.plannedQuantityScale = const Value.absent(),
+    this.issuedQuantityValue = const Value.absent(),
+    this.issuedQuantityScale = const Value.absent(),
+    this.returnedQuantityValue = const Value.absent(),
+    this.returnedQuantityScale = const Value.absent(),
+    this.unitCostSnapshot = const Value.absent(),
+    this.totalCostMinor = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ProductionOrderMaterialsCompanion.insert({
+    required String id,
+    required String orderId,
+    required String materialProductId,
+    required String unitId,
+    this.warehouseId = const Value.absent(),
+    required BigInt plannedQuantityValue,
+    this.plannedQuantityScale = const Value.absent(),
+    this.issuedQuantityValue = const Value.absent(),
+    this.issuedQuantityScale = const Value.absent(),
+    this.returnedQuantityValue = const Value.absent(),
+    this.returnedQuantityScale = const Value.absent(),
+    this.unitCostSnapshot = const Value.absent(),
+    this.totalCostMinor = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       orderId = Value(orderId),
+       materialProductId = Value(materialProductId),
+       unitId = Value(unitId),
+       plannedQuantityValue = Value(plannedQuantityValue);
+  static Insertable<ProductionOrderMaterialEntry> custom({
+    Expression<String>? id,
+    Expression<String>? orderId,
+    Expression<String>? materialProductId,
+    Expression<String>? unitId,
+    Expression<String>? warehouseId,
+    Expression<BigInt>? plannedQuantityValue,
+    Expression<int>? plannedQuantityScale,
+    Expression<BigInt>? issuedQuantityValue,
+    Expression<int>? issuedQuantityScale,
+    Expression<BigInt>? returnedQuantityValue,
+    Expression<int>? returnedQuantityScale,
+    Expression<int>? unitCostSnapshot,
+    Expression<int>? totalCostMinor,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (orderId != null) 'order_id': orderId,
+      if (materialProductId != null) 'material_product_id': materialProductId,
+      if (unitId != null) 'unit_id': unitId,
+      if (warehouseId != null) 'warehouse_id': warehouseId,
+      if (plannedQuantityValue != null)
+        'planned_quantity_value': plannedQuantityValue,
+      if (plannedQuantityScale != null)
+        'planned_quantity_scale': plannedQuantityScale,
+      if (issuedQuantityValue != null)
+        'issued_quantity_value': issuedQuantityValue,
+      if (issuedQuantityScale != null)
+        'issued_quantity_scale': issuedQuantityScale,
+      if (returnedQuantityValue != null)
+        'returned_quantity_value': returnedQuantityValue,
+      if (returnedQuantityScale != null)
+        'returned_quantity_scale': returnedQuantityScale,
+      if (unitCostSnapshot != null) 'unit_cost_snapshot': unitCostSnapshot,
+      if (totalCostMinor != null) 'total_cost_minor': totalCostMinor,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ProductionOrderMaterialsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? orderId,
+    Value<String>? materialProductId,
+    Value<String>? unitId,
+    Value<String?>? warehouseId,
+    Value<BigInt>? plannedQuantityValue,
+    Value<int>? plannedQuantityScale,
+    Value<BigInt>? issuedQuantityValue,
+    Value<int>? issuedQuantityScale,
+    Value<BigInt>? returnedQuantityValue,
+    Value<int>? returnedQuantityScale,
+    Value<int>? unitCostSnapshot,
+    Value<int>? totalCostMinor,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return ProductionOrderMaterialsCompanion(
+      id: id ?? this.id,
+      orderId: orderId ?? this.orderId,
+      materialProductId: materialProductId ?? this.materialProductId,
+      unitId: unitId ?? this.unitId,
+      warehouseId: warehouseId ?? this.warehouseId,
+      plannedQuantityValue: plannedQuantityValue ?? this.plannedQuantityValue,
+      plannedQuantityScale: plannedQuantityScale ?? this.plannedQuantityScale,
+      issuedQuantityValue: issuedQuantityValue ?? this.issuedQuantityValue,
+      issuedQuantityScale: issuedQuantityScale ?? this.issuedQuantityScale,
+      returnedQuantityValue:
+          returnedQuantityValue ?? this.returnedQuantityValue,
+      returnedQuantityScale:
+          returnedQuantityScale ?? this.returnedQuantityScale,
+      unitCostSnapshot: unitCostSnapshot ?? this.unitCostSnapshot,
+      totalCostMinor: totalCostMinor ?? this.totalCostMinor,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (orderId.present) {
+      map['order_id'] = Variable<String>(orderId.value);
+    }
+    if (materialProductId.present) {
+      map['material_product_id'] = Variable<String>(materialProductId.value);
+    }
+    if (unitId.present) {
+      map['unit_id'] = Variable<String>(unitId.value);
+    }
+    if (warehouseId.present) {
+      map['warehouse_id'] = Variable<String>(warehouseId.value);
+    }
+    if (plannedQuantityValue.present) {
+      map['planned_quantity_value'] = Variable<BigInt>(
+        plannedQuantityValue.value,
+      );
+    }
+    if (plannedQuantityScale.present) {
+      map['planned_quantity_scale'] = Variable<int>(plannedQuantityScale.value);
+    }
+    if (issuedQuantityValue.present) {
+      map['issued_quantity_value'] = Variable<BigInt>(
+        issuedQuantityValue.value,
+      );
+    }
+    if (issuedQuantityScale.present) {
+      map['issued_quantity_scale'] = Variable<int>(issuedQuantityScale.value);
+    }
+    if (returnedQuantityValue.present) {
+      map['returned_quantity_value'] = Variable<BigInt>(
+        returnedQuantityValue.value,
+      );
+    }
+    if (returnedQuantityScale.present) {
+      map['returned_quantity_scale'] = Variable<int>(
+        returnedQuantityScale.value,
+      );
+    }
+    if (unitCostSnapshot.present) {
+      map['unit_cost_snapshot'] = Variable<int>(unitCostSnapshot.value);
+    }
+    if (totalCostMinor.present) {
+      map['total_cost_minor'] = Variable<int>(totalCostMinor.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductionOrderMaterialsCompanion(')
+          ..write('id: $id, ')
+          ..write('orderId: $orderId, ')
+          ..write('materialProductId: $materialProductId, ')
+          ..write('unitId: $unitId, ')
+          ..write('warehouseId: $warehouseId, ')
+          ..write('plannedQuantityValue: $plannedQuantityValue, ')
+          ..write('plannedQuantityScale: $plannedQuantityScale, ')
+          ..write('issuedQuantityValue: $issuedQuantityValue, ')
+          ..write('issuedQuantityScale: $issuedQuantityScale, ')
+          ..write('returnedQuantityValue: $returnedQuantityValue, ')
+          ..write('returnedQuantityScale: $returnedQuantityScale, ')
+          ..write('unitCostSnapshot: $unitCostSnapshot, ')
+          ..write('totalCostMinor: $totalCostMinor, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ProductionOrderCostsTable extends ProductionOrderCosts
+    with TableInfo<$ProductionOrderCostsTable, ProductionOrderCostEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProductionOrderCostsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _orderIdMeta = const VerificationMeta(
+    'orderId',
+  );
+  @override
+  late final GeneratedColumn<String> orderId = GeneratedColumn<String>(
+    'order_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES production_orders (id)',
+    ),
+  );
+  static const VerificationMeta _costTypeMeta = const VerificationMeta(
+    'costType',
+  );
+  @override
+  late final GeneratedColumn<String> costType = GeneratedColumn<String>(
+    'cost_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMinorMeta = const VerificationMeta(
+    'amountMinor',
+  );
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+    'amount_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _moneyAccountIdMeta = const VerificationMeta(
+    'moneyAccountId',
+  );
+  @override
+  late final GeneratedColumn<String> moneyAccountId = GeneratedColumn<String>(
+    'money_account_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES money_accounts (id)',
+    ),
+  );
+  static const VerificationMeta _expenseIdMeta = const VerificationMeta(
+    'expenseId',
+  );
+  @override
+  late final GeneratedColumn<String> expenseId = GeneratedColumn<String>(
+    'expense_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES expenses (id)',
+    ),
+  );
+  static const VerificationMeta _createdByUserIdMeta = const VerificationMeta(
+    'createdByUserId',
+  );
+  @override
+  late final GeneratedColumn<String> createdByUserId = GeneratedColumn<String>(
+    'created_by_user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    orderId,
+    costType,
+    description,
+    amountMinor,
+    moneyAccountId,
+    expenseId,
+    createdByUserId,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'production_order_costs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ProductionOrderCostEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('order_id')) {
+      context.handle(
+        _orderIdMeta,
+        orderId.isAcceptableOrUnknown(data['order_id']!, _orderIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_orderIdMeta);
+    }
+    if (data.containsKey('cost_type')) {
+      context.handle(
+        _costTypeMeta,
+        costType.isAcceptableOrUnknown(data['cost_type']!, _costTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_costTypeMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+        _amountMinorMeta,
+        amountMinor.isAcceptableOrUnknown(
+          data['amount_minor']!,
+          _amountMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    if (data.containsKey('money_account_id')) {
+      context.handle(
+        _moneyAccountIdMeta,
+        moneyAccountId.isAcceptableOrUnknown(
+          data['money_account_id']!,
+          _moneyAccountIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('expense_id')) {
+      context.handle(
+        _expenseIdMeta,
+        expenseId.isAcceptableOrUnknown(data['expense_id']!, _expenseIdMeta),
+      );
+    }
+    if (data.containsKey('created_by_user_id')) {
+      context.handle(
+        _createdByUserIdMeta,
+        createdByUserId.isAcceptableOrUnknown(
+          data['created_by_user_id']!,
+          _createdByUserIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ProductionOrderCostEntry map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ProductionOrderCostEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      orderId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_id'],
+      )!,
+      costType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cost_type'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      amountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_minor'],
+      )!,
+      moneyAccountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}money_account_id'],
+      ),
+      expenseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}expense_id'],
+      ),
+      createdByUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by_user_id'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ProductionOrderCostsTable createAlias(String alias) {
+    return $ProductionOrderCostsTable(attachedDatabase, alias);
+  }
+}
+
+class ProductionOrderCostEntry extends DataClass
+    implements Insertable<ProductionOrderCostEntry> {
+  final String id;
+  final String orderId;
+  final String costType;
+  final String description;
+  final int amountMinor;
+  final String? moneyAccountId;
+  final String? expenseId;
+  final String? createdByUserId;
+  final DateTime createdAt;
+  const ProductionOrderCostEntry({
+    required this.id,
+    required this.orderId,
+    required this.costType,
+    required this.description,
+    required this.amountMinor,
+    this.moneyAccountId,
+    this.expenseId,
+    this.createdByUserId,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['order_id'] = Variable<String>(orderId);
+    map['cost_type'] = Variable<String>(costType);
+    map['description'] = Variable<String>(description);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    if (!nullToAbsent || moneyAccountId != null) {
+      map['money_account_id'] = Variable<String>(moneyAccountId);
+    }
+    if (!nullToAbsent || expenseId != null) {
+      map['expense_id'] = Variable<String>(expenseId);
+    }
+    if (!nullToAbsent || createdByUserId != null) {
+      map['created_by_user_id'] = Variable<String>(createdByUserId);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  ProductionOrderCostsCompanion toCompanion(bool nullToAbsent) {
+    return ProductionOrderCostsCompanion(
+      id: Value(id),
+      orderId: Value(orderId),
+      costType: Value(costType),
+      description: Value(description),
+      amountMinor: Value(amountMinor),
+      moneyAccountId: moneyAccountId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(moneyAccountId),
+      expenseId: expenseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expenseId),
+      createdByUserId: createdByUserId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdByUserId),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory ProductionOrderCostEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ProductionOrderCostEntry(
+      id: serializer.fromJson<String>(json['id']),
+      orderId: serializer.fromJson<String>(json['orderId']),
+      costType: serializer.fromJson<String>(json['costType']),
+      description: serializer.fromJson<String>(json['description']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+      moneyAccountId: serializer.fromJson<String?>(json['moneyAccountId']),
+      expenseId: serializer.fromJson<String?>(json['expenseId']),
+      createdByUserId: serializer.fromJson<String?>(json['createdByUserId']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'orderId': serializer.toJson<String>(orderId),
+      'costType': serializer.toJson<String>(costType),
+      'description': serializer.toJson<String>(description),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+      'moneyAccountId': serializer.toJson<String?>(moneyAccountId),
+      'expenseId': serializer.toJson<String?>(expenseId),
+      'createdByUserId': serializer.toJson<String?>(createdByUserId),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  ProductionOrderCostEntry copyWith({
+    String? id,
+    String? orderId,
+    String? costType,
+    String? description,
+    int? amountMinor,
+    Value<String?> moneyAccountId = const Value.absent(),
+    Value<String?> expenseId = const Value.absent(),
+    Value<String?> createdByUserId = const Value.absent(),
+    DateTime? createdAt,
+  }) => ProductionOrderCostEntry(
+    id: id ?? this.id,
+    orderId: orderId ?? this.orderId,
+    costType: costType ?? this.costType,
+    description: description ?? this.description,
+    amountMinor: amountMinor ?? this.amountMinor,
+    moneyAccountId: moneyAccountId.present
+        ? moneyAccountId.value
+        : this.moneyAccountId,
+    expenseId: expenseId.present ? expenseId.value : this.expenseId,
+    createdByUserId: createdByUserId.present
+        ? createdByUserId.value
+        : this.createdByUserId,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  ProductionOrderCostEntry copyWithCompanion(
+    ProductionOrderCostsCompanion data,
+  ) {
+    return ProductionOrderCostEntry(
+      id: data.id.present ? data.id.value : this.id,
+      orderId: data.orderId.present ? data.orderId.value : this.orderId,
+      costType: data.costType.present ? data.costType.value : this.costType,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      amountMinor: data.amountMinor.present
+          ? data.amountMinor.value
+          : this.amountMinor,
+      moneyAccountId: data.moneyAccountId.present
+          ? data.moneyAccountId.value
+          : this.moneyAccountId,
+      expenseId: data.expenseId.present ? data.expenseId.value : this.expenseId,
+      createdByUserId: data.createdByUserId.present
+          ? data.createdByUserId.value
+          : this.createdByUserId,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductionOrderCostEntry(')
+          ..write('id: $id, ')
+          ..write('orderId: $orderId, ')
+          ..write('costType: $costType, ')
+          ..write('description: $description, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('moneyAccountId: $moneyAccountId, ')
+          ..write('expenseId: $expenseId, ')
+          ..write('createdByUserId: $createdByUserId, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    orderId,
+    costType,
+    description,
+    amountMinor,
+    moneyAccountId,
+    expenseId,
+    createdByUserId,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProductionOrderCostEntry &&
+          other.id == this.id &&
+          other.orderId == this.orderId &&
+          other.costType == this.costType &&
+          other.description == this.description &&
+          other.amountMinor == this.amountMinor &&
+          other.moneyAccountId == this.moneyAccountId &&
+          other.expenseId == this.expenseId &&
+          other.createdByUserId == this.createdByUserId &&
+          other.createdAt == this.createdAt);
+}
+
+class ProductionOrderCostsCompanion
+    extends UpdateCompanion<ProductionOrderCostEntry> {
+  final Value<String> id;
+  final Value<String> orderId;
+  final Value<String> costType;
+  final Value<String> description;
+  final Value<int> amountMinor;
+  final Value<String?> moneyAccountId;
+  final Value<String?> expenseId;
+  final Value<String?> createdByUserId;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const ProductionOrderCostsCompanion({
+    this.id = const Value.absent(),
+    this.orderId = const Value.absent(),
+    this.costType = const Value.absent(),
+    this.description = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.moneyAccountId = const Value.absent(),
+    this.expenseId = const Value.absent(),
+    this.createdByUserId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ProductionOrderCostsCompanion.insert({
+    required String id,
+    required String orderId,
+    required String costType,
+    required String description,
+    required int amountMinor,
+    this.moneyAccountId = const Value.absent(),
+    this.expenseId = const Value.absent(),
+    this.createdByUserId = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       orderId = Value(orderId),
+       costType = Value(costType),
+       description = Value(description),
+       amountMinor = Value(amountMinor);
+  static Insertable<ProductionOrderCostEntry> custom({
+    Expression<String>? id,
+    Expression<String>? orderId,
+    Expression<String>? costType,
+    Expression<String>? description,
+    Expression<int>? amountMinor,
+    Expression<String>? moneyAccountId,
+    Expression<String>? expenseId,
+    Expression<String>? createdByUserId,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (orderId != null) 'order_id': orderId,
+      if (costType != null) 'cost_type': costType,
+      if (description != null) 'description': description,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (moneyAccountId != null) 'money_account_id': moneyAccountId,
+      if (expenseId != null) 'expense_id': expenseId,
+      if (createdByUserId != null) 'created_by_user_id': createdByUserId,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ProductionOrderCostsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? orderId,
+    Value<String>? costType,
+    Value<String>? description,
+    Value<int>? amountMinor,
+    Value<String?>? moneyAccountId,
+    Value<String?>? expenseId,
+    Value<String?>? createdByUserId,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return ProductionOrderCostsCompanion(
+      id: id ?? this.id,
+      orderId: orderId ?? this.orderId,
+      costType: costType ?? this.costType,
+      description: description ?? this.description,
+      amountMinor: amountMinor ?? this.amountMinor,
+      moneyAccountId: moneyAccountId ?? this.moneyAccountId,
+      expenseId: expenseId ?? this.expenseId,
+      createdByUserId: createdByUserId ?? this.createdByUserId,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (orderId.present) {
+      map['order_id'] = Variable<String>(orderId.value);
+    }
+    if (costType.present) {
+      map['cost_type'] = Variable<String>(costType.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (moneyAccountId.present) {
+      map['money_account_id'] = Variable<String>(moneyAccountId.value);
+    }
+    if (expenseId.present) {
+      map['expense_id'] = Variable<String>(expenseId.value);
+    }
+    if (createdByUserId.present) {
+      map['created_by_user_id'] = Variable<String>(createdByUserId.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProductionOrderCostsCompanion(')
+          ..write('id: $id, ')
+          ..write('orderId: $orderId, ')
+          ..write('costType: $costType, ')
+          ..write('description: $description, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('moneyAccountId: $moneyAccountId, ')
+          ..write('expenseId: $expenseId, ')
+          ..write('createdByUserId: $createdByUserId, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -35719,6 +42445,22 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncMetaTable syncMeta = $SyncMetaTable(this);
   late final $CommercialRecordsTable commercialRecords =
       $CommercialRecordsTable(this);
+  late final $WarehousesTable warehouses = $WarehousesTable(this);
+  late final $WarehouseStockLevelsTable warehouseStockLevels =
+      $WarehouseStockLevelsTable(this);
+  late final $WarehouseTransfersTable warehouseTransfers =
+      $WarehouseTransfersTable(this);
+  late final $BillOfMaterialsTable billOfMaterials = $BillOfMaterialsTable(
+    this,
+  );
+  late final $BomItemsTable bomItems = $BomItemsTable(this);
+  late final $ProductionOrdersTable productionOrders = $ProductionOrdersTable(
+    this,
+  );
+  late final $ProductionOrderMaterialsTable productionOrderMaterials =
+      $ProductionOrderMaterialsTable(this);
+  late final $ProductionOrderCostsTable productionOrderCosts =
+      $ProductionOrderCostsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -35774,6 +42516,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncPullCursors,
     syncMeta,
     commercialRecords,
+    warehouses,
+    warehouseStockLevels,
+    warehouseTransfers,
+    billOfMaterials,
+    bomItems,
+    productionOrders,
+    productionOrderMaterials,
+    productionOrderCosts,
   ];
 }
 
@@ -36987,6 +43737,8 @@ typedef $$MerchantSettingsTableCreateCompanionBuilder =
       Value<bool> pricesIncludeTax,
       Value<bool> defaultProductTaxable,
       Value<bool> allowNegativeStock,
+      Value<bool> manufacturingEnabled,
+      Value<bool> multiWarehouseEnabled,
       Value<int?> defaultCreditLimit,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -37004,6 +43756,8 @@ typedef $$MerchantSettingsTableUpdateCompanionBuilder =
       Value<bool> pricesIncludeTax,
       Value<bool> defaultProductTaxable,
       Value<bool> allowNegativeStock,
+      Value<bool> manufacturingEnabled,
+      Value<bool> multiWarehouseEnabled,
       Value<int?> defaultCreditLimit,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -37070,6 +43824,16 @@ class $$MerchantSettingsTableFilterComposer
 
   ColumnFilters<bool> get allowNegativeStock => $composableBuilder(
     column: $table.allowNegativeStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get manufacturingEnabled => $composableBuilder(
+    column: $table.manufacturingEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get multiWarehouseEnabled => $composableBuilder(
+    column: $table.multiWarehouseEnabled,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -37148,6 +43912,16 @@ class $$MerchantSettingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get manufacturingEnabled => $composableBuilder(
+    column: $table.manufacturingEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get multiWarehouseEnabled => $composableBuilder(
+    column: $table.multiWarehouseEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get defaultCreditLimit => $composableBuilder(
     column: $table.defaultCreditLimit,
     builder: (column) => ColumnOrderings(column),
@@ -37213,6 +43987,16 @@ class $$MerchantSettingsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get manufacturingEnabled => $composableBuilder(
+    column: $table.manufacturingEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get multiWarehouseEnabled => $composableBuilder(
+    column: $table.multiWarehouseEnabled,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get defaultCreditLimit => $composableBuilder(
     column: $table.defaultCreditLimit,
     builder: (column) => column,
@@ -37270,6 +44054,8 @@ class $$MerchantSettingsTableTableManager
                 Value<bool> pricesIncludeTax = const Value.absent(),
                 Value<bool> defaultProductTaxable = const Value.absent(),
                 Value<bool> allowNegativeStock = const Value.absent(),
+                Value<bool> manufacturingEnabled = const Value.absent(),
+                Value<bool> multiWarehouseEnabled = const Value.absent(),
                 Value<int?> defaultCreditLimit = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -37285,6 +44071,8 @@ class $$MerchantSettingsTableTableManager
                 pricesIncludeTax: pricesIncludeTax,
                 defaultProductTaxable: defaultProductTaxable,
                 allowNegativeStock: allowNegativeStock,
+                manufacturingEnabled: manufacturingEnabled,
+                multiWarehouseEnabled: multiWarehouseEnabled,
                 defaultCreditLimit: defaultCreditLimit,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -37302,6 +44090,8 @@ class $$MerchantSettingsTableTableManager
                 Value<bool> pricesIncludeTax = const Value.absent(),
                 Value<bool> defaultProductTaxable = const Value.absent(),
                 Value<bool> allowNegativeStock = const Value.absent(),
+                Value<bool> manufacturingEnabled = const Value.absent(),
+                Value<bool> multiWarehouseEnabled = const Value.absent(),
                 Value<int?> defaultCreditLimit = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -37317,6 +44107,8 @@ class $$MerchantSettingsTableTableManager
                 pricesIncludeTax: pricesIncludeTax,
                 defaultProductTaxable: defaultProductTaxable,
                 allowNegativeStock: allowNegativeStock,
+                manufacturingEnabled: manufacturingEnabled,
+                multiWarehouseEnabled: multiWarehouseEnabled,
                 defaultCreditLimit: defaultCreditLimit,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -37791,6 +44583,113 @@ final class $$BranchesTableReferences
     ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_paymentChequesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$WarehousesTable, List<WarehouseEntry>>
+  _warehousesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.warehouses,
+    aliasName: 'branches__id__warehouses__branch_id',
+  );
+
+  $$WarehousesTableProcessedTableManager get warehousesRefs {
+    final manager = $$WarehousesTableTableManager(
+      $_db,
+      $_db.warehouses,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_warehousesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $WarehouseStockLevelsTable,
+    List<WarehouseStockLevelEntry>
+  >
+  _warehouseStockLevelsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.warehouseStockLevels,
+        aliasName: 'branches__id__warehouse_stock_levels__branch_id',
+      );
+
+  $$WarehouseStockLevelsTableProcessedTableManager
+  get warehouseStockLevelsRefs {
+    final manager = $$WarehouseStockLevelsTableTableManager(
+      $_db,
+      $_db.warehouseStockLevels,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _warehouseStockLevelsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $WarehouseTransfersTable,
+    List<WarehouseTransferEntry>
+  >
+  _warehouseTransfersRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.warehouseTransfers,
+        aliasName: 'branches__id__warehouse_transfers__branch_id',
+      );
+
+  $$WarehouseTransfersTableProcessedTableManager get warehouseTransfersRefs {
+    final manager = $$WarehouseTransfersTableTableManager(
+      $_db,
+      $_db.warehouseTransfers,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _warehouseTransfersRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$BillOfMaterialsTable, List<BomEntry>>
+  _billOfMaterialsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.billOfMaterials,
+    aliasName: 'branches__id__bill_of_materials__branch_id',
+  );
+
+  $$BillOfMaterialsTableProcessedTableManager get billOfMaterialsRefs {
+    final manager = $$BillOfMaterialsTableTableManager(
+      $_db,
+      $_db.billOfMaterials,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _billOfMaterialsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ProductionOrdersTable, List<ProductionOrderEntry>>
+  _productionOrdersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.productionOrders,
+    aliasName: 'branches__id__production_orders__branch_id',
+  );
+
+  $$ProductionOrdersTableProcessedTableManager get productionOrdersRefs {
+    final manager = $$ProductionOrdersTableTableManager(
+      $_db,
+      $_db.productionOrders,
+    ).filter((f) => f.branchId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrdersRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -38368,6 +45267,131 @@ class $$BranchesTableFilterComposer
           }) => $$PaymentChequesTableFilterComposer(
             $db: $db,
             $table: $db.paymentCheques,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> warehousesRefs(
+    Expression<bool> Function($$WarehousesTableFilterComposer f) f,
+  ) {
+    final $$WarehousesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> warehouseStockLevelsRefs(
+    Expression<bool> Function($$WarehouseStockLevelsTableFilterComposer f) f,
+  ) {
+    final $$WarehouseStockLevelsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warehouseStockLevels,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehouseStockLevelsTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouseStockLevels,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> warehouseTransfersRefs(
+    Expression<bool> Function($$WarehouseTransfersTableFilterComposer f) f,
+  ) {
+    final $$WarehouseTransfersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warehouseTransfers,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehouseTransfersTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouseTransfers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> billOfMaterialsRefs(
+    Expression<bool> Function($$BillOfMaterialsTableFilterComposer f) f,
+  ) {
+    final $$BillOfMaterialsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableFilterComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrdersRefs(
+    Expression<bool> Function($$ProductionOrdersTableFilterComposer f) f,
+  ) {
+    final $$ProductionOrdersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrders,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -39002,6 +46026,133 @@ class $$BranchesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> warehousesRefs<T extends Object>(
+    Expression<T> Function($$WarehousesTableAnnotationComposer a) f,
+  ) {
+    final $$WarehousesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> warehouseStockLevelsRefs<T extends Object>(
+    Expression<T> Function($$WarehouseStockLevelsTableAnnotationComposer a) f,
+  ) {
+    final $$WarehouseStockLevelsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.warehouseStockLevels,
+          getReferencedColumn: (t) => t.branchId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$WarehouseStockLevelsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.warehouseStockLevels,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> warehouseTransfersRefs<T extends Object>(
+    Expression<T> Function($$WarehouseTransfersTableAnnotationComposer a) f,
+  ) {
+    final $$WarehouseTransfersTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.warehouseTransfers,
+          getReferencedColumn: (t) => t.branchId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$WarehouseTransfersTableAnnotationComposer(
+                $db: $db,
+                $table: $db.warehouseTransfers,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> billOfMaterialsRefs<T extends Object>(
+    Expression<T> Function($$BillOfMaterialsTableAnnotationComposer a) f,
+  ) {
+    final $$BillOfMaterialsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> productionOrdersRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrdersTableAnnotationComposer a) f,
+  ) {
+    final $$ProductionOrdersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.branchId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$BranchesTableTableManager
@@ -39039,6 +46190,11 @@ class $$BranchesTableTableManager
             bool paymentSchedulesRefs,
             bool paymentAllocationsRefs,
             bool paymentChequesRefs,
+            bool warehousesRefs,
+            bool warehouseStockLevelsRefs,
+            bool warehouseTransfersRefs,
+            bool billOfMaterialsRefs,
+            bool productionOrdersRefs,
           })
         > {
   $$BranchesTableTableManager(_$AppDatabase db, $BranchesTable table)
@@ -39131,6 +46287,11 @@ class $$BranchesTableTableManager
                 paymentSchedulesRefs = false,
                 paymentAllocationsRefs = false,
                 paymentChequesRefs = false,
+                warehousesRefs = false,
+                warehouseStockLevelsRefs = false,
+                warehouseTransfersRefs = false,
+                billOfMaterialsRefs = false,
+                productionOrdersRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -39156,6 +46317,11 @@ class $$BranchesTableTableManager
                     if (paymentSchedulesRefs) db.paymentSchedules,
                     if (paymentAllocationsRefs) db.paymentAllocations,
                     if (paymentChequesRefs) db.paymentCheques,
+                    if (warehousesRefs) db.warehouses,
+                    if (warehouseStockLevelsRefs) db.warehouseStockLevels,
+                    if (warehouseTransfersRefs) db.warehouseTransfers,
+                    if (billOfMaterialsRefs) db.billOfMaterials,
+                    if (productionOrdersRefs) db.productionOrders,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -39580,6 +46746,106 @@ class $$BranchesTableTableManager
                           referencedColumn: 'branch_id',
                           typedResults: items,
                         ),
+                      if (warehousesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Branch,
+                          $BranchesTable,
+                          WarehouseEntry,
+                          $WarehousesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._warehousesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).warehousesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
+                          typedResults: items,
+                        ),
+                      if (warehouseStockLevelsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Branch,
+                          $BranchesTable,
+                          WarehouseStockLevelEntry,
+                          $WarehouseStockLevelsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._warehouseStockLevelsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).warehouseStockLevelsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
+                          typedResults: items,
+                        ),
+                      if (warehouseTransfersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Branch,
+                          $BranchesTable,
+                          WarehouseTransferEntry,
+                          $WarehouseTransfersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._warehouseTransfersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).warehouseTransfersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
+                          typedResults: items,
+                        ),
+                      if (billOfMaterialsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Branch,
+                          $BranchesTable,
+                          BomEntry,
+                          $BillOfMaterialsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._billOfMaterialsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).billOfMaterialsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
+                          typedResults: items,
+                        ),
+                      if (productionOrdersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Branch,
+                          $BranchesTable,
+                          ProductionOrderEntry,
+                          $ProductionOrdersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BranchesTableReferences
+                              ._productionOrdersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BranchesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrdersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'branch_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -39622,6 +46888,11 @@ typedef $$BranchesTableProcessedTableManager =
         bool paymentSchedulesRefs,
         bool paymentAllocationsRefs,
         bool paymentChequesRefs,
+        bool warehousesRefs,
+        bool warehouseStockLevelsRefs,
+        bool warehouseTransfersRefs,
+        bool billOfMaterialsRefs,
+        bool productionOrdersRefs,
       })
     >;
 typedef $$DevicesTableCreateCompanionBuilder = DevicesCompanion Function({
@@ -41970,6 +49241,89 @@ final class $$UnitsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$BillOfMaterialsTable, List<BomEntry>>
+  _billOfMaterialsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.billOfMaterials,
+    aliasName: 'units__id__bill_of_materials__output_unit_id',
+  );
+
+  $$BillOfMaterialsTableProcessedTableManager get billOfMaterialsRefs {
+    final manager = $$BillOfMaterialsTableTableManager(
+      $_db,
+      $_db.billOfMaterials,
+    ).filter((f) => f.outputUnitId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _billOfMaterialsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$BomItemsTable, List<BomItemEntry>>
+  _bomItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.bomItems,
+    aliasName: 'units__id__bom_items__unit_id',
+  );
+
+  $$BomItemsTableProcessedTableManager get bomItemsRefs {
+    final manager = $$BomItemsTableTableManager(
+      $_db,
+      $_db.bomItems,
+    ).filter((f) => f.unitId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_bomItemsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ProductionOrdersTable, List<ProductionOrderEntry>>
+  _productionOrdersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.productionOrders,
+    aliasName: 'units__id__production_orders__output_unit_id',
+  );
+
+  $$ProductionOrdersTableProcessedTableManager get productionOrdersRefs {
+    final manager = $$ProductionOrdersTableTableManager(
+      $_db,
+      $_db.productionOrders,
+    ).filter((f) => f.outputUnitId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrdersRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ProductionOrderMaterialsTable,
+    List<ProductionOrderMaterialEntry>
+  >
+  _productionOrderMaterialsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.productionOrderMaterials,
+        aliasName: 'units__id__production_order_materials__unit_id',
+      );
+
+  $$ProductionOrderMaterialsTableProcessedTableManager
+  get productionOrderMaterialsRefs {
+    final manager = $$ProductionOrderMaterialsTableTableManager(
+      $_db,
+      $_db.productionOrderMaterials,
+    ).filter((f) => f.unitId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrderMaterialsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$UnitsTableFilterComposer extends Composer<_$AppDatabase, $UnitsTable> {
@@ -42117,6 +49471,108 @@ class $$UnitsTableFilterComposer extends Composer<_$AppDatabase, $UnitsTable> {
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> billOfMaterialsRefs(
+    Expression<bool> Function($$BillOfMaterialsTableFilterComposer f) f,
+  ) {
+    final $$BillOfMaterialsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.outputUnitId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableFilterComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> bomItemsRefs(
+    Expression<bool> Function($$BomItemsTableFilterComposer f) f,
+  ) {
+    final $$BomItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bomItems,
+      getReferencedColumn: (t) => t.unitId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BomItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.bomItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrdersRefs(
+    Expression<bool> Function($$ProductionOrdersTableFilterComposer f) f,
+  ) {
+    final $$ProductionOrdersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.outputUnitId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrderMaterialsRefs(
+    Expression<bool> Function($$ProductionOrderMaterialsTableFilterComposer f)
+    f,
+  ) {
+    final $$ProductionOrderMaterialsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderMaterials,
+          getReferencedColumn: (t) => t.unitId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderMaterialsTableFilterComposer(
+                $db: $db,
+                $table: $db.productionOrderMaterials,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -42307,6 +49763,108 @@ class $$UnitsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> billOfMaterialsRefs<T extends Object>(
+    Expression<T> Function($$BillOfMaterialsTableAnnotationComposer a) f,
+  ) {
+    final $$BillOfMaterialsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.outputUnitId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> bomItemsRefs<T extends Object>(
+    Expression<T> Function($$BomItemsTableAnnotationComposer a) f,
+  ) {
+    final $$BomItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bomItems,
+      getReferencedColumn: (t) => t.unitId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BomItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bomItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> productionOrdersRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrdersTableAnnotationComposer a) f,
+  ) {
+    final $$ProductionOrdersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.outputUnitId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> productionOrderMaterialsRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrderMaterialsTableAnnotationComposer a)
+    f,
+  ) {
+    final $$ProductionOrderMaterialsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderMaterials,
+          getReferencedColumn: (t) => t.unitId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderMaterialsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productionOrderMaterials,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$UnitsTableTableManager
@@ -42327,6 +49885,10 @@ class $$UnitsTableTableManager
             bool productUnitsRefs,
             bool saleItemsRefs,
             bool purchaseItemsRefs,
+            bool billOfMaterialsRefs,
+            bool bomItemsRefs,
+            bool productionOrdersRefs,
+            bool productionOrderMaterialsRefs,
           })
         > {
   $$UnitsTableTableManager(_$AppDatabase db, $UnitsTable table)
@@ -42398,6 +49960,10 @@ class $$UnitsTableTableManager
                 productUnitsRefs = false,
                 saleItemsRefs = false,
                 purchaseItemsRefs = false,
+                billOfMaterialsRefs = false,
+                bomItemsRefs = false,
+                productionOrdersRefs = false,
+                productionOrderMaterialsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -42406,6 +49972,11 @@ class $$UnitsTableTableManager
                     if (productUnitsRefs) db.productUnits,
                     if (saleItemsRefs) db.saleItems,
                     if (purchaseItemsRefs) db.purchaseItems,
+                    if (billOfMaterialsRefs) db.billOfMaterials,
+                    if (bomItemsRefs) db.bomItems,
+                    if (productionOrdersRefs) db.productionOrders,
+                    if (productionOrderMaterialsRefs)
+                      db.productionOrderMaterials,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -42490,6 +50061,86 @@ class $$UnitsTableTableManager
                           referencedColumn: 'unit_id',
                           typedResults: items,
                         ),
+                      if (billOfMaterialsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          UnitEntry,
+                          $UnitsTable,
+                          BomEntry,
+                          $BillOfMaterialsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$UnitsTableReferences
+                              ._billOfMaterialsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$UnitsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).billOfMaterialsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'output_unit_id',
+                          typedResults: items,
+                        ),
+                      if (bomItemsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          UnitEntry,
+                          $UnitsTable,
+                          BomItemEntry,
+                          $BomItemsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$UnitsTableReferences
+                              ._bomItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$UnitsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bomItemsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'unit_id',
+                          typedResults: items,
+                        ),
+                      if (productionOrdersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          UnitEntry,
+                          $UnitsTable,
+                          ProductionOrderEntry,
+                          $ProductionOrdersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$UnitsTableReferences
+                              ._productionOrdersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$UnitsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrdersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'output_unit_id',
+                          typedResults: items,
+                        ),
+                      if (productionOrderMaterialsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          UnitEntry,
+                          $UnitsTable,
+                          ProductionOrderMaterialEntry,
+                          $ProductionOrderMaterialsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$UnitsTableReferences
+                              ._productionOrderMaterialsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$UnitsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrderMaterialsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'unit_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -42515,6 +50166,10 @@ typedef $$UnitsTableProcessedTableManager =
         bool productUnitsRefs,
         bool saleItemsRefs,
         bool purchaseItemsRefs,
+        bool billOfMaterialsRefs,
+        bool bomItemsRefs,
+        bool productionOrdersRefs,
+        bool productionOrderMaterialsRefs,
       })
     >;
 typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
@@ -42532,6 +50187,9 @@ typedef $$ProductsTableCreateCompanionBuilder = ProductsCompanion Function({
   Value<bool> trackStock,
   Value<bool> isTaxable,
   Value<bool> isActive,
+  Value<String> itemType,
+  Value<bool> isSellable,
+  Value<BigInt?> reorderLevelValue,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -42551,6 +50209,9 @@ typedef $$ProductsTableUpdateCompanionBuilder = ProductsCompanion Function({
   Value<bool> trackStock,
   Value<bool> isTaxable,
   Value<bool> isActive,
+  Value<String> itemType,
+  Value<bool> isSellable,
+  Value<BigInt?> reorderLevelValue,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -42741,6 +50402,141 @@ final class $$ProductsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $WarehouseStockLevelsTable,
+    List<WarehouseStockLevelEntry>
+  >
+  _warehouseStockLevelsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.warehouseStockLevels,
+        aliasName: 'products__id__warehouse_stock_levels__product_id',
+      );
+
+  $$WarehouseStockLevelsTableProcessedTableManager
+  get warehouseStockLevelsRefs {
+    final manager = $$WarehouseStockLevelsTableTableManager(
+      $_db,
+      $_db.warehouseStockLevels,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _warehouseStockLevelsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $WarehouseTransfersTable,
+    List<WarehouseTransferEntry>
+  >
+  _warehouseTransfersRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.warehouseTransfers,
+        aliasName: 'products__id__warehouse_transfers__product_id',
+      );
+
+  $$WarehouseTransfersTableProcessedTableManager get warehouseTransfersRefs {
+    final manager = $$WarehouseTransfersTableTableManager(
+      $_db,
+      $_db.warehouseTransfers,
+    ).filter((f) => f.productId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _warehouseTransfersRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$BillOfMaterialsTable, List<BomEntry>>
+  _billOfMaterialsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.billOfMaterials,
+    aliasName: 'products__id__bill_of_materials__output_product_id',
+  );
+
+  $$BillOfMaterialsTableProcessedTableManager get billOfMaterialsRefs {
+    final manager =
+        $$BillOfMaterialsTableTableManager($_db, $_db.billOfMaterials).filter(
+          (f) => f.outputProductId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _billOfMaterialsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$BomItemsTable, List<BomItemEntry>>
+  _bomItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.bomItems,
+    aliasName: 'products__id__bom_items__material_product_id',
+  );
+
+  $$BomItemsTableProcessedTableManager get bomItemsRefs {
+    final manager = $$BomItemsTableTableManager($_db, $_db.bomItems).filter(
+      (f) => f.materialProductId.id.sqlEquals($_itemColumn<String>('id')!),
+    );
+
+    final cache = $_typedResult.readTableOrNull(_bomItemsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ProductionOrdersTable, List<ProductionOrderEntry>>
+  _productionOrdersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.productionOrders,
+    aliasName: 'products__id__production_orders__output_product_id',
+  );
+
+  $$ProductionOrdersTableProcessedTableManager get productionOrdersRefs {
+    final manager =
+        $$ProductionOrdersTableTableManager($_db, $_db.productionOrders).filter(
+          (f) => f.outputProductId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrdersRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ProductionOrderMaterialsTable,
+    List<ProductionOrderMaterialEntry>
+  >
+  _productionOrderMaterialsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.productionOrderMaterials,
+        aliasName:
+            'products__id__production_order_materials__material_product_id',
+      );
+
+  $$ProductionOrderMaterialsTableProcessedTableManager
+  get productionOrderMaterialsRefs {
+    final manager =
+        $$ProductionOrderMaterialsTableTableManager(
+          $_db,
+          $_db.productionOrderMaterials,
+        ).filter(
+          (f) => f.materialProductId.id.sqlEquals($_itemColumn<String>('id')!),
+        );
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrderMaterialsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ProductsTableFilterComposer
@@ -42809,6 +50605,21 @@ class $$ProductsTableFilterComposer
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemType => $composableBuilder(
+    column: $table.itemType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isSellable => $composableBuilder(
+    column: $table.isSellable,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get reorderLevelValue => $composableBuilder(
+    column: $table.reorderLevelValue,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -43067,6 +50878,158 @@ class $$ProductsTableFilterComposer
     );
     return f(composer);
   }
+
+  Expression<bool> warehouseStockLevelsRefs(
+    Expression<bool> Function($$WarehouseStockLevelsTableFilterComposer f) f,
+  ) {
+    final $$WarehouseStockLevelsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warehouseStockLevels,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehouseStockLevelsTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouseStockLevels,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> warehouseTransfersRefs(
+    Expression<bool> Function($$WarehouseTransfersTableFilterComposer f) f,
+  ) {
+    final $$WarehouseTransfersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warehouseTransfers,
+      getReferencedColumn: (t) => t.productId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehouseTransfersTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouseTransfers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> billOfMaterialsRefs(
+    Expression<bool> Function($$BillOfMaterialsTableFilterComposer f) f,
+  ) {
+    final $$BillOfMaterialsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.outputProductId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableFilterComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> bomItemsRefs(
+    Expression<bool> Function($$BomItemsTableFilterComposer f) f,
+  ) {
+    final $$BomItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bomItems,
+      getReferencedColumn: (t) => t.materialProductId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BomItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.bomItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrdersRefs(
+    Expression<bool> Function($$ProductionOrdersTableFilterComposer f) f,
+  ) {
+    final $$ProductionOrdersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.outputProductId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrderMaterialsRefs(
+    Expression<bool> Function($$ProductionOrderMaterialsTableFilterComposer f)
+    f,
+  ) {
+    final $$ProductionOrderMaterialsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderMaterials,
+          getReferencedColumn: (t) => t.materialProductId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderMaterialsTableFilterComposer(
+                $db: $db,
+                $table: $db.productionOrderMaterials,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ProductsTableOrderingComposer
@@ -43135,6 +51098,21 @@ class $$ProductsTableOrderingComposer
 
   ColumnOrderings<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemType => $composableBuilder(
+    column: $table.itemType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isSellable => $composableBuilder(
+    column: $table.isSellable,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get reorderLevelValue => $composableBuilder(
+    column: $table.reorderLevelValue,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -43249,6 +51227,19 @@ class $$ProductsTableAnnotationComposer
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<String> get itemType =>
+      $composableBuilder(column: $table.itemType, builder: (column) => column);
+
+  GeneratedColumn<bool> get isSellable => $composableBuilder(
+    column: $table.isSellable,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get reorderLevelValue => $composableBuilder(
+    column: $table.reorderLevelValue,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -43501,6 +51492,160 @@ class $$ProductsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> warehouseStockLevelsRefs<T extends Object>(
+    Expression<T> Function($$WarehouseStockLevelsTableAnnotationComposer a) f,
+  ) {
+    final $$WarehouseStockLevelsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.warehouseStockLevels,
+          getReferencedColumn: (t) => t.productId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$WarehouseStockLevelsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.warehouseStockLevels,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> warehouseTransfersRefs<T extends Object>(
+    Expression<T> Function($$WarehouseTransfersTableAnnotationComposer a) f,
+  ) {
+    final $$WarehouseTransfersTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.warehouseTransfers,
+          getReferencedColumn: (t) => t.productId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$WarehouseTransfersTableAnnotationComposer(
+                $db: $db,
+                $table: $db.warehouseTransfers,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> billOfMaterialsRefs<T extends Object>(
+    Expression<T> Function($$BillOfMaterialsTableAnnotationComposer a) f,
+  ) {
+    final $$BillOfMaterialsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.outputProductId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> bomItemsRefs<T extends Object>(
+    Expression<T> Function($$BomItemsTableAnnotationComposer a) f,
+  ) {
+    final $$BomItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bomItems,
+      getReferencedColumn: (t) => t.materialProductId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BomItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bomItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> productionOrdersRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrdersTableAnnotationComposer a) f,
+  ) {
+    final $$ProductionOrdersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.outputProductId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> productionOrderMaterialsRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrderMaterialsTableAnnotationComposer a)
+    f,
+  ) {
+    final $$ProductionOrderMaterialsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderMaterials,
+          getReferencedColumn: (t) => t.materialProductId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderMaterialsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productionOrderMaterials,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ProductsTableTableManager
@@ -43527,6 +51672,12 @@ class $$ProductsTableTableManager
             bool returnItemsRefs,
             bool stockCountItemsRefs,
             bool stockCountLocksRefs,
+            bool warehouseStockLevelsRefs,
+            bool warehouseTransfersRefs,
+            bool billOfMaterialsRefs,
+            bool bomItemsRefs,
+            bool productionOrdersRefs,
+            bool productionOrderMaterialsRefs,
           })
         > {
   $$ProductsTableTableManager(_$AppDatabase db, $ProductsTable table)
@@ -43556,6 +51707,9 @@ class $$ProductsTableTableManager
                 Value<bool> trackStock = const Value.absent(),
                 Value<bool> isTaxable = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String> itemType = const Value.absent(),
+                Value<bool> isSellable = const Value.absent(),
+                Value<BigInt?> reorderLevelValue = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -43574,6 +51728,9 @@ class $$ProductsTableTableManager
                 trackStock: trackStock,
                 isTaxable: isTaxable,
                 isActive: isActive,
+                itemType: itemType,
+                isSellable: isSellable,
+                reorderLevelValue: reorderLevelValue,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -43594,6 +51751,9 @@ class $$ProductsTableTableManager
                 Value<bool> trackStock = const Value.absent(),
                 Value<bool> isTaxable = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String> itemType = const Value.absent(),
+                Value<bool> isSellable = const Value.absent(),
+                Value<BigInt?> reorderLevelValue = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -43612,6 +51772,9 @@ class $$ProductsTableTableManager
                 trackStock: trackStock,
                 isTaxable: isTaxable,
                 isActive: isActive,
+                itemType: itemType,
+                isSellable: isSellable,
+                reorderLevelValue: reorderLevelValue,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -43636,6 +51799,12 @@ class $$ProductsTableTableManager
                 returnItemsRefs = false,
                 stockCountItemsRefs = false,
                 stockCountLocksRefs = false,
+                warehouseStockLevelsRefs = false,
+                warehouseTransfersRefs = false,
+                billOfMaterialsRefs = false,
+                bomItemsRefs = false,
+                productionOrdersRefs = false,
+                productionOrderMaterialsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -43648,6 +51817,13 @@ class $$ProductsTableTableManager
                     if (returnItemsRefs) db.returnItems,
                     if (stockCountItemsRefs) db.stockCountItems,
                     if (stockCountLocksRefs) db.stockCountLocks,
+                    if (warehouseStockLevelsRefs) db.warehouseStockLevels,
+                    if (warehouseTransfersRefs) db.warehouseTransfers,
+                    if (billOfMaterialsRefs) db.billOfMaterials,
+                    if (bomItemsRefs) db.bomItems,
+                    if (productionOrdersRefs) db.productionOrders,
+                    if (productionOrderMaterialsRefs)
+                      db.productionOrderMaterials,
                   ],
                   addJoins:
                       <
@@ -43852,6 +52028,126 @@ class $$ProductsTableTableManager
                           referencedColumn: 'product_id',
                           typedResults: items,
                         ),
+                      if (warehouseStockLevelsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProductEntry,
+                          $ProductsTable,
+                          WarehouseStockLevelEntry,
+                          $WarehouseStockLevelsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._warehouseStockLevelsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).warehouseStockLevelsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
+                          typedResults: items,
+                        ),
+                      if (warehouseTransfersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProductEntry,
+                          $ProductsTable,
+                          WarehouseTransferEntry,
+                          $WarehouseTransfersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._warehouseTransfersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).warehouseTransfersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'product_id',
+                          typedResults: items,
+                        ),
+                      if (billOfMaterialsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProductEntry,
+                          $ProductsTable,
+                          BomEntry,
+                          $BillOfMaterialsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._billOfMaterialsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).billOfMaterialsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'output_product_id',
+                          typedResults: items,
+                        ),
+                      if (bomItemsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProductEntry,
+                          $ProductsTable,
+                          BomItemEntry,
+                          $BomItemsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._bomItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bomItemsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'material_product_id',
+                          typedResults: items,
+                        ),
+                      if (productionOrdersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProductEntry,
+                          $ProductsTable,
+                          ProductionOrderEntry,
+                          $ProductionOrdersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._productionOrdersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrdersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'output_product_id',
+                          typedResults: items,
+                        ),
+                      if (productionOrderMaterialsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProductEntry,
+                          $ProductsTable,
+                          ProductionOrderMaterialEntry,
+                          $ProductionOrderMaterialsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductsTableReferences
+                              ._productionOrderMaterialsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrderMaterialsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'material_product_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -43883,6 +52179,12 @@ typedef $$ProductsTableProcessedTableManager =
         bool returnItemsRefs,
         bool stockCountItemsRefs,
         bool stockCountLocksRefs,
+        bool warehouseStockLevelsRefs,
+        bool warehouseTransfersRefs,
+        bool billOfMaterialsRefs,
+        bool bomItemsRefs,
+        bool productionOrdersRefs,
+        bool productionOrderMaterialsRefs,
       })
     >;
 typedef $$ProductUnitsTableCreateCompanionBuilder =
@@ -44866,6 +53168,7 @@ typedef $$StockMovementsTableCreateCompanionBuilder =
       Value<String?> referenceType,
       Value<String?> referenceId,
       Value<String?> notes,
+      Value<String?> warehouseId,
       Value<DateTime> createdAt,
       Value<String?> createdByUserId,
       Value<int> rowid,
@@ -44884,6 +53187,7 @@ typedef $$StockMovementsTableUpdateCompanionBuilder =
       Value<String?> referenceType,
       Value<String?> referenceId,
       Value<String?> notes,
+      Value<String?> warehouseId,
       Value<DateTime> createdAt,
       Value<String?> createdByUserId,
       Value<int> rowid,
@@ -45014,6 +53318,11 @@ class $$StockMovementsTableFilterComposer
 
   ColumnFilters<String> get notes => $composableBuilder(
     column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get warehouseId => $composableBuilder(
+    column: $table.warehouseId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -45158,6 +53467,11 @@ class $$StockMovementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get warehouseId => $composableBuilder(
+    column: $table.warehouseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -45267,6 +53581,11 @@ class $$StockMovementsTableAnnotationComposer
 
   GeneratedColumn<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get warehouseId => $composableBuilder(
+    column: $table.warehouseId,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -45394,6 +53713,7 @@ class $$StockMovementsTableTableManager
                 Value<String?> referenceType = const Value.absent(),
                 Value<String?> referenceId = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String?> warehouseId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<String?> createdByUserId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -45410,6 +53730,7 @@ class $$StockMovementsTableTableManager
                 referenceType: referenceType,
                 referenceId: referenceId,
                 notes: notes,
+                warehouseId: warehouseId,
                 createdAt: createdAt,
                 createdByUserId: createdByUserId,
                 rowid: rowid,
@@ -45428,6 +53749,7 @@ class $$StockMovementsTableTableManager
                 Value<String?> referenceType = const Value.absent(),
                 Value<String?> referenceId = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String?> warehouseId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<String?> createdByUserId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -45444,6 +53766,7 @@ class $$StockMovementsTableTableManager
                 referenceType: referenceType,
                 referenceId: referenceId,
                 notes: notes,
+                warehouseId: warehouseId,
                 createdAt: createdAt,
                 createdByUserId: createdByUserId,
                 rowid: rowid,
@@ -46929,6 +55252,32 @@ final class $$MoneyAccountsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $ProductionOrderCostsTable,
+    List<ProductionOrderCostEntry>
+  >
+  _productionOrderCostsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.productionOrderCosts,
+        aliasName:
+            'money_accounts__id__production_order_costs__money_account_id',
+      );
+
+  $$ProductionOrderCostsTableProcessedTableManager
+  get productionOrderCostsRefs {
+    final manager = $$ProductionOrderCostsTableTableManager(
+      $_db,
+      $_db.productionOrderCosts,
+    ).filter((f) => f.moneyAccountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrderCostsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$MoneyAccountsTableFilterComposer
@@ -47230,6 +55579,31 @@ class $$MoneyAccountsTableFilterComposer
           }) => $$PaymentChequesTableFilterComposer(
             $db: $db,
             $table: $db.paymentCheques,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrderCostsRefs(
+    Expression<bool> Function($$ProductionOrderCostsTableFilterComposer f) f,
+  ) {
+    final $$ProductionOrderCostsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrderCosts,
+      getReferencedColumn: (t) => t.moneyAccountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrderCostsTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrderCosts,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -47617,6 +55991,32 @@ class $$MoneyAccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> productionOrderCostsRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrderCostsTableAnnotationComposer a) f,
+  ) {
+    final $$ProductionOrderCostsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderCosts,
+          getReferencedColumn: (t) => t.moneyAccountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderCostsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productionOrderCosts,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$MoneyAccountsTableTableManager
@@ -47643,6 +56043,7 @@ class $$MoneyAccountsTableTableManager
             bool returnsRefs,
             bool moneyAccountMovementsRefs,
             bool paymentChequesRefs,
+            bool productionOrderCostsRefs,
           })
         > {
   $$MoneyAccountsTableTableManager(_$AppDatabase db, $MoneyAccountsTable table)
@@ -47732,6 +56133,7 @@ class $$MoneyAccountsTableTableManager
                 returnsRefs = false,
                 moneyAccountMovementsRefs = false,
                 paymentChequesRefs = false,
+                productionOrderCostsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -47745,6 +56147,7 @@ class $$MoneyAccountsTableTableManager
                     if (returnsRefs) db.returns,
                     if (moneyAccountMovementsRefs) db.moneyAccountMovements,
                     if (paymentChequesRefs) db.paymentCheques,
+                    if (productionOrderCostsRefs) db.productionOrderCosts,
                   ],
                   addJoins:
                       <
@@ -47958,6 +56361,26 @@ class $$MoneyAccountsTableTableManager
                           referencedColumn: 'account_id',
                           typedResults: items,
                         ),
+                      if (productionOrderCostsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MoneyAccountEntry,
+                          $MoneyAccountsTable,
+                          ProductionOrderCostEntry,
+                          $ProductionOrderCostsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MoneyAccountsTableReferences
+                              ._productionOrderCostsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MoneyAccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrderCostsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'money_account_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -47989,6 +56412,7 @@ typedef $$MoneyAccountsTableProcessedTableManager =
         bool returnsRefs,
         bool moneyAccountMovementsRefs,
         bool paymentChequesRefs,
+        bool productionOrderCostsRefs,
       })
     >;
 typedef $$PartyTransactionsTableCreateCompanionBuilder =
@@ -53908,6 +62332,31 @@ final class $$ExpensesTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<
+    $ProductionOrderCostsTable,
+    List<ProductionOrderCostEntry>
+  >
+  _productionOrderCostsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.productionOrderCosts,
+        aliasName: 'expenses__id__production_order_costs__expense_id',
+      );
+
+  $$ProductionOrderCostsTableProcessedTableManager
+  get productionOrderCostsRefs {
+    final manager = $$ProductionOrderCostsTableTableManager(
+      $_db,
+      $_db.productionOrderCosts,
+    ).filter((f) => f.expenseId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrderCostsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ExpensesTableFilterComposer
@@ -54036,6 +62485,31 @@ class $$ExpensesTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> productionOrderCostsRefs(
+    Expression<bool> Function($$ProductionOrderCostsTableFilterComposer f) f,
+  ) {
+    final $$ProductionOrderCostsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrderCosts,
+      getReferencedColumn: (t) => t.expenseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrderCostsTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrderCosts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -54287,6 +62761,32 @@ class $$ExpensesTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> productionOrderCostsRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrderCostsTableAnnotationComposer a) f,
+  ) {
+    final $$ProductionOrderCostsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderCosts,
+          getReferencedColumn: (t) => t.expenseId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderCostsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productionOrderCosts,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ExpensesTableTableManager
@@ -54306,6 +62806,7 @@ class $$ExpensesTableTableManager
             bool merchantId,
             bool branchId,
             bool moneyAccountId,
+            bool productionOrderCostsRefs,
           })
         > {
   $$ExpensesTableTableManager(_$AppDatabase db, $ExpensesTable table)
@@ -54392,10 +62893,17 @@ class $$ExpensesTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({merchantId = false, branchId = false, moneyAccountId = false}) {
+              ({
+                merchantId = false,
+                branchId = false,
+                moneyAccountId = false,
+                productionOrderCostsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
-                  explicitlyWatchedTables: [],
+                  explicitlyWatchedTables: [
+                    if (productionOrderCostsRefs) db.productionOrderCosts,
+                  ],
                   addJoins:
                       <
                         T extends TableManagerState<
@@ -54449,7 +62957,28 @@ class $$ExpensesTableTableManager
                         return state;
                       },
                   getPrefetchedDataCallback: (items) async {
-                    return [];
+                    return [
+                      if (productionOrderCostsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ExpenseEntry,
+                          $ExpensesTable,
+                          ProductionOrderCostEntry,
+                          $ProductionOrderCostsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ExpensesTableReferences
+                              ._productionOrderCostsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ExpensesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrderCostsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'expense_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
                 );
               },
@@ -54473,6 +63002,7 @@ typedef $$ExpensesTableProcessedTableManager =
         bool merchantId,
         bool branchId,
         bool moneyAccountId,
+        bool productionOrderCostsRefs,
       })
     >;
 typedef $$MoneyTransfersTableCreateCompanionBuilder =
@@ -66581,6 +75111,6253 @@ typedef $$CommercialRecordsTableProcessedTableManager =
       CommercialRecord,
       PrefetchHooks Function()
     >;
+typedef $$WarehousesTableCreateCompanionBuilder = WarehousesCompanion Function({
+  required String id,
+  required String merchantId,
+  required String branchId,
+  required String name,
+  Value<String?> code,
+  Value<String> warehouseType,
+  Value<bool> isDefault,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+typedef $$WarehousesTableUpdateCompanionBuilder = WarehousesCompanion Function({
+  Value<String> id,
+  Value<String> merchantId,
+  Value<String> branchId,
+  Value<String> name,
+  Value<String?> code,
+  Value<String> warehouseType,
+  Value<bool> isDefault,
+  Value<bool> isActive,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+final class $$WarehousesTableReferences
+    extends BaseReferences<_$AppDatabase, $WarehousesTable, WarehouseEntry> {
+  $$WarehousesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('warehouses__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $WarehouseStockLevelsTable,
+    List<WarehouseStockLevelEntry>
+  >
+  _warehouseStockLevelsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.warehouseStockLevels,
+        aliasName: 'warehouses__id__warehouse_stock_levels__warehouse_id',
+      );
+
+  $$WarehouseStockLevelsTableProcessedTableManager
+  get warehouseStockLevelsRefs {
+    final manager = $$WarehouseStockLevelsTableTableManager(
+      $_db,
+      $_db.warehouseStockLevels,
+    ).filter((f) => f.warehouseId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _warehouseStockLevelsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ProductionOrderMaterialsTable,
+    List<ProductionOrderMaterialEntry>
+  >
+  _productionOrderMaterialsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.productionOrderMaterials,
+        aliasName: 'warehouses__id__production_order_materials__warehouse_id',
+      );
+
+  $$ProductionOrderMaterialsTableProcessedTableManager
+  get productionOrderMaterialsRefs {
+    final manager = $$ProductionOrderMaterialsTableTableManager(
+      $_db,
+      $_db.productionOrderMaterials,
+    ).filter((f) => f.warehouseId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrderMaterialsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$WarehousesTableFilterComposer
+    extends Composer<_$AppDatabase, $WarehousesTable> {
+  $$WarehousesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get code => $composableBuilder(
+    column: $table.code,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get warehouseType => $composableBuilder(
+    column: $table.warehouseType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDefault => $composableBuilder(
+    column: $table.isDefault,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> warehouseStockLevelsRefs(
+    Expression<bool> Function($$WarehouseStockLevelsTableFilterComposer f) f,
+  ) {
+    final $$WarehouseStockLevelsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.warehouseStockLevels,
+      getReferencedColumn: (t) => t.warehouseId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehouseStockLevelsTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouseStockLevels,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrderMaterialsRefs(
+    Expression<bool> Function($$ProductionOrderMaterialsTableFilterComposer f)
+    f,
+  ) {
+    final $$ProductionOrderMaterialsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderMaterials,
+          getReferencedColumn: (t) => t.warehouseId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderMaterialsTableFilterComposer(
+                $db: $db,
+                $table: $db.productionOrderMaterials,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$WarehousesTableOrderingComposer
+    extends Composer<_$AppDatabase, $WarehousesTable> {
+  $$WarehousesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get code => $composableBuilder(
+    column: $table.code,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get warehouseType => $composableBuilder(
+    column: $table.warehouseType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDefault => $composableBuilder(
+    column: $table.isDefault,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarehousesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WarehousesTable> {
+  $$WarehousesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get code =>
+      $composableBuilder(column: $table.code, builder: (column) => column);
+
+  GeneratedColumn<String> get warehouseType => $composableBuilder(
+    column: $table.warehouseType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isDefault =>
+      $composableBuilder(column: $table.isDefault, builder: (column) => column);
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> warehouseStockLevelsRefs<T extends Object>(
+    Expression<T> Function($$WarehouseStockLevelsTableAnnotationComposer a) f,
+  ) {
+    final $$WarehouseStockLevelsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.warehouseStockLevels,
+          getReferencedColumn: (t) => t.warehouseId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$WarehouseStockLevelsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.warehouseStockLevels,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> productionOrderMaterialsRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrderMaterialsTableAnnotationComposer a)
+    f,
+  ) {
+    final $$ProductionOrderMaterialsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderMaterials,
+          getReferencedColumn: (t) => t.warehouseId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderMaterialsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productionOrderMaterials,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$WarehousesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WarehousesTable,
+          WarehouseEntry,
+          $$WarehousesTableFilterComposer,
+          $$WarehousesTableOrderingComposer,
+          $$WarehousesTableAnnotationComposer,
+          $$WarehousesTableCreateCompanionBuilder,
+          $$WarehousesTableUpdateCompanionBuilder,
+          (WarehouseEntry, $$WarehousesTableReferences),
+          WarehouseEntry,
+          PrefetchHooks Function({
+            bool branchId,
+            bool warehouseStockLevelsRefs,
+            bool productionOrderMaterialsRefs,
+          })
+        > {
+  $$WarehousesTableTableManager(_$AppDatabase db, $WarehousesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WarehousesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WarehousesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WarehousesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> code = const Value.absent(),
+                Value<String> warehouseType = const Value.absent(),
+                Value<bool> isDefault = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WarehousesCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                name: name,
+                code: code,
+                warehouseType: warehouseType,
+                isDefault: isDefault,
+                isActive: isActive,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String name,
+                Value<String?> code = const Value.absent(),
+                Value<String> warehouseType = const Value.absent(),
+                Value<bool> isDefault = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WarehousesCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                name: name,
+                code: code,
+                warehouseType: warehouseType,
+                isDefault: isDefault,
+                isActive: isActive,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WarehousesTable, WarehouseEntry>(table),
+                  $$WarehousesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                branchId = false,
+                warehouseStockLevelsRefs = false,
+                productionOrderMaterialsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (warehouseStockLevelsRefs) db.warehouseStockLevels,
+                    if (productionOrderMaterialsRefs)
+                      db.productionOrderMaterials,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$WarehousesTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn: $$WarehousesTableReferences
+                                ._branchIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (warehouseStockLevelsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          WarehouseEntry,
+                          $WarehousesTable,
+                          WarehouseStockLevelEntry,
+                          $WarehouseStockLevelsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$WarehousesTableReferences
+                              ._warehouseStockLevelsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$WarehousesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).warehouseStockLevelsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'warehouse_id',
+                          typedResults: items,
+                        ),
+                      if (productionOrderMaterialsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          WarehouseEntry,
+                          $WarehousesTable,
+                          ProductionOrderMaterialEntry,
+                          $ProductionOrderMaterialsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$WarehousesTableReferences
+                              ._productionOrderMaterialsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$WarehousesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrderMaterialsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'warehouse_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$WarehousesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WarehousesTable,
+      WarehouseEntry,
+      $$WarehousesTableFilterComposer,
+      $$WarehousesTableOrderingComposer,
+      $$WarehousesTableAnnotationComposer,
+      $$WarehousesTableCreateCompanionBuilder,
+      $$WarehousesTableUpdateCompanionBuilder,
+      (WarehouseEntry, $$WarehousesTableReferences),
+      WarehouseEntry,
+      PrefetchHooks Function({
+        bool branchId,
+        bool warehouseStockLevelsRefs,
+        bool productionOrderMaterialsRefs,
+      })
+    >;
+typedef $$WarehouseStockLevelsTableCreateCompanionBuilder =
+    WarehouseStockLevelsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String warehouseId,
+      required String productId,
+      Value<BigInt> currentQuantityValue,
+      Value<int> quantityScale,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$WarehouseStockLevelsTableUpdateCompanionBuilder =
+    WarehouseStockLevelsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> warehouseId,
+      Value<String> productId,
+      Value<BigInt> currentQuantityValue,
+      Value<int> quantityScale,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$WarehouseStockLevelsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $WarehouseStockLevelsTable,
+          WarehouseStockLevelEntry
+        > {
+  $$WarehouseStockLevelsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) => db.branches
+      .createAlias('warehouse_stock_levels__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $WarehousesTable _warehouseIdTable(_$AppDatabase db) => db.warehouses
+      .createAlias('warehouse_stock_levels__warehouse_id__warehouses__id');
+
+  $$WarehousesTableProcessedTableManager get warehouseId {
+    final $_column = $_itemColumn<String>('warehouse_id')!;
+
+    final manager = $$WarehousesTableTableManager(
+      $_db,
+      $_db.warehouses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_warehouseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) => db.products
+      .createAlias('warehouse_stock_levels__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$WarehouseStockLevelsTableFilterComposer
+    extends Composer<_$AppDatabase, $WarehouseStockLevelsTable> {
+  $$WarehouseStockLevelsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get currentQuantityValue => $composableBuilder(
+    column: $table.currentQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableFilterComposer get warehouseId {
+    final $$WarehousesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.warehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarehouseStockLevelsTableOrderingComposer
+    extends Composer<_$AppDatabase, $WarehouseStockLevelsTable> {
+  $$WarehouseStockLevelsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get currentQuantityValue => $composableBuilder(
+    column: $table.currentQuantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableOrderingComposer get warehouseId {
+    final $$WarehousesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.warehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableOrderingComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarehouseStockLevelsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WarehouseStockLevelsTable> {
+  $$WarehouseStockLevelsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get currentQuantityValue => $composableBuilder(
+    column: $table.currentQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableAnnotationComposer get warehouseId {
+    final $$WarehousesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.warehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarehouseStockLevelsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WarehouseStockLevelsTable,
+          WarehouseStockLevelEntry,
+          $$WarehouseStockLevelsTableFilterComposer,
+          $$WarehouseStockLevelsTableOrderingComposer,
+          $$WarehouseStockLevelsTableAnnotationComposer,
+          $$WarehouseStockLevelsTableCreateCompanionBuilder,
+          $$WarehouseStockLevelsTableUpdateCompanionBuilder,
+          (WarehouseStockLevelEntry, $$WarehouseStockLevelsTableReferences),
+          WarehouseStockLevelEntry,
+          PrefetchHooks Function({
+            bool branchId,
+            bool warehouseId,
+            bool productId,
+          })
+        > {
+  $$WarehouseStockLevelsTableTableManager(
+    _$AppDatabase db,
+    $WarehouseStockLevelsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WarehouseStockLevelsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WarehouseStockLevelsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$WarehouseStockLevelsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> warehouseId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<BigInt> currentQuantityValue = const Value.absent(),
+                Value<int> quantityScale = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WarehouseStockLevelsCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                warehouseId: warehouseId,
+                productId: productId,
+                currentQuantityValue: currentQuantityValue,
+                quantityScale: quantityScale,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String warehouseId,
+                required String productId,
+                Value<BigInt> currentQuantityValue = const Value.absent(),
+                Value<int> quantityScale = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WarehouseStockLevelsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                warehouseId: warehouseId,
+                productId: productId,
+                currentQuantityValue: currentQuantityValue,
+                quantityScale: quantityScale,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $WarehouseStockLevelsTable,
+                    WarehouseStockLevelEntry
+                  >(table),
+                  $$WarehouseStockLevelsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({branchId = false, warehouseId = false, productId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable:
+                                $$WarehouseStockLevelsTableReferences
+                                    ._branchIdTable(db),
+                            referencedColumn:
+                                $$WarehouseStockLevelsTableReferences
+                                    ._branchIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (warehouseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.warehouseId,
+                            referencedTable:
+                                $$WarehouseStockLevelsTableReferences
+                                    ._warehouseIdTable(db),
+                            referencedColumn:
+                                $$WarehouseStockLevelsTableReferences
+                                    ._warehouseIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (productId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.productId,
+                            referencedTable:
+                                $$WarehouseStockLevelsTableReferences
+                                    ._productIdTable(db),
+                            referencedColumn:
+                                $$WarehouseStockLevelsTableReferences
+                                    ._productIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$WarehouseStockLevelsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WarehouseStockLevelsTable,
+      WarehouseStockLevelEntry,
+      $$WarehouseStockLevelsTableFilterComposer,
+      $$WarehouseStockLevelsTableOrderingComposer,
+      $$WarehouseStockLevelsTableAnnotationComposer,
+      $$WarehouseStockLevelsTableCreateCompanionBuilder,
+      $$WarehouseStockLevelsTableUpdateCompanionBuilder,
+      (WarehouseStockLevelEntry, $$WarehouseStockLevelsTableReferences),
+      WarehouseStockLevelEntry,
+      PrefetchHooks Function({bool branchId, bool warehouseId, bool productId})
+    >;
+typedef $$WarehouseTransfersTableCreateCompanionBuilder =
+    WarehouseTransfersCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String transferNumber,
+      required String fromWarehouseId,
+      required String toWarehouseId,
+      required String productId,
+      required BigInt quantityValue,
+      Value<int> quantityScale,
+      Value<String?> notes,
+      Value<String?> createdByUserId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+typedef $$WarehouseTransfersTableUpdateCompanionBuilder =
+    WarehouseTransfersCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> transferNumber,
+      Value<String> fromWarehouseId,
+      Value<String> toWarehouseId,
+      Value<String> productId,
+      Value<BigInt> quantityValue,
+      Value<int> quantityScale,
+      Value<String?> notes,
+      Value<String?> createdByUserId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$WarehouseTransfersTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $WarehouseTransfersTable,
+          WarehouseTransferEntry
+        > {
+  $$WarehouseTransfersTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('warehouse_transfers__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $WarehousesTable _fromWarehouseIdTable(_$AppDatabase db) => db
+      .warehouses
+      .createAlias('warehouse_transfers__from_warehouse_id__warehouses__id');
+
+  $$WarehousesTableProcessedTableManager get fromWarehouseId {
+    final $_column = $_itemColumn<String>('from_warehouse_id')!;
+
+    final manager = $$WarehousesTableTableManager(
+      $_db,
+      $_db.warehouses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_fromWarehouseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $WarehousesTable _toWarehouseIdTable(_$AppDatabase db) => db.warehouses
+      .createAlias('warehouse_transfers__to_warehouse_id__warehouses__id');
+
+  $$WarehousesTableProcessedTableManager get toWarehouseId {
+    final $_column = $_itemColumn<String>('to_warehouse_id')!;
+
+    final manager = $$WarehousesTableTableManager(
+      $_db,
+      $_db.warehouses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_toWarehouseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _productIdTable(_$AppDatabase db) =>
+      db.products.createAlias('warehouse_transfers__product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get productId {
+    final $_column = $_itemColumn<String>('product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_productIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$WarehouseTransfersTableFilterComposer
+    extends Composer<_$AppDatabase, $WarehouseTransfersTable> {
+  $$WarehouseTransfersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transferNumber => $composableBuilder(
+    column: $table.transferNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get quantityValue => $composableBuilder(
+    column: $table.quantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableFilterComposer get fromWarehouseId {
+    final $$WarehousesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableFilterComposer get toWarehouseId {
+    final $$WarehousesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get productId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarehouseTransfersTableOrderingComposer
+    extends Composer<_$AppDatabase, $WarehouseTransfersTable> {
+  $$WarehouseTransfersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transferNumber => $composableBuilder(
+    column: $table.transferNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get quantityValue => $composableBuilder(
+    column: $table.quantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableOrderingComposer get fromWarehouseId {
+    final $$WarehousesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableOrderingComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableOrderingComposer get toWarehouseId {
+    final $$WarehousesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableOrderingComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get productId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarehouseTransfersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WarehouseTransfersTable> {
+  $$WarehouseTransfersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get transferNumber => $composableBuilder(
+    column: $table.transferNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get quantityValue => $composableBuilder(
+    column: $table.quantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableAnnotationComposer get fromWarehouseId {
+    final $$WarehousesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fromWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableAnnotationComposer get toWarehouseId {
+    final $$WarehousesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.toWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get productId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.productId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$WarehouseTransfersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WarehouseTransfersTable,
+          WarehouseTransferEntry,
+          $$WarehouseTransfersTableFilterComposer,
+          $$WarehouseTransfersTableOrderingComposer,
+          $$WarehouseTransfersTableAnnotationComposer,
+          $$WarehouseTransfersTableCreateCompanionBuilder,
+          $$WarehouseTransfersTableUpdateCompanionBuilder,
+          (WarehouseTransferEntry, $$WarehouseTransfersTableReferences),
+          WarehouseTransferEntry,
+          PrefetchHooks Function({
+            bool branchId,
+            bool fromWarehouseId,
+            bool toWarehouseId,
+            bool productId,
+          })
+        > {
+  $$WarehouseTransfersTableTableManager(
+    _$AppDatabase db,
+    $WarehouseTransfersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WarehouseTransfersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WarehouseTransfersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WarehouseTransfersTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> transferNumber = const Value.absent(),
+                Value<String> fromWarehouseId = const Value.absent(),
+                Value<String> toWarehouseId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<BigInt> quantityValue = const Value.absent(),
+                Value<int> quantityScale = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdByUserId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WarehouseTransfersCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                transferNumber: transferNumber,
+                fromWarehouseId: fromWarehouseId,
+                toWarehouseId: toWarehouseId,
+                productId: productId,
+                quantityValue: quantityValue,
+                quantityScale: quantityScale,
+                notes: notes,
+                createdByUserId: createdByUserId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String transferNumber,
+                required String fromWarehouseId,
+                required String toWarehouseId,
+                required String productId,
+                required BigInt quantityValue,
+                Value<int> quantityScale = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdByUserId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WarehouseTransfersCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                transferNumber: transferNumber,
+                fromWarehouseId: fromWarehouseId,
+                toWarehouseId: toWarehouseId,
+                productId: productId,
+                quantityValue: quantityValue,
+                quantityScale: quantityScale,
+                notes: notes,
+                createdByUserId: createdByUserId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WarehouseTransfersTable, WarehouseTransferEntry>(
+                    table,
+                  ),
+                  $$WarehouseTransfersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                branchId = false,
+                fromWarehouseId = false,
+                toWarehouseId = false,
+                productId = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$WarehouseTransfersTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn:
+                                $$WarehouseTransfersTableReferences
+                                    ._branchIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (fromWarehouseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.fromWarehouseId,
+                            referencedTable: $$WarehouseTransfersTableReferences
+                                ._fromWarehouseIdTable(db),
+                            referencedColumn:
+                                $$WarehouseTransfersTableReferences
+                                    ._fromWarehouseIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (toWarehouseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.toWarehouseId,
+                            referencedTable: $$WarehouseTransfersTableReferences
+                                ._toWarehouseIdTable(db),
+                            referencedColumn:
+                                $$WarehouseTransfersTableReferences
+                                    ._toWarehouseIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (productId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.productId,
+                            referencedTable: $$WarehouseTransfersTableReferences
+                                ._productIdTable(db),
+                            referencedColumn:
+                                $$WarehouseTransfersTableReferences
+                                    ._productIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$WarehouseTransfersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WarehouseTransfersTable,
+      WarehouseTransferEntry,
+      $$WarehouseTransfersTableFilterComposer,
+      $$WarehouseTransfersTableOrderingComposer,
+      $$WarehouseTransfersTableAnnotationComposer,
+      $$WarehouseTransfersTableCreateCompanionBuilder,
+      $$WarehouseTransfersTableUpdateCompanionBuilder,
+      (WarehouseTransferEntry, $$WarehouseTransfersTableReferences),
+      WarehouseTransferEntry,
+      PrefetchHooks Function({
+        bool branchId,
+        bool fromWarehouseId,
+        bool toWarehouseId,
+        bool productId,
+      })
+    >;
+typedef $$BillOfMaterialsTableCreateCompanionBuilder =
+    BillOfMaterialsCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String outputProductId,
+      required String outputUnitId,
+      required BigInt outputQuantityValue,
+      Value<int> outputQuantityScale,
+      Value<int> version,
+      required String name,
+      Value<int> expectedWasteBps,
+      Value<int> standardOverheadMinor,
+      Value<bool> isActive,
+      Value<String?> notes,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$BillOfMaterialsTableUpdateCompanionBuilder =
+    BillOfMaterialsCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> outputProductId,
+      Value<String> outputUnitId,
+      Value<BigInt> outputQuantityValue,
+      Value<int> outputQuantityScale,
+      Value<int> version,
+      Value<String> name,
+      Value<int> expectedWasteBps,
+      Value<int> standardOverheadMinor,
+      Value<bool> isActive,
+      Value<String?> notes,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$BillOfMaterialsTableReferences
+    extends BaseReferences<_$AppDatabase, $BillOfMaterialsTable, BomEntry> {
+  $$BillOfMaterialsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('bill_of_materials__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _outputProductIdTable(_$AppDatabase db) => db.products
+      .createAlias('bill_of_materials__output_product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get outputProductId {
+    final $_column = $_itemColumn<String>('output_product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_outputProductIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $UnitsTable _outputUnitIdTable(_$AppDatabase db) =>
+      db.units.createAlias('bill_of_materials__output_unit_id__units__id');
+
+  $$UnitsTableProcessedTableManager get outputUnitId {
+    final $_column = $_itemColumn<String>('output_unit_id')!;
+
+    final manager = $$UnitsTableTableManager(
+      $_db,
+      $_db.units,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_outputUnitIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$BomItemsTable, List<BomItemEntry>>
+  _bomItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.bomItems,
+    aliasName: 'bill_of_materials__id__bom_items__bom_id',
+  );
+
+  $$BomItemsTableProcessedTableManager get bomItemsRefs {
+    final manager = $$BomItemsTableTableManager(
+      $_db,
+      $_db.bomItems,
+    ).filter((f) => f.bomId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_bomItemsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ProductionOrdersTable, List<ProductionOrderEntry>>
+  _productionOrdersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.productionOrders,
+    aliasName: 'bill_of_materials__id__production_orders__bom_id',
+  );
+
+  $$ProductionOrdersTableProcessedTableManager get productionOrdersRefs {
+    final manager = $$ProductionOrdersTableTableManager(
+      $_db,
+      $_db.productionOrders,
+    ).filter((f) => f.bomId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrdersRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$BillOfMaterialsTableFilterComposer
+    extends Composer<_$AppDatabase, $BillOfMaterialsTable> {
+  $$BillOfMaterialsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get outputQuantityValue => $composableBuilder(
+    column: $table.outputQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get outputQuantityScale => $composableBuilder(
+    column: $table.outputQuantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get expectedWasteBps => $composableBuilder(
+    column: $table.expectedWasteBps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get standardOverheadMinor => $composableBuilder(
+    column: $table.standardOverheadMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get outputProductId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableFilterComposer get outputUnitId {
+    final $$UnitsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputUnitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableFilterComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> bomItemsRefs(
+    Expression<bool> Function($$BomItemsTableFilterComposer f) f,
+  ) {
+    final $$BomItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bomItems,
+      getReferencedColumn: (t) => t.bomId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BomItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.bomItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrdersRefs(
+    Expression<bool> Function($$ProductionOrdersTableFilterComposer f) f,
+  ) {
+    final $$ProductionOrdersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.bomId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$BillOfMaterialsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BillOfMaterialsTable> {
+  $$BillOfMaterialsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get outputQuantityValue => $composableBuilder(
+    column: $table.outputQuantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get outputQuantityScale => $composableBuilder(
+    column: $table.outputQuantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get expectedWasteBps => $composableBuilder(
+    column: $table.expectedWasteBps,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get standardOverheadMinor => $composableBuilder(
+    column: $table.standardOverheadMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isActive => $composableBuilder(
+    column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get outputProductId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableOrderingComposer get outputUnitId {
+    final $$UnitsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputUnitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableOrderingComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BillOfMaterialsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BillOfMaterialsTable> {
+  $$BillOfMaterialsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get outputQuantityValue => $composableBuilder(
+    column: $table.outputQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get outputQuantityScale => $composableBuilder(
+    column: $table.outputQuantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get expectedWasteBps => $composableBuilder(
+    column: $table.expectedWasteBps,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get standardOverheadMinor => $composableBuilder(
+    column: $table.standardOverheadMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isActive =>
+      $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get outputProductId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableAnnotationComposer get outputUnitId {
+    final $$UnitsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputUnitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> bomItemsRefs<T extends Object>(
+    Expression<T> Function($$BomItemsTableAnnotationComposer a) f,
+  ) {
+    final $$BomItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bomItems,
+      getReferencedColumn: (t) => t.bomId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BomItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bomItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> productionOrdersRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrdersTableAnnotationComposer a) f,
+  ) {
+    final $$ProductionOrdersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.bomId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$BillOfMaterialsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BillOfMaterialsTable,
+          BomEntry,
+          $$BillOfMaterialsTableFilterComposer,
+          $$BillOfMaterialsTableOrderingComposer,
+          $$BillOfMaterialsTableAnnotationComposer,
+          $$BillOfMaterialsTableCreateCompanionBuilder,
+          $$BillOfMaterialsTableUpdateCompanionBuilder,
+          (BomEntry, $$BillOfMaterialsTableReferences),
+          BomEntry,
+          PrefetchHooks Function({
+            bool branchId,
+            bool outputProductId,
+            bool outputUnitId,
+            bool bomItemsRefs,
+            bool productionOrdersRefs,
+          })
+        > {
+  $$BillOfMaterialsTableTableManager(
+    _$AppDatabase db,
+    $BillOfMaterialsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BillOfMaterialsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BillOfMaterialsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BillOfMaterialsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> outputProductId = const Value.absent(),
+                Value<String> outputUnitId = const Value.absent(),
+                Value<BigInt> outputQuantityValue = const Value.absent(),
+                Value<int> outputQuantityScale = const Value.absent(),
+                Value<int> version = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> expectedWasteBps = const Value.absent(),
+                Value<int> standardOverheadMinor = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BillOfMaterialsCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                outputProductId: outputProductId,
+                outputUnitId: outputUnitId,
+                outputQuantityValue: outputQuantityValue,
+                outputQuantityScale: outputQuantityScale,
+                version: version,
+                name: name,
+                expectedWasteBps: expectedWasteBps,
+                standardOverheadMinor: standardOverheadMinor,
+                isActive: isActive,
+                notes: notes,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String outputProductId,
+                required String outputUnitId,
+                required BigInt outputQuantityValue,
+                Value<int> outputQuantityScale = const Value.absent(),
+                Value<int> version = const Value.absent(),
+                required String name,
+                Value<int> expectedWasteBps = const Value.absent(),
+                Value<int> standardOverheadMinor = const Value.absent(),
+                Value<bool> isActive = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BillOfMaterialsCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                outputProductId: outputProductId,
+                outputUnitId: outputUnitId,
+                outputQuantityValue: outputQuantityValue,
+                outputQuantityScale: outputQuantityScale,
+                version: version,
+                name: name,
+                expectedWasteBps: expectedWasteBps,
+                standardOverheadMinor: standardOverheadMinor,
+                isActive: isActive,
+                notes: notes,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BillOfMaterialsTable, BomEntry>(table),
+                  $$BillOfMaterialsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                branchId = false,
+                outputProductId = false,
+                outputUnitId = false,
+                bomItemsRefs = false,
+                productionOrdersRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (bomItemsRefs) db.bomItems,
+                    if (productionOrdersRefs) db.productionOrders,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$BillOfMaterialsTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn: $$BillOfMaterialsTableReferences
+                                ._branchIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (outputProductId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.outputProductId,
+                            referencedTable: $$BillOfMaterialsTableReferences
+                                ._outputProductIdTable(db),
+                            referencedColumn: $$BillOfMaterialsTableReferences
+                                ._outputProductIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (outputUnitId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.outputUnitId,
+                            referencedTable: $$BillOfMaterialsTableReferences
+                                ._outputUnitIdTable(db),
+                            referencedColumn: $$BillOfMaterialsTableReferences
+                                ._outputUnitIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (bomItemsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          BomEntry,
+                          $BillOfMaterialsTable,
+                          BomItemEntry,
+                          $BomItemsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BillOfMaterialsTableReferences
+                              ._bomItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BillOfMaterialsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bomItemsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'bom_id',
+                          typedResults: items,
+                        ),
+                      if (productionOrdersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          BomEntry,
+                          $BillOfMaterialsTable,
+                          ProductionOrderEntry,
+                          $ProductionOrdersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BillOfMaterialsTableReferences
+                              ._productionOrdersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BillOfMaterialsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrdersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'bom_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$BillOfMaterialsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BillOfMaterialsTable,
+      BomEntry,
+      $$BillOfMaterialsTableFilterComposer,
+      $$BillOfMaterialsTableOrderingComposer,
+      $$BillOfMaterialsTableAnnotationComposer,
+      $$BillOfMaterialsTableCreateCompanionBuilder,
+      $$BillOfMaterialsTableUpdateCompanionBuilder,
+      (BomEntry, $$BillOfMaterialsTableReferences),
+      BomEntry,
+      PrefetchHooks Function({
+        bool branchId,
+        bool outputProductId,
+        bool outputUnitId,
+        bool bomItemsRefs,
+        bool productionOrdersRefs,
+      })
+    >;
+typedef $$BomItemsTableCreateCompanionBuilder = BomItemsCompanion Function({
+  required String id,
+  required String bomId,
+  required String materialProductId,
+  required String unitId,
+  required BigInt quantityValue,
+  Value<int> quantityScale,
+  Value<int> wasteAllowanceBps,
+  Value<String?> notes,
+  Value<int> rowid,
+});
+typedef $$BomItemsTableUpdateCompanionBuilder = BomItemsCompanion Function({
+  Value<String> id,
+  Value<String> bomId,
+  Value<String> materialProductId,
+  Value<String> unitId,
+  Value<BigInt> quantityValue,
+  Value<int> quantityScale,
+  Value<int> wasteAllowanceBps,
+  Value<String?> notes,
+  Value<int> rowid,
+});
+
+final class $$BomItemsTableReferences
+    extends BaseReferences<_$AppDatabase, $BomItemsTable, BomItemEntry> {
+  $$BomItemsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BillOfMaterialsTable _bomIdTable(_$AppDatabase db) => db
+      .billOfMaterials
+      .createAlias('bom_items__bom_id__bill_of_materials__id');
+
+  $$BillOfMaterialsTableProcessedTableManager get bomId {
+    final $_column = $_itemColumn<String>('bom_id')!;
+
+    final manager = $$BillOfMaterialsTableTableManager(
+      $_db,
+      $_db.billOfMaterials,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_bomIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _materialProductIdTable(_$AppDatabase db) =>
+      db.products.createAlias('bom_items__material_product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get materialProductId {
+    final $_column = $_itemColumn<String>('material_product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_materialProductIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $UnitsTable _unitIdTable(_$AppDatabase db) =>
+      db.units.createAlias('bom_items__unit_id__units__id');
+
+  $$UnitsTableProcessedTableManager get unitId {
+    final $_column = $_itemColumn<String>('unit_id')!;
+
+    final manager = $$UnitsTableTableManager(
+      $_db,
+      $_db.units,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_unitIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$BomItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $BomItemsTable> {
+  $$BomItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get quantityValue => $composableBuilder(
+    column: $table.quantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get wasteAllowanceBps => $composableBuilder(
+    column: $table.wasteAllowanceBps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BillOfMaterialsTableFilterComposer get bomId {
+    final $$BillOfMaterialsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bomId,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableFilterComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get materialProductId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.materialProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableFilterComposer get unitId {
+    final $$UnitsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.unitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableFilterComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BomItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BomItemsTable> {
+  $$BomItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get quantityValue => $composableBuilder(
+    column: $table.quantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get wasteAllowanceBps => $composableBuilder(
+    column: $table.wasteAllowanceBps,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BillOfMaterialsTableOrderingComposer get bomId {
+    final $$BillOfMaterialsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bomId,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableOrderingComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get materialProductId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.materialProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableOrderingComposer get unitId {
+    final $$UnitsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.unitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableOrderingComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BomItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BomItemsTable> {
+  $$BomItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<BigInt> get quantityValue => $composableBuilder(
+    column: $table.quantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get quantityScale => $composableBuilder(
+    column: $table.quantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get wasteAllowanceBps => $composableBuilder(
+    column: $table.wasteAllowanceBps,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  $$BillOfMaterialsTableAnnotationComposer get bomId {
+    final $$BillOfMaterialsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bomId,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get materialProductId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.materialProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableAnnotationComposer get unitId {
+    final $$UnitsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.unitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BomItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BomItemsTable,
+          BomItemEntry,
+          $$BomItemsTableFilterComposer,
+          $$BomItemsTableOrderingComposer,
+          $$BomItemsTableAnnotationComposer,
+          $$BomItemsTableCreateCompanionBuilder,
+          $$BomItemsTableUpdateCompanionBuilder,
+          (BomItemEntry, $$BomItemsTableReferences),
+          BomItemEntry,
+          PrefetchHooks Function({
+            bool bomId,
+            bool materialProductId,
+            bool unitId,
+          })
+        > {
+  $$BomItemsTableTableManager(_$AppDatabase db, $BomItemsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BomItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BomItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BomItemsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> bomId = const Value.absent(),
+                Value<String> materialProductId = const Value.absent(),
+                Value<String> unitId = const Value.absent(),
+                Value<BigInt> quantityValue = const Value.absent(),
+                Value<int> quantityScale = const Value.absent(),
+                Value<int> wasteAllowanceBps = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BomItemsCompanion(
+                id: id,
+                bomId: bomId,
+                materialProductId: materialProductId,
+                unitId: unitId,
+                quantityValue: quantityValue,
+                quantityScale: quantityScale,
+                wasteAllowanceBps: wasteAllowanceBps,
+                notes: notes,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String bomId,
+                required String materialProductId,
+                required String unitId,
+                required BigInt quantityValue,
+                Value<int> quantityScale = const Value.absent(),
+                Value<int> wasteAllowanceBps = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BomItemsCompanion.insert(
+                id: id,
+                bomId: bomId,
+                materialProductId: materialProductId,
+                unitId: unitId,
+                quantityValue: quantityValue,
+                quantityScale: quantityScale,
+                wasteAllowanceBps: wasteAllowanceBps,
+                notes: notes,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BomItemsTable, BomItemEntry>(table),
+                  $$BomItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({bomId = false, materialProductId = false, unitId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (bomId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.bomId,
+                            referencedTable: $$BomItemsTableReferences
+                                ._bomIdTable(db),
+                            referencedColumn: $$BomItemsTableReferences
+                                ._bomIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (materialProductId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.materialProductId,
+                            referencedTable: $$BomItemsTableReferences
+                                ._materialProductIdTable(db),
+                            referencedColumn: $$BomItemsTableReferences
+                                ._materialProductIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (unitId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.unitId,
+                            referencedTable: $$BomItemsTableReferences
+                                ._unitIdTable(db),
+                            referencedColumn: $$BomItemsTableReferences
+                                ._unitIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$BomItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BomItemsTable,
+      BomItemEntry,
+      $$BomItemsTableFilterComposer,
+      $$BomItemsTableOrderingComposer,
+      $$BomItemsTableAnnotationComposer,
+      $$BomItemsTableCreateCompanionBuilder,
+      $$BomItemsTableUpdateCompanionBuilder,
+      (BomItemEntry, $$BomItemsTableReferences),
+      BomItemEntry,
+      PrefetchHooks Function({bool bomId, bool materialProductId, bool unitId})
+    >;
+typedef $$ProductionOrdersTableCreateCompanionBuilder =
+    ProductionOrdersCompanion Function({
+      required String id,
+      required String merchantId,
+      required String branchId,
+      required String orderNumber,
+      Value<String?> bomId,
+      required String outputProductId,
+      required String outputUnitId,
+      Value<String?> sourceWarehouseId,
+      Value<String?> targetWarehouseId,
+      required BigInt plannedQuantityValue,
+      Value<int> plannedQuantityScale,
+      Value<BigInt> producedQuantityValue,
+      Value<int> producedQuantityScale,
+      Value<BigInt> scrapQuantityValue,
+      Value<int> scrapQuantityScale,
+      Value<String> status,
+      Value<int> materialCostMinor,
+      Value<int> overheadCostMinor,
+      Value<int> totalCostMinor,
+      Value<int> unitCostMinor,
+      Value<String?> batchCode,
+      Value<DateTime?> expiryDate,
+      Value<DateTime?> startedAt,
+      Value<DateTime?> completedAt,
+      Value<String?> notes,
+      Value<String?> createdByUserId,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$ProductionOrdersTableUpdateCompanionBuilder =
+    ProductionOrdersCompanion Function({
+      Value<String> id,
+      Value<String> merchantId,
+      Value<String> branchId,
+      Value<String> orderNumber,
+      Value<String?> bomId,
+      Value<String> outputProductId,
+      Value<String> outputUnitId,
+      Value<String?> sourceWarehouseId,
+      Value<String?> targetWarehouseId,
+      Value<BigInt> plannedQuantityValue,
+      Value<int> plannedQuantityScale,
+      Value<BigInt> producedQuantityValue,
+      Value<int> producedQuantityScale,
+      Value<BigInt> scrapQuantityValue,
+      Value<int> scrapQuantityScale,
+      Value<String> status,
+      Value<int> materialCostMinor,
+      Value<int> overheadCostMinor,
+      Value<int> totalCostMinor,
+      Value<int> unitCostMinor,
+      Value<String?> batchCode,
+      Value<DateTime?> expiryDate,
+      Value<DateTime?> startedAt,
+      Value<DateTime?> completedAt,
+      Value<String?> notes,
+      Value<String?> createdByUserId,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+final class $$ProductionOrdersTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ProductionOrdersTable,
+          ProductionOrderEntry
+        > {
+  $$ProductionOrdersTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BranchesTable _branchIdTable(_$AppDatabase db) =>
+      db.branches.createAlias('production_orders__branch_id__branches__id');
+
+  $$BranchesTableProcessedTableManager get branchId {
+    final $_column = $_itemColumn<String>('branch_id')!;
+
+    final manager = $$BranchesTableTableManager(
+      $_db,
+      $_db.branches,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_branchIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $BillOfMaterialsTable _bomIdTable(_$AppDatabase db) => db
+      .billOfMaterials
+      .createAlias('production_orders__bom_id__bill_of_materials__id');
+
+  $$BillOfMaterialsTableProcessedTableManager? get bomId {
+    final $_column = $_itemColumn<String>('bom_id');
+    if ($_column == null) return null;
+    final manager = $$BillOfMaterialsTableTableManager(
+      $_db,
+      $_db.billOfMaterials,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_bomIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _outputProductIdTable(_$AppDatabase db) => db.products
+      .createAlias('production_orders__output_product_id__products__id');
+
+  $$ProductsTableProcessedTableManager get outputProductId {
+    final $_column = $_itemColumn<String>('output_product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_outputProductIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $UnitsTable _outputUnitIdTable(_$AppDatabase db) =>
+      db.units.createAlias('production_orders__output_unit_id__units__id');
+
+  $$UnitsTableProcessedTableManager get outputUnitId {
+    final $_column = $_itemColumn<String>('output_unit_id')!;
+
+    final manager = $$UnitsTableTableManager(
+      $_db,
+      $_db.units,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_outputUnitIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $WarehousesTable _sourceWarehouseIdTable(_$AppDatabase db) => db
+      .warehouses
+      .createAlias('production_orders__source_warehouse_id__warehouses__id');
+
+  $$WarehousesTableProcessedTableManager? get sourceWarehouseId {
+    final $_column = $_itemColumn<String>('source_warehouse_id');
+    if ($_column == null) return null;
+    final manager = $$WarehousesTableTableManager(
+      $_db,
+      $_db.warehouses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sourceWarehouseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $WarehousesTable _targetWarehouseIdTable(_$AppDatabase db) => db
+      .warehouses
+      .createAlias('production_orders__target_warehouse_id__warehouses__id');
+
+  $$WarehousesTableProcessedTableManager? get targetWarehouseId {
+    final $_column = $_itemColumn<String>('target_warehouse_id');
+    if ($_column == null) return null;
+    final manager = $$WarehousesTableTableManager(
+      $_db,
+      $_db.warehouses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_targetWarehouseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ProductionOrderMaterialsTable,
+    List<ProductionOrderMaterialEntry>
+  >
+  _productionOrderMaterialsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.productionOrderMaterials,
+        aliasName:
+            'production_orders__id__production_order_materials__order_id',
+      );
+
+  $$ProductionOrderMaterialsTableProcessedTableManager
+  get productionOrderMaterialsRefs {
+    final manager = $$ProductionOrderMaterialsTableTableManager(
+      $_db,
+      $_db.productionOrderMaterials,
+    ).filter((f) => f.orderId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrderMaterialsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ProductionOrderCostsTable,
+    List<ProductionOrderCostEntry>
+  >
+  _productionOrderCostsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.productionOrderCosts,
+        aliasName: 'production_orders__id__production_order_costs__order_id',
+      );
+
+  $$ProductionOrderCostsTableProcessedTableManager
+  get productionOrderCostsRefs {
+    final manager = $$ProductionOrderCostsTableTableManager(
+      $_db,
+      $_db.productionOrderCosts,
+    ).filter((f) => f.orderId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _productionOrderCostsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$ProductionOrdersTableFilterComposer
+    extends Composer<_$AppDatabase, $ProductionOrdersTable> {
+  $$ProductionOrdersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get orderNumber => $composableBuilder(
+    column: $table.orderNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get plannedQuantityValue => $composableBuilder(
+    column: $table.plannedQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get plannedQuantityScale => $composableBuilder(
+    column: $table.plannedQuantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get producedQuantityValue => $composableBuilder(
+    column: $table.producedQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get producedQuantityScale => $composableBuilder(
+    column: $table.producedQuantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get scrapQuantityValue => $composableBuilder(
+    column: $table.scrapQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get scrapQuantityScale => $composableBuilder(
+    column: $table.scrapQuantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get materialCostMinor => $composableBuilder(
+    column: $table.materialCostMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get overheadCostMinor => $composableBuilder(
+    column: $table.overheadCostMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalCostMinor => $composableBuilder(
+    column: $table.totalCostMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get unitCostMinor => $composableBuilder(
+    column: $table.unitCostMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get batchCode => $composableBuilder(
+    column: $table.batchCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BranchesTableFilterComposer get branchId {
+    final $$BranchesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableFilterComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BillOfMaterialsTableFilterComposer get bomId {
+    final $$BillOfMaterialsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bomId,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableFilterComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get outputProductId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableFilterComposer get outputUnitId {
+    final $$UnitsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputUnitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableFilterComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableFilterComposer get sourceWarehouseId {
+    final $$WarehousesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableFilterComposer get targetWarehouseId {
+    final $$WarehousesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.targetWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> productionOrderMaterialsRefs(
+    Expression<bool> Function($$ProductionOrderMaterialsTableFilterComposer f)
+    f,
+  ) {
+    final $$ProductionOrderMaterialsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderMaterials,
+          getReferencedColumn: (t) => t.orderId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderMaterialsTableFilterComposer(
+                $db: $db,
+                $table: $db.productionOrderMaterials,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<bool> productionOrderCostsRefs(
+    Expression<bool> Function($$ProductionOrderCostsTableFilterComposer f) f,
+  ) {
+    final $$ProductionOrderCostsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.productionOrderCosts,
+      getReferencedColumn: (t) => t.orderId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrderCostsTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrderCosts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ProductionOrdersTableOrderingComposer
+    extends Composer<_$AppDatabase, $ProductionOrdersTable> {
+  $$ProductionOrdersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get orderNumber => $composableBuilder(
+    column: $table.orderNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get plannedQuantityValue => $composableBuilder(
+    column: $table.plannedQuantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get plannedQuantityScale => $composableBuilder(
+    column: $table.plannedQuantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get producedQuantityValue => $composableBuilder(
+    column: $table.producedQuantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get producedQuantityScale => $composableBuilder(
+    column: $table.producedQuantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get scrapQuantityValue => $composableBuilder(
+    column: $table.scrapQuantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get scrapQuantityScale => $composableBuilder(
+    column: $table.scrapQuantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get materialCostMinor => $composableBuilder(
+    column: $table.materialCostMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get overheadCostMinor => $composableBuilder(
+    column: $table.overheadCostMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalCostMinor => $composableBuilder(
+    column: $table.totalCostMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get unitCostMinor => $composableBuilder(
+    column: $table.unitCostMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get batchCode => $composableBuilder(
+    column: $table.batchCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BranchesTableOrderingComposer get branchId {
+    final $$BranchesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableOrderingComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BillOfMaterialsTableOrderingComposer get bomId {
+    final $$BillOfMaterialsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bomId,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableOrderingComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get outputProductId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableOrderingComposer get outputUnitId {
+    final $$UnitsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputUnitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableOrderingComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableOrderingComposer get sourceWarehouseId {
+    final $$WarehousesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableOrderingComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableOrderingComposer get targetWarehouseId {
+    final $$WarehousesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.targetWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableOrderingComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProductionOrdersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ProductionOrdersTable> {
+  $$ProductionOrdersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get merchantId => $composableBuilder(
+    column: $table.merchantId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get orderNumber => $composableBuilder(
+    column: $table.orderNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get plannedQuantityValue => $composableBuilder(
+    column: $table.plannedQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get plannedQuantityScale => $composableBuilder(
+    column: $table.plannedQuantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get producedQuantityValue => $composableBuilder(
+    column: $table.producedQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get producedQuantityScale => $composableBuilder(
+    column: $table.producedQuantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get scrapQuantityValue => $composableBuilder(
+    column: $table.scrapQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get scrapQuantityScale => $composableBuilder(
+    column: $table.scrapQuantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get materialCostMinor => $composableBuilder(
+    column: $table.materialCostMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get overheadCostMinor => $composableBuilder(
+    column: $table.overheadCostMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalCostMinor => $composableBuilder(
+    column: $table.totalCostMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get unitCostMinor => $composableBuilder(
+    column: $table.unitCostMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get batchCode =>
+      $composableBuilder(column: $table.batchCode, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiryDate => $composableBuilder(
+    column: $table.expiryDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$BranchesTableAnnotationComposer get branchId {
+    final $$BranchesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.branchId,
+      referencedTable: $db.branches,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BranchesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.branches,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$BillOfMaterialsTableAnnotationComposer get bomId {
+    final $$BillOfMaterialsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.bomId,
+      referencedTable: $db.billOfMaterials,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BillOfMaterialsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.billOfMaterials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get outputProductId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableAnnotationComposer get outputUnitId {
+    final $$UnitsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.outputUnitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableAnnotationComposer get sourceWarehouseId {
+    final $$WarehousesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sourceWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableAnnotationComposer get targetWarehouseId {
+    final $$WarehousesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.targetWarehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> productionOrderMaterialsRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrderMaterialsTableAnnotationComposer a)
+    f,
+  ) {
+    final $$ProductionOrderMaterialsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderMaterials,
+          getReferencedColumn: (t) => t.orderId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderMaterialsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productionOrderMaterials,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> productionOrderCostsRefs<T extends Object>(
+    Expression<T> Function($$ProductionOrderCostsTableAnnotationComposer a) f,
+  ) {
+    final $$ProductionOrderCostsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.productionOrderCosts,
+          getReferencedColumn: (t) => t.orderId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProductionOrderCostsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.productionOrderCosts,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$ProductionOrdersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ProductionOrdersTable,
+          ProductionOrderEntry,
+          $$ProductionOrdersTableFilterComposer,
+          $$ProductionOrdersTableOrderingComposer,
+          $$ProductionOrdersTableAnnotationComposer,
+          $$ProductionOrdersTableCreateCompanionBuilder,
+          $$ProductionOrdersTableUpdateCompanionBuilder,
+          (ProductionOrderEntry, $$ProductionOrdersTableReferences),
+          ProductionOrderEntry,
+          PrefetchHooks Function({
+            bool branchId,
+            bool bomId,
+            bool outputProductId,
+            bool outputUnitId,
+            bool sourceWarehouseId,
+            bool targetWarehouseId,
+            bool productionOrderMaterialsRefs,
+            bool productionOrderCostsRefs,
+          })
+        > {
+  $$ProductionOrdersTableTableManager(
+    _$AppDatabase db,
+    $ProductionOrdersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProductionOrdersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ProductionOrdersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ProductionOrdersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> merchantId = const Value.absent(),
+                Value<String> branchId = const Value.absent(),
+                Value<String> orderNumber = const Value.absent(),
+                Value<String?> bomId = const Value.absent(),
+                Value<String> outputProductId = const Value.absent(),
+                Value<String> outputUnitId = const Value.absent(),
+                Value<String?> sourceWarehouseId = const Value.absent(),
+                Value<String?> targetWarehouseId = const Value.absent(),
+                Value<BigInt> plannedQuantityValue = const Value.absent(),
+                Value<int> plannedQuantityScale = const Value.absent(),
+                Value<BigInt> producedQuantityValue = const Value.absent(),
+                Value<int> producedQuantityScale = const Value.absent(),
+                Value<BigInt> scrapQuantityValue = const Value.absent(),
+                Value<int> scrapQuantityScale = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<int> materialCostMinor = const Value.absent(),
+                Value<int> overheadCostMinor = const Value.absent(),
+                Value<int> totalCostMinor = const Value.absent(),
+                Value<int> unitCostMinor = const Value.absent(),
+                Value<String?> batchCode = const Value.absent(),
+                Value<DateTime?> expiryDate = const Value.absent(),
+                Value<DateTime?> startedAt = const Value.absent(),
+                Value<DateTime?> completedAt = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdByUserId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductionOrdersCompanion(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                orderNumber: orderNumber,
+                bomId: bomId,
+                outputProductId: outputProductId,
+                outputUnitId: outputUnitId,
+                sourceWarehouseId: sourceWarehouseId,
+                targetWarehouseId: targetWarehouseId,
+                plannedQuantityValue: plannedQuantityValue,
+                plannedQuantityScale: plannedQuantityScale,
+                producedQuantityValue: producedQuantityValue,
+                producedQuantityScale: producedQuantityScale,
+                scrapQuantityValue: scrapQuantityValue,
+                scrapQuantityScale: scrapQuantityScale,
+                status: status,
+                materialCostMinor: materialCostMinor,
+                overheadCostMinor: overheadCostMinor,
+                totalCostMinor: totalCostMinor,
+                unitCostMinor: unitCostMinor,
+                batchCode: batchCode,
+                expiryDate: expiryDate,
+                startedAt: startedAt,
+                completedAt: completedAt,
+                notes: notes,
+                createdByUserId: createdByUserId,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String merchantId,
+                required String branchId,
+                required String orderNumber,
+                Value<String?> bomId = const Value.absent(),
+                required String outputProductId,
+                required String outputUnitId,
+                Value<String?> sourceWarehouseId = const Value.absent(),
+                Value<String?> targetWarehouseId = const Value.absent(),
+                required BigInt plannedQuantityValue,
+                Value<int> plannedQuantityScale = const Value.absent(),
+                Value<BigInt> producedQuantityValue = const Value.absent(),
+                Value<int> producedQuantityScale = const Value.absent(),
+                Value<BigInt> scrapQuantityValue = const Value.absent(),
+                Value<int> scrapQuantityScale = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<int> materialCostMinor = const Value.absent(),
+                Value<int> overheadCostMinor = const Value.absent(),
+                Value<int> totalCostMinor = const Value.absent(),
+                Value<int> unitCostMinor = const Value.absent(),
+                Value<String?> batchCode = const Value.absent(),
+                Value<DateTime?> expiryDate = const Value.absent(),
+                Value<DateTime?> startedAt = const Value.absent(),
+                Value<DateTime?> completedAt = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> createdByUserId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductionOrdersCompanion.insert(
+                id: id,
+                merchantId: merchantId,
+                branchId: branchId,
+                orderNumber: orderNumber,
+                bomId: bomId,
+                outputProductId: outputProductId,
+                outputUnitId: outputUnitId,
+                sourceWarehouseId: sourceWarehouseId,
+                targetWarehouseId: targetWarehouseId,
+                plannedQuantityValue: plannedQuantityValue,
+                plannedQuantityScale: plannedQuantityScale,
+                producedQuantityValue: producedQuantityValue,
+                producedQuantityScale: producedQuantityScale,
+                scrapQuantityValue: scrapQuantityValue,
+                scrapQuantityScale: scrapQuantityScale,
+                status: status,
+                materialCostMinor: materialCostMinor,
+                overheadCostMinor: overheadCostMinor,
+                totalCostMinor: totalCostMinor,
+                unitCostMinor: unitCostMinor,
+                batchCode: batchCode,
+                expiryDate: expiryDate,
+                startedAt: startedAt,
+                completedAt: completedAt,
+                notes: notes,
+                createdByUserId: createdByUserId,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ProductionOrdersTable, ProductionOrderEntry>(
+                    table,
+                  ),
+                  $$ProductionOrdersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                branchId = false,
+                bomId = false,
+                outputProductId = false,
+                outputUnitId = false,
+                sourceWarehouseId = false,
+                targetWarehouseId = false,
+                productionOrderMaterialsRefs = false,
+                productionOrderCostsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (productionOrderMaterialsRefs)
+                      db.productionOrderMaterials,
+                    if (productionOrderCostsRefs) db.productionOrderCosts,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (branchId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.branchId,
+                            referencedTable: $$ProductionOrdersTableReferences
+                                ._branchIdTable(db),
+                            referencedColumn: $$ProductionOrdersTableReferences
+                                ._branchIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (bomId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.bomId,
+                            referencedTable: $$ProductionOrdersTableReferences
+                                ._bomIdTable(db),
+                            referencedColumn: $$ProductionOrdersTableReferences
+                                ._bomIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (outputProductId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.outputProductId,
+                            referencedTable: $$ProductionOrdersTableReferences
+                                ._outputProductIdTable(db),
+                            referencedColumn: $$ProductionOrdersTableReferences
+                                ._outputProductIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (outputUnitId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.outputUnitId,
+                            referencedTable: $$ProductionOrdersTableReferences
+                                ._outputUnitIdTable(db),
+                            referencedColumn: $$ProductionOrdersTableReferences
+                                ._outputUnitIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (sourceWarehouseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.sourceWarehouseId,
+                            referencedTable: $$ProductionOrdersTableReferences
+                                ._sourceWarehouseIdTable(db),
+                            referencedColumn: $$ProductionOrdersTableReferences
+                                ._sourceWarehouseIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (targetWarehouseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.targetWarehouseId,
+                            referencedTable: $$ProductionOrdersTableReferences
+                                ._targetWarehouseIdTable(db),
+                            referencedColumn: $$ProductionOrdersTableReferences
+                                ._targetWarehouseIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (productionOrderMaterialsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProductionOrderEntry,
+                          $ProductionOrdersTable,
+                          ProductionOrderMaterialEntry,
+                          $ProductionOrderMaterialsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductionOrdersTableReferences
+                              ._productionOrderMaterialsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductionOrdersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrderMaterialsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'order_id',
+                          typedResults: items,
+                        ),
+                      if (productionOrderCostsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ProductionOrderEntry,
+                          $ProductionOrdersTable,
+                          ProductionOrderCostEntry,
+                          $ProductionOrderCostsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProductionOrdersTableReferences
+                              ._productionOrderCostsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProductionOrdersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).productionOrderCostsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'order_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ProductionOrdersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ProductionOrdersTable,
+      ProductionOrderEntry,
+      $$ProductionOrdersTableFilterComposer,
+      $$ProductionOrdersTableOrderingComposer,
+      $$ProductionOrdersTableAnnotationComposer,
+      $$ProductionOrdersTableCreateCompanionBuilder,
+      $$ProductionOrdersTableUpdateCompanionBuilder,
+      (ProductionOrderEntry, $$ProductionOrdersTableReferences),
+      ProductionOrderEntry,
+      PrefetchHooks Function({
+        bool branchId,
+        bool bomId,
+        bool outputProductId,
+        bool outputUnitId,
+        bool sourceWarehouseId,
+        bool targetWarehouseId,
+        bool productionOrderMaterialsRefs,
+        bool productionOrderCostsRefs,
+      })
+    >;
+typedef $$ProductionOrderMaterialsTableCreateCompanionBuilder =
+    ProductionOrderMaterialsCompanion Function({
+      required String id,
+      required String orderId,
+      required String materialProductId,
+      required String unitId,
+      Value<String?> warehouseId,
+      required BigInt plannedQuantityValue,
+      Value<int> plannedQuantityScale,
+      Value<BigInt> issuedQuantityValue,
+      Value<int> issuedQuantityScale,
+      Value<BigInt> returnedQuantityValue,
+      Value<int> returnedQuantityScale,
+      Value<int> unitCostSnapshot,
+      Value<int> totalCostMinor,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+typedef $$ProductionOrderMaterialsTableUpdateCompanionBuilder =
+    ProductionOrderMaterialsCompanion Function({
+      Value<String> id,
+      Value<String> orderId,
+      Value<String> materialProductId,
+      Value<String> unitId,
+      Value<String?> warehouseId,
+      Value<BigInt> plannedQuantityValue,
+      Value<int> plannedQuantityScale,
+      Value<BigInt> issuedQuantityValue,
+      Value<int> issuedQuantityScale,
+      Value<BigInt> returnedQuantityValue,
+      Value<int> returnedQuantityScale,
+      Value<int> unitCostSnapshot,
+      Value<int> totalCostMinor,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$ProductionOrderMaterialsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ProductionOrderMaterialsTable,
+          ProductionOrderMaterialEntry
+        > {
+  $$ProductionOrderMaterialsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProductionOrdersTable _orderIdTable(_$AppDatabase db) =>
+      db.productionOrders.createAlias(
+        'production_order_materials__order_id__production_orders__id',
+      );
+
+  $$ProductionOrdersTableProcessedTableManager get orderId {
+    final $_column = $_itemColumn<String>('order_id')!;
+
+    final manager = $$ProductionOrdersTableTableManager(
+      $_db,
+      $_db.productionOrders,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_orderIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ProductsTable _materialProductIdTable(_$AppDatabase db) =>
+      db.products.createAlias(
+        'production_order_materials__material_product_id__products__id',
+      );
+
+  $$ProductsTableProcessedTableManager get materialProductId {
+    final $_column = $_itemColumn<String>('material_product_id')!;
+
+    final manager = $$ProductsTableTableManager(
+      $_db,
+      $_db.products,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_materialProductIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $UnitsTable _unitIdTable(_$AppDatabase db) =>
+      db.units.createAlias('production_order_materials__unit_id__units__id');
+
+  $$UnitsTableProcessedTableManager get unitId {
+    final $_column = $_itemColumn<String>('unit_id')!;
+
+    final manager = $$UnitsTableTableManager(
+      $_db,
+      $_db.units,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_unitIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $WarehousesTable _warehouseIdTable(_$AppDatabase db) => db.warehouses
+      .createAlias('production_order_materials__warehouse_id__warehouses__id');
+
+  $$WarehousesTableProcessedTableManager? get warehouseId {
+    final $_column = $_itemColumn<String>('warehouse_id');
+    if ($_column == null) return null;
+    final manager = $$WarehousesTableTableManager(
+      $_db,
+      $_db.warehouses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_warehouseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ProductionOrderMaterialsTableFilterComposer
+    extends Composer<_$AppDatabase, $ProductionOrderMaterialsTable> {
+  $$ProductionOrderMaterialsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get plannedQuantityValue => $composableBuilder(
+    column: $table.plannedQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get plannedQuantityScale => $composableBuilder(
+    column: $table.plannedQuantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get issuedQuantityValue => $composableBuilder(
+    column: $table.issuedQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get issuedQuantityScale => $composableBuilder(
+    column: $table.issuedQuantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get returnedQuantityValue => $composableBuilder(
+    column: $table.returnedQuantityValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get returnedQuantityScale => $composableBuilder(
+    column: $table.returnedQuantityScale,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get unitCostSnapshot => $composableBuilder(
+    column: $table.unitCostSnapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalCostMinor => $composableBuilder(
+    column: $table.totalCostMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProductionOrdersTableFilterComposer get orderId {
+    final $$ProductionOrdersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableFilterComposer get materialProductId {
+    final $$ProductsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.materialProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableFilterComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableFilterComposer get unitId {
+    final $$UnitsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.unitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableFilterComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableFilterComposer get warehouseId {
+    final $$WarehousesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.warehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableFilterComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProductionOrderMaterialsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ProductionOrderMaterialsTable> {
+  $$ProductionOrderMaterialsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get plannedQuantityValue => $composableBuilder(
+    column: $table.plannedQuantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get plannedQuantityScale => $composableBuilder(
+    column: $table.plannedQuantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get issuedQuantityValue => $composableBuilder(
+    column: $table.issuedQuantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get issuedQuantityScale => $composableBuilder(
+    column: $table.issuedQuantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get returnedQuantityValue => $composableBuilder(
+    column: $table.returnedQuantityValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get returnedQuantityScale => $composableBuilder(
+    column: $table.returnedQuantityScale,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get unitCostSnapshot => $composableBuilder(
+    column: $table.unitCostSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalCostMinor => $composableBuilder(
+    column: $table.totalCostMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProductionOrdersTableOrderingComposer get orderId {
+    final $$ProductionOrdersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableOrderingComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableOrderingComposer get materialProductId {
+    final $$ProductsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.materialProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableOrderingComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableOrderingComposer get unitId {
+    final $$UnitsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.unitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableOrderingComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableOrderingComposer get warehouseId {
+    final $$WarehousesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.warehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableOrderingComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProductionOrderMaterialsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ProductionOrderMaterialsTable> {
+  $$ProductionOrderMaterialsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<BigInt> get plannedQuantityValue => $composableBuilder(
+    column: $table.plannedQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get plannedQuantityScale => $composableBuilder(
+    column: $table.plannedQuantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get issuedQuantityValue => $composableBuilder(
+    column: $table.issuedQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get issuedQuantityScale => $composableBuilder(
+    column: $table.issuedQuantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get returnedQuantityValue => $composableBuilder(
+    column: $table.returnedQuantityValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get returnedQuantityScale => $composableBuilder(
+    column: $table.returnedQuantityScale,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get unitCostSnapshot => $composableBuilder(
+    column: $table.unitCostSnapshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalCostMinor => $composableBuilder(
+    column: $table.totalCostMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$ProductionOrdersTableAnnotationComposer get orderId {
+    final $$ProductionOrdersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ProductsTableAnnotationComposer get materialProductId {
+    final $$ProductsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.materialProductId,
+      referencedTable: $db.products,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.products,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$UnitsTableAnnotationComposer get unitId {
+    final $$UnitsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.unitId,
+      referencedTable: $db.units,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$UnitsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.units,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$WarehousesTableAnnotationComposer get warehouseId {
+    final $$WarehousesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.warehouseId,
+      referencedTable: $db.warehouses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WarehousesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.warehouses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProductionOrderMaterialsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ProductionOrderMaterialsTable,
+          ProductionOrderMaterialEntry,
+          $$ProductionOrderMaterialsTableFilterComposer,
+          $$ProductionOrderMaterialsTableOrderingComposer,
+          $$ProductionOrderMaterialsTableAnnotationComposer,
+          $$ProductionOrderMaterialsTableCreateCompanionBuilder,
+          $$ProductionOrderMaterialsTableUpdateCompanionBuilder,
+          (
+            ProductionOrderMaterialEntry,
+            $$ProductionOrderMaterialsTableReferences,
+          ),
+          ProductionOrderMaterialEntry,
+          PrefetchHooks Function({
+            bool orderId,
+            bool materialProductId,
+            bool unitId,
+            bool warehouseId,
+          })
+        > {
+  $$ProductionOrderMaterialsTableTableManager(
+    _$AppDatabase db,
+    $ProductionOrderMaterialsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProductionOrderMaterialsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ProductionOrderMaterialsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ProductionOrderMaterialsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> orderId = const Value.absent(),
+                Value<String> materialProductId = const Value.absent(),
+                Value<String> unitId = const Value.absent(),
+                Value<String?> warehouseId = const Value.absent(),
+                Value<BigInt> plannedQuantityValue = const Value.absent(),
+                Value<int> plannedQuantityScale = const Value.absent(),
+                Value<BigInt> issuedQuantityValue = const Value.absent(),
+                Value<int> issuedQuantityScale = const Value.absent(),
+                Value<BigInt> returnedQuantityValue = const Value.absent(),
+                Value<int> returnedQuantityScale = const Value.absent(),
+                Value<int> unitCostSnapshot = const Value.absent(),
+                Value<int> totalCostMinor = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductionOrderMaterialsCompanion(
+                id: id,
+                orderId: orderId,
+                materialProductId: materialProductId,
+                unitId: unitId,
+                warehouseId: warehouseId,
+                plannedQuantityValue: plannedQuantityValue,
+                plannedQuantityScale: plannedQuantityScale,
+                issuedQuantityValue: issuedQuantityValue,
+                issuedQuantityScale: issuedQuantityScale,
+                returnedQuantityValue: returnedQuantityValue,
+                returnedQuantityScale: returnedQuantityScale,
+                unitCostSnapshot: unitCostSnapshot,
+                totalCostMinor: totalCostMinor,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String orderId,
+                required String materialProductId,
+                required String unitId,
+                Value<String?> warehouseId = const Value.absent(),
+                required BigInt plannedQuantityValue,
+                Value<int> plannedQuantityScale = const Value.absent(),
+                Value<BigInt> issuedQuantityValue = const Value.absent(),
+                Value<int> issuedQuantityScale = const Value.absent(),
+                Value<BigInt> returnedQuantityValue = const Value.absent(),
+                Value<int> returnedQuantityScale = const Value.absent(),
+                Value<int> unitCostSnapshot = const Value.absent(),
+                Value<int> totalCostMinor = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductionOrderMaterialsCompanion.insert(
+                id: id,
+                orderId: orderId,
+                materialProductId: materialProductId,
+                unitId: unitId,
+                warehouseId: warehouseId,
+                plannedQuantityValue: plannedQuantityValue,
+                plannedQuantityScale: plannedQuantityScale,
+                issuedQuantityValue: issuedQuantityValue,
+                issuedQuantityScale: issuedQuantityScale,
+                returnedQuantityValue: returnedQuantityValue,
+                returnedQuantityScale: returnedQuantityScale,
+                unitCostSnapshot: unitCostSnapshot,
+                totalCostMinor: totalCostMinor,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ProductionOrderMaterialsTable,
+                    ProductionOrderMaterialEntry
+                  >(table),
+                  $$ProductionOrderMaterialsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                orderId = false,
+                materialProductId = false,
+                unitId = false,
+                warehouseId = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (orderId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.orderId,
+                            referencedTable:
+                                $$ProductionOrderMaterialsTableReferences
+                                    ._orderIdTable(db),
+                            referencedColumn:
+                                $$ProductionOrderMaterialsTableReferences
+                                    ._orderIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (materialProductId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.materialProductId,
+                            referencedTable:
+                                $$ProductionOrderMaterialsTableReferences
+                                    ._materialProductIdTable(db),
+                            referencedColumn:
+                                $$ProductionOrderMaterialsTableReferences
+                                    ._materialProductIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (unitId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.unitId,
+                            referencedTable:
+                                $$ProductionOrderMaterialsTableReferences
+                                    ._unitIdTable(db),
+                            referencedColumn:
+                                $$ProductionOrderMaterialsTableReferences
+                                    ._unitIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (warehouseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.warehouseId,
+                            referencedTable:
+                                $$ProductionOrderMaterialsTableReferences
+                                    ._warehouseIdTable(db),
+                            referencedColumn:
+                                $$ProductionOrderMaterialsTableReferences
+                                    ._warehouseIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ProductionOrderMaterialsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ProductionOrderMaterialsTable,
+      ProductionOrderMaterialEntry,
+      $$ProductionOrderMaterialsTableFilterComposer,
+      $$ProductionOrderMaterialsTableOrderingComposer,
+      $$ProductionOrderMaterialsTableAnnotationComposer,
+      $$ProductionOrderMaterialsTableCreateCompanionBuilder,
+      $$ProductionOrderMaterialsTableUpdateCompanionBuilder,
+      (ProductionOrderMaterialEntry, $$ProductionOrderMaterialsTableReferences),
+      ProductionOrderMaterialEntry,
+      PrefetchHooks Function({
+        bool orderId,
+        bool materialProductId,
+        bool unitId,
+        bool warehouseId,
+      })
+    >;
+typedef $$ProductionOrderCostsTableCreateCompanionBuilder =
+    ProductionOrderCostsCompanion Function({
+      required String id,
+      required String orderId,
+      required String costType,
+      required String description,
+      required int amountMinor,
+      Value<String?> moneyAccountId,
+      Value<String?> expenseId,
+      Value<String?> createdByUserId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+typedef $$ProductionOrderCostsTableUpdateCompanionBuilder =
+    ProductionOrderCostsCompanion Function({
+      Value<String> id,
+      Value<String> orderId,
+      Value<String> costType,
+      Value<String> description,
+      Value<int> amountMinor,
+      Value<String?> moneyAccountId,
+      Value<String?> expenseId,
+      Value<String?> createdByUserId,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$ProductionOrderCostsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ProductionOrderCostsTable,
+          ProductionOrderCostEntry
+        > {
+  $$ProductionOrderCostsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProductionOrdersTable _orderIdTable(_$AppDatabase db) => db
+      .productionOrders
+      .createAlias('production_order_costs__order_id__production_orders__id');
+
+  $$ProductionOrdersTableProcessedTableManager get orderId {
+    final $_column = $_itemColumn<String>('order_id')!;
+
+    final manager = $$ProductionOrdersTableTableManager(
+      $_db,
+      $_db.productionOrders,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_orderIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $MoneyAccountsTable _moneyAccountIdTable(_$AppDatabase db) =>
+      db.moneyAccounts.createAlias(
+        'production_order_costs__money_account_id__money_accounts__id',
+      );
+
+  $$MoneyAccountsTableProcessedTableManager? get moneyAccountId {
+    final $_column = $_itemColumn<String>('money_account_id');
+    if ($_column == null) return null;
+    final manager = $$MoneyAccountsTableTableManager(
+      $_db,
+      $_db.moneyAccounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_moneyAccountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ExpensesTable _expenseIdTable(_$AppDatabase db) => db.expenses
+      .createAlias('production_order_costs__expense_id__expenses__id');
+
+  $$ExpensesTableProcessedTableManager? get expenseId {
+    final $_column = $_itemColumn<String>('expense_id');
+    if ($_column == null) return null;
+    final manager = $$ExpensesTableTableManager(
+      $_db,
+      $_db.expenses,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_expenseIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ProductionOrderCostsTableFilterComposer
+    extends Composer<_$AppDatabase, $ProductionOrderCostsTable> {
+  $$ProductionOrderCostsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get costType => $composableBuilder(
+    column: $table.costType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProductionOrdersTableFilterComposer get orderId {
+    final $$ProductionOrdersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableFilterComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MoneyAccountsTableFilterComposer get moneyAccountId {
+    final $$MoneyAccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.moneyAccountId,
+      referencedTable: $db.moneyAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MoneyAccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.moneyAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ExpensesTableFilterComposer get expenseId {
+    final $$ExpensesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.expenseId,
+      referencedTable: $db.expenses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExpensesTableFilterComposer(
+            $db: $db,
+            $table: $db.expenses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProductionOrderCostsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ProductionOrderCostsTable> {
+  $$ProductionOrderCostsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get costType => $composableBuilder(
+    column: $table.costType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProductionOrdersTableOrderingComposer get orderId {
+    final $$ProductionOrdersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableOrderingComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MoneyAccountsTableOrderingComposer get moneyAccountId {
+    final $$MoneyAccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.moneyAccountId,
+      referencedTable: $db.moneyAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MoneyAccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.moneyAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ExpensesTableOrderingComposer get expenseId {
+    final $$ExpensesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.expenseId,
+      referencedTable: $db.expenses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExpensesTableOrderingComposer(
+            $db: $db,
+            $table: $db.expenses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProductionOrderCostsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ProductionOrderCostsTable> {
+  $$ProductionOrderCostsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get costType =>
+      $composableBuilder(column: $table.costType, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdByUserId => $composableBuilder(
+    column: $table.createdByUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$ProductionOrdersTableAnnotationComposer get orderId {
+    final $$ProductionOrdersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.orderId,
+      referencedTable: $db.productionOrders,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProductionOrdersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.productionOrders,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$MoneyAccountsTableAnnotationComposer get moneyAccountId {
+    final $$MoneyAccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.moneyAccountId,
+      referencedTable: $db.moneyAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MoneyAccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.moneyAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ExpensesTableAnnotationComposer get expenseId {
+    final $$ExpensesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.expenseId,
+      referencedTable: $db.expenses,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExpensesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.expenses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProductionOrderCostsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ProductionOrderCostsTable,
+          ProductionOrderCostEntry,
+          $$ProductionOrderCostsTableFilterComposer,
+          $$ProductionOrderCostsTableOrderingComposer,
+          $$ProductionOrderCostsTableAnnotationComposer,
+          $$ProductionOrderCostsTableCreateCompanionBuilder,
+          $$ProductionOrderCostsTableUpdateCompanionBuilder,
+          (ProductionOrderCostEntry, $$ProductionOrderCostsTableReferences),
+          ProductionOrderCostEntry,
+          PrefetchHooks Function({
+            bool orderId,
+            bool moneyAccountId,
+            bool expenseId,
+          })
+        > {
+  $$ProductionOrderCostsTableTableManager(
+    _$AppDatabase db,
+    $ProductionOrderCostsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProductionOrderCostsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ProductionOrderCostsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ProductionOrderCostsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> orderId = const Value.absent(),
+                Value<String> costType = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<int> amountMinor = const Value.absent(),
+                Value<String?> moneyAccountId = const Value.absent(),
+                Value<String?> expenseId = const Value.absent(),
+                Value<String?> createdByUserId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductionOrderCostsCompanion(
+                id: id,
+                orderId: orderId,
+                costType: costType,
+                description: description,
+                amountMinor: amountMinor,
+                moneyAccountId: moneyAccountId,
+                expenseId: expenseId,
+                createdByUserId: createdByUserId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String orderId,
+                required String costType,
+                required String description,
+                required int amountMinor,
+                Value<String?> moneyAccountId = const Value.absent(),
+                Value<String?> expenseId = const Value.absent(),
+                Value<String?> createdByUserId = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ProductionOrderCostsCompanion.insert(
+                id: id,
+                orderId: orderId,
+                costType: costType,
+                description: description,
+                amountMinor: amountMinor,
+                moneyAccountId: moneyAccountId,
+                expenseId: expenseId,
+                createdByUserId: createdByUserId,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ProductionOrderCostsTable,
+                    ProductionOrderCostEntry
+                  >(table),
+                  $$ProductionOrderCostsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({orderId = false, moneyAccountId = false, expenseId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (orderId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.orderId,
+                            referencedTable:
+                                $$ProductionOrderCostsTableReferences
+                                    ._orderIdTable(db),
+                            referencedColumn:
+                                $$ProductionOrderCostsTableReferences
+                                    ._orderIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (moneyAccountId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.moneyAccountId,
+                            referencedTable:
+                                $$ProductionOrderCostsTableReferences
+                                    ._moneyAccountIdTable(db),
+                            referencedColumn:
+                                $$ProductionOrderCostsTableReferences
+                                    ._moneyAccountIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (expenseId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.expenseId,
+                            referencedTable:
+                                $$ProductionOrderCostsTableReferences
+                                    ._expenseIdTable(db),
+                            referencedColumn:
+                                $$ProductionOrderCostsTableReferences
+                                    ._expenseIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ProductionOrderCostsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ProductionOrderCostsTable,
+      ProductionOrderCostEntry,
+      $$ProductionOrderCostsTableFilterComposer,
+      $$ProductionOrderCostsTableOrderingComposer,
+      $$ProductionOrderCostsTableAnnotationComposer,
+      $$ProductionOrderCostsTableCreateCompanionBuilder,
+      $$ProductionOrderCostsTableUpdateCompanionBuilder,
+      (ProductionOrderCostEntry, $$ProductionOrderCostsTableReferences),
+      ProductionOrderCostEntry,
+      PrefetchHooks Function({
+        bool orderId,
+        bool moneyAccountId,
+        bool expenseId,
+      })
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -66688,4 +81465,23 @@ class $AppDatabaseManager {
       $$SyncMetaTableTableManager(_db, _db.syncMeta);
   $$CommercialRecordsTableTableManager get commercialRecords =>
       $$CommercialRecordsTableTableManager(_db, _db.commercialRecords);
+  $$WarehousesTableTableManager get warehouses =>
+      $$WarehousesTableTableManager(_db, _db.warehouses);
+  $$WarehouseStockLevelsTableTableManager get warehouseStockLevels =>
+      $$WarehouseStockLevelsTableTableManager(_db, _db.warehouseStockLevels);
+  $$WarehouseTransfersTableTableManager get warehouseTransfers =>
+      $$WarehouseTransfersTableTableManager(_db, _db.warehouseTransfers);
+  $$BillOfMaterialsTableTableManager get billOfMaterials =>
+      $$BillOfMaterialsTableTableManager(_db, _db.billOfMaterials);
+  $$BomItemsTableTableManager get bomItems =>
+      $$BomItemsTableTableManager(_db, _db.bomItems);
+  $$ProductionOrdersTableTableManager get productionOrders =>
+      $$ProductionOrdersTableTableManager(_db, _db.productionOrders);
+  $$ProductionOrderMaterialsTableTableManager get productionOrderMaterials =>
+      $$ProductionOrderMaterialsTableTableManager(
+        _db,
+        _db.productionOrderMaterials,
+      );
+  $$ProductionOrderCostsTableTableManager get productionOrderCosts =>
+      $$ProductionOrderCostsTableTableManager(_db, _db.productionOrderCosts);
 }

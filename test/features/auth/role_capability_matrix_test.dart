@@ -34,6 +34,8 @@ const _expectedMatrix = <UserRole, Set<AppCapability>>{
     AppCapability.manageProducts,
     AppCapability.viewInventory,
     AppCapability.manageInventory,
+    AppCapability.viewManufacturing,
+    AppCapability.manageManufacturing,
     AppCapability.viewParties,
     AppCapability.manageParties,
     AppCapability.createSale,
@@ -65,6 +67,8 @@ const _expectedMatrix = <UserRole, Set<AppCapability>>{
     AppCapability.manageProducts,
     AppCapability.viewInventory,
     AppCapability.manageInventory,
+    AppCapability.viewManufacturing,
+    AppCapability.manageManufacturing,
     AppCapability.viewParties,
     AppCapability.manageParties,
     AppCapability.createSale,
@@ -102,6 +106,7 @@ const _expectedMatrix = <UserRole, Set<AppCapability>>{
     AppCapability.viewHome,
     AppCapability.viewProducts,
     AppCapability.viewInventory,
+    AppCapability.viewManufacturing,
     AppCapability.viewParties,
     AppCapability.manageParties,
     AppCapability.viewSales,
@@ -122,6 +127,7 @@ const _expectedMatrix = <UserRole, Set<AppCapability>>{
     AppCapability.viewHome,
     AppCapability.viewProducts,
     AppCapability.viewInventory,
+    AppCapability.viewManufacturing,
     AppCapability.viewParties,
     AppCapability.viewSales,
     AppCapability.viewPurchases,
@@ -163,8 +169,8 @@ void main() {
     expect(ok, isTrue);
   }
 
-  test('explicit capability matrix allows and denies all 29 capabilities across 5 roles', () async {
-    expect(AppCapability.values.length, 29);
+  test('explicit capability matrix allows and denies all 31 capabilities across 5 roles', () async {
+    expect(AppCapability.values.length, 31);
     await signInOwner();
     final staffRepo = getIt<StaffRepository>();
     final auth = getIt<StaffAuthService>();

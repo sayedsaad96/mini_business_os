@@ -13,6 +13,7 @@ import '../../../auth/domain/models/app_capability.dart';
 import '../../../auth/domain/services/staff_access_authorizer.dart';
 import '../../domain/models/category.dart';
 import '../../domain/models/product.dart';
+import '../../domain/models/product_item_type.dart';
 import '../../domain/models/product_packaging_unit.dart';
 import '../../domain/models/unit.dart';
 import '../../domain/repositories/product_repository.dart';
@@ -94,7 +95,9 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     var cursor = afterId;
     while (results.length < limit) {
       var filter =
-          _ownedProducts(branch) & products.baseUnitId.isInQuery(validUnits);
+          _ownedProducts(branch) &
+          products.isSellable.equals(true) &
+          products.baseUnitId.isInQuery(validUnits);
       if (cursor != null) {
         filter = filter & products.id.isBiggerThanValue(cursor);
       }
@@ -180,6 +183,7 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
     final active =
         _ownedProducts(branch) &
         products.isActive.equals(true) &
+        products.isSellable.equals(true) &
         products.baseUnitId.isInQuery(validUnits);
     final baseRows =
         await (_db.select(products)
@@ -321,6 +325,12 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
 
     return rows.map((product) {
       final category = categoriesById[product.categoryId];
+      final baseUnit = unitsById[product.baseUnitId] ?? Unit(
+        id: product.baseUnitId,
+        merchantId: branch.merchantId,
+        name: l10n('وحدة غير متاحة', 'Unavailable unit'),
+        symbol: '',
+      );
       return Product(
         id: product.id,
         merchantId: product.merchantId,
@@ -330,12 +340,7 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
         barcode: product.barcode,
         categoryId: category?.id,
         categoryName: category?.name,
-        baseUnit: unitsById[product.baseUnitId] ?? Unit(
-          id: product.baseUnitId,
-          merchantId: branch.merchantId,
-          name: l10n('وحدة غير متاحة', 'Unavailable unit'),
-          symbol: '',
-        ),
+        baseUnit: baseUnit,
         packagingUnits: packagingByProduct[product.id] ?? const [],
         defaultSellingPrice: Money(
           product.defaultSellingPrice,
@@ -348,6 +353,14 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
         trackStock: product.trackStock,
         isTaxable: product.isTaxable,
         isActive: product.isActive,
+        itemType: ProductItemType.fromDb(product.itemType),
+        isSellable: product.isSellable,
+        reorderLevel: product.reorderLevelValue == null
+            ? null
+            : Quantity(
+                product.reorderLevelValue!.toInt(),
+                scale: baseUnit.scale,
+              ),
         createdAt: product.createdAt,
         updatedAt: product.updatedAt,
       );
@@ -598,6 +611,13 @@ class ProductRepositoryImpl implements ProductRepository, PagedProductRepository
               trackStock: Value(product.trackStock),
               isTaxable: Value(product.isTaxable),
               isActive: Value(product.isActive),
+              itemType: Value(product.itemType.dbValue),
+              isSellable: Value(product.isSellable),
+              reorderLevelValue: Value(
+                product.reorderLevel == null
+                    ? null
+                    : BigInt.from(product.reorderLevel!.rawValue),
+              ),
               createdAt: Value(existing?.createdAt ?? product.createdAt ?? now),
               updatedAt: Value(now),
             ),

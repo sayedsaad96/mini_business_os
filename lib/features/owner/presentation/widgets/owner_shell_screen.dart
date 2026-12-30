@@ -21,6 +21,7 @@ import 'data_freshness_badge.dart';
 import 'decision_inbox_view.dart';
 import 'owner_branches_view.dart';
 import 'owner_desktop_details_section.dart';
+import 'owner_manufacturing_card.dart';
 import 'owner_pulse_view.dart';
 import '../../../sales/domain/repositories/sale_repository.dart';
 import '../../../sync/domain/models/operator_control_models.dart';
@@ -632,7 +633,20 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
                 widget.merchantId != null &&
                 getIt.isRegistered<SaleRepository>();
             return OwnerPulseView(
-              tools: const OwnerTools(),
+              tools: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const OwnerTools(),
+                  if (widget.merchantId != null)
+                    OwnerManufacturingCard(
+                      merchantId: widget.merchantId!,
+                      branchId:
+                          pulseState.selectedBranchId ?? widget.decisionBranchId,
+                      isOwnerOnly: _isOwnerOnly,
+                      refreshTick: _refreshTick,
+                    ),
+                ],
+              ),
               desktopDetails: showDesktopDetails
                   ? OwnerDesktopDetailsSection(
                       merchantId: widget.merchantId!,

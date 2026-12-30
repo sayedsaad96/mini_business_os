@@ -17,6 +17,7 @@ import '../../../../core/ui/section_header.dart';
 import '../../../../core/ui/state_views.dart';
 import '../../../../core/ui/status_pill.dart';
 import '../../domain/models/product.dart';
+import '../../domain/models/product_item_type.dart';
 import '../cubit/products_cubit.dart';
 import '../cubit/products_state.dart';
 
@@ -42,6 +43,7 @@ class _ProductsListView extends StatefulWidget {
 class _ProductsListViewState extends State<_ProductsListView> {
   final _searchController = TextEditingController();
   bool _onlyInactive = false;
+  ProductItemType? _selectedItemType;
 
   @override
   void dispose() {
@@ -132,13 +134,19 @@ class _ProductsListViewState extends State<_ProductsListView> {
                     ),
                   );
                 } else if (state is ProductsLoaded) {
-                  final visibleProducts = _onlyInactive
-                      ? state.products.where((p) => !p.isActive).toList()
-                      : state.products;
+                  final visibleProducts = state.products.where((p) {
+                    if (_onlyInactive && p.isActive) return false;
+                    if (_selectedItemType != null &&
+                        p.itemType != _selectedItemType) {
+                      return false;
+                    }
+                    return true;
+                  }).toList();
                   if (visibleProducts.isEmpty && state.reviewProducts.isEmpty) {
                     final hasActiveFilter = state.selectedCategoryId != null ||
                         state.searchQuery.trim().isNotEmpty ||
-                        _onlyInactive;
+                        _onlyInactive ||
+                        _selectedItemType != null;
                     content = KeyedSubtree(
                       key: ValueKey(hasActiveFilter ? 'empty-filtered' : 'empty'),
                       child: _buildEmptyState(
@@ -224,11 +232,22 @@ class _ProductsListViewState extends State<_ProductsListView> {
               final inactiveCount =
                   state.products.where((p) => !p.isActive).length;
               final showInactiveChip = inactiveCount > 0 || _onlyInactive;
-              if (state.categories.isEmpty && !showInactiveChip) {
+              final presentItemTypes = state.products
+                  .map((p) => p.itemType)
+                  .toSet();
+              final showItemTypeChips =
+                  presentItemTypes.any((t) => t != ProductItemType.finishedGood) ||
+                  _selectedItemType != null;
+              if (state.categories.isEmpty &&
+                  !showInactiveChip &&
+                  !showItemTypeChips) {
                 return const SizedBox.shrink();
               }
 
-              final isAll = state.selectedCategoryId == null && !_onlyInactive;
+              final isAll =
+                  state.selectedCategoryId == null &&
+                  !_onlyInactive &&
+                  _selectedItemType == null;
 
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -238,10 +257,30 @@ class _ProductsListViewState extends State<_ProductsListView> {
                       label: Text(context.tr('الكل', 'All')),
                       selected: isAll,
                       onSelected: (_) {
-                        setState(() => _onlyInactive = false);
+                        setState(() {
+                          _onlyInactive = false;
+                          _selectedItemType = null;
+                        });
                         context.read<ProductsCubit>().filterByCategory(null);
                       },
                     ),
+                    if (showItemTypeChips) ...[
+                      for (final type in ProductItemType.values.where(
+                        (t) =>
+                            presentItemTypes.contains(t) ||
+                            t == _selectedItemType,
+                      )) ...[
+                        const SizedBox(width: 8),
+                        FilterChip(
+                          key: Key('products-filter-type-${type.dbValue}'),
+                          label: Text(type.localizedName(context.isEnglish)),
+                          selected: _selectedItemType == type,
+                          onSelected: (selected) => setState(
+                            () => _selectedItemType = selected ? type : null,
+                          ),
+                        ),
+                      ],
+                    ],
                     if (showInactiveChip) ...[
                       const SizedBox(width: 8),
                       FilterChip(
@@ -382,6 +421,16 @@ class _ProductsListViewState extends State<_ProductsListView> {
                   label: context.tr('موقوف', 'Inactive'),
                   tone: AppTone.warning,
                 ),
+              if (product.itemType != ProductItemType.finishedGood)
+                StatusPill(
+                  label: product.itemType.localizedName(context.isEnglish),
+                  tone: AppTone.info,
+                ),
+              if (!product.isSellable)
+                StatusPill(
+                  label: context.tr('غير مخصص للبيع', 'Not for sale'),
+                  tone: AppTone.neutral,
+                ),
               if (!product.trackStock)
                 StatusPill(
                   label: context.tr(
@@ -443,7 +492,10 @@ class _ProductsListViewState extends State<_ProductsListView> {
         action: OutlinedButton.icon(
           onPressed: () {
             _searchController.clear();
-            setState(() => _onlyInactive = false);
+            setState(() {
+              _onlyInactive = false;
+              _selectedItemType = null;
+            });
             final cubit = context.read<ProductsCubit>();
             cubit.search('');
             cubit.filterByCategory(null);

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/invoice_revision_snapshot.dart';
 import '../../../../core/database/invoice_price_revision.dart';
+import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/sale_return_price_credit.dart';
 import '../../../../core/l10n/app_locale_state.dart';
@@ -13,10 +14,12 @@ import '../../../../core/quantity/stock_valuation.dart';
 import '../../../../core/time/business_time_zone.dart';
 import '../../../auth/domain/models/app_capability.dart';
 import '../../../auth/domain/services/staff_access_authorizer.dart';
+import '../../../manufacturing/domain/models/work_order.dart';
 import '../../../parties/data/services/payment_allocator.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/manufacturing_report.dart';
 import '../../domain/models/operations_activity_report.dart';
 import '../../domain/models/profit_loss_report.dart';
 import '../../domain/models/report_filter.dart';
@@ -1792,6 +1795,258 @@ class ReportRepositoryImpl implements ReportRepository {
         StockValuation.toMinorUnits(returnedCostCredit),
       ),
       operatingExpenses: Money(expensesMinor),
+    );
+  }
+
+  @override
+  Future<ManufacturingReport> getManufacturingReport({
+    required String merchantId,
+    String? branchId,
+    required DateTime startDate,
+    required DateTime endDate,
+    ReportFilter? filter,
+  }) async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewReports,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
+    final currency = await resolveMerchantCurrency(_db, merchantId);
+    String? businessTimeZoneId;
+    if (branchId != null) {
+      final branch = await (_db.select(
+        _db.branches,
+      )..where((b) => b.id.equals(branchId))).getSingleOrNull();
+      businessTimeZoneId = branch?.businessTimeZone;
+    }
+
+    var periodCond =
+        _db.productionOrders.merchantId.equals(merchantId) &
+        _within(_db.productionOrders.createdAt, startDate, endDate);
+    if (branchId != null) {
+      periodCond = periodCond & _db.productionOrders.branchId.equals(branchId);
+    }
+    if (filter?.staffId != null) {
+      periodCond =
+          periodCond & _db.productionOrders.createdByUserId.equals(filter!.staffId!);
+    }
+    if (filter?.productId != null) {
+      periodCond =
+          periodCond & _db.productionOrders.outputProductId.equals(filter!.productId!);
+    }
+
+    final periodOrders =
+        await (_db.select(_db.productionOrders)
+              ..where((_) => periodCond)
+              ..orderBy([(o) => OrderingTerm.desc(o.createdAt)]))
+            .get();
+
+    var wipCond =
+        _db.productionOrders.merchantId.equals(merchantId) &
+        _db.productionOrders.status.equals(WorkOrderStatus.inProgress.dbValue);
+    if (branchId != null) {
+      wipCond = wipCond & _db.productionOrders.branchId.equals(branchId);
+    }
+    final wipOrders = await (_db.select(
+      _db.productionOrders,
+    )..where((_) => wipCond)).get();
+    final wipMinor = wipOrders.fold<int>(
+      0,
+      (sum, o) => sum + o.materialCostMinor + o.overheadCostMinor,
+    );
+
+    if (periodOrders.isEmpty) {
+      return ManufacturingReport.empty(
+        startDate: startDate,
+        endDate: endDate,
+        businessTimeZoneId: businessTimeZoneId,
+        currency: currency,
+        wipInventoryValue: Money(wipMinor, currency: currency),
+      );
+    }
+
+    final orderIds = periodOrders.map((o) => o.id).toList();
+    final matRows = await (_db.select(
+      _db.productionOrderMaterials,
+    )..where((m) => m.orderId.isIn(orderIds))).get();
+    final costRows = await (_db.select(
+      _db.productionOrderCosts,
+    )..where((c) => c.orderId.isIn(orderIds))).get();
+
+    final productIds = <String>{
+      for (final o in periodOrders) o.outputProductId,
+      for (final m in matRows) m.materialProductId,
+    };
+    final unitIds = <String>{
+      for (final o in periodOrders) o.outputUnitId,
+      for (final m in matRows) m.unitId,
+    };
+
+    final products = productIds.isEmpty
+        ? const <ProductEntry>[]
+        : await (_db.select(
+            _db.products,
+          )..where((p) => p.id.isIn(productIds))).get();
+    final units = unitIds.isEmpty
+        ? const <UnitEntry>[]
+        : await (_db.select(
+            _db.units,
+          )..where((u) => u.id.isIn(unitIds))).get();
+
+    final productById = {for (final p in products) p.id: p};
+    final unitById = {for (final u in units) u.id: u};
+
+    var draftCount = 0;
+    var inProgressCount = 0;
+    var completedCount = 0;
+    var cancelledCount = 0;
+    var totalMatMinor = 0;
+    var totalOhMinor = 0;
+    var totalProdMinor = 0;
+    var ordersWithScrap = 0;
+    var completedProduced = 0.0;
+    var completedScrap = 0.0;
+    final nonCancelledIds = <String>{};
+
+    final orderItems = <ManufacturingOrderReportItem>[];
+    for (final o in periodOrders) {
+      final status = WorkOrderStatus.fromDb(o.status);
+      final planned = Quantity(
+        o.plannedQuantityValue.toInt(),
+        scale: o.plannedQuantityScale,
+      );
+      final produced = Quantity(
+        o.producedQuantityValue.toInt(),
+        scale: o.producedQuantityScale,
+      );
+      final scrap = Quantity(
+        o.scrapQuantityValue.toInt(),
+        scale: o.scrapQuantityScale,
+      );
+      switch (status) {
+        case WorkOrderStatus.draft:
+          draftCount++;
+        case WorkOrderStatus.inProgress:
+          inProgressCount++;
+        case WorkOrderStatus.completed:
+          completedCount++;
+          completedProduced += produced.toDouble();
+          completedScrap += scrap.toDouble();
+          if (scrap.isPositive) ordersWithScrap++;
+        case WorkOrderStatus.cancelled:
+          cancelledCount++;
+      }
+      if (status != WorkOrderStatus.cancelled) {
+        nonCancelledIds.add(o.id);
+        totalMatMinor += o.materialCostMinor;
+        totalOhMinor += o.overheadCostMinor;
+        totalProdMinor += o.totalCostMinor;
+      }
+
+      orderItems.add(
+        ManufacturingOrderReportItem(
+          orderId: o.id,
+          orderNumber: o.orderNumber,
+          outputProductName:
+              productById[o.outputProductId]?.name ?? o.outputProductId,
+          unitSymbol: unitById[o.outputUnitId]?.symbol ?? '',
+          status: status,
+          plannedQuantity: planned,
+          producedQuantity: produced,
+          scrapQuantity: scrap,
+          materialCost: Money(o.materialCostMinor, currency: currency),
+          overheadCost: Money(o.overheadCostMinor, currency: currency),
+          totalCost: Money(o.totalCostMinor, currency: currency),
+          unitCost: Money(o.unitCostMinor, currency: currency),
+          createdAt: o.createdAt,
+          completedAt: o.completedAt,
+        ),
+      );
+    }
+
+    final matAgg = <String, ({int raw, int scale, int costMinor})>{};
+    for (final m in matRows) {
+      if (!nonCancelledIds.contains(m.orderId)) continue;
+      final netRawBig = m.issuedQuantityValue - m.returnedQuantityValue;
+      final netRaw = netRawBig > BigInt.zero ? netRawBig.toInt() : 0;
+      if (netRaw <= 0 && m.totalCostMinor <= 0) continue;
+      final unitScale = unitById[m.unitId]?.scale ?? m.issuedQuantityScale;
+      final converted = Quantity(
+        netRaw,
+        scale: m.issuedQuantityScale,
+      ).convertToScale(unitScale);
+      final prev = matAgg[m.materialProductId];
+      matAgg[m.materialProductId] = (
+        raw: (prev?.raw ?? 0) + converted.rawValue,
+        scale: unitScale,
+        costMinor: (prev?.costMinor ?? 0) + m.totalCostMinor,
+      );
+    }
+
+    final topMaterials = matAgg.entries.map((entry) {
+      final prod = productById[entry.key];
+      final unit = prod == null ? null : unitById[prod.baseUnitId];
+      return ManufacturingMaterialUsageItem(
+        materialProductId: entry.key,
+        materialProductName: prod?.name ?? entry.key,
+        unitSymbol: unit?.symbol ?? '',
+        netConsumedQuantity: Quantity(
+          entry.value.raw,
+          scale: entry.value.scale,
+        ),
+        totalCost: Money(entry.value.costMinor, currency: currency),
+      );
+    }).toList()
+      ..sort((a, b) => b.totalCost.minorUnits.compareTo(a.totalCost.minorUnits));
+
+    final ohAgg = <WorkOrderCostType, ({int count, int totalMinor})>{};
+    for (final c in costRows) {
+      if (!nonCancelledIds.contains(c.orderId)) continue;
+      final type = WorkOrderCostType.fromDb(c.costType);
+      final prev = ohAgg[type];
+      ohAgg[type] = (
+        count: (prev?.count ?? 0) + 1,
+        totalMinor: (prev?.totalMinor ?? 0) + c.amountMinor,
+      );
+    }
+
+    final overheadBreakdown = ohAgg.entries
+        .map(
+          (entry) => ManufacturingOverheadBreakdownItem(
+            costType: entry.key,
+            count: entry.value.count,
+            totalAmount: Money(entry.value.totalMinor, currency: currency),
+          ),
+        )
+        .toList()
+      ..sort(
+        (a, b) => b.totalAmount.minorUnits.compareTo(a.totalAmount.minorUnits),
+      );
+
+    final totalCompletedOutput = completedProduced + completedScrap;
+    final overallYieldPercent = totalCompletedOutput > 0
+        ? (completedProduced * 100.0) / totalCompletedOutput
+        : 0.0;
+
+    return ManufacturingReport(
+      startDate: startDate,
+      endDate: endDate,
+      businessTimeZoneId: businessTimeZoneId,
+      currency: currency,
+      totalOrdersCount: periodOrders.length,
+      draftOrdersCount: draftCount,
+      inProgressOrdersCount: inProgressCount,
+      completedOrdersCount: completedCount,
+      cancelledOrdersCount: cancelledCount,
+      totalMaterialCost: Money(totalMatMinor, currency: currency),
+      totalOverheadCost: Money(totalOhMinor, currency: currency),
+      totalProductionCost: Money(totalProdMinor, currency: currency),
+      wipInventoryValue: Money(wipMinor, currency: currency),
+      ordersWithScrapCount: ordersWithScrap,
+      overallYieldPercent: overallYieldPercent,
+      orders: orderItems,
+      topMaterialsConsumed: topMaterials,
+      overheadBreakdown: overheadBreakdown,
     );
   }
 }

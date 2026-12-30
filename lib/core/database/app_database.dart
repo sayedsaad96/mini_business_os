@@ -50,6 +50,8 @@ import 'tables/posting_receipts_table.dart';
 import 'tables/posting_approvals_table.dart';
 import 'tables/invoice_revisions_table.dart';
 import 'tables/commercial_records_table.dart';
+import 'tables/warehouses_table.dart';
+import 'tables/manufacturing_tables.dart';
 
 part 'app_database.g.dart';
 
@@ -105,6 +107,14 @@ part 'app_database.g.dart';
     SyncPullCursors,
     SyncMeta,
     CommercialRecords,
+    Warehouses,
+    WarehouseStockLevels,
+    WarehouseTransfers,
+    BillOfMaterials,
+    BomItems,
+    ProductionOrders,
+    ProductionOrderMaterials,
+    ProductionOrderCosts,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -113,7 +123,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 38;
+  int get schemaVersion => 39;
 
   String? _backupPath;
   String? _databasePath;
@@ -144,6 +154,7 @@ class AppDatabase extends _$AppDatabase {
       await _createV8Indexes();
       await _createV9Indexes();
       await _createV10Indexes();
+      await _createV39Indexes();
     },
     onUpgrade: (m, from, to) async {
       try {
@@ -152,7 +163,7 @@ class AppDatabase extends _$AppDatabase {
           final current = await customSelect('PRAGMA user_version').getSingle();
           final currentVersion = current.read<int>('user_version');
           if (currentVersion == to) return;
-          if (currentVersion != from || from < 1 || from > 37 || to != 38) {
+          if (currentVersion != from || from < 1 || from > 38 || to != 39) {
             throw StateError('Unsupported database migration $from to $to.');
           }
 
@@ -373,6 +384,36 @@ class AppDatabase extends _$AppDatabase {
             }
           }
           if (from < 38) await m.createTable(commercialRecords);
+          if (from < 39) {
+            await m.createTable(warehouses);
+            await m.createTable(warehouseStockLevels);
+            await m.createTable(warehouseTransfers);
+            await m.createTable(billOfMaterials);
+            await m.createTable(bomItems);
+            await m.createTable(productionOrders);
+            await m.createTable(productionOrderMaterials);
+            await m.createTable(productionOrderCosts);
+            if (legacyTables == null || legacyTables.contains('products')) {
+              await m.addColumn(products, products.itemType);
+              await m.addColumn(products, products.isSellable);
+              await m.addColumn(products, products.reorderLevelValue);
+            }
+            if (from >= 37) {
+              await m.addColumn(
+                merchantSettings,
+                merchantSettings.manufacturingEnabled,
+              );
+              await m.addColumn(
+                merchantSettings,
+                merchantSettings.multiWarehouseEnabled,
+              );
+            }
+            if (legacyTables == null ||
+                legacyTables.contains('stock_movements')) {
+              await m.addColumn(stockMovements, stockMovements.warehouseId);
+            }
+            await _createV39Indexes();
+          }
           final integrity = await customSelect('PRAGMA integrity_check').get();
           final foreignKeys = await customSelect('PRAGMA foreign_key_check')
               .get();
@@ -381,7 +422,7 @@ class AppDatabase extends _$AppDatabase {
               foreignKeys.isNotEmpty) {
             throw StateError('Database integrity or foreign key check failed.');
           }
-          await customStatement('PRAGMA user_version = 38');
+          await customStatement('PRAGMA user_version = 39');
         });
       } catch (error) {
         throw _recovery('Upgrade stopped without committing changes: $error');
@@ -409,6 +450,27 @@ class AppDatabase extends _$AppDatabase {
     for (final index in indexes) {
       await customStatement('CREATE INDEX IF NOT EXISTS $index');
     }
+  }
+
+  Future<void> _createV39Indexes() async {
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS warehouse_stock_unique ON warehouse_stock_levels (merchant_id, branch_id, warehouse_id, product_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS warehouses_scope ON warehouses (merchant_id, branch_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS warehouse_transfers_scope ON warehouse_transfers (merchant_id, branch_id, created_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS bom_scope ON bill_of_materials (merchant_id, branch_id, output_product_id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS production_orders_scope ON production_orders (merchant_id, branch_id, status, created_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS stock_movements_warehouse ON stock_movements (merchant_id, branch_id, warehouse_id)',
+    );
   }
 
   Future<void> _createV6Indexes() async {
@@ -653,6 +715,16 @@ class AppDatabase extends _$AppDatabase {
       },
       if (version < 37) 'merchant_settings',
       if (version < 38) 'commercial_records',
+      if (version < 39) ...{
+        'warehouses',
+        'warehouse_stock_levels',
+        'warehouse_transfers',
+        'bill_of_materials',
+        'bom_items',
+        'production_orders',
+        'production_order_materials',
+        'production_order_costs',
+      },
     };
     final names =
         rows.map((row) => row.read<String>('name')).toSet()
@@ -684,6 +756,7 @@ class AppDatabase extends _$AppDatabase {
         includeV35: version >= 35,
         includeV36: version >= 36,
         includeV37: version >= 37,
+        includeV39: version >= 39,
       );
     }
   }
@@ -779,11 +852,22 @@ class AppDatabase extends _$AppDatabase {
     bool includeV35 = false,
     bool includeV36 = false,
     bool includeV37 = false,
+    bool includeV39 = false,
   }) async {
     final name = table.actualTableName;
     final omitted = {
       if (!includeV32 && name == 'branches') 'business_time_zone',
       if (!includeV37 && name == 'products') 'is_taxable',
+      if (!includeV39 && name == 'products') ...{
+        'item_type',
+        'is_sellable',
+        'reorder_level_value',
+      },
+      if (!includeV39 && name == 'merchant_settings') ...{
+        'manufacturing_enabled',
+        'multi_warehouse_enabled',
+      },
+      if (!includeV39 && name == 'stock_movements') 'warehouse_id',
       if (!includeV34 && name == 'users') ...{'disabled_at', 'policy_version'},
       if (!includeV35 && name == 'users') ...{
         'must_change_pin',

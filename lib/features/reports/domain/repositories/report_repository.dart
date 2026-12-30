@@ -1,6 +1,7 @@
 import '../models/daily_closing_summary.dart';
 import '../models/debts_aging_report.dart';
 import '../models/inventory_valuation_report.dart';
+import '../models/manufacturing_report.dart';
 import '../models/operations_activity_report.dart';
 import '../models/profit_loss_report.dart';
 import '../models/report_filter.dart';
@@ -56,6 +57,19 @@ abstract class ReportRepository {
     required DateTime endDate,
     ReportFilter? filter,
   }) async => OperationsActivityReport.empty(
+    startDate: startDate,
+    endDate: endDate,
+  );
+
+  /// Fetches manufacturing work order costs, WIP value, yield, material usage,
+  /// and overhead breakdown within `[startDate, endDate)`.
+  Future<ManufacturingReport> getManufacturingReport({
+    required String merchantId,
+    String? branchId,
+    required DateTime startDate,
+    required DateTime endDate,
+    ReportFilter? filter,
+  }) async => ManufacturingReport.empty(
     startDate: startDate,
     endDate: endDate,
   );

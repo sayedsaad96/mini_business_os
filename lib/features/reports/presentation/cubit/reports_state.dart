@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import '../../domain/models/daily_closing_summary.dart';
 import '../../domain/models/debts_aging_report.dart';
 import '../../domain/models/inventory_valuation_report.dart';
+import '../../domain/models/manufacturing_report.dart';
 import '../../domain/models/operations_activity_report.dart';
 import '../../domain/models/profit_loss_report.dart';
 import '../../domain/models/report_date_filter.dart';
@@ -15,6 +16,7 @@ enum ReportsTab {
   inventory,
   debts,
   operations,
+  manufacturing,
 }
 
 extension ReportsTabX on ReportsTab {
@@ -32,6 +34,8 @@ extension ReportsTabX on ReportsTab {
         return 'الديون والآجل';
       case ReportsTab.operations:
         return 'العمليات والخزينة';
+      case ReportsTab.manufacturing:
+        return 'التصنيع والإنتاج';
     }
   }
 
@@ -49,6 +53,8 @@ extension ReportsTabX on ReportsTab {
         return 'Debts & Aging';
       case ReportsTab.operations:
         return 'Operations & Treasury';
+      case ReportsTab.manufacturing:
+        return 'Manufacturing';
     }
   }
 
@@ -68,6 +74,7 @@ class ReportsState extends Equatable {
   final InventoryValuationReport? inventoryReport;
   final DebtsAgingReport? debtsReport;
   final OperationsActivityReport? operationsReport;
+  final ManufacturingReport? manufacturingReport;
   final String? exportedCsv;
 
   const ReportsState({
@@ -82,6 +89,7 @@ class ReportsState extends Equatable {
     this.inventoryReport,
     this.debtsReport,
     this.operationsReport,
+    this.manufacturingReport,
     this.exportedCsv,
   });
 
@@ -105,6 +113,7 @@ class ReportsState extends Equatable {
     InventoryValuationReport? inventoryReport,
     DebtsAgingReport? debtsReport,
     OperationsActivityReport? operationsReport,
+    ManufacturingReport? manufacturingReport,
     String? exportedCsv,
     bool clearExportedCsv = false,
   }) {
@@ -120,6 +129,7 @@ class ReportsState extends Equatable {
       inventoryReport: inventoryReport ?? this.inventoryReport,
       debtsReport: debtsReport ?? this.debtsReport,
       operationsReport: operationsReport ?? this.operationsReport,
+      manufacturingReport: manufacturingReport ?? this.manufacturingReport,
       exportedCsv: clearExportedCsv ? null : (exportedCsv ?? this.exportedCsv),
     );
   }
@@ -137,6 +147,7 @@ class ReportsState extends Equatable {
         inventoryReport,
         debtsReport,
         operationsReport,
+        manufacturingReport,
         exportedCsv,
       ];
 }

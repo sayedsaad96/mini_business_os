@@ -28,9 +28,19 @@ import '../../features/products/data/repositories/product_repository_impl.dart';
 import '../../features/products/domain/repositories/product_repository.dart';
 import '../../features/products/presentation/cubit/products_cubit.dart';
 import '../../features/inventory/data/repositories/inventory_repository_impl.dart';
+import '../../features/inventory/data/repositories/production_repository_impl.dart';
+import '../../features/inventory/domain/repositories/production_repository.dart';
 import '../../features/inventory/data/repositories/stock_count_repository_impl.dart';
+import '../../features/inventory/data/repositories/warehouse_repository_impl.dart';
 import '../../features/inventory/domain/repositories/inventory_repository.dart';
 import '../../features/inventory/domain/repositories/stock_count_repository.dart';
+import '../../features/inventory/domain/repositories/warehouse_repository.dart';
+import '../../features/manufacturing/data/repositories/bom_repository_impl.dart';
+import '../../features/manufacturing/data/repositories/mrp_repository_impl.dart';
+import '../../features/manufacturing/data/repositories/work_order_repository_impl.dart';
+import '../../features/manufacturing/domain/repositories/bom_repository.dart';
+import '../../features/manufacturing/domain/repositories/mrp_repository.dart';
+import '../../features/manufacturing/domain/repositories/work_order_repository.dart';
 import '../../features/inventory/presentation/cubit/inventory_cubit.dart';
 import '../../features/parties/data/repositories/party_repository_impl.dart';
 import '../../features/parties/domain/repositories/party_repository.dart';
@@ -276,8 +286,23 @@ Future<void> setupInjection({
   if (getIt.isRegistered<InventoryRepository>()) {
     await getIt.unregister<InventoryRepository>();
   }
+  if (getIt.isRegistered<ProductionRepository>()) {
+    await getIt.unregister<ProductionRepository>();
+  }
   if (getIt.isRegistered<StockCountRepository>()) {
     await getIt.unregister<StockCountRepository>();
+  }
+  if (getIt.isRegistered<WarehouseRepository>()) {
+    await getIt.unregister<WarehouseRepository>();
+  }
+  if (getIt.isRegistered<BomRepository>()) {
+    await getIt.unregister<BomRepository>();
+  }
+  if (getIt.isRegistered<MrpRepository>()) {
+    await getIt.unregister<MrpRepository>();
+  }
+  if (getIt.isRegistered<WorkOrderRepository>()) {
+    await getIt.unregister<WorkOrderRepository>();
   }
   if (getIt.isRegistered<ProductsCubit>()) {
     await getIt.unregister<ProductsCubit>();
@@ -425,6 +450,38 @@ Future<void> setupInjection({
       getIt<AppDatabase>(),
       authorizer: getIt<StaffAccessAuthorizer>(),
       postingGateway: getIt<PostingGateway>(),
+    ),
+  );
+  getIt.registerLazySingleton<ProductionRepository>(
+    () => ProductionRepositoryImpl(
+      getIt<AppDatabase>(),
+      getIt<StaffAccessAuthorizer>(),
+      getIt<PostingGateway>(),
+    ),
+  );
+  getIt.registerLazySingleton<WarehouseRepository>(
+    () => WarehouseRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
+  );
+  getIt.registerLazySingleton<BomRepository>(
+    () => BomRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
+  );
+  getIt.registerLazySingleton<MrpRepository>(
+    () => MrpRepositoryImpl(
+      getIt<AppDatabase>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
+    ),
+  );
+  getIt.registerLazySingleton<WorkOrderRepository>(
+    () => WorkOrderRepositoryImpl(
+      getIt<AppDatabase>(),
+      getIt<PostingGateway>(),
+      authorizer: getIt<StaffAccessAuthorizer>(),
     ),
   );
   getIt.registerLazySingleton<StockCountRepository>(

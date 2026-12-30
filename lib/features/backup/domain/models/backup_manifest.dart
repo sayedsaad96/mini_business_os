@@ -4,8 +4,11 @@ import '../../../../core/l10n/app_locale_state.dart';
 
 class BackupManifest extends Equatable {
   // The backup format evolves independently of the local SQLite schema.
-  static const currentSchemaVersion = 38;
-  bool get hasRestorableSchema => schemaVersion == 37 || schemaVersion == currentSchemaVersion;
+  static const currentSchemaVersion = 39;
+  bool get hasRestorableSchema =>
+      schemaVersion == 37 ||
+      schemaVersion == 38 ||
+      schemaVersion == currentSchemaVersion;
 
   final String format;
   final int version;

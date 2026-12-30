@@ -25,6 +25,8 @@ class PresetCatalogSeeder {
         return _supermarketData(merchantId);
       case BusinessPreset.clothing:
         return _clothingData(merchantId);
+      case BusinessPreset.factoryOperations:
+        return _factoryData(merchantId);
       case BusinessPreset.generalTrade:
         return _generalTradeData(merchantId);
     }
@@ -106,6 +108,7 @@ class PresetCatalogSeeder {
     final units = [
       _unit(merchantId, 'قطعة', 'Piece', 'قطعة', 'pc', 1),
       _unit(merchantId, 'كيلو', 'Kilogram', 'كجم', 'kg', 1000),
+      _unit(merchantId, 'جرام', 'Gram', 'جم', 'g', 1000),
       _unit(merchantId, 'كرتونة', 'Carton', 'كرتونة', 'ctn', 1),
       _unit(merchantId, 'علبة', 'Box', 'علبة', 'box', 1),
       _unit(merchantId, 'لتر', 'Liter', 'لتر', 'L', 1000),
@@ -123,8 +126,22 @@ class PresetCatalogSeeder {
     return PresetSeedData(units: units, categories: categories);
   }
 
-  static PresetSeedData _generalTradeData(String merchantId) {
-    final units = [
+  static PresetSeedData _factoryData(String merchantId) {
+    return PresetSeedData(
+      units: [
+        ..._generalTradeUnits(merchantId),
+        _unit(merchantId, 'طن', 'Tonne', 'طن', 't', 1000),
+        _unit(merchantId, 'جرام', 'Gram', 'جم', 'g', 1000),
+      ],
+      categories: [
+        _cat(merchantId, 'مواد خام', 'Raw Materials', 'خامات المصنع', 'Factory inputs'),
+        _cat(merchantId, 'تعبئة وتغليف', 'Packaging', 'مستلزمات التعبئة والتغليف', 'Packing supplies'),
+        _cat(merchantId, 'منتجات تامة', 'Finished Goods', 'منتجات جاهزة للبيع', 'Products ready for sale'),
+      ],
+    );
+  }
+
+  static List<Unit> _generalTradeUnits(String merchantId) => [
       _unit(merchantId, 'قطعة', 'Piece', 'قطعة', 'pc', 1),
       _unit(merchantId, 'متر', 'Meter', 'م', 'm', 1000),
       _unit(merchantId, 'كيلو', 'Kilogram', 'كجم', 'kg', 1000),
@@ -134,6 +151,8 @@ class PresetCatalogSeeder {
       _unit(merchantId, 'كرتونة', 'Carton', 'كرتونة', 'ctn', 1),
     ];
 
+  static PresetSeedData _generalTradeData(String merchantId) {
+    final units = _generalTradeUnits(merchantId);
     final categories = [
       _cat(merchantId, 'عام', 'General', 'أصناف عامة متنوعة', 'General mixed items'),
       _cat(merchantId, 'إكسسوارات ومستلزمات', 'Accessories & Supplies', 'مستلزمات عامة', 'General supplies'),

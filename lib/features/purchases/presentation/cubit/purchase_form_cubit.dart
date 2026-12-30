@@ -19,6 +19,7 @@ import '../../domain/models/purchase_cart.dart';
 import '../../domain/models/purchase_invoice.dart';
 import '../../domain/models/purchase_item.dart';
 import '../../domain/models/purchase_payment.dart';
+import '../../domain/models/purchase_prefill.dart';
 import '../../domain/repositories/purchase_repository.dart';
 import 'purchase_form_state.dart';
 
@@ -45,7 +46,11 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
        _partyRepo = partyRepository,
        super(PurchaseFormState.initial());
 
-  Future<void> init({String? merchantId, String? branchId}) async {
+  Future<void> init({
+    String? merchantId,
+    String? branchId,
+    PurchasePrefillRequest? prefill,
+  }) async {
     emit(state.copyWith(status: PurchaseFormStatus.loading));
     try {
       final device = await _activationRepository?.getActiveDevice();
@@ -88,13 +93,59 @@ class PurchaseFormCubit extends Cubit<PurchaseFormState> {
       }
       _settings = settings;
 
+      var cart = PurchaseCart();
+      Supplier? selectedSupplier;
+      if (prefill != null) {
+        if (prefill.supplierId != null && prefill.supplierId!.isNotEmpty) {
+          final matched = suppliers
+              .where((s) => s.id == prefill.supplierId)
+              .firstOrNull;
+          if (matched != null) {
+            selectedSupplier = matched;
+            cart = cart.setSupplier(matched.id, matched.name);
+          }
+        }
+        final productsById = {for (final p in products) p.id: p};
+        for (final line in prefill.lines) {
+          final product = productsById[line.productId];
+          if (product == null || !line.quantity.isPositive) continue;
+          var qty = line.quantity.convertToScale(product.baseUnit.scale);
+          if (!qty.isPositive) {
+            qty = Quantity(1, scale: product.baseUnit.scale);
+          }
+          final cost = line.unitCost != null
+              ? Money(
+                  line.unitCost!.minorUnits,
+                  currency: product.purchaseCost.currency,
+                )
+              : product.purchaseCost;
+          final defaultTaxRule = _settings?.defaultTaxRuleForProduct(
+            isTaxable: product.isTaxable,
+          );
+          cart = cart.addItem(
+            product: product,
+            unit: product.baseUnit,
+            quantity: qty,
+            customCost: cost,
+            baseUnitMultiplier: 1,
+            taxRule: defaultTaxRule,
+          );
+        }
+      }
+
       emit(state.copyWith(
         status: PurchaseFormStatus.ready,
         products: products,
         suppliers: suppliers,
+        selectedSupplier: selectedSupplier,
+        clearSupplier: selectedSupplier == null,
         moneyAccounts: accounts,
         selectedMoneyAccount: defaultAccount,
         clearMoneyAccount: defaultAccount == null,
+        cart: cart,
+        paidAmount: state.paymentMode == PurchasePaymentMode.cash
+            ? cart.total
+            : Money.zero(currency: cart.currency),
       ));
     } catch (e) {
       emit(state.copyWith(

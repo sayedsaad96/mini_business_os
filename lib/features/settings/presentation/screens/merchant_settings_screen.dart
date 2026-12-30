@@ -47,6 +47,8 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
   bool _pricesIncludeTax = false;
   bool _defaultProductTaxable = true;
   bool _allowNegativeStock = false;
+  bool _manufacturingEnabled = false;
+  bool _multiWarehouseEnabled = false;
 
   @override
   void initState() {
@@ -105,6 +107,8 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
         _pricesIncludeTax = settings.pricesIncludeTax;
         _defaultProductTaxable = settings.defaultProductTaxable;
         _allowNegativeStock = settings.allowNegativeStock;
+        _manufacturingEnabled = settings.manufacturingEnabled;
+        _multiWarehouseEnabled = settings.multiWarehouseEnabled;
         _loading = false;
       });
     } catch (e) {
@@ -149,6 +153,8 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
           pricesIncludeTax: _pricesIncludeTax,
           defaultProductTaxable: _defaultProductTaxable,
           allowNegativeStock: _allowNegativeStock,
+          manufacturingEnabled: _manufacturingEnabled,
+          multiWarehouseEnabled: _multiWarehouseEnabled,
           defaultCreditLimit: creditLimit,
         ),
         branchId: current.branchId,
@@ -496,6 +502,58 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                               'Default customer credit limit (optional)',
                             ),
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SectionHeader(
+                          title: strings.tr(
+                            'التصنيع والمخازن المتعددة',
+                            'Manufacturing & Multi-Warehouse',
+                          ),
+                        ),
+                        SwitchListTile(
+                          key: const Key('settings-manufacturing-enabled'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            strings.tr(
+                              'تفعيل وحدة التصنيع وأوامر الإنتاج',
+                              'Enable manufacturing & production orders',
+                            ),
+                          ),
+                          subtitle: Text(
+                            strings.tr(
+                              'تتيح تصنيع المنتجات التامة من الخامات وحساب التكلفة الفعلية',
+                              'Convert raw materials into finished goods with real costing',
+                            ),
+                          ),
+                          value: _manufacturingEnabled,
+                          onChanged: (v) =>
+                              setState(() => _manufacturingEnabled = v),
+                        ),
+                        SwitchListTile(
+                          key: const Key('settings-multi-warehouse-enabled'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            strings.tr(
+                              'تفعيل تعدد المخازن داخل الفرع',
+                              'Enable multiple warehouses per branch',
+                            ),
+                          ),
+                          subtitle: Text(
+                            strings.tr(
+                              'فصل مخزن الخامات والمنتج التام والهالك مع التحويلات الداخلية',
+                              'Separate raw material, finished goods, and scrap warehouses',
+                            ),
+                          ),
+                          value: _multiWarehouseEnabled,
+                          onChanged: (v) =>
+                              setState(() => _multiWarehouseEnabled = v),
                         ),
                       ],
                     ),

@@ -38,7 +38,8 @@ class StockLevel extends Equatable {
           ? StockValuation.valueAtUnitCost(currentQuantity, averageCost.minorUnits)
           : BigInt.zero);
 
-  Money get totalValuation => Money(StockValuation.toMinorUnits(displayInventoryValue));
+  Money get totalValuation => Money(StockValuation.toMinorUnits(displayInventoryValue),
+      currency: averageCost.currency);
 
   @override
   List<Object?> get props => [

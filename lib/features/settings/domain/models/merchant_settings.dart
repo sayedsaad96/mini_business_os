@@ -20,6 +20,8 @@ class MerchantSettingsModel extends Equatable {
     this.pricesIncludeTax = false,
     this.defaultProductTaxable = true,
     this.allowNegativeStock = false,
+    this.manufacturingEnabled = false,
+    this.multiWarehouseEnabled = false,
     this.defaultCreditLimit,
     this.updatedAt,
   });
@@ -40,6 +42,8 @@ class MerchantSettingsModel extends Equatable {
   final bool pricesIncludeTax;
   final bool defaultProductTaxable;
   final bool allowNegativeStock;
+  final bool manufacturingEnabled;
+  final bool multiWarehouseEnabled;
   final int? defaultCreditLimit;
   final DateTime? updatedAt;
 
@@ -76,6 +80,8 @@ class MerchantSettingsModel extends Equatable {
     bool? pricesIncludeTax,
     bool? defaultProductTaxable,
     bool? allowNegativeStock,
+    bool? manufacturingEnabled,
+    bool? multiWarehouseEnabled,
     int? defaultCreditLimit,
     DateTime? updatedAt,
   }) => MerchantSettingsModel(
@@ -97,6 +103,8 @@ class MerchantSettingsModel extends Equatable {
     defaultProductTaxable:
         defaultProductTaxable ?? this.defaultProductTaxable,
     allowNegativeStock: allowNegativeStock ?? this.allowNegativeStock,
+    manufacturingEnabled: manufacturingEnabled ?? this.manufacturingEnabled,
+    multiWarehouseEnabled: multiWarehouseEnabled ?? this.multiWarehouseEnabled,
     defaultCreditLimit: defaultCreditLimit ?? this.defaultCreditLimit,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -119,6 +127,8 @@ class MerchantSettingsModel extends Equatable {
     pricesIncludeTax,
     defaultProductTaxable,
     allowNegativeStock,
+    manufacturingEnabled,
+    multiWarehouseEnabled,
     defaultCreditLimit,
   ];
 }

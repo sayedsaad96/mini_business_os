@@ -116,10 +116,24 @@ void main() {
     await scope.put('missed_demands', 'd', {'status':'closed'});
     await deserializer.restore(backup);
     expect((await scope.read('missed_demands','d'))!['status'], 'open');
-    final data = {...backup.data}..remove('commercialRecords');
+    const v38AndV39Tables = {
+      'commercialRecords',
+      'warehouses',
+      'warehouseStockLevels',
+      'warehouseTransfers',
+      'billOfMaterials',
+      'bomItems',
+      'productionOrders',
+      'productionOrderMaterials',
+      'productionOrderCosts',
+    };
+    final data = {...backup.data}
+      ..removeWhere((key, _) => v38AndV39Tables.contains(key));
+    final counts = {...backup.manifest.entityCounts}
+      ..removeWhere((key, _) => v38AndV39Tables.contains(key));
     final old = BackupPackage(data:data, manifest:BackupManifest.fromJson({
       ...backup.manifest.toJson(), 'schemaVersion':37,
-      'entityCounts':({...backup.manifest.entityCounts}..remove('commercialRecords')),
+      'entityCounts': counts,
       'checksum':BackupPackage.computeChecksum(data),
     }));
     await expectLater(deserializer.restore(old), throwsStateError);

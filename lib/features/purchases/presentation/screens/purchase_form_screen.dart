@@ -22,23 +22,28 @@ import '../../../products/domain/models/product.dart';
 import '../../../products/domain/models/product_packaging_unit.dart';
 import '../../../products/domain/models/unit.dart';
 import '../../domain/models/purchase_invoice.dart';
+import '../../domain/models/purchase_prefill.dart';
 import '../cubit/purchase_form_cubit.dart';
 import '../cubit/purchase_form_state.dart';
 
 class PurchaseFormScreen extends StatelessWidget {
-  const PurchaseFormScreen({super.key});
+  const PurchaseFormScreen({super.key, this.prefill});
+
+  final PurchasePrefillRequest? prefill;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<PurchaseFormCubit>(
-      create: (_) => getIt<PurchaseFormCubit>()..init(),
-      child: const _PurchaseFormScreenView(),
+      create: (_) => getIt<PurchaseFormCubit>()..init(prefill: prefill),
+      child: _PurchaseFormScreenView(prefill: prefill),
     );
   }
 }
 
 class _PurchaseFormScreenView extends StatefulWidget {
-  const _PurchaseFormScreenView();
+  const _PurchaseFormScreenView({this.prefill});
+
+  final PurchasePrefillRequest? prefill;
 
   @override
   State<_PurchaseFormScreenView> createState() => _PurchaseFormScreenViewState();
@@ -50,6 +55,15 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
   final TextEditingController _discountController = TextEditingController();
   final TextEditingController _taxController = TextEditingController();
   final TextEditingController _splitPaidController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final initialNotes = widget.prefill?.notes?.trim();
+    if (initialNotes != null && initialNotes.isNotEmpty) {
+      _notesController.text = initialNotes;
+    }
+  }
 
   @override
   void dispose() {
@@ -279,7 +293,8 @@ class _PurchaseFormScreenViewState extends State<_PurchaseFormScreenView> {
           final cameFromPurchasesList =
               matches.length >= 2 &&
               matches[matches.length - 2].matchedLocation == '/purchases';
-          if (cameFromPurchasesList) {
+          if ((cameFromPurchasesList || widget.prefill != null) &&
+              context.canPop()) {
             context.pop(true);
           } else if (context.canPop()) {
             context.pushReplacement('/purchases');

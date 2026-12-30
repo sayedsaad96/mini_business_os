@@ -16,6 +16,13 @@ import '../features/products/presentation/screens/catalog_setup_screen.dart';
 import '../features/products/presentation/screens/products_list_screen.dart';
 import '../features/products/presentation/screens/product_form_screen.dart';
 import '../features/inventory/presentation/screens/inventory_screen.dart';
+import '../features/inventory/presentation/screens/warehouses_screen.dart';
+import '../features/manufacturing/presentation/screens/bom_form_screen.dart';
+import '../features/manufacturing/presentation/screens/bom_list_screen.dart';
+import '../features/manufacturing/presentation/screens/mrp_planner_screen.dart';
+import '../features/manufacturing/presentation/screens/work_order_detail_screen.dart';
+import '../features/manufacturing/presentation/screens/work_order_form_screen.dart';
+import '../features/manufacturing/presentation/screens/work_orders_list_screen.dart';
 import '../features/parties/domain/models/party_transaction.dart';
 import '../features/parties/presentation/screens/parties_list_screen.dart';
 import '../features/parties/presentation/screens/cheques_screen.dart';
@@ -25,6 +32,7 @@ import '../features/parties/presentation/screens/party_detail_screen.dart';
 import '../features/sales/presentation/screens/pos_screen.dart';
 import '../features/sales/presentation/screens/sales_list_screen.dart';
 import '../features/sales/presentation/screens/sale_detail_screen.dart';
+import '../features/purchases/domain/models/purchase_prefill.dart';
 import '../features/purchases/presentation/screens/purchase_form_screen.dart';
 import '../features/purchases/presentation/screens/purchases_list_screen.dart';
 import '../features/purchases/presentation/screens/purchase_detail_screen.dart';
@@ -178,6 +186,82 @@ GoRouter createAppRouter({
         ),
       ),
       GoRoute(
+        path: '/inventory/warehouses',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.viewInventory,
+          promptAr: 'سجّل الدخول لعرض المخازن',
+          promptEn: 'Sign in to view warehouses',
+          builder: (_) => const WarehousesScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/manufacturing/boms',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.viewManufacturing,
+          promptAr: 'سجّل الدخول لعرض الوصفات',
+          promptEn: 'Sign in to view bills of materials',
+          builder: (_) => const BomListScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/manufacturing/boms/new',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.manageManufacturing,
+          promptAr: 'سجّل الدخول لإدارة الوصفات',
+          promptEn: 'Sign in to manage bills of materials',
+          builder: (_) => const BomFormScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/manufacturing/boms/:id/edit',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.manageManufacturing,
+          promptAr: 'سجّل الدخول لتعديل الوصفة',
+          promptEn: 'Sign in to edit bill of materials',
+          builder: (_) => BomFormScreen(
+            bomId: state.pathParameters['id'],
+            createNewVersion: state.uri.queryParameters['newVersion'] == '1',
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/manufacturing/orders',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.viewManufacturing,
+          promptAr: 'سجّل الدخول لعرض أوامر التشغيل',
+          promptEn: 'Sign in to view work orders',
+          builder: (_) => const WorkOrdersListScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/manufacturing/orders/new',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.manageManufacturing,
+          promptAr: 'سجّل الدخول لإنشاء أمر تشغيل',
+          promptEn: 'Sign in to create a work order',
+          builder: (_) => const WorkOrderFormScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/manufacturing/orders/:id',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.viewManufacturing,
+          promptAr: 'سجّل الدخول لعرض أمر التشغيل',
+          promptEn: 'Sign in to view work order',
+          builder: (_) =>
+              WorkOrderDetailScreen(orderId: state.pathParameters['id']!),
+        ),
+      ),
+      GoRoute(
+        path: '/manufacturing/mrp',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.viewManufacturing,
+          promptAr: 'سجّل الدخول لعرض تخطيط الاحتياجات',
+          promptEn: 'Sign in to view material planning',
+          builder: (_) => const MrpPlannerScreen(),
+        ),
+      ),
+      GoRoute(
         path: '/parties',
         builder: (context, state) => _StaffAccessScreen(
           capability: AppCapability.viewParties,
@@ -304,12 +388,17 @@ GoRouter createAppRouter({
       ),
       GoRoute(
         path: '/purchases/new',
-        builder: (context, state) => _StaffAccessScreen(
-          capability: AppCapability.createPurchase,
-          promptAr: 'سجّل الدخول بحساب مخوّل لتسجيل المشتريات',
-          promptEn: 'Sign in with an authorized account to record purchases',
-          builder: (_) => const PurchaseFormScreen(),
-        ),
+        builder: (context, state) {
+          final prefill = state.extra is PurchasePrefillRequest
+              ? state.extra as PurchasePrefillRequest
+              : null;
+          return _StaffAccessScreen(
+            capability: AppCapability.createPurchase,
+            promptAr: 'سجّل الدخول بحساب مخوّل لتسجيل المشتريات',
+            promptEn: 'Sign in with an authorized account to record purchases',
+            builder: (_) => PurchaseFormScreen(prefill: prefill),
+          );
+        },
       ),
       GoRoute(
         path: '/purchases/:id',

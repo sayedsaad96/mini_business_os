@@ -19,6 +19,10 @@ class Products extends Table {
   BoolColumn get trackStock => boolean().withDefault(const Constant(true))();
   BoolColumn get isTaxable => boolean().withDefault(const Constant(true))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  TextColumn get itemType =>
+      text().withDefault(const Constant('finished_good'))();
+  BoolColumn get isSellable => boolean().withDefault(const Constant(true))();
+  Int64Column get reorderLevelValue => int64().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
