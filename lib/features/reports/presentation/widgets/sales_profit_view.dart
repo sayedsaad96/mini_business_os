@@ -108,9 +108,11 @@ class SalesProfitView extends StatelessWidget {
                   children: [
                     Icon(AppIcons.star, color: semantic.warning, size: 20),
                     const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      context.tr('الأصناف الأكثر مبيعاً وتحقيقاً للإيرادات', 'Top Selling Products'),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    Flexible(
+                      child: Text(
+                        context.tr('الأصناف الأكثر مبيعاً وتحقيقاً للإيرادات', 'Top Selling Products'),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
                     ),
                   ],
                 ),
@@ -171,93 +173,94 @@ class SalesProfitView extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
 
           // 3. Categories & Staff Performance
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          ReportKpiGrid(
+            desktopColumns: 2,
             children: [
               // Categories Share
-              Expanded(
-                child: AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(AppIcons.category, color: semantic.textPrimary, size: 18),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(AppIcons.category, color: semantic.textPrimary, size: 18),
+                        const SizedBox(width: AppSpacing.sm),
+                        Flexible(
+                          child: Text(
                             context.tr('حسب التصنيف', 'By Category'),
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                           ),
-                        ],
-                      ),
-                      const Divider(height: 16),
-                      if (report.salesByCategory.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          child: Center(
-                            child: Text(
-                              context.tr('لا توجد مبيعات', 'No sales'),
-                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                            ),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    if (report.salesByCategory.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Center(
+                          child: Text(
+                            context.tr('لا توجد مبيعات', 'No sales'),
+                            style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                           ),
-                        )
-                      else
-                        ...report.salesByCategory.map((c) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(c.categoryName, style: const TextStyle(fontSize: 12)),
-                                  Text(context.formatMoney(c.totalRevenue), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, fontFeatures: AppTypography.tabularFigures)),
-                                ],
-                              ),
-                            )),
-                    ],
-                  ),
+                        ),
+                      )
+                    else
+                      ...report.salesByCategory.map((c) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Wrap(
+                              spacing: AppSpacing.sm,
+                              alignment: WrapAlignment.spaceBetween,
+                              children: [
+                                Text(c.categoryName, style: const TextStyle(fontSize: 12)),
+                                Text(context.formatMoney(c.totalRevenue), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, fontFeatures: AppTypography.tabularFigures)),
+                              ],
+                            ),
+                          )),
+                  ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.md),
 
               // Staff Performance
-              Expanded(
-                child: AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(AppIcons.badge, color: semantic.textPrimary, size: 18),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(AppIcons.badge, color: semantic.textPrimary, size: 18),
+                        const SizedBox(width: AppSpacing.sm),
+                        Flexible(
+                          child: Text(
                             context.tr('أداء الكاشير', 'Cashier Performance'),
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                           ),
-                        ],
-                      ),
-                      const Divider(height: 16),
-                      if (report.salesByStaff.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          child: Center(
-                            child: Text(
-                              context.tr('لا توجد مبيعات', 'No sales'),
-                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                            ),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    if (report.salesByStaff.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Center(
+                          child: Text(
+                            context.tr('لا توجد مبيعات', 'No sales'),
+                            style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                           ),
-                        )
-                      else
-                        ...report.salesByStaff.map((s) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(s.staffName, style: const TextStyle(fontSize: 12)),
-                                  Text(context.formatMoney(s.totalRevenue), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, fontFeatures: AppTypography.tabularFigures)),
-                                ],
-                              ),
-                            )),
-                    ],
-                  ),
+                        ),
+                      )
+                    else
+                      ...report.salesByStaff.map((s) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Wrap(
+                              spacing: AppSpacing.sm,
+                              alignment: WrapAlignment.spaceBetween,
+                              children: [
+                                Text(s.staffName, style: const TextStyle(fontSize: 12)),
+                                Text(context.formatMoney(s.totalRevenue), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, fontFeatures: AppTypography.tabularFigures)),
+                              ],
+                            ),
+                          )),
+                  ],
                 ),
               ),
             ],

@@ -105,6 +105,7 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
           children: [
             DropdownButtonFormField<InvoiceTaxMode?>(
               initialValue: _mode,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: strings.tr(
                   'طريقة احتساب الضريبة',
@@ -135,7 +136,8 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
                 _errorEn = null;
               }),
             ),
-            if (_mode != null && _mode != InvoiceTaxMode.exempt)
+            if (_mode != null && _mode != InvoiceTaxMode.exempt) ...[
+              const SizedBox(height: 12),
               TextField(
                 controller: _rateController,
                 maxLength: 8,
@@ -158,6 +160,7 @@ class _LineTaxDialogState extends State<_LineTaxDialog> {
                   }
                 },
               ),
+            ],
           ],
         ),
       ),

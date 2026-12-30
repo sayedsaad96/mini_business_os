@@ -4,7 +4,6 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/l10n/app_locale_state.dart';
-import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../auth/domain/models/app_capability.dart';
@@ -164,13 +163,16 @@ class BomRepositoryImpl implements BomRepository {
 
     return _db.transaction(() async {
       final productIds = {bom.outputProductId, ...seenMaterials};
-      final products = await (_db.select(_db.products)..where(
-            (p) =>
-                p.merchantId.equals(bom.merchantId) &
-                p.id.isIn(productIds) &
-                (p.branchId.equals(bom.branchId) | p.branchId.isNull()),
-          ))
-          .get();
+      final products =
+          await (_db.select(_db.products)..where(
+                (p) =>
+                    p.merchantId.equals(bom.merchantId) &
+                    p.id.isIn(productIds) &
+                    p.branchId.equals(bom.branchId) &
+                    p.isActive.equals(true) &
+                    p.trackStock.equals(true),
+              ))
+              .get();
       if (products.length != productIds.length) {
         throw StateError(
           l10n(
@@ -184,16 +186,22 @@ class BomRepositoryImpl implements BomRepository {
         bom.outputUnitId,
         for (final item in bom.items) item.unitId,
       };
-      final units = await (_db.select(_db.units)..where(
-            (u) =>
-                u.merchantId.equals(bom.merchantId) &
-                u.id.isIn(unitIds) &
-                (u.branchId.equals(bom.branchId) | u.branchId.isNull()),
-          ))
-          .get();
+      final units =
+          await (_db.select(_db.units)..where(
+                (u) =>
+                    u.merchantId.equals(bom.merchantId) &
+                    u.id.isIn(unitIds) &
+                    u.branchId.equals(bom.branchId),
+              ))
+              .get();
       final unitsById = {for (final u in units) u.id: u};
+      final baseUnits = {
+        for (final product in products) product.id: product.baseUnitId,
+      };
       final outputUnit = unitsById[bom.outputUnitId];
-      if (outputUnit == null || outputUnit.scale != bom.outputQuantity.scale) {
+      if (outputUnit == null ||
+          baseUnits[bom.outputProductId] != outputUnit.id ||
+          outputUnit.scale != bom.outputQuantity.scale) {
         throw ArgumentError(
           l10n(
             'وحدة المنتج التام أو مقياسها غير صالح',
@@ -203,7 +211,9 @@ class BomRepositoryImpl implements BomRepository {
       }
       for (final item in bom.items) {
         final unit = unitsById[item.unitId];
-        if (unit == null || unit.scale != item.quantity.scale) {
+        if (unit == null ||
+            baseUnits[item.materialProductId] != unit.id ||
+            unit.scale != item.quantity.scale) {
           throw ArgumentError(
             l10n(
               'وحدة أحد المكونات أو مقياسها غير صالح',
@@ -441,21 +451,23 @@ class BomRepositoryImpl implements BomRepository {
 
     final products = productIds.isEmpty
         ? const <ProductEntry>[]
-        : await (_db.select(_db.products)
-              ..where((p) => p.id.isIn(productIds)))
-            .get();
+        : await (_db.select(
+            _db.products,
+          )..where((p) => p.id.isIn(productIds) &
+              p.merchantId.equals(merchantId) & p.branchId.equals(branchId))).get();
     final units = unitIds.isEmpty
         ? const <UnitEntry>[]
-        : await (_db.select(_db.units)..where((u) => u.id.isIn(unitIds))).get();
+        : await (_db.select(_db.units)..where((u) => u.id.isIn(unitIds) &
+              u.merchantId.equals(merchantId) & u.branchId.equals(branchId))).get();
     final stockLevels = productIds.isEmpty
         ? const <StockLevelEntry>[]
         : await (_db.select(_db.stockLevels)..where(
-              (s) =>
-                  s.merchantId.equals(merchantId) &
-                  s.branchId.equals(branchId) &
-                  s.productId.isIn(productIds),
-            ))
-            .get();
+                (s) =>
+                    s.merchantId.equals(merchantId) &
+                    s.branchId.equals(branchId) &
+                    s.productId.isIn(productIds),
+              ))
+              .get();
 
     final productsById = {for (final p in products) p.id: p};
     final unitsById = {for (final u in units) u.id: u};

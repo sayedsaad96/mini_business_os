@@ -88,7 +88,12 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
       if (mounted) setState(() => _currency = currency);
     } catch (_) {
       if (mounted) {
-        setState(() => _currencyError = context.tr('تعذر تحميل عملة النشاط', 'Failed to load business currency'));
+        setState(
+          () => _currencyError = context.tr(
+            'تعذر تحميل عملة النشاط',
+            'Failed to load business currency',
+          ),
+        );
       }
     }
   }
@@ -125,7 +130,12 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
       });
     } catch (e) {
       if (mounted) {
-        setState(() => _targetError = context.tr('تعذر تحميل الفواتير: $e', 'Failed to load invoices: $e'));
+        setState(
+          () => _targetError = context.tr(
+            'تعذر تحميل الفواتير: $e',
+            'Failed to load invoices: $e',
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _loadingTargets = false);
@@ -229,8 +239,8 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
             : _referenceController.text.trim(),
         notes: _notesController.text.trim().isEmpty
             ? (_isCustomer
-                ? strings.tr('سند قبض نقدي', 'Cash receipt voucher')
-                : strings.tr('سند دفع وسداد', 'Payment voucher'))
+                  ? strings.tr('سند قبض نقدي', 'Cash receipt voucher')
+                  : strings.tr('سند دفع وسداد', 'Payment voucher'))
             : _notesController.text.trim(),
       );
 
@@ -246,8 +256,14 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
         showAppSnackBar(
           context,
           _isCustomer
-              ? context.tr('تم تسجيل سند القبض بنجاح', 'Receipt voucher recorded successfully')
-              : context.tr('تم تسجيل سند الدفع بنجاح', 'Payment voucher recorded successfully'),
+              ? context.tr(
+                  'تم تسجيل سند القبض بنجاح',
+                  'Receipt voucher recorded successfully',
+                )
+              : context.tr(
+                  'تم تسجيل سند الدفع بنجاح',
+                  'Payment voucher recorded successfully',
+                ),
           type: AppSnackBarType.success,
         );
       }
@@ -268,7 +284,9 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final strings = context.l10n;
-    final currencySymbol = (_currency ?? Money.zero().currency).localizedSymbol(strings.isEnglish);
+    final currencySymbol = (_currency ?? Money.zero().currency).localizedSymbol(
+      strings.isEnglish,
+    );
     final tone = _isCustomer ? AppTone.success : AppTone.warning;
     final (actionColor, actionContainer) = tone.resolveColors(context);
     final title = _isCustomer
@@ -276,6 +294,7 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
         : strings.tr('سند دفع / سداد لمورد', 'Supplier Payment Voucher');
 
     return AlertDialog(
+      scrollable: true,
       title: Row(
         children: [
           CircleAvatar(
@@ -286,231 +305,247 @@ class _PaymentCollectionDialogState extends State<PaymentCollectionDialog> {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Party summary banner
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: semantic.innerTile,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: semantic.cardBorder),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _partyName,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+      content: SizedBox(
+        width: 460,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Party summary banner
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: semantic.innerTile,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: semantic.cardBorder),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      _partyName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        strings.tr(
-                          'الرصيد: ${strings.formatMoney(_currentBalance)}',
-                          'Balance: ${strings.formatMoney(_currentBalance)}',
-                        ),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: _currentBalance.isPositive
-                              ? (_isCustomer ? semantic.danger : semantic.warning)
-                              : semantic.success,
-                        ),
+                    ),
+                    Text(
+                      strings.tr(
+                        'الرصيد: ${strings.formatMoney(_currentBalance)}',
+                        'Balance: ${strings.formatMoney(_currentBalance)}',
                       ),
-                    ],
-                  ),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: _currentBalance.isPositive
+                            ? (_isCustomer ? semantic.danger : semantic.warning)
+                            : semantic.success,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
+              ),
+              const SizedBox(height: 16),
 
-                // Amount
-                TextFormField(
-                  controller: _amountController,
-                  autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: _isCustomer
-                        ? strings.tr(
-                            'المبلغ المحصل ($currencySymbol) *',
-                            'Collected Amount ($currencySymbol) *',
-                          )
-                        : strings.tr(
-                            'المبلغ المدفوع ($currencySymbol) *',
-                            'Paid Amount ($currencySymbol) *',
-                          ),
-                    hintText: '0.00',
-                    prefixIcon: const Icon(AppIcons.credit),
-                  ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return strings.tr('يرجى إدخال المبلغ', 'Please enter the amount');
-                    }
-                    final n = _parseAmount(v);
-                    if (n == null || !n.isPositive) {
-                      return strings.tr(
-                        'يرجى إدخال مبلغ صحيح حتى منزلتين عشريتين',
-                        'Enter a valid amount up to 2 decimal places',
-                      );
-                    }
-                    return null;
-                  },
+              // Amount
+              TextFormField(
+                controller: _amountController,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
-                if (_currencyError != null) Text(_currencyError!),
-                const SizedBox(height: 14),
+                decoration: InputDecoration(
+                  labelText: _isCustomer
+                      ? strings.tr(
+                          'المبلغ المحصل ($currencySymbol) *',
+                          'Collected Amount ($currencySymbol) *',
+                        )
+                      : strings.tr(
+                          'المبلغ المدفوع ($currencySymbol) *',
+                          'Paid Amount ($currencySymbol) *',
+                        ),
+                  hintText: '0.00',
+                  prefixIcon: const Icon(AppIcons.credit),
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return strings.tr(
+                      'يرجى إدخال المبلغ',
+                      'Please enter the amount',
+                    );
+                  }
+                  final n = _parseAmount(v);
+                  if (n == null || !n.isPositive) {
+                    return strings.tr(
+                      'يرجى إدخال مبلغ صحيح حتى منزلتين عشريتين',
+                      'Enter a valid amount up to 2 decimal places',
+                    );
+                  }
+                  return null;
+                },
+              ),
+              if (_currencyError != null) Text(_currencyError!),
+              const SizedBox(height: 14),
 
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    _manual
-                        ? strings.tr('توزيع يدوي', 'Manual Allocation')
-                        : strings.tr('توزيع تلقائي على الأقدم', 'Auto-allocate Oldest First'),
-                  ),
-                  value: _manual,
-                  onChanged: _isSaving
-                      ? null
-                      : (value) {
-                          setState(() => _manual = value);
-                          if (value && _targets.isEmpty) _loadTargets();
-                        },
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  _manual
+                      ? strings.tr('توزيع يدوي', 'Manual Allocation')
+                      : strings.tr(
+                          'توزيع تلقائي على الأقدم',
+                          'Auto-allocate Oldest First',
+                        ),
                 ),
-                if (_manual) ...[
+                value: _manual,
+                onChanged: _isSaving
+                    ? null
+                    : (value) {
+                        setState(() => _manual = value);
+                        if (value && _targets.isEmpty) _loadTargets();
+                      },
+              ),
+              if (_manual) ...[
+                Text(
+                  strings.tr(
+                    'أي مبلغ غير موزع يبقى رصيداً غير مخصص.',
+                    'Any unallocated amount remains as unallocated credit.',
+                  ),
+                ),
+                if (_loadingTargets)
+                  const Center(child: CircularProgressIndicator())
+                else if (_targetError != null) ...[
+                  Text(_targetError!),
+                  TextButton(
+                    onPressed: _loadTargets,
+                    child: Text(strings.retry),
+                  ),
+                ] else if (_targets.isEmpty)
                   Text(
                     strings.tr(
-                      'أي مبلغ غير موزع يبقى رصيداً غير مخصص.',
-                      'Any unallocated amount remains as unallocated credit.',
+                      'لا توجد فواتير مستحقة للتوزيع',
+                      'No open invoices available for allocation',
                     ),
-                  ),
-                  if (_loadingTargets)
-                    const Center(child: CircularProgressIndicator())
-                  else if (_targetError != null) ...[
-                    Text(_targetError!),
-                    TextButton(
-                      onPressed: _loadTargets,
-                      child: Text(strings.retry),
-                    ),
-                  ] else if (_targets.isEmpty)
-                    Text(strings.tr('لا توجد فواتير مستحقة للتوزيع', 'No open invoices available for allocation'))
-                  else
-                    for (final target in _targets)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: TextFormField(
-                          enabled: !target.needsReview && !_isSaving,
-                          controller: _allocationControllers[target],
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
+                  )
+                else
+                  for (final target in _targets)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextFormField(
+                        enabled: !target.needsReview && !_isSaving,
+                        controller: _allocationControllers[target],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: strings.tr(
+                            'فاتورة ${target.invoiceNumber}${target.installmentId == null ? '' : ' - قسط ${strings.formatDate(target.dueDate)}'}${target.isReopenedBalance ? ' - رصيد عاد بعد عكس الشيك' : ''}',
+                            'Invoice ${target.invoiceNumber}${target.installmentId == null ? '' : ' - Installment ${strings.formatDate(target.dueDate)}'}${target.isReopenedBalance ? ' - Reopened after cheque reversal' : ''}',
                           ),
-                          decoration: InputDecoration(
-                            labelText: strings.tr(
-                              'فاتورة ${target.invoiceNumber}${target.installmentId == null ? '' : ' - قسط ${strings.formatDate(target.dueDate)}'}${target.isReopenedBalance ? ' - رصيد عاد بعد عكس الشيك' : ''}',
-                              'Invoice ${target.invoiceNumber}${target.installmentId == null ? '' : ' - Installment ${strings.formatDate(target.dueDate)}'}${target.isReopenedBalance ? ' - Reopened after cheque reversal' : ''}',
-                            ),
-                            helperText: target.needsReview
-                                ? strings.tr(
-                                    'تحتاج مراجعة سندات قديمة غير مرتبطة',
-                                    'Requires review of unlinked legacy vouchers',
-                                  )
-                                : strings.tr(
-                                    'المستحق: ${strings.formatMoney(target.outstanding)}',
-                                    'Due: ${strings.formatMoney(target.outstanding)}',
-                                  ),
-                          ),
+                          helperText: target.needsReview
+                              ? strings.tr(
+                                  'تحتاج مراجعة سندات قديمة غير مرتبطة',
+                                  'Requires review of unlinked legacy vouchers',
+                                )
+                              : strings.tr(
+                                  'المستحق: ${strings.formatMoney(target.outstanding)}',
+                                  'Due: ${strings.formatMoney(target.outstanding)}',
+                                ),
                         ),
                       ),
-                  const SizedBox(height: 14),
-                ],
+                    ),
+                const SizedBox(height: 14),
+              ],
 
-                // Money Account Selector
-                DropdownButtonFormField<MoneyAccount>(
-                  initialValue: _selectedAccount,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: strings.tr('الخزينة / طريقة الدفع *', 'Cash Account / Payment Method *'),
-                    prefixIcon: const Icon(AppIcons.wallet),
+              // Money Account Selector
+              DropdownButtonFormField<MoneyAccount>(
+                initialValue: _selectedAccount,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: strings.tr(
+                    'الخزينة / طريقة الدفع *',
+                    'Cash Account / Payment Method *',
                   ),
-                  items: widget.moneyAccounts.map((a) {
-                    return DropdownMenuItem(
-                      value: a,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              a.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
+                  prefixIcon: const Icon(AppIcons.wallet),
+                ),
+                items: widget.moneyAccounts.map((a) {
+                  return DropdownMenuItem(
+                    value: a,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(a.name, overflow: TextOverflow.ellipsis),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
                             '(${a.type.localizedName(strings.isEnglish)})',
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11,
                               color: semantic.textSecondary,
                             ),
                           ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (val) => setState(() => _selectedAccount = val),
-                ),
-                const SizedBox(height: 14),
-
-                // Reference (optional)
-                TextFormField(
-                  controller: _referenceController,
-                  decoration: InputDecoration(
-                    labelText: strings.tr(
-                      'رقم الإيصال / مرجع التحويل (اختياري)',
-                      'Receipt / Transfer Reference (Optional)',
+                        ),
+                      ],
                     ),
-                    hintText: strings.tr(
-                      'مثال: إيصال 102 أو مرجع إنستاباي',
-                      'e.g. Receipt 102 or InstaPay ref',
-                    ),
-                    prefixIcon: const Icon(AppIcons.tag),
-                  ),
-                ),
-                const SizedBox(height: 14),
+                  );
+                }).toList(),
+                onChanged: (val) => setState(() => _selectedAccount = val),
+              ),
+              const SizedBox(height: 14),
 
-                // Notes (optional)
-                TextFormField(
-                  controller: _notesController,
-                  decoration: InputDecoration(
-                    labelText: strings.tr('ملاحظات وتفاصيل إضافية', 'Notes & Additional Details'),
-                    hintText: strings.tr('مثال: دفعة تحت الحساب', 'e.g. Payment on account'),
-                    prefixIcon: const Icon(AppIcons.note),
+              // Reference (optional)
+              TextFormField(
+                controller: _referenceController,
+                decoration: InputDecoration(
+                  labelText: strings.tr(
+                    'رقم الإيصال / مرجع التحويل (اختياري)',
+                    'Receipt / Transfer Reference (Optional)',
                   ),
+                  hintText: strings.tr(
+                    'مثال: إيصال 102 أو مرجع إنستاباي',
+                    'e.g. Receipt 102 or InstaPay ref',
+                  ),
+                  prefixIcon: const Icon(AppIcons.tag),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 14),
+
+              // Notes (optional)
+              TextFormField(
+                controller: _notesController,
+                decoration: InputDecoration(
+                  labelText: strings.tr(
+                    'ملاحظات وتفاصيل إضافية',
+                    'Notes & Additional Details',
+                  ),
+                  hintText: strings.tr(
+                    'مثال: دفعة تحت الحساب',
+                    'e.g. Payment on account',
+                  ),
+                  prefixIcon: const Icon(AppIcons.note),
+                ),
+              ),
+            ],
           ),
         ),
       ),
       actions: [
         TextButton(
-          onPressed: _isSaving
-              ? null
-              : () => Navigator.of(context).pop(false),
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
           child: Text(strings.cancel),
         ),
         FilledButton.icon(

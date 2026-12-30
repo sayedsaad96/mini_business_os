@@ -287,120 +287,148 @@ class _PosScreenViewState extends State<_PosScreenView> {
     required bool isDesktop,
   }) {
     final visibleProducts = state.filteredProducts;
+    final scale =
+        MediaQuery.textScalerOf(context)
+            .scale(14)
+            .clamp(14.0, double.infinity) /
+        14;
+    final filters = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PosToolbar(
+          barcodeController: _barcodeController,
+          barcodeFocus: _barcodeFocus,
+          searchController: _searchController,
+          searchFocus: _searchFocus,
+          isDesktop: isDesktop,
+          onBarcodeSubmitted: _onBarcodeSubmitted,
+          onCameraScanPressed: _onCameraScanPressed,
+          onSearchChanged: (q) => context.read<PosCubit>().search(q),
+        ),
+        const SizedBox(height: 12),
+
+        if (visibleProducts.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _missedButton(state),
+          ),
+        // Category Chips Row
+        SizedBox(
+          height: 48 * scale,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: FilterChip(
+                  label: Text(context.tr('جميع الأصناف', 'All Items')),
+                  selected: state.selectedCategoryId == null,
+                  onSelected: (_) =>
+                      context.read<PosCubit>().selectCategory(null),
+                ),
+              ),
+              ...state.categories.map((cat) {
+                final isSelected = state.selectedCategoryId == cat.id;
+                return Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: FilterChip(
+                    label: Text(cat.name),
+                    selected: isSelected,
+                    onSelected: (_) =>
+                        context.read<PosCubit>().selectCategory(cat.id),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PosToolbar(
-            barcodeController: _barcodeController,
-            barcodeFocus: _barcodeFocus,
-            searchController: _searchController,
-            searchFocus: _searchFocus,
-            isDesktop: isDesktop,
-            onBarcodeSubmitted: _onBarcodeSubmitted,
-            onCameraScanPressed: _onCameraScanPressed,
-            onSearchChanged: (q) => context.read<PosCubit>().search(q),
-          ),
-          const SizedBox(height: 12),
-
-          if (visibleProducts.isNotEmpty)
-            Align(alignment: AlignmentDirectional.centerStart, child: _missedButton(state)),
-          // Category Chips Row
-          SizedBox(
-            height: 42,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: FilterChip(
-                    label: Text(context.tr('جميع الأصناف', 'All Items')),
-                    selected: state.selectedCategoryId == null,
-                    onSelected: (_) =>
-                        context.read<PosCubit>().selectCategory(null),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = ((constraints.maxWidth + 10) / (170 * scale + 10))
+              .floor()
+              .clamp(1, 12);
+          final products = state.loadingProducts && visibleProducts.isEmpty
+              ? const LoadingView(items: 9, gridStyle: true)
+              : visibleProducts.isEmpty
+              ? EmptyStateView(
+                  icon: AppIcons.products,
+                  title: context.tr(
+                    'لا توجد أصناف مطابقة للبحث',
+                    'No items match your search',
                   ),
-                ),
-                ...state.categories.map((cat) {
-                  final isSelected = state.selectedCategoryId == cat.id;
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: FilterChip(
-                      label: Text(cat.name),
-                      selected: isSelected,
-                      onSelected: (_) =>
-                          context.read<PosCubit>().selectCategory(cat.id),
+                  hint: context.tr(
+                    'جرّب تعديل كلمة البحث أو اختيار صنف آخر',
+                    'Try adjusting your search or selecting another category',
+                  ),
+                  action: CommercialScope.configured
+                      ? _missedButton(state)
+                      : null,
+                )
+              : NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification.metrics.extentAfter < 500) {
+                      context.read<PosCubit>().loadMoreProducts();
+                    }
+                    return false;
+                  },
+                  child: GridView.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      mainAxisExtent: 92 + 64 * scale,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
                     ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Products Grid
-          Expanded(
-            child: state.loadingProducts && visibleProducts.isEmpty
-                ? const LoadingView(items: 9, gridStyle: true)
-                : visibleProducts.isEmpty
-                ? EmptyStateView(
-                    icon: AppIcons.products,
-                    title: context.tr(
-                      'لا توجد أصناف مطابقة للبحث',
-                      'No items match your search',
-                    ),
-                    hint: context.tr(
-                      'جرّب تعديل كلمة البحث أو اختيار صنف آخر',
-                      'Try adjusting your search or selecting another category',
-                    ),
-                    action: CommercialScope.configured ? _missedButton(state) : null,
-                  )
-                : NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification.metrics.extentAfter < 500) {
-                        context.read<PosCubit>().loadMoreProducts();
-                      }
-                      return false;
-                    },
-                    child: GridView.builder(
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 220,
-                            childAspectRatio: 1.15,
-                            crossAxisSpacing: 10,
-                            mainAxisSpacing: 10,
-                          ),
-                      itemCount:
-                          visibleProducts.length +
-                          (state.hasMoreProducts ? 1 : 0),
-                      itemBuilder: (context, index) {
-                        if (index == visibleProducts.length) {
-                          return Center(
-                            child: state.loadingProducts
-                                ? const CircularProgressIndicator()
-                                : TextButton(
-                                    onPressed: () => context
-                                        .read<PosCubit>()
-                                        .loadMoreProducts(),
-                                    child: Text(
-                                      context.tr('تحميل المزيد', 'Load More'),
-                                    ),
+                    itemCount:
+                        visibleProducts.length +
+                        (state.hasMoreProducts ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == visibleProducts.length) {
+                        return Center(
+                          child: state.loadingProducts
+                              ? const CircularProgressIndicator()
+                              : TextButton(
+                                  onPressed: () => context
+                                      .read<PosCubit>()
+                                      .loadMoreProducts(),
+                                  child: Text(
+                                    context.tr('تحميل المزيد', 'Load More'),
                                   ),
-                          );
-                        }
-                        final product = visibleProducts[index];
-                        return PosProductCard(
-                          product: product,
-                          onAddToCart: () =>
-                              context.read<PosCubit>().addToCart(product),
-                          onPickUnits: () =>
-                              _showPackagingUnitPicker(context, product),
+                                ),
                         );
-                      },
-                    ),
+                      }
+                      final product = visibleProducts[index];
+                      return PosProductCard(
+                        product: product,
+                        onAddToCart: () =>
+                            context.read<PosCubit>().addToCart(product),
+                        onPickUnits: () =>
+                            _showPackagingUnitPicker(context, product),
+                      );
+                    },
                   ),
-          ),
-        ],
+                );
+
+          if (isDesktop && constraints.maxHeight >= 420 * scale) {
+            return Column(
+              children: [
+                filters,
+                Expanded(child: products),
+              ],
+            );
+          }
+          // Let the filters scroll away with the catalog above the keyboard.
+          return NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              SliverToBoxAdapter(child: filters),
+            ],
+            body: products,
+          );
+        },
       ),
     );
   }
@@ -1199,6 +1227,7 @@ class _PosScreenViewState extends State<_PosScreenView> {
         final semantic = AppSemanticColors.of(ctx);
         return AlertDialog(
           icon: Icon(AppIcons.success, color: semantic.success, size: 54),
+          scrollable: true,
           title: Text(ctx.tr('تم إتمام البيع بنجاح!', 'Sale Completed!')),
           content: Column(
             mainAxisSize: MainAxisSize.min,

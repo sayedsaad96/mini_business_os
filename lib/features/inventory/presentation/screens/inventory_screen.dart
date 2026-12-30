@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
@@ -55,19 +56,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final actRepo = getIt<ActivationRepository>();
     final branch = await actRepo.getActiveBranch();
     final merchant = await actRepo.getActiveMerchant();
-    final isFactoryPreset = merchant != null &&
+    final isFactoryPreset =
+        merchant != null &&
         merchant.id == branch?.merchantId &&
         merchant.businessPreset == BusinessPreset.factoryOperations.code;
     var manufacturingEnabled = isFactoryPreset;
     var multiWarehouseEnabled = isFactoryPreset;
-    if (merchant != null &&
-        merchant.id == branch?.merchantId &&
-        getIt.isRegistered<SettingsRepository>()) {
+    if (merchant != null && merchant.id == branch?.merchantId && getIt.isRegistered<SettingsRepository>()) {
       try {
-        final settings = await getIt<SettingsRepository>().getSettings(
-          merchant.id,
-          branchId: branch?.id,
-        );
+        final settings = await getIt<SettingsRepository>().getSettings(merchant.id, branchId: branch?.id);
         manufacturingEnabled = isFactoryPreset || settings.manufacturingEnabled;
         multiWarehouseEnabled = settings.multiWarehouseEnabled;
       } catch (_) {}
@@ -76,10 +73,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     if (mounted) {
       setState(() {
         _branchId = branch?.id;
-        _factoryId =
-            (merchant != null &&
-                merchant.id == branch?.merchantId &&
-                manufacturingEnabled)
+        _factoryId = (merchant != null && merchant.id == branch?.merchantId && manufacturingEnabled)
             ? merchant.id
             : null;
         _multiWarehouseEnabled = multiWarehouseEnabled;
@@ -91,14 +85,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
   @override
   Widget build(BuildContext context) {
     if (_branchId == null) {
-      return Scaffold(body: Center(child: _loading
-          ? const CircularProgressIndicator()
-          : Text(
-              context.tr(
-                'يجب تفعيل الفرع أولاً',
-                'Please activate a branch first',
-              ),
-            )));
+      return Scaffold(
+        body: Center(
+          child: _loading
+              ? const CircularProgressIndicator()
+              : Text(context.tr('يجب تفعيل الفرع أولاً', 'Please activate a branch first')),
+        ),
+      );
     }
 
     return BlocProvider(
@@ -126,16 +119,19 @@ class _InventoryView extends StatelessWidget {
 
   Future<void> _produce(BuildContext context) async {
     final posted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ProductionOrderScreen(
-        merchantId: factoryId!,
-        branchId: branchId,
-        products: getIt<ProductRepository>(),
-        repository: getIt<ProductionRepository>(),
-      )),
+      MaterialPageRoute(
+        builder: (_) => ProductionOrderScreen(
+          merchantId: factoryId!,
+          branchId: branchId,
+          products: getIt<ProductRepository>(),
+          repository: getIt<ProductionRepository>(),
+        ),
+      ),
     );
     if (!context.mounted || posted != true) return;
     context.read<InventoryCubit>().loadInventory(branchId);
-    showAppSnackBar(context,
+    showAppSnackBar(
+      context,
       context.tr('تم صرف الخامات واستلام الإنتاج', 'Materials issued and output received'),
       type: AppSnackBarType.success,
     );
@@ -150,9 +146,11 @@ class _InventoryView extends StatelessWidget {
           title: AppBarTitle(
             icon: AppIcons.inventory,
             title: context.tr('المخزون وسجل الحركات', 'Inventory & Movements'),
+            compactTitle: context.tr('المخزون', 'Inventory'),
             tone: AppTone.info,
           ),
           bottom: TabBar(
+            isScrollable: MediaQuery.sizeOf(context).width < 600,
             tabs: [
               Tab(
                 icon: const Icon(AppIcons.inventory),
@@ -173,22 +171,21 @@ class _InventoryView extends StatelessWidget {
                 if (branch == null) {
                   showAppSnackBar(
                     context,
-                    context.tr(
-                      'يجب تفعيل الفرع أولاً',
-                      'Please activate a branch first',
-                    ),
+                    context.tr('يجب تفعيل الفرع أولاً', 'Please activate a branch first'),
                     type: AppSnackBarType.warning,
                   );
                   return;
                 }
-                await Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => StockCountScreen(
-                    branchId: branch.id,
-                    merchantId: branch.merchantId,
-                    repository: getIt<StockCountRepository>(),
-                    products: getIt<ProductRepository>(),
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => StockCountScreen(
+                      branchId: branch.id,
+                      merchantId: branch.merchantId,
+                      repository: getIt<StockCountRepository>(),
+                      products: getIt<ProductRepository>(),
+                    ),
                   ),
-                ));
+                );
                 if (context.mounted) {
                   context.read<InventoryCubit>().loadInventory(branchId);
                 }
@@ -219,108 +216,82 @@ class _InventoryView extends StatelessWidget {
             if (state is InventoryLoaded) {
               return PageContainer(
                 maxWidth: 1080,
-                child: Column(
-                  children: [
-                      if ((factoryId != null &&
-                              (getIt<StaffAccessAuthorizer>().canAccess(
-                                    AppCapability.manageInventory,
-                                    branchId: branchId,
-                                  ) ||
-                                  getIt<StaffAccessAuthorizer>().canAccess(
-                                    AppCapability.viewManufacturing,
-                                    branchId: branchId,
-                                  ))) ||
-                          multiWarehouseEnabled)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (factoryId != null &&
-                                  getIt<StaffAccessAuthorizer>().canAccess(
-                                    AppCapability.manageInventory,
-                                    branchId: branchId,
-                                  ))
-                                FilledButton.icon(
-                                  key: const Key('inventory-production-order'),
-                                  onPressed: () => _produce(context),
-                                  icon: const Icon(AppIcons.products),
-                                  label: Text(
-                                    context.tr(
-                                      'أمر إنتاج جديد',
-                                      'New production order',
-                                    ),
-                                  ),
-                                ),
-                              if (factoryId != null &&
-                                  getIt<StaffAccessAuthorizer>().canAccess(
-                                    AppCapability.viewManufacturing,
-                                    branchId: branchId,
-                                  )) ...[
-                                OutlinedButton.icon(
-                                  key: const Key('inventory-boms-button'),
-                                  onPressed: () =>
-                                      context.push('/manufacturing/boms'),
-                                  icon: const Icon(AppIcons.calculate),
-                                  label: Text(
-                                    context.tr(
-                                      'الوصفات (BOM)',
-                                      'Recipes (BOM)',
-                                    ),
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  key: const Key('inventory-work-orders-button'),
-                                  onPressed: () =>
-                                      context.push('/manufacturing/orders'),
-                                  icon: const Icon(AppIcons.products),
-                                  label: Text(
-                                    context.tr(
-                                      'أوامر التشغيل',
-                                      'Work Orders',
-                                    ),
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  key: const Key('inventory-mrp-button'),
-                                  onPressed: () =>
-                                      context.push('/manufacturing/mrp'),
-                                  icon: const Icon(AppIcons.reports),
-                                  label: Text(
-                                    context.tr(
-                                      'تخطيط الخامات (MRP)',
-                                      'Material Planning (MRP)',
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              if (multiWarehouseEnabled)
-                                OutlinedButton.icon(
-                                  key: const Key('inventory-warehouses-button'),
-                                  onPressed: () =>
-                                      context.push('/inventory/warehouses'),
-                                  icon: const Icon(AppIcons.inventory),
-                                  label: Text(
-                                    context.tr(
-                                      'المخازن والتحويلات',
-                                      'Warehouses & Transfers',
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      _buildKpiCards(context, state),
-                    Expanded(
-                      child: TabBarView(
+                child: NestedScrollView(
+                  headerSliverBuilder: (context, _) => [
+                    SliverToBoxAdapter(
+                      child: Column(
                         children: [
-                          _buildBalancesTab(context, state),
-                          _buildMovementsTab(context, state),
+                          if ((factoryId != null &&
+                                  (getIt<StaffAccessAuthorizer>().canAccess(
+                                        AppCapability.manageInventory,
+                                        branchId: branchId,
+                                      ) ||
+                                      getIt<StaffAccessAuthorizer>().canAccess(
+                                        AppCapability.viewManufacturing,
+                                        branchId: branchId,
+                                      ))) ||
+                              multiWarehouseEnabled)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  if (factoryId != null &&
+                                      getIt<StaffAccessAuthorizer>().canAccess(
+                                        AppCapability.manageInventory,
+                                        branchId: branchId,
+                                      ))
+                                    FilledButton.icon(
+                                      key: const Key('inventory-production-order'),
+                                      onPressed: () => _produce(context),
+                                      icon: const Icon(AppIcons.products),
+                                      label: Text(context.tr('أمر إنتاج جديد', 'New production order')),
+                                    ),
+                                  if (factoryId != null &&
+                                      getIt<StaffAccessAuthorizer>().canAccess(
+                                        AppCapability.viewManufacturing,
+                                        branchId: branchId,
+                                      )) ...[
+                                    OutlinedButton.icon(
+                                      key: const Key('inventory-boms-button'),
+                                      onPressed: () => context.push('/manufacturing/boms'),
+                                      icon: const Icon(AppIcons.calculate),
+                                      label: Text(context.tr('الوصفات (BOM)', 'Recipes (BOM)')),
+                                    ),
+                                    OutlinedButton.icon(
+                                      key: const Key('inventory-work-orders-button'),
+                                      onPressed: () => context.push('/manufacturing/orders'),
+                                      icon: const Icon(AppIcons.products),
+                                      label: Text(context.tr('أوامر التشغيل', 'Work Orders')),
+                                    ),
+                                    OutlinedButton.icon(
+                                      key: const Key('inventory-mrp-button'),
+                                      onPressed: () => context.push('/manufacturing/mrp'),
+                                      icon: const Icon(AppIcons.reports),
+                                      label: Text(
+                                        context.tr('تخطيط الخامات (MRP)', 'Material Planning (MRP)'),
+                                      ),
+                                    ),
+                                  ],
+                                  if (multiWarehouseEnabled)
+                                    OutlinedButton.icon(
+                                      key: const Key('inventory-warehouses-button'),
+                                      onPressed: () => context.push('/inventory/warehouses'),
+                                      icon: const Icon(AppIcons.inventory),
+                                      label: Text(context.tr('المخازن والتحويلات', 'Warehouses & Transfers')),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          _buildKpiCards(context, state),
                         ],
                       ),
                     ),
                   ],
+                  body: TabBarView(
+                    children: [_buildBalancesTab(context, state), _buildMovementsTab(context, state)],
+                  ),
                 ),
               );
             }
@@ -333,9 +304,7 @@ class _InventoryView extends StatelessWidget {
   }
 
   Widget _buildKpiCards(BuildContext context, InventoryLoaded state) {
-    final lowStockCount = state.stockLevels
-        .where((s) => s.currentQuantity <= const Quantity(5))
-        .length;
+    final lowStockCount = state.stockLevels.where((s) => s.currentQuantity <= const Quantity(5)).length;
 
     if (MediaQuery.sizeOf(context).width < 620) {
       return Padding(
@@ -345,8 +314,10 @@ class _InventoryView extends StatelessWidget {
           spacing: 12,
           runSpacing: 4,
           children: [
-            Text('${context.tr("قيمة المخزون", "Stock value")} · ${context.formatMoney(state.totalValuation)}',
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              '${context.tr("قيمة المخزون", "Stock value")} · ${context.formatMoney(state.totalValuation)}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             Text(context.tr('${state.stockLevels.length} صنف', '${state.stockLevels.length} items')),
             Text(context.tr('$lowStockCount قارب على النفاد', '$lowStockCount low stock')),
           ],
@@ -355,20 +326,12 @@ class _InventoryView extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.sm,
-      ),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.sm),
       child: Row(
         children: [
           Expanded(
             child: KpiCard(
-              label: context.tr(
-                'إجمالي قيمة المخزون',
-                'Total Inventory Value',
-              ),
+              label: context.tr('إجمالي قيمة المخزون', 'Total Inventory Value'),
               value: context.formatMoney(state.totalValuation),
               icon: AppIcons.treasury,
               accentTone: AppTone.success,
@@ -379,10 +342,7 @@ class _InventoryView extends StatelessWidget {
           Expanded(
             child: KpiCard(
               label: context.tr('عدد الأصناف المتوفرة', 'Tracked Items'),
-              value: context.tr(
-                '${state.stockLevels.length} صنف',
-                '${state.stockLevels.length} items',
-              ),
+              value: context.tr('${state.stockLevels.length} صنف', '${state.stockLevels.length} items'),
               icon: AppIcons.category,
               accentTone: AppTone.neutral,
             ),
@@ -426,123 +386,115 @@ class _InventoryView extends StatelessWidget {
           index: index,
           child: AppCard(
             padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: semantic.successContainer,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Icon(AppIcons.products, color: semantic.success, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (level.productName?.isNotEmpty == true)
-                            ? level.productName!
-                            : context.tr(
-                                'صنف: ${level.productId}',
-                                'Product: ${level.productId}',
-                              ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14.5,
-                          color: semantic.textPrimary,
-                        ),
+            child: AdaptiveDetails(
+              details: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (MediaQuery.sizeOf(context).width >= 480) ...[
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: semantic.successContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
                       ),
-                      if (level.needsCatalogReview)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: StatusPill(
-                            label: context.tr(
-                              'يحتاج إلى مراجعة الفرع',
-                              'Needs branch review',
-                            ),
-                            tone: AppTone.danger,
-                            showDot: true,
+                      child: Icon(AppIcons.products, color: semantic.success, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (level.productName?.isNotEmpty == true)
+                              ? level.productName!
+                              : context.tr('صنف: ${level.productId}', 'Product: ${level.productId}'),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14.5,
+                            color: semantic.textPrimary,
                           ),
                         ),
-                      const SizedBox(height: 2),
-                      Text(
-                        context.tr(
-                          'متوسط التكلفة: ${context.formatMoney(level.averageCost)}',
-                          'Avg cost: ${context.formatMoney(level.averageCost)}',
+                        if (level.needsCatalogReview)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: StatusPill(
+                              label: context.tr('يحتاج إلى مراجعة الفرع', 'Needs branch review'),
+                              tone: AppTone.danger,
+                              showDot: true,
+                            ),
+                          ),
+                        const SizedBox(height: 2),
+                        Text(
+                          context.tr(
+                            'متوسط التكلفة: ${context.formatMoney(level.averageCost)}',
+                            'Avg cost: ${context.formatMoney(level.averageCost)}',
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontFeatures: AppTypography.tabularFigures,
+                            color: semantic.textSecondary,
+                          ),
                         ),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontFeatures: AppTypography.tabularFigures,
-                          color: semantic.textSecondary,
-                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  PopupMenuButton<String>(
+                    tooltip: context.tr('خيارات الصنف', 'Item options'),
+                    enabled: !level.needsCatalogReview,
+                    onSelected: (val) {
+                      if (val == 'adjust') {
+                        _showAdjustDialog(context, level);
+                      } else if (val == 'damage') {
+                        _showDamageDialog(context, level);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'adjust',
+                        child: Text(context.tr('تسوية يدوية', 'Manual Adjustment')),
+                      ),
+                      PopupMenuItem(
+                        value: 'damage',
+                        child: Text(context.tr('تسجيل تالف / هالك', 'Record Damage / Loss')),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      context.tr('الرصيد: $qtyStr', 'On hand: $qtyStr'),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                        fontFeatures: AppTypography.tabularFigures,
-                        color: semantic.textPrimary,
-                      ),
+                ],
+              ),
+              trailing: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.tr('الرصيد: $qtyStr', 'On hand: $qtyStr'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      fontFeatures: AppTypography.tabularFigures,
+                      color: semantic.textPrimary,
                     ),
-                    Text(
-                      level.inventoryValue == null && level.needsValuationReview
-                          ? context.tr(
-                              'قيمة تقديرية: ${context.formatMoney(level.totalValuation)}',
-                              'Est. value: ${context.formatMoney(level.totalValuation)}',
-                            )
-                          : context.tr(
-                              'القيمة: ${context.formatMoney(level.totalValuation)}',
-                              'Value: ${context.formatMoney(level.totalValuation)}',
-                            ),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: AppTypography.tabularFigures,
-                        color: semantic.success,
-                      ),
+                  ),
+                  Text(
+                    level.inventoryValue == null && level.needsValuationReview
+                        ? context.tr(
+                            'قيمة تقديرية: ${context.formatMoney(level.totalValuation)}',
+                            'Est. value: ${context.formatMoney(level.totalValuation)}',
+                          )
+                        : context.tr(
+                            'القيمة: ${context.formatMoney(level.totalValuation)}',
+                            'Value: ${context.formatMoney(level.totalValuation)}',
+                          ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppTypography.tabularFigures,
+                      color: semantic.success,
                     ),
-                  ],
-                ),
-                const SizedBox(width: 6),
-                PopupMenuButton<String>(
-                  tooltip: context.tr('خيارات الصنف', 'Item options'),
-                  enabled: !level.needsCatalogReview,
-                  onSelected: (val) {
-                    if (val == 'adjust') {
-                      _showAdjustDialog(context, level);
-                    } else if (val == 'damage') {
-                      _showDamageDialog(context, level);
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'adjust',
-                      child: Text(
-                        context.tr('تسوية يدوية', 'Manual Adjustment'),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'damage',
-                      child: Text(
-                        context.tr('تسجيل تالف / هالك', 'Record Damage / Loss'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -555,10 +507,7 @@ class _InventoryView extends StatelessWidget {
     if (state.movements.isEmpty) {
       return EmptyStateView(
         icon: AppIcons.history,
-        title: context.tr(
-          'لا توجد حركات مخزون مسجلة حتى الآن',
-          'No stock movements recorded yet',
-        ),
+        title: context.tr('لا توجد حركات مخزون مسجلة حتى الآن', 'No stock movements recorded yet'),
       );
     }
 
@@ -578,99 +527,91 @@ class _InventoryView extends StatelessWidget {
           index: index,
           child: AppCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: isInc ? semantic.successContainer : semantic.dangerContainer,
-                  child: Icon(
-                    revaluation ? AppIcons.autoGraph : isInc ? AppIcons.moneyIn : AppIcons.moneyOut,
-                    color: color,
-                    size: 19,
+            child: AdaptiveDetails(
+              details: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: isInc ? semantic.successContainer : semantic.dangerContainer,
+                    child: Icon(
+                      revaluation
+                          ? AppIcons.autoGraph
+                          : isInc
+                          ? AppIcons.moneyIn
+                          : AppIcons.moneyOut,
+                      color: color,
+                      size: 19,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (m.productName?.isNotEmpty == true)
-                            ? m.productName!
-                            : m.productId,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5,
-                          color: semantic.textPrimary,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (m.productName?.isNotEmpty == true) ? m.productName! : m.productId,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            color: semantic.textPrimary,
+                          ),
                         ),
-                      ),
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Text(
                               m.movementType.localizedName(context.isEnglish),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 12.5,
                                 color: semantic.textSecondary,
                               ),
                             ),
-                          ),
-                          if (!revaluation) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              '$sign$qtyStr',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: AppTypography.tabularFigures,
-                                color: color,
+                            if (!revaluation) ...[
+                              Text(
+                                '$sign$qtyStr',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: AppTypography.tabularFigures,
+                                  color: color,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
-                      ),
-                      if (m.referenceType == 'production_order' && m.referenceId != null)
-                        Text(context.tr('أمر إنتاج #${m.referenceId!.split('-').first}',
-                            'Order #${m.referenceId!.split('-').first}'),
-                          style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
-                      if (m.notes != null && m.notes!.isNotEmpty)
-                        Text(
-                          context.tr(
-                            'السبب: ${m.notes!}',
-                            'Reason: ${m.notes!}',
+                        ),
+                        if (m.referenceType == 'production_order' && m.referenceId != null)
+                          Text(
+                            context.tr(
+                              'أمر إنتاج #${m.referenceId!.split('-').first}',
+                              'Order #${m.referenceId!.split('-').first}',
+                            ),
+                            style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        if (m.notes != null && m.notes!.isNotEmpty)
+                          Text(
+                            context.tr('السبب: ${m.notes!}', 'Reason: ${m.notes!}'),
+                            style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                          ),
+                        Text(
+                          context.l10n.formatDateTime24(m.createdAt, dateSeparator: '-'),
+                          style: TextStyle(fontSize: 11.5, color: semantic.textSecondary),
                         ),
-                      Text(
-                        context.l10n.formatDateTime24(
-                          m.createdAt,
-                          dateSeparator: '-',
-                        ),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: semantic.textSecondary,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                ],
+              ),
+              trailing: Text(
+                context.formatMoney(m.inventoryValueChange ?? m.costPrice),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTypography.tabularFigures,
+                  color: semantic.textSecondary,
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  context.formatMoney(m.inventoryValueChange ?? m.costPrice),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: AppTypography.tabularFigures,
-                    color: semantic.textSecondary,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -684,10 +625,7 @@ class _InventoryView extends StatelessWidget {
     } on ArgumentError {
       showAppSnackBar(
         context,
-        context.tr(
-          'أدخل كمية صحيحة بدقة تناسب الوحدة',
-          'Enter a valid quantity matching the unit precision',
-        ),
+        context.tr('أدخل كمية صحيحة بدقة تناسب الوحدة', 'Enter a valid quantity matching the unit precision'),
         type: AppSnackBarType.warning,
       );
       return null;
@@ -704,6 +642,7 @@ class _InventoryView extends StatelessWidget {
       context: context,
       builder: (dialogCtx) => AlertDialog(
         title: Text(context.tr('تسوية جردية للصنف', 'Adjust Product Stock')),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -713,18 +652,16 @@ class _InventoryView extends StatelessWidget {
                 'Current book balance: ${level.currentQuantity.toDisplayString()}',
               ),
               style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppSemanticColors.of(context).textSecondary),
+                fontWeight: FontWeight.w700,
+                color: AppSemanticColors.of(context).textSecondary,
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: qtyController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
-                labelText: context.tr(
-                  'الكمية الفعلية بعد الجرد *',
-                  'Actual counted quantity *',
-                ),
+                labelText: context.tr('الكمية الفعلية بعد الجرد *', 'Actual counted quantity *'),
                 hintText: context.tr(
                   'أدخل العدد الفعلي الموجود بالمحل',
                   'Enter the actual quantity in stock',
@@ -736,31 +673,25 @@ class _InventoryView extends StatelessWidget {
               controller: reasonController,
               decoration: InputDecoration(
                 labelText: context.tr('سبب التسوية *', 'Adjustment reason *'),
-                hintText: context.tr(
-                  'عجز جرد، خطأ إدخال سابق...',
-                  'Count shortage, prior entry error...',
-                ),
+                hintText: context.tr('عجز جرد، خطأ إدخال سابق...', 'Count shortage, prior entry error...'),
               ),
             ),
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: Text(context.l10n.cancel),
-          ),
+          TextButton(onPressed: () => Navigator.pop(dialogCtx), child: Text(context.l10n.cancel)),
           FilledButton(
             onPressed: () {
               final actual = _parseQuantity(context, qtyController.text, level.currentQuantity.scale);
               if (actual == null || actual.isNegative) return;
 
               context.read<InventoryCubit>().adjustStock(
-                    branchId: branchId,
-                    productId: level.productId,
-                    actualQuantity: actual,
-                    reason: reasonController.text.trim(),
-                    userId: userId,
-                  );
+                branchId: branchId,
+                productId: level.productId,
+                actualQuantity: actual,
+                reason: reasonController.text.trim(),
+                userId: userId,
+              );
               Navigator.pop(dialogCtx);
             },
             child: Text(context.tr('تطبيق التسوية', 'Apply Adjustment')),
@@ -780,6 +711,7 @@ class _InventoryView extends StatelessWidget {
       context: context,
       builder: (dialogCtx) => AlertDialog(
         title: Text(context.tr('تسجيل تالف / هالك', 'Record Damage / Loss')),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -788,10 +720,7 @@ class _InventoryView extends StatelessWidget {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                 labelText: context.tr('الكمية التالفة *', 'Damaged quantity *'),
-                hintText: context.tr(
-                  'أدخل عدد الوحدات التالفة',
-                  'Enter the damaged quantity',
-                ),
+                hintText: context.tr('أدخل عدد الوحدات التالفة', 'Enter the damaged quantity'),
               ),
             ),
             const SizedBox(height: 12),
@@ -799,31 +728,25 @@ class _InventoryView extends StatelessWidget {
               controller: reasonController,
               decoration: InputDecoration(
                 labelText: context.tr('سبب التلف *', 'Damage reason *'),
-                hintText: context.tr(
-                  'تلف ماء، كسر، عيب صباغة...',
-                  'Water damage, breakage, defect...',
-                ),
+                hintText: context.tr('تلف ماء، كسر، عيب صباغة...', 'Water damage, breakage, defect...'),
               ),
             ),
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: Text(context.l10n.cancel),
-          ),
+          TextButton(onPressed: () => Navigator.pop(dialogCtx), child: Text(context.l10n.cancel)),
           FilledButton(
             onPressed: () {
               final damaged = _parseQuantity(context, qtyController.text, level.currentQuantity.scale);
               if (damaged == null || !damaged.isPositive) return;
 
               context.read<InventoryCubit>().recordDamage(
-                    branchId: branchId,
-                    productId: level.productId,
-                    damagedQuantity: damaged,
-                    reason: reasonController.text.trim(),
-                    userId: userId,
-                  );
+                branchId: branchId,
+                productId: level.productId,
+                damagedQuantity: damaged,
+                reason: reasonController.text.trim(),
+                userId: userId,
+              );
               Navigator.pop(dialogCtx);
             },
             child: Text(context.tr('تسجيل الهالك', 'Record Damage')),

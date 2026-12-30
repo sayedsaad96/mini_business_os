@@ -96,18 +96,24 @@ class _InventoryReportViewState extends State<InventoryReportView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(AppIcons.warning, color: semantic.warning, size: 20),
                         const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          context.tr('تنبيهات النواقص وإعادة الطلب', 'Low Stock & Reorder Alerts'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                        Flexible(
+                          child: Text(
+                            context.tr('تنبيهات النواقص وإعادة الطلب', 'Low Stock & Reorder Alerts'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       ],

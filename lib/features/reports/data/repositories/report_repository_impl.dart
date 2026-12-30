@@ -1371,43 +1371,63 @@ class ReportRepositoryImpl implements ReportRepository {
     return _db.transaction(() async {
       final productIds = await _productIdsForCategory(merchantId, filter);
 
-      final moveRows = await (_db.select(_db.stockMovements)
-            ..where((m) {
-              var pred = m.merchantId.equals(merchantId) &
-                  _within(m.createdAt, startDate, endDate);
-              if (effectiveBranchId != null) {
-                pred = pred & m.branchId.equals(effectiveBranchId);
-              }
-              if (filter?.staffId != null) {
-                pred = pred & m.createdByUserId.equals(filter!.staffId!);
-              }
-              if (productIds != null) {
-                pred = productIds.isEmpty
-                    ? const Constant(false)
-                    : (pred & m.productId.isIn(productIds));
-              }
-              return pred;
-            }))
-          .get();
-
-      final groupedMoves = <String, ({int count, int qty, int scale, BigInt val})>{};
+      final currency = await resolveMerchantCurrency(_db, merchantId);
+      final moves = _db.stockMovements;
+      final products = _db.products;
+      final units = _db.units;
+      final query = _db.select(moves).join([
+        leftOuterJoin(
+          products,
+          products.id.equalsExp(moves.productId) &
+              products.merchantId.equalsExp(moves.merchantId) &
+              products.branchId.equalsExp(moves.branchId),
+          useColumns: false,
+        ),
+        leftOuterJoin(
+          units,
+          units.id.equalsExp(products.baseUnitId) &
+              units.merchantId.equalsExp(moves.merchantId) &
+              units.branchId.equalsExp(moves.branchId),
+          useColumns: false,
+        ),
+      ])
+        ..addColumns([units.name])
+        ..where(moves.merchantId.equals(merchantId) &
+            _within(moves.createdAt, startDate, endDate));
+      if (effectiveBranchId != null) {
+        query.where(moves.branchId.equals(effectiveBranchId));
+      }
+      if (filter?.staffId != null) {
+        query.where(moves.createdByUserId.equals(filter!.staffId!));
+      }
+      if (productIds != null) {
+        query.where(productIds.isEmpty ? const Constant(false) : moves.productId.isIn(productIds));
+      }
+      final moveRows = await query.get();
+      // Keep historical movements even when their catalog entry is gone.
+      // Never add unlike quantities such as kilograms and pieces.
+      final groupedMoves = <({String type, String? unit, String? unknownProduct}),
+          ({int count, int qty, int scale, BigInt val})>{};
       var damagedCount = 0;
       var adjustmentsCount = 0;
-      for (final m in moveRows) {
+      for (final row in moveRows) {
+        final m = row.readTable(moves);
+        final unit = row.read(units.name);
+        final key = (type: m.movementType, unit: unit, unknownProduct: unit == null ? m.productId : null);
         if (m.movementType == 'damaged' || m.movementType == 'damage') {
           damagedCount++;
-        } else if (m.movementType == 'adjustment') {
+        } else if (const {'adjustment', 'adjustment_in', 'adjustment_out'}.contains(m.movementType)) {
           adjustmentsCount++;
         }
-        final prev = groupedMoves[m.movementType];
+        final prev = groupedMoves[key];
         final qtyRaw = m.quantityValue.toInt();
         final deltaVal = m.inventoryValueDelta ??
             StockValuation.valueAtUnitCost(
-              Quantity(qtyRaw, scale: m.quantityScale),
+              Quantity(qtyRaw.abs(), scale: m.quantityScale),
               m.costPrice,
-            );
+            ) * BigInt.from(qtyRaw.sign);
         if (prev == null) {
-          groupedMoves[m.movementType] = (
+          groupedMoves[key] = (
             count: 1,
             qty: qtyRaw,
             scale: m.quantityScale,
@@ -1417,7 +1437,7 @@ class ReportRepositoryImpl implements ReportRepository {
           final targetScale = prev.scale >= m.quantityScale ? prev.scale : m.quantityScale;
           final a = Quantity(prev.qty, scale: prev.scale).convertToScale(targetScale);
           final b = Quantity(qtyRaw, scale: m.quantityScale).convertToScale(targetScale);
-          groupedMoves[m.movementType] = (
+          groupedMoves[key] = (
             count: prev.count + 1,
             qty: a.rawValue + b.rawValue,
             scale: targetScale,
@@ -1428,10 +1448,11 @@ class ReportRepositoryImpl implements ReportRepository {
       final stockMovements = [
         for (final entry in groupedMoves.entries)
           StockMovementSummary(
-            movementType: entry.key,
+            movementType: entry.key.type,
+            unitName: entry.key.unit,
             count: entry.value.count,
             totalQuantity: Quantity(entry.value.qty, scale: entry.value.scale),
-            totalValue: Money(_costInMinorUnits(entry.value.val)),
+            totalValue: Money(_costInMinorUnits(entry.value.val), currency: currency),
           ),
       ]..sort((a, b) => b.count.compareTo(a.count));
 
@@ -1467,7 +1488,7 @@ class ReportRepositoryImpl implements ReportRepository {
             id: a.id,
             name: a.name,
             type: a.type,
-            balance: Money(a.currentBalance),
+            balance: Money(a.currentBalance, currency: currency),
           ),
       ];
 
@@ -1495,7 +1516,7 @@ class ReportRepositoryImpl implements ReportRepository {
           ChequeStatusSummary(
             status: e.key,
             count: e.value.count,
-            totalAmount: Money(e.value.amount),
+            totalAmount: Money(e.value.amount, currency: currency),
           ),
       ];
 
@@ -1564,7 +1585,7 @@ class ReportRepositoryImpl implements ReportRepository {
         cheques: cheques,
         openShiftsCount: openShiftsCount,
         closedShiftsCount: closedShiftsCount,
-        totalShiftVariance: Money(varianceMinor),
+        totalShiftVariance: Money(varianceMinor, currency: currency),
         pendingApprovalsCount: pendingCount,
         approvedApprovalsCount: approvedCount,
         rejectedApprovalsCount: rejectedCount,
@@ -1806,47 +1827,34 @@ class ReportRepositoryImpl implements ReportRepository {
     required DateTime endDate,
     ReportFilter? filter,
   }) async {
+    final effectiveBranchId = filter?.branchId ?? branchId;
     await _authorizer?.requireCapability(
       AppCapability.viewReports,
       merchantId: merchantId,
-      branchId: branchId,
+      branchId: effectiveBranchId,
     );
     final currency = await resolveMerchantCurrency(_db, merchantId);
-    String? businessTimeZoneId;
-    if (branchId != null) {
-      final branch = await (_db.select(
-        _db.branches,
-      )..where((b) => b.id.equals(branchId))).getSingleOrNull();
-      businessTimeZoneId = branch?.businessTimeZone;
-    }
-
-    var periodCond =
-        _db.productionOrders.merchantId.equals(merchantId) &
-        _within(_db.productionOrders.createdAt, startDate, endDate);
-    if (branchId != null) {
-      periodCond = periodCond & _db.productionOrders.branchId.equals(branchId);
+    final businessTimeZoneId = await _branchTimeZone(merchantId, effectiveBranchId);
+    final orders = _db.productionOrders;
+    var scope = orders.merchantId.equals(merchantId);
+    if (effectiveBranchId != null) {
+      scope = scope & orders.branchId.equals(effectiveBranchId);
     }
     if (filter?.staffId != null) {
-      periodCond =
-          periodCond & _db.productionOrders.createdByUserId.equals(filter!.staffId!);
+      scope = scope & orders.createdByUserId.equals(filter!.staffId!);
     }
-    if (filter?.productId != null) {
-      periodCond =
-          periodCond & _db.productionOrders.outputProductId.equals(filter!.productId!);
+    final outputs = await _productIdsForCategory(merchantId, filter);
+    if (outputs != null) {
+      scope = outputs.isEmpty ? const Constant(false) : scope & orders.outputProductId.isIn(outputs);
     }
-
+    final periodCond = scope & _within(orders.createdAt, startDate, endDate);
     final periodOrders =
         await (_db.select(_db.productionOrders)
               ..where((_) => periodCond)
               ..orderBy([(o) => OrderingTerm.desc(o.createdAt)]))
             .get();
 
-    var wipCond =
-        _db.productionOrders.merchantId.equals(merchantId) &
-        _db.productionOrders.status.equals(WorkOrderStatus.inProgress.dbValue);
-    if (branchId != null) {
-      wipCond = wipCond & _db.productionOrders.branchId.equals(branchId);
-    }
+    final wipCond = scope & orders.status.equals(WorkOrderStatus.inProgress.dbValue);
     final wipOrders = await (_db.select(
       _db.productionOrders,
     )..where((_) => wipCond)).get();
@@ -1886,12 +1894,16 @@ class ReportRepositoryImpl implements ReportRepository {
         ? const <ProductEntry>[]
         : await (_db.select(
             _db.products,
-          )..where((p) => p.id.isIn(productIds))).get();
+          )..where((p) => p.merchantId.equals(merchantId) &
+              (effectiveBranchId == null ? const Constant(true) : p.branchId.equals(effectiveBranchId)) &
+              p.id.isIn(productIds))).get();
     final units = unitIds.isEmpty
         ? const <UnitEntry>[]
         : await (_db.select(
             _db.units,
-          )..where((u) => u.id.isIn(unitIds))).get();
+          )..where((u) => u.merchantId.equals(merchantId) &
+              (effectiveBranchId == null ? const Constant(true) : u.branchId.equals(effectiveBranchId)) &
+              u.id.isIn(unitIds))).get();
 
     final productById = {for (final p in products) p.id: p};
     final unitById = {for (final u in units) u.id: u};

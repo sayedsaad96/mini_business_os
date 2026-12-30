@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/stock_quantity.dart';
 import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/quantity/quantity.dart';
 import '../../../auth/domain/models/app_capability.dart';
@@ -48,6 +49,11 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
     required String branchId,
     bool forManufacturing = false,
   }) => _db.transaction(() async {
+    await _authorizer?.requireCapability(
+      AppCapability.viewInventory,
+      merchantId: merchantId,
+      branchId: branchId,
+    );
     final existing =
         await (_db.select(_db.warehouses)
               ..where(
@@ -173,8 +179,9 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
       }
 
       final shouldBeDefault =
-          warehouse.isDefault ||
-          (existing == null && siblings.every((s) => !s.isDefault));
+          warehouse.isActive &&
+          (warehouse.isDefault ||
+              !siblings.any((s) => s.id != id && s.isActive && s.isDefault));
       if (shouldBeDefault) {
         await (_db.update(_db.warehouses)..where(
               (w) =>
@@ -209,6 +216,19 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
             ),
           );
 
+      if (!warehouse.isActive && existing?.isDefault == true) {
+        final replacement = siblings.firstWhere(
+          (s) => s.id != id && s.isActive,
+        );
+        await (_db.update(
+          _db.warehouses,
+        )..where((w) => w.id.equals(replacement.id))).write(
+          WarehousesCompanion(
+            isDefault: const Value(true),
+            updatedAt: Value(now),
+          ),
+        );
+      }
       final saved = await (_db.select(
         _db.warehouses,
       )..where((w) => w.id.equals(id))).getSingle();
@@ -228,23 +248,27 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
       merchantId: merchantId,
       branchId: branchId,
     );
-    final query = _db.select(_db.warehouseStockLevels).join([
-      innerJoin(
-        _db.warehouses,
-        _db.warehouses.id.equalsExp(_db.warehouseStockLevels.warehouseId),
-      ),
-      innerJoin(
-        _db.products,
-        _db.products.id.equalsExp(_db.warehouseStockLevels.productId),
-      ),
-      innerJoin(
-        _db.units,
-        _db.units.id.equalsExp(_db.products.baseUnitId),
-      ),
-    ])..where(
-      _db.warehouseStockLevels.merchantId.equals(merchantId) &
-          _db.warehouseStockLevels.branchId.equals(branchId),
-    );
+    final query =
+        _db.select(_db.warehouseStockLevels).join([
+          innerJoin(
+            _db.warehouses,
+            _db.warehouses.id.equalsExp(_db.warehouseStockLevels.warehouseId),
+          ),
+          innerJoin(
+            _db.products,
+            _db.products.id.equalsExp(_db.warehouseStockLevels.productId),
+          ),
+          innerJoin(_db.units, _db.units.id.equalsExp(_db.products.baseUnitId)),
+        ])..where(
+          _db.warehouseStockLevels.merchantId.equals(merchantId) &
+              _db.warehouseStockLevels.branchId.equals(branchId) &
+              _db.warehouses.merchantId.equals(merchantId) &
+              _db.warehouses.branchId.equals(branchId) &
+              _db.products.merchantId.equals(merchantId) &
+              _db.products.branchId.equals(branchId) &
+              _db.units.merchantId.equals(merchantId) &
+              _db.units.branchId.equals(branchId),
+        );
     if (warehouseId != null) {
       query.where(_db.warehouseStockLevels.warehouseId.equals(warehouseId));
     }
@@ -294,6 +318,22 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
       branchId: branchId,
     );
     await _db.transaction(() async {
+      final stock = await StockQuantity.load(
+        _db,
+        merchantId: merchantId,
+        branchId: branchId,
+        productId: productId,
+      );
+      if (!stock.product.trackStock ||
+          !stock.product.isActive ||
+          stock.unit.scale != delta.scale) {
+        throw ArgumentError(
+          l10n(
+            'راجع الصنف ووحدة المخزون',
+            'Check the stock item and its base unit',
+          ),
+        );
+      }
       await _applyStockDelta(
         merchantId: merchantId,
         branchId: branchId,
@@ -317,7 +357,7 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
     String? notes,
     String? createdByUserId,
   }) async {
-    await _authorizer?.requireCapability(
+    final session = await _authorizer?.requireCapability(
       AppCapability.manageInventory,
       merchantId: merchantId,
       branchId: branchId,
@@ -350,22 +390,19 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
         merchantId: merchantId,
         branchId: branchId,
       );
-      final productRow =
-          await (_db.select(_db.products).join([
-                innerJoin(
-                  _db.units,
-                  _db.units.id.equalsExp(_db.products.baseUnitId),
-                ),
-              ])..where(
-                _db.products.id.equals(productId) &
-                    _db.products.merchantId.equals(merchantId),
-              ))
-              .getSingleOrNull();
-      if (productRow == null) {
-        throw StateError(l10n('الصنف غير موجود', 'Product not found'));
+      final stock = await StockQuantity.load(
+        _db,
+        merchantId: merchantId,
+        branchId: branchId,
+        productId: productId,
+      );
+      final product = stock.product;
+      final unit = stock.unit;
+      if (!product.trackStock || !product.isActive) {
+        throw StateError(
+          l10n('الصنف غير متاح للتحويل', 'Item unavailable for transfer'),
+        );
       }
-      final product = productRow.readTable(_db.products);
-      final unit = productRow.readTable(_db.units);
       if (unit.scale != quantity.scale) {
         throw ArgumentError(
           l10n(
@@ -420,7 +457,7 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
               notes: Value(
                 cleanNotes == null || cleanNotes.isEmpty ? null : cleanNotes,
               ),
-              createdByUserId: Value(createdByUserId),
+              createdByUserId: Value(session?.userId ?? createdByUserId),
               createdAt: Value(now),
             ),
           );
@@ -439,7 +476,7 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
         unitSymbol: unit.symbol,
         quantity: quantity,
         notes: cleanNotes == null || cleanNotes.isEmpty ? null : cleanNotes,
-        createdByUserId: createdByUserId,
+        createdByUserId: session?.userId ?? createdByUserId,
         createdAt: now,
       );
     });
@@ -458,30 +495,39 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
     );
     final fromAlias = _db.alias(_db.warehouses, 'from_wh');
     final toAlias = _db.alias(_db.warehouses, 'to_wh');
-    final query = _db.select(_db.warehouseTransfers).join([
-      innerJoin(
-        fromAlias,
-        fromAlias.id.equalsExp(_db.warehouseTransfers.fromWarehouseId),
-      ),
-      innerJoin(
-        toAlias,
-        toAlias.id.equalsExp(_db.warehouseTransfers.toWarehouseId),
-      ),
-      innerJoin(
-        _db.products,
-        _db.products.id.equalsExp(_db.warehouseTransfers.productId),
-      ),
-      innerJoin(
-        _db.units,
-        _db.units.id.equalsExp(_db.products.baseUnitId),
-      ),
-    ])
-      ..where(
-        _db.warehouseTransfers.merchantId.equals(merchantId) &
-            _db.warehouseTransfers.branchId.equals(branchId),
-      )
-      ..orderBy([OrderingTerm.desc(_db.warehouseTransfers.createdAt)])
-      ..limit(limit);
+    final query =
+        _db.select(_db.warehouseTransfers).join([
+            innerJoin(
+              fromAlias,
+              fromAlias.id.equalsExp(_db.warehouseTransfers.fromWarehouseId),
+            ),
+            innerJoin(
+              toAlias,
+              toAlias.id.equalsExp(_db.warehouseTransfers.toWarehouseId),
+            ),
+            innerJoin(
+              _db.products,
+              _db.products.id.equalsExp(_db.warehouseTransfers.productId),
+            ),
+            innerJoin(
+              _db.units,
+              _db.units.id.equalsExp(_db.products.baseUnitId),
+            ),
+          ])
+          ..where(
+            _db.warehouseTransfers.merchantId.equals(merchantId) &
+                _db.warehouseTransfers.branchId.equals(branchId) &
+                fromAlias.merchantId.equals(merchantId) &
+                fromAlias.branchId.equals(branchId) &
+                toAlias.merchantId.equals(merchantId) &
+                toAlias.branchId.equals(branchId) &
+                _db.products.merchantId.equals(merchantId) &
+                _db.products.branchId.equals(branchId) &
+                _db.units.merchantId.equals(merchantId) &
+                _db.units.branchId.equals(branchId),
+          )
+          ..orderBy([OrderingTerm.desc(_db.warehouseTransfers.createdAt)])
+          ..limit(limit);
     final rows = await query.get();
     return rows.map((row) {
       final transfer = row.readTable(_db.warehouseTransfers);
@@ -549,14 +595,20 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
       merchantId: merchantId,
       branchId: branchId,
     );
-    final existing = await (_db.select(_db.warehouseStockLevels)..where(
-          (s) =>
-              s.merchantId.equals(merchantId) &
-              s.branchId.equals(branchId) &
-              s.warehouseId.equals(warehouseId) &
-              s.productId.equals(productId),
-        ))
-        .getSingleOrNull();
+    final existing =
+        await (_db.select(_db.warehouseStockLevels)..where(
+              (s) =>
+                  s.merchantId.equals(merchantId) &
+                  s.branchId.equals(branchId) &
+                  s.warehouseId.equals(warehouseId) &
+                  s.productId.equals(productId),
+            ))
+            .getSingleOrNull();
+    if (existing != null && existing.quantityScale != scale) {
+      throw StateError(
+        l10n('راجع وحدة رصيد المخزن', 'Check the warehouse stock unit'),
+      );
+    }
     final currentRaw = existing?.currentQuantityValue ?? BigInt.zero;
     final nextRaw = currentRaw + deltaRaw;
     if (!allowNegative && nextRaw < BigInt.zero) {
@@ -585,14 +637,19 @@ class WarehouseRepositoryImpl implements WarehouseRepository {
   }
 
   Future<String> _nextTransferNumber(String merchantId, String branchId) async {
-    final last = await (_db.select(_db.warehouseTransfers)
-          ..where(
-            (t) =>
-                t.merchantId.equals(merchantId) & t.branchId.equals(branchId),
-          )
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)])
-          ..limit(1))
-        .getSingleOrNull();
+    final last =
+        await (_db.select(_db.warehouseTransfers)
+              ..where(
+                (t) =>
+                    t.merchantId.equals(merchantId) &
+                    t.branchId.equals(branchId),
+              )
+              ..orderBy([
+                (t) => OrderingTerm.desc(t.createdAt),
+                (t) => OrderingTerm.desc(t.rowId),
+              ])
+              ..limit(1))
+            .getSingleOrNull();
     var next = 1;
     if (last != null) {
       final match = RegExp(r'(\d+)$').firstMatch(last.transferNumber);

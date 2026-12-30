@@ -24,6 +24,7 @@ class KpiCard extends StatelessWidget {
   final IconData? icon;
   final AppTone accentTone;
   final bool emphasized;
+  final bool compact;
 
   const KpiCard({
     super.key,
@@ -36,6 +37,7 @@ class KpiCard extends StatelessWidget {
     this.icon,
     this.accentTone = AppTone.neutral,
     this.emphasized = false,
+    this.compact = false,
   });
 
   @override
@@ -45,7 +47,7 @@ class KpiCard extends StatelessWidget {
     final (accent, container) = accentTone.resolveColors(context);
 
     final valueStyle = TextStyle(
-      fontSize: 21,
+      fontSize: compact ? 16 : 21,
       fontWeight: FontWeight.w800,
       color: emphasized ? accent : semantic.textPrimary,
       height: 1.25,
@@ -63,12 +65,12 @@ class KpiCard extends StatelessWidget {
         : Text(
             value,
             style: valueStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: compact ? null : 1,
+            overflow: compact ? TextOverflow.visible : TextOverflow.ellipsis,
           );
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.all(compact ? AppSpacing.sm : AppSpacing.lg),
       decoration: BoxDecoration(
         color: semantic.cardBackground,
         borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -93,7 +95,7 @@ class KpiCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     color: semantic.textSecondary,
                   ),
-                  maxLines: 1,
+                  maxLines: compact ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -111,7 +113,7 @@ class KpiCard extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          SizedBox(height: compact ? AppSpacing.xs : AppSpacing.md),
           valueText,
           if (subtitle != null) ...[
             const SizedBox(height: AppSpacing.xs),

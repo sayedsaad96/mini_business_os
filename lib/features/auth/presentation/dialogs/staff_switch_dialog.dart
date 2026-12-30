@@ -327,182 +327,184 @@ class _StaffSwitchDialogState extends State<StaffSwitchDialog> {
       autofocus: true,
       onKeyEvent: _handleKeyEvent,
       child: Dialog(
-      child: Container(
-        width: 380,
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: SizedBox(
+          width: 380,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Icon(
-                        AppIcons.badge,
-                        color: semantic.textPrimary,
-                        size: 24,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Icon(
+                            AppIcons.badge,
+                            color: semantic.textPrimary,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              strings.tr(
+                                'تبديل الموظف النشط',
+                                'Switch Active Staff',
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
+                    ),
+                    IconButton(
+                      tooltip: strings.tr('إغلاق', 'Close'),
+                      icon: const Icon(AppIcons.close, size: 20),
+                      onPressed: _checking ? null : () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const Divider(height: 20),
+                if (_isLoading)
+                  const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_staffList.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      _errorMessage ??
                           strings.tr(
-                            'تبديل الموظف النشط',
-                            'Switch Active Staff',
+                            'لا يوجد موظفون مسجلون في هذا الفرع. يرجى إضافة موظف من لوحة الإعدادات.',
+                            'No staff members registered in this branch. Add a staff member from Settings.',
                           ),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: semantic.textSecondary, fontSize: 13),
+                    ),
+                  )
+                else ...[
+                  // Staff selector chips
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      strings.tr('اختر الموظف:', 'Select staff member:'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _staffList.map((user) {
+                      final isSelected = _selectedUser?.id == user.id;
+                      return ChoiceChip(
+                        label: Text(
+                          '${user.name} (${user.role.localizedName(strings.isEnglish)})',
+                        ),
+                        selected: isSelected,
+                        onSelected: _checking
+                            ? null
+                            : (selected) {
+                                if (selected) {
+                                  setState(() {
+                                    _selectedUser = user;
+                                    _enteredPin = '';
+                                    _errorMessage = null;
+                                  });
+                                }
+                              },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // PIN dots indicator
+                  if (_selectedUser != null) ...[
+                    Text(
+                      strings.tr(
+                        'أدخل رمز PIN للموظف: ${_selectedUser!.name}',
+                        'Enter PIN for: ${_selectedUser!.name}',
+                      ),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(4, (index) {
+                        final isFilled = index < _enteredPin.length;
+                        return Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 6),
+                          width: 14,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isFilled
+                                ? semantic.textPrimary
+                                : Colors.transparent,
+                            border: Border.all(
+                              color: isFilled
+                                  ? semantic.textPrimary
+                                  : semantic.textFaint,
+                              width: 2,
+                            ),
                           ),
+                        );
+                      }),
+                    ),
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _errorMessage!,
+                        style: TextStyle(
+                          color: semantic.danger,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: strings.tr('إغلاق', 'Close'),
-                  icon: const Icon(AppIcons.close, size: 20),
-                  onPressed: _checking ? null : () => Navigator.pop(context),
-                ),
+                    const SizedBox(height: 16),
+
+                    // Numeric Keypad
+                    _buildNumericKeypad(semantic),
+                  ],
+
+                  if (activeUser != null && !isLocked) ...[
+                    const Divider(height: 24),
+                    OutlinedButton.icon(
+                      onPressed: _checking
+                          ? null
+                          : () {
+                              _getCubit().lockSession();
+                              Navigator.pop(context);
+                            },
+                      icon: Icon(AppIcons.lock, size: 18, color: semantic.danger),
+                      label: Text(
+                        strings.tr('قفل الشاشة التشغيلية الآن', 'Lock Screen Now'),
+                        style: TextStyle(color: semantic.danger),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: semantic.danger),
+                        minimumSize: const Size(double.infinity, 40),
+                      ),
+                    ),
+                  ],
+                ],
               ],
             ),
-            const Divider(height: 20),
-            if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_staffList.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  _errorMessage ??
-                      strings.tr(
-                        'لا يوجد موظفون مسجلون في هذا الفرع. يرجى إضافة موظف من لوحة الإعدادات.',
-                        'No staff members registered in this branch. Add a staff member from Settings.',
-                      ),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: semantic.textSecondary, fontSize: 13),
-                ),
-              )
-            else ...[
-              // Staff selector chips
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  strings.tr('اختر الموظف:', 'Select staff member:'),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _staffList.map((user) {
-                  final isSelected = _selectedUser?.id == user.id;
-                  return ChoiceChip(
-                    label: Text(
-                      '${user.name} (${user.role.localizedName(strings.isEnglish)})',
-                    ),
-                    selected: isSelected,
-                    onSelected: _checking
-                        ? null
-                        : (selected) {
-                            if (selected) {
-                              setState(() {
-                                _selectedUser = user;
-                                _enteredPin = '';
-                                _errorMessage = null;
-                              });
-                            }
-                          },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 16),
-
-              // PIN dots indicator
-              if (_selectedUser != null) ...[
-                Text(
-                  strings.tr(
-                    'أدخل رمز PIN للموظف: ${_selectedUser!.name}',
-                    'Enter PIN for: ${_selectedUser!.name}',
-                  ),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(4, (index) {
-                    final isFilled = index < _enteredPin.length;
-                    return Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 6),
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isFilled
-                            ? semantic.textPrimary
-                            : Colors.transparent,
-                        border: Border.all(
-                          color: isFilled
-                              ? semantic.textPrimary
-                              : semantic.textFaint,
-                          width: 2,
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-                if (_errorMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _errorMessage!,
-                    style: TextStyle(
-                      color: semantic.danger,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-
-                // Numeric Keypad
-                _buildNumericKeypad(semantic),
-              ],
-
-              if (activeUser != null && !isLocked) ...[
-                const Divider(height: 24),
-                OutlinedButton.icon(
-                  onPressed: _checking
-                      ? null
-                      : () {
-                          _getCubit().lockSession();
-                          Navigator.pop(context);
-                        },
-                  icon: Icon(AppIcons.lock, size: 18, color: semantic.danger),
-                  label: Text(
-                    strings.tr('قفل الشاشة التشغيلية الآن', 'Lock Screen Now'),
-                    style: TextStyle(color: semantic.danger),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: semantic.danger),
-                    minimumSize: const Size(double.infinity, 40),
-                  ),
-                ),
-              ],
-            ],
-          ],
+          ),
         ),
       ),
-    ),
     );
   }
 

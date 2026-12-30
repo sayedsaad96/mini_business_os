@@ -75,8 +75,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
     if (ModalRoute.of(context)?.isCurrent != true) return false;
     final isEscape = event.logicalKey == LogicalKeyboardKey.escape;
     final isAltLeft =
-        event.logicalKey == LogicalKeyboardKey.arrowLeft &&
-        HardwareKeyboard.instance.isAltPressed;
+        event.logicalKey == LogicalKeyboardKey.arrowLeft && HardwareKeyboard.instance.isAltPressed;
     if (!isEscape && !isAltLeft) return false;
     _goBackOrPurchases(context);
     return true;
@@ -101,7 +100,8 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
     if (auth.activeSession?.id != sessionId) return null;
     try {
       final result = await showDialog<String>(
-        context: context, barrierDismissible: false,
+        context: context,
+        barrierDismissible: false,
         builder: (dialogContext) {
           final route = ModalRoute.of(dialogContext);
           _approvalRoute = route;
@@ -110,6 +110,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
               route.navigator?.removeRoute(route);
             }
           }
+
           if (auth.activeSession?.id != sessionId) {
             WidgetsBinding.instance.addPostFrameCallback((_) => dismissIfSessionChanged());
             return const SizedBox.shrink();
@@ -139,14 +140,9 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
     return _buildPurchase();
   }
 
-  Future<void> _exportPurchasePdf(
-    PurchaseInvoice purchase,
-    List<PurchaseItem> items,
-  ) async {
+  Future<void> _exportPurchasePdf(PurchaseInvoice purchase, List<PurchaseItem> items) async {
     final strings = context.l10n;
-    final docLanguage = strings.isEnglish
-        ? DocumentLanguage.english
-        : DocumentLanguage.arabic;
+    final docLanguage = strings.isEnglish ? DocumentLanguage.english : DocumentLanguage.arabic;
     try {
       var businessName = 'Mini Business OS';
       String? branchName;
@@ -177,11 +173,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
         branchName: branchName,
         taxNumber: taxNumber,
       );
-      final bytes = await service.buildPdf(
-        snapshot,
-        format: DocumentPaperFormat.a4,
-        language: docLanguage,
-      );
+      final bytes = await service.buildPdf(snapshot, format: DocumentPaperFormat.a4, language: docLanguage);
       final result = await destination.deliver(
         name: '${purchase.invoiceNumber}.pdf',
         mimeType: 'application/pdf',
@@ -191,14 +183,8 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
       showAppSnackBar(
         context,
         result == ExportResult.saved
-            ? strings.tr(
-                'تم حفظ فاتورة المشتريات PDF بنجاح',
-                'Purchase invoice PDF saved successfully',
-              )
-            : strings.tr(
-                'تم تجهيز ملف PDF للمشاركة',
-                'PDF ready to share',
-              ),
+            ? strings.tr('تم حفظ فاتورة المشتريات PDF بنجاح', 'Purchase invoice PDF saved successfully')
+            : strings.tr('تم تجهيز ملف PDF للمشاركة', 'PDF ready to share'),
         type: AppSnackBarType.success,
       );
     } catch (e) {
@@ -230,52 +216,34 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
                 ? null
                 : IconButton(
                     key: const Key('purchase-detail-back-button'),
-                    tooltip: context.tr(
-                      'العودة للمشتريات',
-                      'Back to Purchases',
-                    ),
+                    tooltip: context.tr('العودة للمشتريات', 'Back to Purchases'),
                     icon: const Icon(AppIcons.purchases),
                     onPressed: () => context.go('/purchases'),
                   ),
             title: AppBarTitle(
               icon: AppIcons.purchases,
-              title: context.tr(
-                'تفاصيل فاتورة المشتريات',
-                'Purchase Invoice Details',
-              ),
+              title: context.tr('تفاصيل فاتورة المشتريات', 'Purchase Invoice Details'),
               tone: AppTone.info,
             ),
             actions: [
               if (purchase != null)
                 IconButton(
                   key: const Key('purchase-export-pdf-button'),
-                  tooltip: context.tr(
-                    'تصدير ومشاركة PDF A4',
-                    'Export / Share PDF A4',
-                  ),
+                  tooltip: context.tr('تصدير ومشاركة PDF A4', 'Export / Share PDF A4'),
                   icon: const Icon(AppIcons.share),
-                  onPressed: () => _exportPurchasePdf(
-                    purchase,
-                    state.selectedPurchaseItems,
-                  ),
+                  onPressed: () => _exportPurchasePdf(purchase, state.selectedPurchaseItems),
                 ),
             ],
           ),
           body: AppSwitcher(
             child: state.status == PurchasesStatus.loading && purchase == null
-                ? const LoadingView(
-                    items: 6,
-                    key: ValueKey('purchase-detail-loading'),
-                  )
+                ? const LoadingView(items: 6, key: ValueKey('purchase-detail-loading'))
                 : purchase == null
                 ? KeyedSubtree(
                     key: const ValueKey('purchase-detail-missing'),
                     child: EmptyStateView(
                       icon: AppIcons.cheques,
-                      title: context.tr(
-                        'لم يتم العثور على الفاتورة',
-                        'Invoice not found',
-                      ),
+                      title: context.tr('لم يتم العثور على الفاتورة', 'Invoice not found'),
                     ),
                   )
                 : KeyedSubtree(
@@ -361,88 +329,85 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      purchase.displayReference,
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: semantic.info),
-                    ),
-                    if (purchase.hasTechnicalReference) ...[
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              context.tr(
-                                'المعرف الفني: ${purchase.invoiceNumber}',
-                                'Technical ID: ${purchase.invoiceNumber}',
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: semantic.textSecondary,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            key: const Key('copy-purchase-technical-id'),
-                            tooltip: context.tr(
-                              'نسخ المعرف الفني',
-                              'Copy technical ID',
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            iconSize: 15,
-                            padding: const EdgeInsets.all(4),
-                            constraints: const BoxConstraints(),
-                            icon: const Icon(Icons.copy_outlined),
-                            onPressed: () {
-                              Clipboard.setData(
-                                ClipboardData(text: purchase.invoiceNumber),
-                              );
-                              showAppSnackBar(
-                                context,
-                                context.tr(
-                                  'تم نسخ المعرف الفني',
-                                  'Technical ID copied',
-                                ),
-                                type: AppSnackBarType.success,
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (purchase.supplierInvoiceNumber != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        context.tr(
-                          'فاتورة المورد: ${purchase.supplierInvoiceNumber}',
-                          'Supplier invoice: ${purchase.supplierInvoiceNumber}',
-                        ),
-                        style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                      ),
-                    ],
-                  ],
+          AdaptiveDetails(
+            details: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  purchase.displayReference,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: semantic.info),
                 ),
-              ),
-              StatusPill(label: purchase.paymentStatus.localizedName(context.isEnglish), tone: statusTone, showDot: true),
-            ],
+                if (purchase.hasTechnicalReference) ...[
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          context.tr(
+                            'المعرف الفني: ${purchase.invoiceNumber}',
+                            'Technical ID: ${purchase.invoiceNumber}',
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: semantic.textSecondary),
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('copy-purchase-technical-id'),
+                        tooltip: context.tr('نسخ المعرف الفني', 'Copy technical ID'),
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 15,
+                        padding: const EdgeInsets.all(4),
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.copy_outlined),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: purchase.invoiceNumber));
+                          showAppSnackBar(
+                            context,
+                            context.tr('تم نسخ المعرف الفني', 'Technical ID copied'),
+                            type: AppSnackBarType.success,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+                if (purchase.supplierInvoiceNumber != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    context.tr(
+                      'فاتورة المورد: ${purchase.supplierInvoiceNumber}',
+                      'Supplier invoice: ${purchase.supplierInvoiceNumber}',
+                    ),
+                    style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                  ),
+                ],
+              ],
+            ),
+            trailing: StatusPill(
+              label: purchase.paymentStatus.localizedName(context.isEnglish),
+              tone: statusTone,
+              showDot: true,
+            ),
           ),
           const Divider(height: 24),
-          _buildDetailRow(context.tr('المورد:', 'Supplier:'), purchase.supplierName ?? context.tr('غير محدد', 'Not specified')),
+          _buildDetailRow(
+            context.tr('المورد:', 'Supplier:'),
+            purchase.supplierName ?? context.tr('غير محدد', 'Not specified'),
+          ),
           const SizedBox(height: 6),
           _buildDetailRow(context.tr('تاريخ الفاتورة:', 'Invoice Date:'), dateStr),
           const SizedBox(height: 6),
-          _buildDetailRow(context.tr('شروط السداد:', 'Payment Terms:'), purchase.paymentTerms.localizedName(context.isEnglish)),
+          _buildDetailRow(
+            context.tr('شروط السداد:', 'Payment Terms:'),
+            purchase.paymentTerms.localizedName(context.isEnglish),
+          ),
           if (purchase.dueDate != null) ...[
             const SizedBox(height: 6),
-            _buildDetailRow(context.tr('تاريخ الاستحقاق:', 'Due Date:'), context.l10n.formatDate(purchase.dueDate!)),
+            _buildDetailRow(
+              context.tr('تاريخ الاستحقاق:', 'Due Date:'),
+              context.l10n.formatDate(purchase.dueDate!),
+            ),
           ],
         ],
       ),
@@ -474,25 +439,24 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.productName,
-                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: semantic.textPrimary),
-                        ),
+                  AdaptiveDetails(
+                    details: Text(
+                      item.productName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: semantic.textPrimary,
                       ),
-                      Text(
-                        context.formatMoney(item.totalCost),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
-                          fontFeatures: AppTypography.tabularFigures,
-                          color: semantic.info,
-                        ),
+                    ),
+                    trailing: Text(
+                      context.formatMoney(item.totalCost),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        fontFeatures: AppTypography.tabularFigures,
+                        color: semantic.info,
                       ),
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -558,8 +522,7 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
   }
 
   bool _canCorrectPrice(PurchaseInvoice purchase) {
-    if (purchase.status != PurchaseStatus.received ||
-        !getIt.isRegistered<StaffAuthService>()) {
+    if (purchase.status != PurchaseStatus.received || !getIt.isRegistered<StaffAuthService>()) {
       return false;
     }
     final auth = getIt<StaffAuthService>();
@@ -596,7 +559,8 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
           productName: item.productName,
           unitPrice: item.unitCost,
           requestApproval: _requestApproval,
-          canSubmit: () => mounted &&
+          canSubmit: () =>
+              mounted &&
               _canCorrectPrice(purchase) &&
               getIt<StaffAuthService>().activeSession?.id == sessionId,
         ),
@@ -617,23 +581,37 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(context.tr('الملخص المالي', 'Financial Summary'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          Text(
+            context.tr('الملخص المالي', 'Financial Summary'),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
           const SizedBox(height: 12),
-          _buildDetailRow(context.tr('إجمالي الأصناف:', 'Items subtotal:'), context.formatMoney(purchase.subtotal)),
+          _buildDetailRow(
+            context.tr('إجمالي الأصناف:', 'Items subtotal:'),
+            context.formatMoney(purchase.subtotal),
+          ),
           if (purchase.discountAmount.isPositive) ...[
             const SizedBox(height: 6),
-            _buildDetailRow(context.tr('الخصم:', 'Discount:'), '- ${context.formatMoney(purchase.discountAmount)}', valueColor: semantic.danger),
+            _buildDetailRow(
+              context.tr('الخصم:', 'Discount:'),
+              '- ${context.formatMoney(purchase.discountAmount)}',
+              valueColor: semantic.danger,
+            ),
           ],
           if (purchase.taxAmount.isPositive) ...[
             const SizedBox(height: 6),
             _buildDetailRow(context.tr('الضريبة:', 'Tax:'), '+ ${context.formatMoney(purchase.taxAmount)}'),
           ],
           const Divider(height: 20),
-          _buildDetailRow(context.tr('الصافي الإجمالي:', 'Net Total:'), context.formatMoney(purchase.totalAmount), isBold: true, valueColor: semantic.info),
+          _buildDetailRow(
+            context.tr('الصافي الإجمالي:', 'Net Total:'),
+            context.formatMoney(purchase.totalAmount),
+            isBold: true,
+            valueColor: semantic.info,
+          ),
           const SizedBox(height: 6),
           _buildDetailRow(
-            (purchase.supplierBalanceCredit.isPositive ||
-                    purchase.priceRefundAmount.isPositive) &&
+            (purchase.supplierBalanceCredit.isPositive || purchase.priceRefundAmount.isPositive) &&
                     purchase.paidAmount > purchase.totalAmount
                 ? context.tr('المدفوع قبل التخفيض:', 'Paid before adjustment:')
                 : context.tr('المدفوع:', 'Paid:'),
@@ -691,7 +669,10 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
           const SizedBox(height: 12),
           if (payments.isEmpty)
             Text(
-              context.tr('لم تُسجّل دفعات عند إصدار الفاتورة', 'No payments were recorded when this invoice was issued'),
+              context.tr(
+                'لم تُسجّل دفعات عند إصدار الفاتورة',
+                'No payments were recorded when this invoice was issued',
+              ),
               style: TextStyle(color: semantic.textSecondary, fontSize: 13),
             )
           else
@@ -703,42 +684,56 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
               itemBuilder: (context, index) {
                 final p = payments[index];
                 final payDate = context.l10n.formatDateTime(p.createdAt);
-                return Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(p.moneyAccountName ?? context.tr('الخزينة', 'Treasury'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: semantic.textPrimary)),
-                          Text('${p.paymentMethod.localizedName(context.isEnglish)} • $payDate', style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
-                        ],
+                return AdaptiveDetails(
+                  details: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        p.moneyAccountName ?? context.tr('الخزينة', 'Treasury'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          color: semantic.textPrimary,
+                        ),
                       ),
-                    ),
-                    Text(
-                      context.formatMoney(p.amount),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                        fontFeatures: AppTypography.tabularFigures,
-                        color: semantic.success,
+                      Text(
+                        '${p.paymentMethod.localizedName(context.isEnglish)} • $payDate',
+                        style: TextStyle(fontSize: 11, color: semantic.textSecondary),
                       ),
+                    ],
+                  ),
+                  trailing: Text(
+                    context.formatMoney(p.amount),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      fontFeatures: AppTypography.tabularFigures,
+                      color: semantic.success,
                     ),
-                  ],
+                  ),
                 );
               },
             ),
-          ],
-        ),
+        ],
+      ),
     );
   }
 
   Widget _buildDetailRow(String label, String value, {bool isBold = false, Color? valueColor}) {
     final semantic = AppSemanticColors.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 10,
+      runSpacing: 4,
       children: [
-        Text(label, style: TextStyle(fontSize: 13, color: isBold ? semantic.textPrimary : semantic.textSecondary, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            color: isBold ? semantic.textPrimary : semantic.textSecondary,
+            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
         Text(
           value,
           style: TextStyle(
@@ -763,8 +758,8 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
             children: [
               Icon(AppIcons.blocked, color: semantic.danger, size: 20),
               const SizedBox(width: 8),
@@ -811,20 +806,14 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
               child: FilledButton.icon(
                 icon: const Icon(AppIcons.returns, size: 18),
                 label: Text(context.tr('إرجاع للمورد (مرتجع مشتريات)', 'Return to Supplier')),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
                 onPressed: () async {
-                  final returned = await context.push<bool>(
-                    '/returns/new?purchaseId=${purchase.id}',
-                  );
+                  final returned = await context.push<bool>('/returns/new?purchaseId=${purchase.id}');
                   if (!context.mounted) return;
                   if (returned == true) {
                     setState(() => _notesVersion++);
                   }
-                  await context
-                      .read<PurchasesCubit>()
-                      .loadPurchaseDetails(purchaseId);
+                  await context.read<PurchasesCubit>().loadPurchaseDetails(purchaseId);
                 },
               ),
             ),
@@ -886,15 +875,9 @@ class _PurchaseDetailScreenViewState extends State<_PurchaseDetailScreenView> {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: Text(strings.tr('تراجع', 'Back')),
-            ),
+            TextButton(onPressed: () => Navigator.pop(dialogCtx), child: Text(strings.tr('تراجع', 'Back'))),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: semantic.danger,
-                foregroundColor: Colors.white,
-              ),
+              style: FilledButton.styleFrom(backgroundColor: semantic.danger, foregroundColor: Colors.white),
               onPressed: () async {
                 if (_cancelInProgress) return;
                 final reason = reasonController.text.trim();

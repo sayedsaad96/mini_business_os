@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,11 +39,11 @@ import 'package:mini_business_os/features/sales/domain/models/sale_item.dart';
 import 'package:mini_business_os/features/sales/domain/models/sale_payment.dart';
 import 'package:mini_business_os/features/sales/domain/repositories/sale_repository.dart';
 import 'package:mini_business_os/features/settings/domain/repositories/settings_repository.dart';
-import 'package:pdf/widgets.dart' as pw;
 
 import '../../support/staff_pin_fixture.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late AppDatabase db;
 
   setUp(() async {
@@ -375,11 +374,35 @@ void main() {
       expect(mrpAfter.shortageItems, isEmpty);
 
       // 6. Start, adjust materials, add overhead, complete (2 good pcs)
-      await woRepo.startAndIssueMaterials(
+      Future<WorkOrder> startOrder() => woRepo.startAndIssueMaterials(
         orderId: draft.id,
         merchantId: merchant.id,
         branchId: branch.id,
       );
+      // Half a kg is still assigned to WIP. A failed start must also
+      // undo the first material's issue, including its movement.
+      await expectLater(startOrder, throwsStateError);
+      expect(
+        await (db.select(
+          db.stockMovements,
+        )..where((m) => m.referenceId.equals(draft.id))).get(),
+        isEmpty,
+      );
+      await whRepo.transferBetweenWarehouses(
+        merchantId: merchant.id,
+        branchId: branch.id,
+        fromWarehouseId: whWip.id,
+        toWarehouseId: whRaw.id,
+        productId: raw.id,
+        quantity: const Quantity(500, scale: 1000),
+      );
+      await startOrder();
+      final remainingRaw = await whRepo.getWarehouseStock(
+        merchantId: merchant.id,
+        branchId: branch.id,
+        productId: raw.id,
+      );
+      expect(remainingRaw.every((r) => r.currentQuantity.isZero), isTrue);
       await woRepo.returnMaterial(
         orderId: draft.id,
         merchantId: merchant.id,
@@ -477,6 +500,12 @@ void main() {
         ],
       );
       expect(saleId, 'e2e-sale-1');
+      final afterSale = await whRepo.getWarehouseStock(
+        merchantId: merchant.id,
+        branchId: branch.id,
+        warehouseId: whFin.id,
+      );
+      expect(afterSale.single.currentQuantity, const Quantity(1));
 
       // 8. Verify P&L + Manufacturing reports + CSV + Job Card PDF
       final reportRepo = getIt<ReportRepository>();
@@ -506,7 +535,6 @@ void main() {
             order: completed,
             businessName: merchant.businessName,
             branchName: branch.name,
-            fontOverride: pw.Font.helvetica(),
           );
       expect(latin1.decode(pdfBytes.sublist(0, 5)), '%PDF-');
 
@@ -520,7 +548,7 @@ void main() {
         branchId: branch.id,
       );
       expect(pkg.data['warehouses']!.length, 3);
-      expect(pkg.data['warehouseTransfers']!.length, 1);
+      expect(pkg.data['warehouseTransfers']!.length, 2);
       expect(pkg.data['billOfMaterials']!.length, 2);
       expect(pkg.data['productionOrders']!.length, 1);
       expect(pkg.data['productionOrderCosts']!.length, 1);
@@ -542,7 +570,7 @@ void main() {
       await deserializer.restore(pkg);
 
       expect((await db.select(db.warehouses).get()).length, 3);
-      expect((await db.select(db.warehouseTransfers).get()).length, 1);
+      expect((await db.select(db.warehouseTransfers).get()).length, 2);
       expect((await db.select(db.billOfMaterials).get()).length, 2);
       expect((await db.select(db.bomItems).get()).length, 3);
       expect((await db.select(db.productionOrders).get()).length, 1);

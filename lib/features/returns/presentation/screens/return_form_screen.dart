@@ -31,20 +31,13 @@ class ReturnFormScreen extends StatelessWidget {
   final String? saleId;
   final String? purchaseId;
 
-  const ReturnFormScreen({
-    super.key,
-    this.saleId,
-    this.purchaseId,
-  });
+  const ReturnFormScreen({super.key, this.saleId, this.purchaseId});
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<ReturnCubit>(
       create: (_) => getIt<ReturnCubit>(),
-      child: _ReturnFormScreenView(
-        saleId: saleId,
-        purchaseId: purchaseId,
-      ),
+      child: _ReturnFormScreenView(saleId: saleId, purchaseId: purchaseId),
     );
   }
 }
@@ -53,10 +46,7 @@ class _ReturnFormScreenView extends StatefulWidget {
   final String? saleId;
   final String? purchaseId;
 
-  const _ReturnFormScreenView({
-    this.saleId,
-    this.purchaseId,
-  });
+  const _ReturnFormScreenView({this.saleId, this.purchaseId});
 
   @override
   State<_ReturnFormScreenView> createState() => _ReturnFormScreenViewState();
@@ -114,21 +104,29 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
     final sessionId = review.context.sessionId;
     if (auth.activeSession?.id != sessionId) return null;
     try {
-      final result = await showDialog<String>(context: context, barrierDismissible: false, builder: (dialogContext) {
-        final route = ModalRoute.of(dialogContext);
-        _approvalRoute = route;
-        void dismiss() {
-          if (auth.activeSession?.id != sessionId && route != null && route.isActive) route.navigator?.removeRoute(route);
-        }
-        if (auth.activeSession?.id != sessionId) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
-          return const SizedBox.shrink();
-        }
-        return BlocListener<StaffAuthCubit, StaffAuthState>(
-          bloc: getIt<StaffAuthCubit>(), listener: (_, _) => dismiss(),
-          child: ManagerOverrideDialog.forReturn(review),
-        );
-      });
+      final result = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          final route = ModalRoute.of(dialogContext);
+          _approvalRoute = route;
+          void dismiss() {
+            if (auth.activeSession?.id != sessionId && route != null && route.isActive) {
+              route.navigator?.removeRoute(route);
+            }
+          }
+
+          if (auth.activeSession?.id != sessionId) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+            return const SizedBox.shrink();
+          }
+          return BlocListener<StaffAuthCubit, StaffAuthState>(
+            bloc: getIt<StaffAuthCubit>(),
+            listener: (_, _) => dismiss(),
+            child: ManagerOverrideDialog.forReturn(review),
+          );
+        },
+      );
       return mounted && auth.activeSession?.id == sessionId ? result : null;
     } finally {
       _approvalRoute = null;
@@ -145,10 +143,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
         if (state.isSuccess) {
           showAppSnackBar(
             context,
-            context.tr(
-              'تم حفظ ومعالجة المرتجع بنجاح',
-              'Return saved and processed successfully',
-            ),
+            context.tr('تم حفظ ومعالجة المرتجع بنجاح', 'Return saved and processed successfully'),
             type: AppSnackBarType.success,
           );
           context.pop(true);
@@ -158,10 +153,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
         final isSale = state.returnType == ReturnType.saleReturn;
         final title = isSale
             ? context.tr('تسجيل مرتجع مبيعات', 'Record Sales Return')
-            : context.tr(
-                'تسجيل مرتجع مشتريات (للمورد)',
-                'Record Purchase Return',
-              );
+            : context.tr('تسجيل مرتجع مشتريات (للمورد)', 'Record Purchase Return');
 
         return Scaffold(
           appBar: AppBar(
@@ -209,57 +201,53 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
   Widget _buildInfoCard(ReturnState state) {
     final semantic = AppSemanticColors.of(context);
     final isSale = state.returnType == ReturnType.saleReturn;
-    final (accent, container) = isSale ? AppTone.info.resolveColors(context) : AppTone.warning.resolveColors(context);
+    final (accent, container) = isSale
+        ? AppTone.info.resolveColors(context)
+        : AppTone.warning.resolveColors(context);
 
     return AppCard(
       padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: container,
-              borderRadius: BorderRadius.circular(AppRadius.md),
+      child: AdaptiveDetails(
+        details: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: container, borderRadius: BorderRadius.circular(AppRadius.md)),
+              child: Icon(AppIcons.returns, color: accent),
             ),
-            child: Icon(AppIcons.returns, color: accent),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  state.sourceInvoiceNumber != null
-                      ? context.tr(
-                          'فاتورة أصلية: ${state.sourceInvoiceNumber}',
-                          'Original Invoice: ${state.sourceInvoiceNumber}',
-                        )
-                      : context.tr(
-                          'مرتجع مباشر (بدون فاتورة)',
-                          'Direct Return (No invoice)',
-                        ),
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: semantic.textPrimary),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  context.tr(
-                    'الطرف: ${state.partyName ?? (isSale ? 'عميل نقدي' : 'مورد عام')}',
-                    'Party: ${state.partyName ?? (isSale ? 'Walk-in Customer' : 'General Supplier')}',
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    state.sourceInvoiceNumber != null
+                        ? context.tr(
+                            'فاتورة أصلية: ${state.sourceInvoiceNumber}',
+                            'Original Invoice: ${state.sourceInvoiceNumber}',
+                          )
+                        : context.tr('مرتجع مباشر (بدون فاتورة)', 'Direct Return (No invoice)'),
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: semantic.textPrimary),
                   ),
-                  style: TextStyle(color: semantic.textSecondary, fontSize: 12),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    context.tr(
+                      'الطرف: ${state.partyName ?? (isSale ? 'عميل نقدي' : 'مورد عام')}',
+                      'Party: ${state.partyName ?? (isSale ? 'Walk-in Customer' : 'General Supplier')}',
+                    ),
+                    style: TextStyle(color: semantic.textSecondary, fontSize: 12),
+                  ),
+                ],
+              ),
             ),
-          ),
-          StatusPill(
-            label: isSale
-                ? context.tr('مبيعات', 'Sales')
-                : context.tr('مشتريات', 'Purchases'),
-            tone: isSale ? AppTone.success : AppTone.warning,
-            showDot: true,
-          ),
-        ],
+          ],
+        ),
+        trailing: StatusPill(
+          label: isSale ? context.tr('مبيعات', 'Sales') : context.tr('مشتريات', 'Purchases'),
+          tone: isSale ? AppTone.success : AppTone.warning,
+          showDot: true,
+        ),
       ),
     );
   }
@@ -274,18 +262,17 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
                   context.tr('الأصناف المراد إرجاعها', 'Items to Return'),
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
                 Text(
-                  context.tr(
-                    '(${state.items.length} أصناف)',
-                    '(${state.items.length} items)',
-                  ),
+                  context.tr('(${state.items.length} أصناف)', '(${state.items.length} items)'),
                   style: TextStyle(color: semantic.textSecondary, fontSize: 12),
                 ),
               ],
@@ -296,10 +283,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: EmptyStateView(
                   icon: AppIcons.returns,
-                  title: context.tr(
-                    'لا توجد أصناف في المرتجع',
-                    'No items in this return',
-                  ),
+                  title: context.tr('لا توجد أصناف في المرتجع', 'No items in this return'),
                 ),
               )
             else
@@ -315,36 +299,31 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.productName,
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
-                                ),
-                                Text(
-                                  context.tr(
-                                    'سعر الوحدة: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
-                                    'Unit Price: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
-                                  ),
-                                  style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                                ),
-                              ],
+                      AdaptiveDetails(
+                        details: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.productName,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: semantic.textPrimary,
+                              ),
                             ),
-                          ),
-                          Text(
-                            context.formatMoney(item.totalAmount),
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: semantic.danger,
+                            Text(
+                              context.tr(
+                                'سعر الوحدة: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
+                                'Unit Price: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
+                              ),
+                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                        trailing: Text(
+                          context.formatMoney(item.totalAmount),
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.danger),
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Wrap(
@@ -363,6 +342,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
+                                  tooltip: context.tr('تقليل الكمية', 'Decrease quantity'),
                                   icon: const Icon(AppIcons.remove, size: 16),
                                   visualDensity: VisualDensity.compact,
                                   onPressed: item.quantity.toDouble() > 1
@@ -375,12 +355,14 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                                         }
                                       : null,
                                 ),
-                                ReturnQuantityButton(
-                                  quantity: item.quantity,
-                                  unitName: item.unitName,
-                                  onChanged: state.isSubmitting
-                                      ? null
-                                      : (quantity) => cubit.updateItemQuantity(index, quantity),
+                                Flexible(
+                                  child: ReturnQuantityButton(
+                                    quantity: item.quantity,
+                                    unitName: item.unitName,
+                                    onChanged: state.isSubmitting
+                                        ? null
+                                        : (quantity) => cubit.updateItemQuantity(index, quantity),
+                                  ),
                                 ),
                                 IconButton(
                                   tooltip: context.tr('زيادة الكمية', 'Increase quantity'),
@@ -405,8 +387,9 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                             ),
                           ),
                           // Condition Chips
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
                             children: [
                               ChoiceChip(
                                 label: Text(
@@ -419,7 +402,6 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                                   if (val) cubit.toggleItemCondition(index, ReturnCondition.resaleable);
                                 },
                               ),
-                              const SizedBox(width: 6),
                               ChoiceChip(
                                 label: Text(
                                   ReturnCondition.damaged.localizedName(context.isEnglish),
@@ -469,10 +451,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                 title: Text(
                   isSale
                       ? context.tr('رد نقدي فوري للعميل', 'Immediate Cash Refund to Customer')
-                      : context.tr(
-                          'استرداد نقدي من المورد',
-                          'Cash Refund Received from Supplier',
-                        ),
+                      : context.tr('استرداد نقدي من المورد', 'Cash Refund Received from Supplier'),
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                 ),
                 subtitle: Text(
@@ -493,6 +472,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
               if (state.refundMethod == RefundMethod.cash && state.moneyAccounts.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: state.selectedMoneyAccountId,
                   decoration: InputDecoration(
                     labelText: isSale
@@ -509,6 +489,7 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
                           '${acc.name} (رصيد: ${context.formatMoney(acc.currentBalance)})',
                           '${acc.name} (Balance: ${context.formatMoney(acc.currentBalance)})',
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     );
                   }).toList(),
@@ -519,14 +500,8 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
               RadioListTile<RefundMethod>(
                 title: Text(
                   isSale
-                      ? context.tr(
-                          'تسوية بحساب العميل الآجل',
-                          'Settle to Customer Account Balance',
-                        )
-                      : context.tr(
-                          'خصم من مستحقات المورد',
-                          'Deduct from Supplier Payable Balance',
-                        ),
+                      ? context.tr('تسوية بحساب العميل الآجل', 'Settle to Customer Account Balance')
+                      : context.tr('خصم من مستحقات المورد', 'Deduct from Supplier Payable Balance'),
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                 ),
                 subtitle: Text(
@@ -589,51 +564,45 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.tr('إجمالي القيمة المستردة', 'Total Refund Value'),
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
+        child: AdaptiveDetails(
+          details: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.tr('إجمالي القيمة المستردة', 'Total Refund Value'),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
+              ),
+              if (state.taxAmount.isPositive)
+                Text(
+                  context.tr(
+                    'تشمل ضريبة ${context.formatMoney(state.taxAmount)}',
+                    'Includes tax ${context.formatMoney(state.taxAmount)}',
                   ),
-                  if (state.taxAmount.isPositive)
-                    Text(
-                      context.tr(
-                        'تشمل ضريبة ${context.formatMoney(state.taxAmount)}',
-                        'Includes tax ${context.formatMoney(state.taxAmount)}',
-                      ),
-                      style: TextStyle(fontSize: 11, color: semantic.textSecondary),
-                    ),
-                ],
-              ),
-            ),
-            Text(
-              context.formatMoney(state.totalAmount),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 20,
-                color: semantic.danger,
-              ),
-            ),
-          ],
+                  style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                ),
+            ],
+          ),
+          trailing: Text(
+            context.formatMoney(state.totalAmount),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: semantic.danger),
+          ),
         ),
       ),
     );
   }
 
   Widget _buildSubmitButton(BuildContext context, ReturnState state) {
-    return SizedBox(
-      height: 48,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
       child: FilledButton.icon(
         icon: state.isSubmitting
             ? SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(color: Theme.of(context).colorScheme.onPrimary, strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  color: Theme.of(context).colorScheme.onPrimary,
+                  strokeWidth: 2,
+                ),
               )
             : const Icon(AppIcons.success),
         label: Text(
@@ -642,17 +611,15 @@ class _ReturnFormScreenViewState extends State<_ReturnFormScreenView> {
               : context.tr('تأكيد وحفظ المرتجع', 'Confirm & Save Return'),
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
         ),
-        style: FilledButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
+        style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
         onPressed: state.isSubmitting || state.items.isEmpty || _merchantId == null || _branchId == null
             ? null
             : () {
                 context.read<ReturnCubit>().submitReturn(
-                      merchantId: _merchantId!,
-                      branchId: _branchId!,
-                      requestApproval: _requestApproval,
-                    );
+                  merchantId: _merchantId!,
+                  branchId: _branchId!,
+                  requestApproval: _requestApproval,
+                );
               },
       ),
     );

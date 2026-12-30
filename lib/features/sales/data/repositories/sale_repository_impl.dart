@@ -17,6 +17,7 @@ import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/database/money_account_ledger.dart';
 import '../../../../core/database/invoice_price_revision.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/database/warehouse_issue.dart';
 import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/money/invoice_line_amounts.dart';
@@ -291,6 +292,7 @@ class SaleRepositoryImpl implements SaleRepository {
 
       // Deduct inventory if product tracks stock
       if (issue != null) {
+        final warehouseId = await issueWarehouseStock(_db, stock, issue.quantityRaw);
         final level = stockRow!;
         final scale = stock.onHand.scale;
         await (_db.update(
@@ -316,6 +318,7 @@ class SaleRepositoryImpl implements SaleRepository {
                 branchId: sale.branchId,
                 productId: item.productId,
                 movementType: 'sale',
+                warehouseId: Value(warehouseId),
                 quantityValue:
                     issue.quantityRaw - BigInt.from(stock.onHand.rawValue),
                 quantityScale: scale,

@@ -194,6 +194,8 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: inputFill,
+        errorMaxLines: 4,
+        helperMaxLines: 4,
         hintStyle: TextStyle(color: secondaryText, fontSize: 13),
         labelStyle: TextStyle(color: secondaryText, fontSize: 13),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -257,6 +259,7 @@ class AppTheme {
         overlayColor: WidgetStateProperty.all(Colors.transparent),
       ),
       dialogTheme: DialogThemeData(
+        insetPadding: const EdgeInsets.all(16),
         backgroundColor: dialogBackground,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),

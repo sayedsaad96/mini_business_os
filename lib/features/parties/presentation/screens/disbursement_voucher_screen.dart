@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../../app/app_strings.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_icons.dart';
@@ -69,10 +70,10 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
       });
 
       context.read<DisbursementVoucherCubit>().loadInitialData(
-            merchantId: device.merchantId,
-            branchId: branchId,
-            preselectedSupplierId: widget.initialSupplierId,
-          );
+        merchantId: device.merchantId,
+        branchId: branchId,
+        preselectedSupplierId: widget.initialSupplierId,
+      );
     }
   }
 
@@ -91,10 +92,8 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
       appBar: AppBar(
         title: AppBarTitle(
           icon: AppIcons.moneyOut,
-          title: strings.tr(
-            'سند صرف وسداد مورد (دفعت)',
-            'Supplier Disbursement Voucher (Paid)',
-          ),
+          title: strings.tr('سند صرف وسداد مورد (دفعت)', 'Supplier Disbursement Voucher (Paid)'),
+          compactTitle: strings.tr('سند صرف', 'Disbursement'),
           tone: AppTone.warning,
         ),
       ),
@@ -158,10 +157,7 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  strings.tr(
-                                    'المورد المدفوع له (الطرف الدائن)',
-                                    'Payee Supplier (Creditor)',
-                                  ),
+                                  strings.tr('المورد المدفوع له (الطرف الدائن)', 'Payee Supplier (Creditor)'),
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                                 ),
                               ),
@@ -170,6 +166,14 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                           const SizedBox(height: 12),
                           DropdownButtonFormField<Supplier>(
                             initialValue: state.selectedSupplier,
+                            itemHeight: null,
+                            selectedItemBuilder: (context) => [
+                              for (final party in state.suppliers)
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text(party.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                ),
+                            ],
                             isExpanded: true,
                             decoration: InputDecoration(
                               labelText: strings.tr('اختر المورد', 'Select Supplier'),
@@ -178,35 +182,35 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                             items: state.suppliers.map((s) {
                               return DropdownMenuItem<Supplier>(
                                 value: s,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(s.name, overflow: TextOverflow.ellipsis),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Text(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(s.name),
+                                      const SizedBox(height: 4),
+                                      Text(
                                         s.hasPayable
                                             ? strings.tr(
                                                 'مستحق له: ${strings.formatMoney(s.currentBalance)}',
                                                 'Payable: ${strings.formatMoney(s.currentBalance)}',
                                               )
                                             : (s.hasAdvanceCredit
-                                                ? strings.tr(
-                                                    'رصيد لنا: ${strings.formatMoney(s.currentBalance)}',
-                                                    'Advance: ${strings.formatMoney(s.currentBalance)}',
-                                                  )
-                                                : strings.tr('خالص', 'Settled')),
-                                        overflow: TextOverflow.ellipsis,
+                                                  ? strings.tr(
+                                                      'رصيد لنا: ${strings.formatMoney(s.currentBalance)}',
+                                                      'Advance: ${strings.formatMoney(s.currentBalance)}',
+                                                    )
+                                                  : strings.tr('خالص', 'Settled')),
+
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.bold,
                                           color: s.hasPayable ? semantic.warning : semantic.success,
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               );
                             }).toList(),
@@ -221,7 +225,9 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                                 : null,
                           ),
                           if (state.selectedSupplier != null) ...[
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 8),
+                            Text(state.selectedSupplier!.name, style: Theme.of(context).textTheme.titleSmall),
+                            const SizedBox(height: 8),
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
@@ -281,12 +287,12 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                         ],
                       ),
                     ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
 
-                  // Payment details card
-                  AppCard(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
+                    // Payment details card
+                    AppCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -328,7 +334,9 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             onChanged: (val) {
                               final d = double.tryParse(val) ?? 0.0;
-                              context.read<DisbursementVoucherCubit>().setAmount(Money.fromMajor(d, currency: state.amount.currency));
+                              context.read<DisbursementVoucherCubit>().setAmount(
+                                Money.fromMajor(d, currency: state.amount.currency),
+                              );
                             },
                             validator: (val) {
                               final d = double.tryParse(val ?? '') ?? 0.0;
@@ -355,12 +363,18 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                               ),
                               prefixIcon: const Icon(AppIcons.wallet),
                             ),
-                            items: state.moneyAccounts.where((acc) => state.paymentMethod != 'cheque' || acc.type == MoneyAccountType.bank).map((acc) {
-                              return DropdownMenuItem(
-                                value: acc,
-                                child: Text('${acc.name} (${strings.formatMoney(acc.currentBalance)})'),
-                              );
-                            }).toList(),
+                            items: state.moneyAccounts
+                                .where(
+                                  (acc) =>
+                                      state.paymentMethod != 'cheque' || acc.type == MoneyAccountType.bank,
+                                )
+                                .map((acc) {
+                                  return DropdownMenuItem(
+                                    value: acc,
+                                    child: Text('${acc.name} (${strings.formatMoney(acc.currentBalance)})'),
+                                  );
+                                })
+                                .toList(),
                             onChanged: (acc) => context.read<DisbursementVoucherCubit>().selectAccount(acc),
                             validator: (val) => val == null
                                 ? strings.tr('يرجى اختيار جهة الصرف', 'Please select a source account')
@@ -377,11 +391,41 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                           Wrap(
                             spacing: 8,
                             children: [
-                              _buildMethodChip(context, state, 'cash', strings.tr('كاش من الدرج', 'Cash from Drawer'), AppIcons.moneyOut),
-                              _buildMethodChip(context, state, 'instapay', strings.tr('إنستاباي', 'InstaPay'), AppIcons.bolt),
-                              _buildMethodChip(context, state, 'wallet', strings.tr('محفظة إلكترونية', 'E-Wallet'), AppIcons.wallet),
-                              _buildMethodChip(context, state, 'bank_transfer', strings.tr('تحويل بنكي', 'Bank Transfer'), AppIcons.treasury),
-                              _buildMethodChip(context, state, 'cheque', strings.tr('شيك', 'Cheque'), AppIcons.cheques),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'cash',
+                                strings.tr('كاش من الدرج', 'Cash from Drawer'),
+                                AppIcons.moneyOut,
+                              ),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'instapay',
+                                strings.tr('إنستاباي', 'InstaPay'),
+                                AppIcons.bolt,
+                              ),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'wallet',
+                                strings.tr('محفظة إلكترونية', 'E-Wallet'),
+                                AppIcons.wallet,
+                              ),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'bank_transfer',
+                                strings.tr('تحويل بنكي', 'Bank Transfer'),
+                                AppIcons.treasury,
+                              ),
+                              _buildMethodChip(
+                                context,
+                                state,
+                                'cheque',
+                                strings.tr('شيك', 'Cheque'),
+                                AppIcons.cheques,
+                              ),
                             ],
                           ),
                           const SizedBox(height: 16),
@@ -398,8 +442,10 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                                     ),
                               prefixIcon: const Icon(AppIcons.tag),
                             ),
-                            onChanged: (val) => context.read<DisbursementVoucherCubit>().setReference(val.trim()),
-                            validator: (val) => state.paymentMethod == 'cheque' && (val == null || val.trim().isEmpty)
+                            onChanged: (val) =>
+                                context.read<DisbursementVoucherCubit>().setReference(val.trim()),
+                            validator: (val) =>
+                                state.paymentMethod == 'cheque' && (val == null || val.trim().isEmpty)
                                 ? strings.tr('يرجى إدخال رقم الشيك', 'Please enter the cheque number')
                                 : null,
                           ),
@@ -419,34 +465,38 @@ class _DisbursementVoucherContentState extends State<_DisbursementVoucherContent
                         ],
                       ),
                     ),
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 24),
 
-                  // Submit button
-                  FilledButton.icon(
-                    onPressed: state.isSubmitting
-                        ? null
-                        : () {
-                            if (_formKey.currentState!.validate() && _merchantId != null && _branchId != null) {
-                              context.read<DisbursementVoucherCubit>().submitVoucher(
-                                    merchantId: _merchantId!,
-                                    branchId: _branchId!,
-                                  );
-                            }
-                          },
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    // Submit button
+                    FilledButton.icon(
+                      onPressed: state.isSubmitting
+                          ? null
+                          : () {
+                              if (_formKey.currentState!.validate() &&
+                                  _merchantId != null &&
+                                  _branchId != null) {
+                                context.read<DisbursementVoucherCubit>().submitVoucher(
+                                  merchantId: _merchantId!,
+                                  branchId: _branchId!,
+                                );
+                              }
+                            },
+                      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                      icon: state.isSubmitting
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(AppIcons.success),
+                      label: Text(
+                        strings.tr('تسجيل سند الصرف والسداد', 'Record Disbursement Voucher'),
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
                     ),
-                    icon: state.isSubmitting
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(AppIcons.success),
-                    label: Text(
-                      strings.tr('تسجيل سند الصرف والسداد', 'Record Disbursement Voucher'),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             ),
           );
         },

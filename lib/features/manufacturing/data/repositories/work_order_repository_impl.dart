@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/merchant_currency.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/database/warehouse_issue.dart';
 import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/posting/canonical_json.dart';
@@ -95,7 +96,7 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
     String? createdByUserId,
     List<WorkOrderMaterialDraft>? customMaterials,
   }) async {
-    await _authorizer?.requireCapability(
+    final session = await _authorizer?.requireCapability(
       AppCapability.manageManufacturing,
       merchantId: merchantId,
       branchId: branchId,
@@ -126,7 +127,9 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         branchId: branchId,
         unitId: outputUnitId,
       );
-      if (outputProduct.baseUnitId != outputUnit.id ||
+      if (!outputProduct.isActive ||
+          !outputProduct.trackStock ||
+          outputProduct.baseUnitId != outputUnit.id ||
           outputUnit.scale != plannedQuantity.scale) {
         throw ArgumentError(
           l10n(
@@ -136,6 +139,29 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         );
       }
 
+      final selectedBom = _cleanOptional(bomId);
+      BomEntry? bom;
+      if (selectedBom != null) {
+        bom =
+            await (_db.select(_db.billOfMaterials)..where(
+                  (b) =>
+                      b.id.equals(selectedBom) &
+                      b.merchantId.equals(merchantId) &
+                      b.branchId.equals(branchId) &
+                      b.outputProductId.equals(outputProductId) &
+                      b.outputUnitId.equals(outputUnitId) &
+                      b.isActive.equals(true),
+                ))
+                .getSingleOrNull();
+        if (bom == null) {
+          throw StateError(
+            l10n(
+              'اختَر وصفة نشطة للمنتج ووحدته في هذا الفرع',
+              'Select an active recipe for this product and unit in this branch',
+            ),
+          );
+        }
+      }
       final drafts = <WorkOrderMaterialDraft>[];
       if (customMaterials != null && customMaterials.isNotEmpty) {
         final seen = <String>{};
@@ -164,39 +190,12 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
               ),
             );
           }
-          final unit = await StockQuantity.requireUnit(
-            _db,
-            merchantId: merchantId,
-            branchId: branchId,
-            unitId: mat.unitId,
-          );
-          if (unit.scale != mat.plannedQuantity.scale) {
-            throw ArgumentError(
-              l10n(
-                'مقياس كمية الخامة لا يطابق وحدة القياس',
-                'Material quantity scale does not match unit',
-              ),
-            );
-          }
           drafts.add(mat);
         }
-      } else if (bomId != null && bomId.isNotEmpty) {
-        final bom =
-            await (_db.select(_db.billOfMaterials)..where(
-                  (b) =>
-                      b.id.equals(bomId) &
-                      b.merchantId.equals(merchantId) &
-                      b.branchId.equals(branchId),
-                ))
-                .getSingleOrNull();
-        if (bom == null) {
-          throw StateError(
-            l10n('الوصفة المحددة غير موجودة', 'Selected BOM not found'),
-          );
-        }
+      } else if (bom != null) {
         final bomItems = await (_db.select(
           _db.bomItems,
-        )..where((i) => i.bomId.equals(bom.id))).get();
+        )..where((i) => i.bomId.equals(selectedBom!))).get();
         if (bomItems.isEmpty) {
           throw StateError(
             l10n('الوصفة لا تحتوي على مكونات', 'Selected BOM has no materials'),
@@ -205,7 +204,8 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         for (final item in bomItems) {
           final effectiveRaw = item.wasteAllowanceBps > 0
               ? StockValuation.roundRatio(
-                  item.quantityValue * BigInt.from(10000 + item.wasteAllowanceBps),
+                  item.quantityValue *
+                      BigInt.from(10000 + item.wasteAllowanceBps),
                   BigInt.from(10000),
                 )
               : item.quantityValue;
@@ -237,6 +237,34 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         );
       }
 
+      for (final mat in drafts) {
+        final product = await StockQuantity.requireProduct(
+          _db,
+          merchantId: merchantId,
+          branchId: branchId,
+          productId: mat.materialProductId,
+        );
+        final unit = await StockQuantity.requireUnit(
+          _db,
+          merchantId: merchantId,
+          branchId: branchId,
+          unitId: mat.unitId,
+        );
+        if (!product.isActive ||
+            !product.trackStock ||
+            product.baseUnitId != unit.id ||
+            unit.scale != mat.plannedQuantity.scale) {
+          throw ArgumentError(
+            l10n(
+              'راجع الخامة ووحدة القياس الأساسية للصنف',
+              'Check the material and its base unit',
+            ),
+          );
+        }
+        if (mat.warehouseId != null && mat.warehouseId != sourceWarehouseId) {
+          await _requireWarehouse(mat.warehouseId!, merchantId, branchId);
+        }
+      }
       if (sourceWarehouseId != null) {
         await _requireWarehouse(sourceWarehouseId, merchantId, branchId);
       }
@@ -256,7 +284,7 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
               merchantId: merchantId,
               branchId: branchId,
               orderNumber: orderNumber,
-              bomId: Value(bomId),
+              bomId: Value(selectedBom),
               outputProductId: outputProductId,
               outputUnitId: outputUnitId,
               sourceWarehouseId: Value(sourceWarehouseId),
@@ -267,7 +295,7 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
               batchCode: Value(cleanBatch),
               expiryDate: Value(expiryDate),
               notes: Value(cleanNotes),
-              createdByUserId: Value(createdByUserId),
+              createdByUserId: Value(session?.userId ?? createdByUserId),
               createdAt: Value(now),
               updatedAt: Value(now),
             ),
@@ -358,8 +386,7 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         final now = DateTime.now().toUtc();
         final movements = <StockMovementEntry>[];
         final updatedLevels = <StockLevelEntry>[];
-        final allowNegative = await _allowNegativeStock(merchantId);
-        var totalMaterialCostMinor = 0;
+        var materialValue = BigInt.zero;
 
         for (final mat in materials) {
           final plannedQty = Quantity(
@@ -378,15 +405,31 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
           }
           if (issueQty.isZero) continue;
 
-          final resolvedWh =
-              warehouseId ?? mat.warehouseId ?? order.sourceWarehouseId;
           final stock = await StockQuantity.load(
             _db,
             merchantId: merchantId,
             branchId: branchId,
             productId: mat.materialProductId,
           );
+          if (stock.unit.id != mat.unitId ||
+              !stock.product.isActive ||
+              !stock.product.trackStock ||
+              mat.materialProductId == order.outputProductId) {
+            throw StateError(
+              l10n(
+                'راجع خامات أمر التشغيل ووحداتها',
+                'Review the work order materials and units',
+              ),
+            );
+          }
           final change = stock.issue(issueQty);
+          final resolvedWh = await issueWarehouseStock(
+            _db,
+            stock,
+            change.quantityRaw,
+            warehouseId:
+                warehouseId ?? mat.warehouseId ?? order.sourceWarehouseId,
+          );
           final issueValue = change.valueDelta != null
               ? change.valueDelta!.abs()
               : StockValuation.valueAtUnitCost(
@@ -399,7 +442,7 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
             issueQty.scale,
           );
           final lineCostMinor = StockValuation.toMinorUnits(issueValue);
-          totalMaterialCostMinor += lineCostMinor;
+          materialValue += issueValue;
 
           final level = StockLevelEntry(
             id: stock.level?.id ?? _uuid.v4(),
@@ -436,18 +479,6 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
           updatedLevels.add(level);
           movements.add(movement);
 
-          if (resolvedWh != null) {
-            await _adjustWarehouseIfTracked(
-              merchantId: merchantId,
-              branchId: branchId,
-              warehouseId: resolvedWh,
-              productId: stock.product.id,
-              deltaRaw: -BigInt.from(issueQty.rawValue),
-              scale: issueQty.scale,
-              allowNegative: allowNegative,
-            );
-          }
-
           await (_db.update(_db.productionOrderMaterials)
                 ..where((m) => m.id.equals(mat.id)))
               .write(
@@ -461,21 +492,22 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
               );
         }
 
+        final totalMaterialCostMinor = StockValuation.toMinorUnits(
+          materialValue,
+        );
         final totalCost = totalMaterialCostMinor + order.overheadCostMinor;
-        await (_db.update(_db.productionOrders)
-              ..where((o) => o.id.equals(order.id)))
-            .write(
-              ProductionOrdersCompanion(
-                status: Value(WorkOrderStatus.inProgress.dbValue),
-                sourceWarehouseId: Value(
-                  warehouseId ?? order.sourceWarehouseId,
-                ),
-                materialCostMinor: Value(totalMaterialCostMinor),
-                totalCostMinor: Value(totalCost),
-                startedAt: Value(now),
-                updatedAt: Value(now),
-              ),
-            );
+        await (_db.update(
+          _db.productionOrders,
+        )..where((o) => o.id.equals(order.id))).write(
+          ProductionOrdersCompanion(
+            status: Value(WorkOrderStatus.inProgress.dbValue),
+            sourceWarehouseId: Value(warehouseId ?? order.sourceWarehouseId),
+            materialCostMinor: Value(totalMaterialCostMinor),
+            totalCostMinor: Value(totalCost),
+            startedAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
 
         return PostingCommit(
           effectiveAt: now,
@@ -553,6 +585,16 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
           branchId: branchId,
           productId: materialProductId,
         );
+        if (materialProductId == order.outputProductId ||
+            !stock.product.trackStock ||
+            !stock.product.isActive) {
+          throw StateError(
+            l10n(
+              'الخامة غير صالحة لهذا الأمر',
+              'Invalid material for this order',
+            ),
+          );
+        }
         final change = stock.issue(quantity);
         final issueValue = change.valueDelta != null
             ? change.valueDelta!.abs()
@@ -566,7 +608,40 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
           quantity.scale,
         );
         final addCostMinor = StockValuation.toMinorUnits(issueValue);
-        final resolvedWh = warehouseId ?? order.sourceWarehouseId;
+        final existingMat =
+            await (_db.select(_db.productionOrderMaterials)..where(
+                  (m) =>
+                      m.orderId.equals(order.id) &
+                      m.materialProductId.equals(materialProductId),
+                ))
+                .getSingleOrNull();
+        if (existingMat != null && existingMat.unitId != stock.unit.id) {
+          throw StateError(
+            l10n('تغيّرت وحدة الخامة', 'Material unit has changed'),
+          );
+        }
+        // Each material line records one source for later cancellation.
+        if (existingMat != null &&
+            existingMat.issuedQuantityValue >
+                existingMat.returnedQuantityValue &&
+            warehouseId != null &&
+            warehouseId != existingMat.warehouseId) {
+          throw StateError(
+            l10n(
+              'حوّل الكمية إلى مخزن الصرف الأصلي أولًا',
+              'Transfer stock to the original issue warehouse first',
+            ),
+          );
+        }
+        final resolvedWh = await issueWarehouseStock(
+          _db,
+          stock,
+          change.quantityRaw,
+          warehouseId:
+              warehouseId ??
+              existingMat?.warehouseId ??
+              order.sourceWarehouseId,
+        );
         final now = DateTime.now().toUtc();
 
         final level = StockLevelEntry(
@@ -602,48 +677,31 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         await _db.into(_db.stockLevels).insertOnConflictUpdate(level);
         await _db.into(_db.stockMovements).insert(movement);
 
-        if (resolvedWh != null) {
-          final allowNegative = await _allowNegativeStock(merchantId);
-          await _adjustWarehouseIfTracked(
-            merchantId: merchantId,
-            branchId: branchId,
-            warehouseId: resolvedWh,
-            productId: stock.product.id,
-            deltaRaw: -BigInt.from(quantity.rawValue),
-            scale: quantity.scale,
-            allowNegative: allowNegative,
-          );
-        }
-
-        final existingMat = await (_db.select(_db.productionOrderMaterials)
-              ..where(
-                (m) =>
-                    m.orderId.equals(order.id) &
-                    m.materialProductId.equals(materialProductId),
-              ))
-            .getSingleOrNull();
         if (existingMat != null) {
           final newIssued =
               existingMat.issuedQuantityValue + BigInt.from(quantity.rawValue);
           final netRaw = newIssued - existingMat.returnedQuantityValue;
-          final newTotalCost = existingMat.totalCostMinor + addCostMinor;
-          final newUnitCost = netRaw > BigInt.zero
-              ? StockValuation.unitCostMinor(
-                  StockValuation.fromMinorUnits(newTotalCost),
-                  netRaw,
-                  existingMat.issuedQuantityScale,
-                )
-              : unitCostMinor;
-          await (_db.update(_db.productionOrderMaterials)
-                ..where((m) => m.id.equals(existingMat.id)))
-              .write(
-                ProductionOrderMaterialsCompanion(
-                  issuedQuantityValue: Value(newIssued),
-                  unitCostSnapshot: Value(newUnitCost),
-                  totalCostMinor: Value(newTotalCost),
-                  warehouseId: Value(resolvedWh ?? existingMat.warehouseId),
-                ),
+          final netValue =
+              (await _materialValues(order))[materialProductId] ??
+              StockValuation.fromMinorUnits(
+                existingMat.totalCostMinor + addCostMinor,
               );
+          final newTotalCost = StockValuation.toMinorUnits(netValue);
+          final newUnitCost = netRaw > BigInt.zero
+              ? StockValuation.unitCostMinor(netValue, netRaw, quantity.scale)
+              : unitCostMinor;
+          await (_db.update(
+            _db.productionOrderMaterials,
+          )..where((m) => m.id.equals(existingMat.id))).write(
+            ProductionOrderMaterialsCompanion(
+              issuedQuantityValue: Value(newIssued),
+              issuedQuantityScale: Value(quantity.scale),
+              returnedQuantityScale: Value(quantity.scale),
+              unitCostSnapshot: Value(newUnitCost),
+              totalCostMinor: Value(newTotalCost),
+              warehouseId: Value(resolvedWh ?? existingMat.warehouseId),
+            ),
+          );
         } else {
           await _db
               .into(_db.productionOrderMaterials)
@@ -666,7 +724,7 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
               );
         }
 
-        await _recalculateOrderTotals(order.id, now);
+        await _recalculateOrderTotals(order, now);
         return PostingCommit(
           effectiveAt: now,
           effects: {
@@ -769,9 +827,15 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
           branchId: branchId,
           productId: materialProductId,
         );
-        final returnValue = returnRaw == netIssued
-            ? StockValuation.fromMinorUnits(mat.totalCostMinor)
-            : StockValuation.valueAtUnitCost(quantity, mat.unitCostSnapshot);
+        final value =
+            (await _materialValues(order))[materialProductId] ??
+            StockValuation.fromMinorUnits(mat.totalCostMinor);
+        final allocation = StockValuation.applyIssue(
+          onHandRaw: netIssued,
+          carryingValue: value,
+          issuedRaw: returnRaw,
+        );
+        final returnValue = allocation.issueCost;
         final returnCostMinor = StockValuation.toMinorUnits(returnValue);
         final change = stock.valueChange(quantity, valueDelta: returnValue);
         final resolvedWh =
@@ -813,32 +877,30 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         await _db.into(_db.stockMovements).insert(movement);
 
         if (resolvedWh != null) {
-          await _adjustWarehouseIfTracked(
+          await _creditWarehouse(
             merchantId: merchantId,
             branchId: branchId,
             warehouseId: resolvedWh,
             productId: stock.product.id,
             deltaRaw: returnRaw,
             scale: quantity.scale,
-            allowNegative: true,
           );
         }
 
         final newReturned = mat.returnedQuantityValue + returnRaw;
-        final newTotalCost = (mat.totalCostMinor - returnCostMinor).clamp(
-          0,
-          mat.totalCostMinor,
+        final newTotalCost = StockValuation.toMinorUnits(
+          allocation.remainingValue,
         );
-        await (_db.update(_db.productionOrderMaterials)
-              ..where((m) => m.id.equals(mat.id)))
-            .write(
-              ProductionOrderMaterialsCompanion(
-                returnedQuantityValue: Value(newReturned),
-                totalCostMinor: Value(newTotalCost),
-              ),
-            );
+        await (_db.update(
+          _db.productionOrderMaterials,
+        )..where((m) => m.id.equals(mat.id))).write(
+          ProductionOrderMaterialsCompanion(
+            returnedQuantityValue: Value(newReturned),
+            totalCostMinor: Value(newTotalCost),
+          ),
+        );
 
-        await _recalculateOrderTotals(order.id, now);
+        await _recalculateOrderTotals(order, now);
         return PostingCommit(
           effectiveAt: now,
           effects: {
@@ -873,7 +935,7 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
     String? expenseId,
     String? createdByUserId,
   }) async {
-    await _authorizer?.requireCapability(
+    final session = await _authorizer?.requireCapability(
       AppCapability.manageManufacturing,
       merchantId: merchantId,
       branchId: branchId,
@@ -882,6 +944,14 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
     if (desc.isEmpty) {
       throw ArgumentError(
         l10n('وصف التكلفة الصناعية مطلوب', 'Cost description is required'),
+      );
+    }
+    if (amount.currency != await resolveMerchantCurrency(_db, merchantId)) {
+      throw ArgumentError(
+        l10n(
+          'أدخل التكلفة بعملة المنشأة',
+          'Use the business currency for this cost',
+        ),
       );
     }
     if (!amount.isPositive) {
@@ -915,11 +985,11 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
               amountMinor: amount.minorUnits,
               moneyAccountId: Value(moneyAccountId),
               expenseId: Value(expenseId),
-              createdByUserId: Value(createdByUserId),
+              createdByUserId: Value(session?.userId ?? createdByUserId),
               createdAt: Value(now),
             ),
           );
-      await _recalculateOrderTotals(order.id, now);
+      await _recalculateOrderTotals(order, now);
     });
     return (await getWorkOrderById(
       orderId,
@@ -952,10 +1022,10 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
           ),
         );
       }
-      await (_db.delete(_db.productionOrderCosts)
-            ..where((c) => c.id.equals(costId) & c.orderId.equals(order.id)))
-          .go();
-      await _recalculateOrderTotals(order.id, now);
+      await (_db.delete(
+        _db.productionOrderCosts,
+      )..where((c) => c.id.equals(costId) & c.orderId.equals(order.id))).go();
+      await _recalculateOrderTotals(order, now);
     });
     return (await getWorkOrderById(
       orderId,
@@ -990,6 +1060,11 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
       );
     }
     final scrap = scrapQuantity ?? Quantity.zero(scale: producedQuantity.scale);
+    if (scrap.scale != producedQuantity.scale) {
+      throw ArgumentError(
+        l10n('سجّل الهالك بوحدة المنتج', 'Use the output unit for scrap'),
+      );
+    }
     if (scrap.isNegative) {
       throw ArgumentError(
         l10n(
@@ -1024,9 +1099,11 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
           );
         }
 
-        final totals = await _computeOrderTotals(order.id);
+        final totals = await _computeOrderTotals(order);
         final totalCostMinor = totals.materialCost + totals.overheadCost;
-        final totalValue = StockValuation.fromMinorUnits(totalCostMinor);
+        final totalValue =
+            totals.materialValue +
+            StockValuation.fromMinorUnits(totals.overheadCost);
         final unitCostMinor = StockValuation.unitCostMinor(
           totalValue,
           BigInt.from(producedQuantity.rawValue),
@@ -1039,6 +1116,16 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
           branchId: branchId,
           productId: order.outputProductId,
         );
+        if (!outputStock.product.isActive ||
+            !outputStock.product.trackStock ||
+            outputStock.unit.id != order.outputUnitId) {
+          throw StateError(
+            l10n(
+              'راجع المنتج التام ووحدته',
+              'Review the finished product and unit',
+            ),
+          );
+        }
         final change = outputStock.valueChange(
           producedQuantity,
           valueDelta: totalValue,
@@ -1090,14 +1177,13 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
             );
 
         if (resolvedTargetWh != null) {
-          await _adjustWarehouseIfTracked(
+          await _creditWarehouse(
             merchantId: merchantId,
             branchId: branchId,
             warehouseId: resolvedTargetWh,
             productId: outputStock.product.id,
             deltaRaw: BigInt.from(producedQuantity.rawValue),
             scale: producedQuantity.scale,
-            allowNegative: true,
           );
         }
 
@@ -1223,6 +1309,7 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         final now = DateTime.now().toUtc();
         final movements = <StockMovementEntry>[];
         final levels = <StockLevelEntry>[];
+        final values = await _materialValues(order);
 
         for (final mat in materials) {
           final netIssued = mat.issuedQuantityValue - mat.returnedQuantityValue;
@@ -1232,7 +1319,9 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
             netIssued.toInt(),
             scale: mat.issuedQuantityScale,
           );
-          final returnValue = StockValuation.fromMinorUnits(mat.totalCostMinor);
+          final returnValue =
+              values[mat.materialProductId] ??
+              StockValuation.fromMinorUnits(mat.totalCostMinor);
           final stock = await StockQuantity.load(
             _db,
             merchantId: merchantId,
@@ -1277,14 +1366,13 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
 
           final whId = mat.warehouseId ?? order.sourceWarehouseId;
           if (whId != null) {
-            await _adjustWarehouseIfTracked(
+            await _creditWarehouse(
               merchantId: merchantId,
               branchId: branchId,
               warehouseId: whId,
               productId: stock.product.id,
               deltaRaw: netIssued,
               scale: qty.scale,
-              allowNegative: true,
             );
           }
 
@@ -1397,22 +1485,15 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
     return row;
   }
 
-  Future<bool> _allowNegativeStock(String merchantId) async {
-    final row = await (_db.select(
-      _db.merchantSettings,
-    )..where((s) => s.merchantId.equals(merchantId))).getSingleOrNull();
-    return row?.allowNegativeStock ?? false;
-  }
-
-  Future<void> _adjustWarehouseIfTracked({
+  Future<void> _creditWarehouse({
     required String merchantId,
     required String branchId,
     required String warehouseId,
     required String productId,
     required BigInt deltaRaw,
     required int scale,
-    required bool allowNegative,
   }) async {
+    await _requireWarehouse(warehouseId, merchantId, branchId);
     final existing =
         await (_db.select(_db.warehouseStockLevels)..where(
               (s) =>
@@ -1422,13 +1503,12 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
                   s.productId.equals(productId),
             ))
             .getSingleOrNull();
-    if (existing == null && deltaRaw.isNegative && !allowNegative) {
-      return;
+    if (existing != null && existing.quantityScale != scale) {
+      throw StateError(
+        l10n('راجع وحدة رصيد المخزن', 'Check the warehouse stock unit'),
+      );
     }
     final nextRaw = (existing?.currentQuantityValue ?? BigInt.zero) + deltaRaw;
-    if (nextRaw.isNegative && !allowNegative) {
-      return;
-    }
     await _db
         .into(_db.warehouseStockLevels)
         .insertOnConflictUpdate(
@@ -1445,32 +1525,80 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
         );
   }
 
-  Future<({int materialCost, int overheadCost})> _computeOrderTotals(
-    String orderId,
+  // The ledger preserves fractions of a minor unit that the UI totals round.
+  // For older unvalued lines keep the stored estimate for the whole material.
+  Future<Map<String, BigInt>> _materialValues(
+    ProductionOrderEntry order,
   ) async {
+    final moves =
+        await (_db.select(_db.stockMovements)..where(
+              (m) =>
+                  m.merchantId.equals(order.merchantId) &
+                  m.branchId.equals(order.branchId) &
+                  m.referenceType.equals('work_order') &
+                  m.referenceId.equals(order.id) &
+                  m.movementType.isIn([
+                    'production_issue',
+                    'production_return',
+                  ]),
+            ))
+            .get();
+    final values = <String, BigInt>{};
+    final estimated = <String>{};
+    for (final move in moves) {
+      final delta = move.inventoryValueDelta;
+      if (delta == null) {
+        estimated.add(move.productId);
+      } else {
+        values[move.productId] =
+            (values[move.productId] ?? BigInt.zero) - delta;
+      }
+    }
+    values.removeWhere((id, _) => estimated.contains(id));
+    return values;
+  }
+
+  Future<({int materialCost, BigInt materialValue, int overheadCost})>
+  _computeOrderTotals(ProductionOrderEntry order) async {
+    final orderId = order.id;
     final mats = await (_db.select(
       _db.productionOrderMaterials,
     )..where((m) => m.orderId.equals(orderId))).get();
     final costs = await (_db.select(
       _db.productionOrderCosts,
     )..where((c) => c.orderId.equals(orderId))).get();
-    final materialCost = mats.fold<int>(0, (s, m) => s + m.totalCostMinor);
+    final values = await _materialValues(order);
+    final materialValue = mats.fold<BigInt>(
+      BigInt.zero,
+      (sum, mat) =>
+          sum +
+          (values[mat.materialProductId] ??
+              StockValuation.fromMinorUnits(mat.totalCostMinor)),
+    );
     final overheadCost = costs.fold<int>(0, (s, c) => s + c.amountMinor);
-    return (materialCost: materialCost, overheadCost: overheadCost);
+    return (
+      materialCost: StockValuation.toMinorUnits(materialValue),
+      materialValue: materialValue,
+      overheadCost: overheadCost,
+    );
   }
 
-  Future<void> _recalculateOrderTotals(String orderId, DateTime now) async {
-    final totals = await _computeOrderTotals(orderId);
-    await (_db.update(_db.productionOrders)
-          ..where((o) => o.id.equals(orderId)))
-        .write(
-          ProductionOrdersCompanion(
-            materialCostMinor: Value(totals.materialCost),
-            overheadCostMinor: Value(totals.overheadCost),
-            totalCostMinor: Value(totals.materialCost + totals.overheadCost),
-            updatedAt: Value(now),
-          ),
-        );
+  Future<void> _recalculateOrderTotals(
+    ProductionOrderEntry order,
+    DateTime now,
+  ) async {
+    final orderId = order.id;
+    final totals = await _computeOrderTotals(order);
+    await (_db.update(
+      _db.productionOrders,
+    )..where((o) => o.id.equals(orderId))).write(
+      ProductionOrdersCompanion(
+        materialCostMinor: Value(totals.materialCost),
+        overheadCostMinor: Value(totals.overheadCost),
+        totalCostMinor: Value(totals.materialCost + totals.overheadCost),
+        updatedAt: Value(now),
+      ),
+    );
   }
 
   Future<String> _nextOrderNumber(String merchantId, String branchId) async {
@@ -1481,7 +1609,10 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
                     o.merchantId.equals(merchantId) &
                     o.branchId.equals(branchId),
               )
-              ..orderBy([(o) => OrderingTerm.desc(o.createdAt)])
+              ..orderBy([
+                (o) => OrderingTerm.desc(o.createdAt),
+                (o) => OrderingTerm.desc(o.rowId),
+              ])
               ..limit(1))
             .getSingleOrNull();
     var next = 1;
@@ -1537,31 +1668,49 @@ class WorkOrderRepositoryImpl implements WorkOrderRepository {
 
     final products = productIds.isEmpty
         ? const <ProductEntry>[]
-        : await (_db.select(_db.products)
-              ..where((p) => p.id.isIn(productIds)))
-            .get();
+        : await (_db.select(_db.products)..where(
+                (p) =>
+                    p.id.isIn(productIds) &
+                    p.merchantId.equals(merchantId) &
+                    p.branchId.equals(branchId),
+              ))
+              .get();
     final units = unitIds.isEmpty
         ? const <UnitEntry>[]
-        : await (_db.select(_db.units)..where((u) => u.id.isIn(unitIds))).get();
+        : await (_db.select(_db.units)..where(
+                (u) =>
+                    u.id.isIn(unitIds) &
+                    u.merchantId.equals(merchantId) &
+                    u.branchId.equals(branchId),
+              ))
+              .get();
     final boms = bomIds.isEmpty
         ? const <BomEntry>[]
-        : await (_db.select(_db.billOfMaterials)
-              ..where((b) => b.id.isIn(bomIds)))
-            .get();
+        : await (_db.select(_db.billOfMaterials)..where(
+                (b) =>
+                    b.id.isIn(bomIds) &
+                    b.merchantId.equals(merchantId) &
+                    b.branchId.equals(branchId),
+              ))
+              .get();
     final warehouses = whIds.isEmpty
         ? const <WarehouseEntry>[]
-        : await (_db.select(_db.warehouses)
-              ..where((w) => w.id.isIn(whIds)))
-            .get();
+        : await (_db.select(_db.warehouses)..where(
+                (w) =>
+                    w.id.isIn(whIds) &
+                    w.merchantId.equals(merchantId) &
+                    w.branchId.equals(branchId),
+              ))
+              .get();
     final stocks = productIds.isEmpty
         ? const <StockLevelEntry>[]
         : await (_db.select(_db.stockLevels)..where(
-              (s) =>
-                  s.merchantId.equals(merchantId) &
-                  s.branchId.equals(branchId) &
-                  s.productId.isIn(productIds),
-            ))
-            .get();
+                (s) =>
+                    s.merchantId.equals(merchantId) &
+                    s.branchId.equals(branchId) &
+                    s.productId.isIn(productIds),
+              ))
+              .get();
 
     final productsById = {for (final p in products) p.id: p};
     final unitsById = {for (final u in units) u.id: u};

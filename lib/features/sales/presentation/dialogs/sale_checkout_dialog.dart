@@ -172,249 +172,241 @@ class _SaleCheckoutDialogState extends State<SaleCheckoutDialog> {
             constraints: const BoxConstraints(maxWidth: 580, maxHeight: 740),
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Pinned Header
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: semantic.successContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Icon(
-                          AppIcons.pointOfSale,
-                          color: semantic.success,
-                          size: 19,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          context.tr('إتمام وإنهاء الفاتورة', 'Complete Checkout'),
-                          style: TextStyle(
-                            fontSize: 17.5,
-                            fontWeight: FontWeight.w800,
-                            color: semantic.textPrimary,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Header
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: semantic.successContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Icon(
+                            AppIcons.pointOfSale,
+                            color: semantic.success,
+                            size: 19,
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: context.tr('إغلاق', 'Close'),
-                        icon: const Icon(AppIcons.close),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Pinned Total Banner
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: AlignmentDirectional.topStart,
-                        end: AlignmentDirectional.bottomEnd,
-                        colors: dark
-                            ? const [Color(0xFF103F31), Color(0xFF0A2920)]
-                            : const [Color(0xFF0A7A5A), Color(0xFF065F46)],
-                      ),
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                      boxShadow: AppShadows.subtle(Theme.of(context).brightness),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            context.tr('المطلوب سداده:', 'Amount Due:'),
+                            context.tr('إتمام وإنهاء الفاتورة', 'Complete Checkout'),
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 17.5,
+                              fontWeight: FontWeight.w800,
+                              color: semantic.textPrimary,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Text(
-                              context.formatMoney(total),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                                fontFeatures: AppTypography.tabularFigures,
-                              ),
-                            ),
-                          ),
+                        IconButton(
+                          tooltip: context.tr('إغلاق', 'Close'),
+                          icon: const Icon(AppIcons.close),
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 10),
+                    const SizedBox(height: 10),
 
-                  // Keyboard-safe Scrollable Body
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          FeatureGate(
-                            feature: ValueFeature.replacementCost,
-                            capability: AppCapability.createSale,
-                            builder: (context, scope) =>
-                                ReplacementAlert(scope: scope, cart: state.cart),
-                          ),
-                          if (state.cart.taxAmount.isPositive) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: semantic.innerTile,
-                                borderRadius: BorderRadius.circular(AppRadius.md),
-                              ),
-                              child: Column(
-                                children: [
-                                  _summaryRow(
-                                    context.tr(
-                                      'المجموع قبل الخصم والضريبة',
-                                      'Subtotal before discount & tax',
-                                    ),
-                                    context.formatMoney(state.cart.subtotal),
-                                    labelColor: semantic.textSecondary,
-                                    valueColor: semantic.textPrimary,
-                                  ),
-                                  if (state.cart.invoiceDiscount.isPositive) ...[
-                                    const SizedBox(height: 2),
-                                    _summaryRow(
-                                      context.tr(
-                                        'خصم الفاتورة',
-                                        'Invoice Discount',
-                                      ),
-                                      '- ${context.formatMoney(state.cart.invoiceDiscount)}',
-                                      labelColor: semantic.textSecondary,
-                                      valueColor: semantic.danger,
-                                    ),
-                                  ],
-                                  const SizedBox(height: 2),
-                                  _summaryRow(
-                                    context.tr('الضريبة', 'Tax'),
-                                    context.formatMoney(state.cart.taxAmount),
-                                    labelColor: semantic.textSecondary,
-                                    valueColor: semantic.textPrimary,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-                          TextField(
-                            controller: _discountController,
-                            enabled: state.status != PosStatus.checkingOut,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: InputDecoration(
-                              labelText: context.tr(
-                                'خصم الفاتورة',
-                                'Invoice Discount',
-                              ),
-                              suffixText: total.currency.localizedSymbol(
-                                context.isEnglish,
-                              ),
-                              errorText: _discountError,
-                              isDense: true,
-                            ),
-                            onChanged: _changeInvoiceDiscount,
-                          ),
-                          const SizedBox(height: 12),
-
-                          _buildPaymentModeSelector(context),
-                          const SizedBox(height: 14),
-
-                          switch (_paymentMode) {
-                            _CheckoutPaymentMode.cash => _buildCashTab(
-                              context,
-                              state,
-                            ),
-                            _CheckoutPaymentMode.credit => _buildCreditTab(
-                              context,
-                              state,
-                            ),
-                            _CheckoutPaymentMode.split => _buildSplitTab(
-                              context,
-                              state,
-                              split!,
-                            ),
-                          },
-                        ],
+                    // Total Banner
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
                       ),
-                    ),
-                  ),
-
-                  // Pinned Submit Footer
-                  const Divider(height: 20),
-                  if (_inlineError != null) ...[
-                    Semantics(
-                      liveRegion: true,
-                      child: Container(
-                        key: const Key('checkout-inline-error'),
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: semantic.dangerContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                          border: Border.all(color: semantic.danger),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: AlignmentDirectional.topStart,
+                          end: AlignmentDirectional.bottomEnd,
+                          colors: dark
+                              ? const [Color(0xFF103F31), Color(0xFF0A2920)]
+                              : const [Color(0xFF0A7A5A), Color(0xFF065F46)],
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(AppIcons.error, color: semantic.danger, size: 18),
-                            const SizedBox(width: 8),
-                            Expanded(
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
+                        boxShadow: AppShadows.subtle(Theme.of(context).brightness),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              context.tr('المطلوب سداده:', 'Amount Due:'),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerEnd,
                               child: Text(
-                                _inlineError!,
-                                style: TextStyle(
-                                  color: semantic.dangerOnContainer,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
+                                context.formatMoney(total),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w900,
+                                  fontFeatures: AppTypography.tabularFigures,
                                 ),
                               ),
                             ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    FeatureGate(
+                      feature: ValueFeature.replacementCost,
+                      capability: AppCapability.createSale,
+                      builder: (context, scope) =>
+                          ReplacementAlert(scope: scope, cart: state.cart),
+                    ),
+                    if (state.cart.taxAmount.isPositive) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: semantic.innerTile,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        child: Column(
+                          children: [
+                            _summaryRow(
+                              context.tr(
+                                'المجموع قبل الخصم والضريبة',
+                                'Subtotal before discount & tax',
+                              ),
+                              context.formatMoney(state.cart.subtotal),
+                              labelColor: semantic.textSecondary,
+                              valueColor: semantic.textPrimary,
+                            ),
+                            if (state.cart.invoiceDiscount.isPositive) ...[
+                              const SizedBox(height: 2),
+                              _summaryRow(
+                                context.tr(
+                                  'خصم الفاتورة',
+                                  'Invoice Discount',
+                                ),
+                                '- ${context.formatMoney(state.cart.invoiceDiscount)}',
+                                labelColor: semantic.textSecondary,
+                                valueColor: semantic.danger,
+                              ),
+                            ],
+                            const SizedBox(height: 2),
+                            _summaryRow(
+                              context.tr('الضريبة', 'Tax'),
+                              context.formatMoney(state.cart.taxAmount),
+                              labelColor: semantic.textSecondary,
+                              valueColor: semantic.textPrimary,
+                            ),
                           ],
                         ),
                       ),
+                      const SizedBox(height: 10),
+                    ],
+                    TextField(
+                      controller: _discountController,
+                      enabled: state.status != PosStatus.checkingOut,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: context.tr(
+                          'خصم الفاتورة',
+                          'Invoice Discount',
+                        ),
+                        suffixText: total.currency.localizedSymbol(
+                          context.isEnglish,
+                        ),
+                        errorText: _discountError,
+                        isDense: true,
+                      ),
+                      onChanged: _changeInvoiceDiscount,
                     ),
-                  ],
-                  switch (_paymentMode) {
-                    _CheckoutPaymentMode.cash => _buildCashSubmitButton(
-                      context,
-                      state,
-                    ),
-                    _CheckoutPaymentMode.credit => _buildCreditSubmitButton(
-                      context,
-                      state,
-                    ),
-                    _CheckoutPaymentMode.split => _buildSplitSubmitButton(
-                      context,
-                      state,
-                      split!,
-                    ),
-                  },
+                    const SizedBox(height: 12),
+
+                    _buildPaymentModeSelector(context),
+                    const SizedBox(height: 14),
+
+                    switch (_paymentMode) {
+                      _CheckoutPaymentMode.cash => _buildCashTab(
+                        context,
+                        state,
+                      ),
+                      _CheckoutPaymentMode.credit => _buildCreditTab(
+                        context,
+                        state,
+                      ),
+                      _CheckoutPaymentMode.split => _buildSplitTab(
+                        context,
+                        state,
+                        split!,
+                      ),
+                    },
+
+                    // Submit Footer
+                    const Divider(height: 20),
+                    if (_inlineError != null) ...[
+                      Semantics(
+                        liveRegion: true,
+                        child: Container(
+                          key: const Key('checkout-inline-error'),
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: semantic.dangerContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            border: Border.all(color: semantic.danger),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(AppIcons.error, color: semantic.danger, size: 18),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _inlineError!,
+                                  style: TextStyle(
+                                    color: semantic.dangerOnContainer,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                    switch (_paymentMode) {
+                      _CheckoutPaymentMode.cash => _buildCashSubmitButton(
+                        context,
+                        state,
+                      ),
+                      _CheckoutPaymentMode.credit => _buildCreditSubmitButton(
+                        context,
+                        state,
+                      ),
+                      _CheckoutPaymentMode.split => _buildSplitSubmitButton(
+                        context,
+                        state,
+                        split!,
+                      ),
+                    },
                   ],
                 ),
+              ),
               ),
             ),
           ),

@@ -22,6 +22,7 @@ import 'package:mini_business_os/features/products/domain/models/product_item_ty
 import 'package:mini_business_os/features/products/domain/repositories/product_repository.dart';
 import 'package:mini_business_os/features/reports/data/services/csv_export_service.dart';
 import 'package:mini_business_os/features/reports/domain/repositories/report_repository.dart';
+import 'package:mini_business_os/features/reports/domain/models/report_filter.dart';
 import 'package:mini_business_os/features/reports/presentation/screens/reports_dashboard_screen.dart';
 import 'package:mini_business_os/features/settings/domain/repositories/settings_repository.dart';
 
@@ -238,6 +239,22 @@ void main() {
       expect(report.overallYieldPercent, closeTo(75.0, 0.01));
       expect(report.topMaterialsConsumed.single.netConsumedQuantity, const Quantity(6000, scale: 1000));
       expect(report.overheadBreakdown.length, 2);
+
+      for (final filter in const [
+        ReportFilter(productId: 'unrelated-product'),
+        ReportFilter(categoryId: 'unrelated-category'),
+        ReportFilter(staffId: 'unrelated-employee'),
+      ]) {
+        final filtered = await getIt<ReportRepository>().getManufacturingReport(
+          merchantId: f.merchantId,
+          branchId: f.branchId,
+          startDate: start,
+          endDate: end,
+          filter: filter,
+        );
+        expect(filtered.totalOrdersCount, 0);
+        expect(filtered.wipInventoryValue, const Money(0, currency: Currency.sar));
+      }
 
       final csv = CsvExportService().exportManufacturingReport(report);
       expect(csv.startsWith(CsvExportService.utf8Bom), isTrue);

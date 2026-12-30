@@ -63,17 +63,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
 
   bool get _canManage =>
       _branchId != null &&
-      getIt<StaffAccessAuthorizer>().canAccess(
-        AppCapability.manageManufacturing,
-        branchId: _branchId,
-      );
+      getIt<StaffAccessAuthorizer>().canAccess(AppCapability.manageManufacturing, branchId: _branchId);
 
   bool get _canCreatePurchase =>
       _branchId != null &&
-      getIt<StaffAccessAuthorizer>().canAccess(
-        AppCapability.createPurchase,
-        branchId: _branchId,
-      );
+      getIt<StaffAccessAuthorizer>().canAccess(AppCapability.createPurchase, branchId: _branchId);
 
   Future<void> _orderShortages(WorkOrder order) async {
     final lines = order.materials
@@ -98,11 +92,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     if (router != null) {
       await context.push('/purchases/new', extra: prefill);
     } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => PurchaseFormScreen(prefill: prefill),
-        ),
-      );
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => PurchaseFormScreen(prefill: prefill)));
     }
     if (mounted) await _load();
   }
@@ -126,10 +117,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         if (!mounted) return;
         setState(() {
           _loading = false;
-          _error = context.tr(
-            'يجب تفعيل الفرع أولاً',
-            'Please activate a branch first',
-          );
+          _error = context.tr('يجب تفعيل الفرع أولاً', 'Please activate a branch first');
         });
         return;
       }
@@ -139,10 +127,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       var businessName = merchant.businessName;
       if (getIt.isRegistered<SettingsRepository>()) {
         try {
-          final settings = await getIt<SettingsRepository>().getSettings(
-            merchant.id,
-            branchId: branch.id,
-          );
+          final settings = await getIt<SettingsRepository>().getSettings(merchant.id, branchId: branch.id);
           if (settings.businessName.trim().isNotEmpty) {
             businessName = settings.businessName.trim();
           }
@@ -228,69 +213,55 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         controllers: [descController, amountController],
         child: StatefulBuilder(
           builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: Text(
-            context.tr('إضافة تكلفة صناعية', 'Add Manufacturing Cost'),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<WorkOrderCostType>(
-                  key: const Key('wo-cost-type-dropdown'),
-                  initialValue: type,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: context.tr('نوع التكلفة', 'Cost Type'),
+            title: Text(context.tr('إضافة تكلفة صناعية', 'Add Manufacturing Cost')),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<WorkOrderCostType>(
+                    key: const Key('wo-cost-type-dropdown'),
+                    initialValue: type,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: context.tr('نوع التكلفة', 'Cost Type')),
+                    items: WorkOrderCostType.values
+                        .map(
+                          (t) => DropdownMenuItem(value: t, child: Text(t.localizedName(context.isEnglish))),
+                        )
+                        .toList(),
+                    onChanged: (next) {
+                      if (next != null) setDialogState(() => type = next);
+                    },
                   ),
-                  items: WorkOrderCostType.values
-                      .map(
-                        (t) => DropdownMenuItem(
-                          value: t,
-                          child: Text(t.localizedName(context.isEnglish)),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (next) {
-                    if (next != null) setDialogState(() => type = next);
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('wo-cost-desc-field'),
-                  controller: descController,
-                  decoration: InputDecoration(
-                    labelText: context.tr('الوصف *', 'Description *'),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('wo-cost-desc-field'),
+                    controller: descController,
+                    decoration: InputDecoration(labelText: context.tr('الوصف *', 'Description *')),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('wo-cost-amount-field'),
-                  controller: amountController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: context.tr(
-                      'المبلغ ($symbol) *',
-                      'Amount ($symbol) *',
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('wo-cost-amount-field'),
+                    controller: amountController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: context.tr('المبلغ ($symbol) *', 'Amount ($symbol) *'),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: Text(context.tr('إلغاء', 'Cancel')),
+              ),
+              FilledButton(
+                key: const Key('wo-cost-save-button'),
+                onPressed: () => Navigator.pop(dialogCtx, true),
+                child: Text(context.tr('إضافة', 'Add')),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx, false),
-              child: Text(context.tr('إلغاء', 'Cancel')),
-            ),
-            FilledButton(
-              key: const Key('wo-cost-save-button'),
-              onPressed: () => Navigator.pop(dialogCtx, true),
-              child: Text(context.tr('إضافة', 'Add')),
-            ),
-          ],
-        ),
         ),
       ),
     );
@@ -300,16 +271,10 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     if (confirmed != true || !mounted) return;
 
     try {
-      final amount = parseOptionalNonNegativeMoney(
-        amountText,
-        currency: _currency,
-      );
+      final amount = parseOptionalNonNegativeMoney(amountText, currency: _currency);
       if (amount == null || !amount.isPositive) {
         throw ArgumentError(
-          context.tr(
-            'قيمة التكلفة يجب أن تكون أكبر من صفر',
-            'Cost amount must be greater than zero',
-          ),
+          context.tr('قيمة التكلفة يجب أن تكون أكبر من صفر', 'Cost amount must be greater than zero'),
         );
       }
       await _runAction(
@@ -351,14 +316,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
               .toList()
         : _products
               .where((p) => p.id != order.outputProductId)
-              .map(
-                (p) => (
-                  id: p.id,
-                  name: p.name,
-                  unit: p.baseUnit.symbol,
-                  scale: p.baseUnit.scale,
-                ),
-              )
+              .map((p) => (id: p.id, name: p.name, unit: p.baseUnit.symbol, scale: p.baseUnit.scale))
               .toList();
     if (candidates.isEmpty) return;
 
@@ -370,64 +328,48 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         controllers: [qtyController],
         child: StatefulBuilder(
           builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: Text(
-            isReturn
-                ? context.tr('رد فائض خامات', 'Return Excess Material')
-                : context.tr('صرف خامات إضافية', 'Issue Additional Material'),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: selected.id,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: context.tr('الخامة', 'Material'),
+            title: Text(
+              isReturn
+                  ? context.tr('رد فائض خامات', 'Return Excess Material')
+                  : context.tr('صرف خامات إضافية', 'Issue Additional Material'),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: selected.id,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: context.tr('الخامة', 'Material')),
+                  items: candidates
+                      .map((c) => DropdownMenuItem(value: c.id, child: Text('${c.name} (${c.unit})')))
+                      .toList(),
+                  onChanged: (nextId) {
+                    if (nextId != null) {
+                      setDialogState(() => selected = candidates.firstWhere((c) => c.id == nextId));
+                    }
+                  },
                 ),
-                items: candidates
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c.id,
-                        child: Text('${c.name} (${c.unit})'),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (nextId) {
-                  if (nextId != null) {
-                    setDialogState(
-                      () => selected = candidates.firstWhere(
-                        (c) => c.id == nextId,
-                      ),
-                    );
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: qtyController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: context.tr(
-                    'الكمية (${selected.unit})',
-                    'Quantity (${selected.unit})',
+                const SizedBox(height: 12),
+                TextField(
+                  controller: qtyController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: context.tr('الكمية (${selected.unit})', 'Quantity (${selected.unit})'),
                   ),
                 ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx, false),
+                child: Text(context.tr('إلغاء', 'Cancel')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogCtx, true),
+                child: Text(context.tr('تأكيد', 'Confirm')),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx, false),
-              child: Text(context.tr('إلغاء', 'Cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogCtx, true),
-              child: Text(context.tr('تأكيد', 'Confirm')),
-            ),
-          ],
-        ),
         ),
       ),
     );
@@ -465,9 +407,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   Future<void> _showCompleteDialog() async {
     final order = _order;
     if (order == null) return;
-    final producedController = TextEditingController(
-      text: order.plannedQuantity.toDisplayString(),
-    );
+    final producedController = TextEditingController(text: order.plannedQuantity.toDisplayString());
     final scrapController = TextEditingController(text: '0');
 
     final confirmed = await showDialog<bool>(
@@ -475,56 +415,47 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       builder: (dialogCtx) => _OwnedControllers(
         controllers: [producedController, scrapController],
         child: AlertDialog(
-        title: Text(
-          context.tr(
-            'إقفال الأمر واستلام الإنتاج',
-            'Complete Order & Receive Output',
+          title: Text(context.tr('إقفال الأمر واستلام الإنتاج', 'Complete Order & Receive Output')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('wo-produced-qty-field'),
+                controller: producedController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: context.tr(
+                    'الكمية السليمة المنتجة (${order.outputUnitSymbol ?? ''})',
+                    'Produced Good Qty (${order.outputUnitSymbol ?? ''})',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('wo-scrap-qty-field'),
+                controller: scrapController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: context.tr(
+                    'كمية الهالك / الفاقد (${order.outputUnitSymbol ?? ''})',
+                    'Scrap / Rejected Qty (${order.outputUnitSymbol ?? ''})',
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const Key('wo-produced-qty-field'),
-              controller: producedController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: context.tr(
-                  'الكمية السليمة المنتجة (${order.outputUnitSymbol ?? ''})',
-                  'Produced Good Qty (${order.outputUnitSymbol ?? ''})',
-                ),
-              ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx, false),
+              child: Text(context.tr('إلغاء', 'Cancel')),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('wo-scrap-qty-field'),
-              controller: scrapController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: context.tr(
-                  'كمية الهالك / الفاقد (${order.outputUnitSymbol ?? ''})',
-                  'Scrap / Rejected Qty (${order.outputUnitSymbol ?? ''})',
-                ),
-              ),
+            FilledButton(
+              key: const Key('wo-complete-confirm-button'),
+              onPressed: () => Navigator.pop(dialogCtx, true),
+              child: Text(context.tr('إقفال وتوريد', 'Complete & Receive')),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: Text(context.tr('إلغاء', 'Cancel')),
-          ),
-          FilledButton(
-            key: const Key('wo-complete-confirm-button'),
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            child: Text(context.tr('إقفال وتوريد', 'Complete & Receive')),
-          ),
-        ],
-      ),
       ),
     );
     final prodText = producedController.text.trim();
@@ -569,10 +500,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                   'سيتم رد جميع الخامات المصروفة إلى المخزون وإلغاء الأمر.',
                   'All net-issued materials will be returned to stock and the order cancelled.',
                 )
-              : context.tr(
-                  'هل تريد إلغاء مسودة أمر التشغيل؟',
-                  'Cancel this draft work order?',
-                ),
+              : context.tr('هل تريد إلغاء مسودة أمر التشغيل؟', 'Cancel this draft work order?'),
         ),
         actions: [
           TextButton(
@@ -618,20 +546,14 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         context,
         result == ExportResult.saved
             ? context.tr('تم حفظ بطاقة التشغيل PDF', 'Job card PDF saved')
-            : context.tr(
-                'تم فتح المشاركة لبطاقة التشغيل',
-                'Opened share sheet for job card',
-              ),
+            : context.tr('تم فتح المشاركة لبطاقة التشغيل', 'Opened share sheet for job card'),
         type: AppSnackBarType.success,
       );
     } catch (e) {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        context.tr(
-          'تعذر تصدير بطاقة التشغيل: $e',
-          'Failed to export job card: $e',
-        ),
+        context.tr('تعذر تصدير بطاقة التشغيل: $e', 'Failed to export job card: $e'),
         type: AppSnackBarType.error,
       );
     }
@@ -661,16 +583,10 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             IconButton(
               key: const Key('wo-export-pdf-button'),
               icon: const Icon(AppIcons.print),
-              tooltip: context.tr(
-                'طباعة / تصدير بطاقة التشغيل PDF',
-                'Export Job Card PDF',
-              ),
+              tooltip: context.tr('طباعة / تصدير بطاقة التشغيل PDF', 'Export Job Card PDF'),
               onPressed: () => _exportJobCardPdf(order),
             ),
-          IconButton(
-            icon: const Icon(AppIcons.refresh),
-            onPressed: _load,
-          ),
+          IconButton(icon: const Icon(AppIcons.refresh), onPressed: _load),
         ],
       ),
       body: _loading
@@ -700,19 +616,13 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  order.outputProductName ??
-                                      order.outputProductId,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 17,
-                                  ),
+                                  order.outputProductName ?? order.outputProductId,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
                                 ),
                               ),
                               StatusPill(
                                 key: const Key('wo-status-pill'),
-                                label: order.status.localizedName(
-                                  context.isEnglish,
-                                ),
+                                label: order.status.localizedName(context.isEnglish),
                                 tone: _toneFor(order.status),
                               ),
                             ],
@@ -764,15 +674,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                 ),
                             ],
                           ),
-                          if (order.sourceWarehouseName != null ||
-                              order.targetWarehouseName != null) ...[
+                          if (order.sourceWarehouseName != null || order.targetWarehouseName != null) ...[
                             const SizedBox(height: 8),
                             Text(
                               '${order.sourceWarehouseName ?? '-'} → ${order.targetWarehouseName ?? '-'}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: semantic.textSecondary,
-                              ),
+                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                             ),
                           ],
                         ],
@@ -788,10 +694,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                         children: [
                           Text(
                             context.tr('الخامات والمكونات', 'Materials'),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                           ),
                           const SizedBox(height: 10),
                           if (order.isOpen && order.hasShortages) ...[
@@ -812,20 +715,18 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                   Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(
-                                        AppIcons.warning,
-                                        size: 18,
-                                        color: semantic.warning,
-                                      ),
+                                      Icon(AppIcons.warning, size: 18, color: semantic.warning),
                                       const SizedBox(width: 6),
-                                      Text(
-                                        context.tr(
-                                          'يوجد عجز في ${order.materials.where((m) => m.shortageQuantity.isPositive).length} خامات',
-                                          'Shortage in ${order.materials.where((m) => m.shortageQuantity.isPositive).length} material(s)',
-                                        ),
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          color: semantic.warning,
+                                      Flexible(
+                                        child: Text(
+                                          context.tr(
+                                            'يوجد عجز في ${order.materials.where((m) => m.shortageQuantity.isPositive).length} خامات',
+                                            'Shortage in ${order.materials.where((m) => m.shortageQuantity.isPositive).length} material(s)',
+                                          ),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: semantic.warning,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -833,18 +734,10 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                   if (_canCreatePurchase)
                                     OutlinedButton.icon(
                                       key: const Key('wo-order-shortages-button'),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _orderShortages(order),
-                                      icon: const Icon(
-                                        AppIcons.purchases,
-                                        size: 18,
-                                      ),
+                                      onPressed: _busy ? null : () => _orderShortages(order),
+                                      icon: const Icon(AppIcons.purchases, size: 18),
                                       label: Text(
-                                        context.tr(
-                                          'شراء الخامات الناقصة',
-                                          'Purchase Missing Materials',
-                                        ),
+                                        context.tr('شراء الخامات الناقصة', 'Purchase Missing Materials'),
                                       ),
                                     ),
                                 ],
@@ -858,16 +751,12 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                 Expanded(
                                   child: Text(
                                     m.materialProductName ?? m.materialProductId,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                    style: const TextStyle(fontWeight: FontWeight.w600),
                                   ),
                                 ),
                                 Text(
                                   context.formatMoney(m.totalCost),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
                                 ),
                               ],
                             ),
@@ -877,10 +766,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                 'مخطط: ${m.plannedQuantity.toDisplayString()} ${m.unitSymbol ?? ''} • مصروف: ${m.issuedQuantity.toDisplayString()} • مرتجع: ${m.returnedQuantity.toDisplayString()} • متاح: ${m.availableStock?.toDisplayString() ?? '-'}',
                                 'Plan: ${m.plannedQuantity.toDisplayString()} ${m.unitSymbol ?? ''} • Issued: ${m.issuedQuantity.toDisplayString()} • Returned: ${m.returnedQuantity.toDisplayString()} • Avail: ${m.availableStock?.toDisplayString() ?? '-'}',
                               ),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: semantic.textSecondary,
-                              ),
+                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                             ),
                             const Divider(height: 16),
                           ],
@@ -892,12 +778,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                 onPressed: _busy
                                     ? null
                                     : () => _runAction(
-                                        () => getIt<WorkOrderRepository>()
-                                            .startAndIssueMaterials(
-                                              orderId: order.id,
-                                              merchantId: _merchantId!,
-                                              branchId: _branchId!,
-                                            ),
+                                        () => getIt<WorkOrderRepository>().startAndIssueMaterials(
+                                          orderId: order.id,
+                                          merchantId: _merchantId!,
+                                          branchId: _branchId!,
+                                        ),
                                         context.tr(
                                           'تم صرف الخامات وبدء التشغيل',
                                           'Materials issued and order started',
@@ -905,10 +790,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                       ),
                                 icon: const Icon(AppIcons.products),
                                 label: Text(
-                                  context.tr(
-                                    'صرف الخامات وبدء التشغيل',
-                                    'Issue Materials & Start',
-                                  ),
+                                  context.tr('صرف الخامات وبدء التشغيل', 'Issue Materials & Start'),
                                 ),
                               ),
                             ),
@@ -919,33 +801,15 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                               children: [
                                 OutlinedButton.icon(
                                   key: const Key('wo-issue-more-button'),
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _showMaterialAdjustDialog(
-                                          isReturn: false,
-                                        ),
+                                  onPressed: _busy ? null : () => _showMaterialAdjustDialog(isReturn: false),
                                   icon: const Icon(AppIcons.add, size: 18),
-                                  label: Text(
-                                    context.tr(
-                                      'صرف خامات إضافية',
-                                      'Issue More Material',
-                                    ),
-                                  ),
+                                  label: Text(context.tr('صرف خامات إضافية', 'Issue More Material')),
                                 ),
                                 OutlinedButton.icon(
                                   key: const Key('wo-return-material-button'),
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _showMaterialAdjustDialog(
-                                          isReturn: true,
-                                        ),
+                                  onPressed: _busy ? null : () => _showMaterialAdjustDialog(isReturn: true),
                                   icon: const Icon(AppIcons.undo, size: 18),
-                                  label: Text(
-                                    context.tr(
-                                      'رد فائض خامات',
-                                      'Return Excess Material',
-                                    ),
-                                  ),
+                                  label: Text(context.tr('رد فائض خامات', 'Return Excess Material')),
                                 ),
                               ],
                             ),
@@ -960,27 +824,21 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: 12,
+                            runSpacing: 4,
                             children: [
                               Text(
-                                context.tr(
-                                  'التكاليف الصناعية المباشرة',
-                                  'Manufacturing Overhead Costs',
-                                ),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                ),
+                                context.tr('التكاليف الصناعية المباشرة', 'Manufacturing Overhead Costs'),
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                               ),
                               if (_canManage && order.isOpen)
                                 TextButton.icon(
                                   key: const Key('wo-add-cost-button'),
                                   onPressed: _busy ? null : _showAddCostDialog,
                                   icon: const Icon(AppIcons.add, size: 18),
-                                  label: Text(
-                                    context.tr('إضافة تكلفة', 'Add Cost'),
-                                  ),
+                                  label: Text(context.tr('إضافة تكلفة', 'Add Cost')),
                                 ),
                             ],
                           ),
@@ -992,10 +850,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                   'لا توجد تكاليف إضافية محمّلة على الأمر بعد',
                                   'No extra costs added yet',
                                 ),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: semantic.textSecondary,
-                                ),
+                                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                               ),
                             )
                           else
@@ -1004,39 +859,27 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                                 contentPadding: EdgeInsets.zero,
                                 dense: true,
                                 title: Text(c.description),
-                                subtitle: Text(
-                                  c.costType.localizedName(context.isEnglish),
-                                ),
+                                subtitle: Text(c.costType.localizedName(context.isEnglish)),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(
                                       context.formatMoney(c.amount),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                      style: const TextStyle(fontWeight: FontWeight.bold),
                                     ),
                                     if (_canManage && order.isOpen)
                                       IconButton(
-                                        icon: const Icon(
-                                          AppIcons.delete,
-                                          size: 18,
-                                        ),
+                                        icon: const Icon(AppIcons.delete, size: 18),
                                         onPressed: _busy
                                             ? null
                                             : () => _runAction(
-                                                () => getIt<
-                                                        WorkOrderRepository>()
-                                                    .removeCost(
-                                                      orderId: order.id,
-                                                      costId: c.id,
-                                                      merchantId: _merchantId!,
-                                                      branchId: _branchId!,
-                                                    ),
-                                                context.tr(
-                                                  'تم حذف التكلفة',
-                                                  'Cost removed',
+                                                () => getIt<WorkOrderRepository>().removeCost(
+                                                  orderId: order.id,
+                                                  costId: c.id,
+                                                  merchantId: _merchantId!,
+                                                  branchId: _branchId!,
                                                 ),
+                                                context.tr('تم حذف التكلفة', 'Cost removed'),
                                               ),
                                       ),
                                   ],
@@ -1056,10 +899,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                         children: [
                           Text(
                             context.tr('ملخص التكلفة', 'Cost Summary'),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                           ),
                           const SizedBox(height: 8),
                           _row(
@@ -1077,40 +917,27 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                             bold: true,
                           ),
                           _row(
-                            context.tr(
-                              'التكلفة الفعلية للوحدة:',
-                              'Actual unit cost:',
-                            ),
+                            context.tr('التكلفة الفعلية للوحدة:', 'Actual unit cost:'),
                             context.formatMoney(order.unitCost),
                             bold: true,
                             color: semantic.success,
                           ),
-                          if (_bomEstimate != null &&
-                              _bomEstimate!.unitStandardCost.isPositive) ...[
+                          if (_bomEstimate != null && _bomEstimate!.unitStandardCost.isPositive) ...[
                             _row(
-                              context.tr(
-                                'التكلفة المعيارية للوحدة:',
-                                'Standard unit cost:',
-                              ),
+                              context.tr('التكلفة المعيارية للوحدة:', 'Standard unit cost:'),
                               context.formatMoney(_bomEstimate!.unitStandardCost),
                             ),
                             if (order.unitCost.isPositive) ...[
                               () {
                                 final diff =
-                                    order.unitCost.minorUnits -
-                                    _bomEstimate!.unitStandardCost.minorUnits;
+                                    order.unitCost.minorUnits - _bomEstimate!.unitStandardCost.minorUnits;
                                 final sign = diff > 0 ? '+' : '';
                                 final money = Money(diff, currency: _currency);
                                 return _row(
-                                  context.tr(
-                                    'انحراف تكلفة الوحدة:',
-                                    'Unit cost variance:',
-                                  ),
+                                  context.tr('انحراف تكلفة الوحدة:', 'Unit cost variance:'),
                                   '$sign${context.formatMoney(money)}',
                                   bold: true,
-                                  color: diff > 0
-                                      ? semantic.danger
-                                      : semantic.success,
+                                  color: diff > 0 ? semantic.danger : semantic.success,
                                 );
                               }(),
                             ],
@@ -1131,10 +958,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                               onPressed: _busy ? null : _showCompleteDialog,
                               icon: const Icon(AppIcons.doneAll),
                               label: Text(
-                                context.tr(
-                                  'إقفال الأمر واستلام الإنتاج',
-                                  'Complete & Receive Output',
-                                ),
+                                context.tr('إقفال الأمر واستلام الإنتاج', 'Complete & Receive Output'),
                               ),
                             ),
                           OutlinedButton.icon(
@@ -1155,23 +979,17 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     );
   }
 
-  Widget _row(
-    String label,
-    String value, {
-    bool bold = false,
-    Color? color,
-  }) => Padding(
+  Widget _row(String label, String value, {bool bold = false, Color? color}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: 12,
+      runSpacing: 4,
       children: [
         Text(label),
         Text(
           value,
-          style: TextStyle(
-            fontWeight: bold ? FontWeight.bold : FontWeight.w600,
-            color: color,
-          ),
+          style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.w600, color: color),
         ),
       ],
     ),

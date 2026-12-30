@@ -40,11 +40,17 @@ staff credential key. The original `mini_business_os.sqlite` stays at its
 existing path.
 
 Each installation is paired with one merchant and branch. Use separate
-installations for independent businesses. The factory sales and purchasing
-preset (`factory`, demo code `ACT-FACTORY-2026`) starts a fresh catalog with
-raw materials, packaging and finished goods. It covers stock and trading
-operations. Production orders and bills of materials are outside its scope.
-Existing nonempty unit and category lists are preserved.
+installations for independent businesses. The factory preset (`factory`, demo
+code `ACT-FACTORY-2026`) starts a fresh catalog with raw materials, packaging
+and finished goods. Existing nonempty unit and category lists are preserved.
+Manufacturing is included in the factory preset. Other businesses can enable
+it in merchant settings. Multiple warehouses are a separate option.
+
+In Inventory, use a production order for a single batch at material cost.
+Use Work Orders for bills of materials, material planning, returns, labor,
+overhead, scrap, job cards and manufacturing reports. Operations reports
+include the stock movements from both flows. See the
+[Arabic workflow and verification guide](docs/release/business-workflows-2026-12-30-ar.md).
 
 Run `flutter run -d windows` and sign in as the demo owner to access all four
 commercial feature groups from Home. Staff permissions still apply. To test

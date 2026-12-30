@@ -14,6 +14,7 @@ import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/motion/motion.dart';
 import '../../../../core/ui/app_card.dart';
+import '../../../../core/ui/kpi_card.dart';
 import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/search_field.dart';
@@ -42,8 +43,7 @@ class _PurchasesListScreenView extends StatefulWidget {
   State<_PurchasesListScreenView> createState() => _PurchasesListScreenViewState();
 }
 
-class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
-    with RouteAware {
+class _PurchasesListScreenViewState extends State<_PurchasesListScreenView> with RouteAware {
   final TextEditingController _searchController = TextEditingController();
   int _selectedDateFilterIndex = 0; // 0: All, 1: Today, 2: This Week, 3: This Month
   ModalRoute<void>? _subscribedRoute;
@@ -60,8 +60,7 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
     if (ModalRoute.of(context)?.isCurrent != true) return false;
     final isEscape = event.logicalKey == LogicalKeyboardKey.escape;
     final isAltLeft =
-        event.logicalKey == LogicalKeyboardKey.arrowLeft &&
-        HardwareKeyboard.instance.isAltPressed;
+        event.logicalKey == LogicalKeyboardKey.arrowLeft && HardwareKeyboard.instance.isAltPressed;
     if (!isEscape && !isAltLeft) return false;
     _goBackOrHome(context);
     return true;
@@ -156,10 +155,8 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
               ),
         title: AppBarTitle(
           icon: AppIcons.purchases,
-          title: context.tr(
-            'سجل فواتير المشتريات والتوريدات',
-            'Purchase Invoices & Supplies',
-          ),
+          title: context.tr('سجل فواتير المشتريات والتوريدات', 'Purchase Invoices & Supplies'),
+          compactTitle: context.tr('فواتير المشتريات', 'Purchases'),
           tone: AppTone.info,
         ),
         actions: [
@@ -177,11 +174,9 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: ListPageAction(
         icon: const Icon(AppIcons.cart),
-        label: Text(
-          context.tr('فاتورة مشتريات جديدة', 'New Purchase Invoice'),
-        ),
+        label: Text(context.tr('فاتورة مشتريات جديدة', 'New Purchase Invoice')),
         onPressed: () => _pushAndReload(context, '/purchases/new'),
       ),
       body: PageContainer(
@@ -189,17 +184,10 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
         child: BlocBuilder<PurchasesCubit, PurchasesState>(
           builder: (context, state) {
             Widget content;
-            if (state.status == PurchasesStatus.loading &&
-                state.purchases.isEmpty) {
-              content = const KeyedSubtree(
-                key: ValueKey('loading'),
-                child: LoadingView(items: 6),
-              );
+            if (state.status == PurchasesStatus.loading && state.purchases.isEmpty) {
+              content = const KeyedSubtree(key: ValueKey('loading'), child: LoadingView(items: 6));
             } else {
-              content = KeyedSubtree(
-                key: const ValueKey('content'),
-                child: _buildContent(context, state),
-              );
+              content = KeyedSubtree(key: const ValueKey('content'), child: _buildContent(context, state));
             }
             return AppSwitcher(child: content);
           },
@@ -209,173 +197,120 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
   }
 
   Widget _buildContent(BuildContext context, PurchasesState state) {
-    final semantic = AppSemanticColors.of(context);
-    final currency = state.purchases.isEmpty
-        ? Currency.egp
-        : state.purchases.first.totalAmount.currency;
+    final currency = state.purchases.isEmpty ? Currency.egp : state.purchases.first.totalAmount.currency;
     final totalPurchases = state.purchases.fold(
       Money.zero(currency: currency),
       (sum, p) => sum + p.totalAmount,
     );
-    final totalPaid = state.purchases.fold(
-      Money.zero(currency: currency),
-      (sum, p) => sum + p.paidAmount,
-    );
+    final totalPaid = state.purchases.fold(Money.zero(currency: currency), (sum, p) => sum + p.paidAmount);
     final totalRemaining = state.purchases.fold(
       Money.zero(currency: currency),
       (sum, p) => sum + p.remainingAmount,
     );
 
-    return Column(
-      children: [
-        // Top Search and Date Filter
-        Padding(
-          padding:
-              const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
+    return NestedScrollView(
+      headerSliverBuilder: (context, _) => [
+        SliverToBoxAdapter(
           child: Column(
             children: [
-              SearchField(
-                controller: _searchController,
-                hintText: context.tr('بحث برقم الفاتورة أو اسم المورد...', 'Search by invoice number or supplier...'),
-                onChanged: (q) => context.read<PurchasesCubit>().search(q),
-              ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                ),
+                child: Column(
                   children: [
-                    _buildFilterChip(context.tr('الكل', 'All'), 0),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(context.tr('اليوم', 'Today'), 1),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(context.tr('هذا الأسبوع', 'This Week'), 2),
-                    const SizedBox(width: 8),
-                    _buildFilterChip(context.tr('هذا الشهر', 'This Month'), 3),
+                    SearchField(
+                      controller: _searchController,
+                      hintText: context.tr(
+                        'بحث برقم الفاتورة أو اسم المورد...',
+                        'Search by invoice number or supplier...',
+                      ),
+                      onChanged: (q) => context.read<PurchasesCubit>().search(q),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildFilterChip(context.tr('الكل', 'All'), 0),
+                          const SizedBox(width: 8),
+                          _buildFilterChip(context.tr('اليوم', 'Today'), 1),
+                          const SizedBox(width: 8),
+                          _buildFilterChip(context.tr('هذا الأسبوع', 'This Week'), 2),
+                          const SizedBox(width: 8),
+                          _buildFilterChip(context.tr('هذا الشهر', 'This Month'), 3),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+                child: AdaptiveFormRow(
+                  minFieldWidth: 225,
+                  children: [
+                    KpiCard(
+                      compact: true,
+                      label: context.tr('إجمالي المشتريات', 'Total Purchases'),
+                      value: context.formatMoney(totalPurchases),
+                      accentTone: AppTone.info,
+                      emphasized: true,
+                    ),
+                    KpiCard(
+                      compact: true,
+                      label: context.tr('المسدد نقداً', 'Paid'),
+                      value: context.formatMoney(totalPaid),
+                      accentTone: AppTone.success,
+                      emphasized: true,
+                    ),
+                    KpiCard(
+                      compact: true,
+                      label: context.tr('آجل للموردين', 'Supplier Dues'),
+                      value: context.formatMoney(totalRemaining),
+                      accentTone: AppTone.danger,
+                      emphasized: true,
+                    ),
                   ],
                 ),
               ),
             ],
           ),
         ),
-
-        // KPI Header
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
-          child: Row(
-            children: [
-              Expanded(
-                child: _buildMetricCard(
-                  context,
-                  context.tr('إجمالي المشتريات', 'Total Purchases'),
-                  context.formatMoney(totalPurchases),
-                  semantic.info,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricCard(
-                  context,
-                  context.tr('المسدد نقداً', 'Paid'),
-                  context.formatMoney(totalPaid),
-                  semantic.success,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricCard(
-                  context,
-                  context.tr('آجل للموردين', 'Supplier Dues'),
-                  context.formatMoney(totalRemaining),
-                  semantic.danger,
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // Invoices List
-        Expanded(
-          child: state.purchases.isEmpty
-              ? EmptyStateView(
-                  icon: AppIcons.purchases,
-                  title: context.tr('لا توجد فواتير مشتريات مسجلة', 'No purchase invoices recorded'),
-                  hint: context.tr(
-                    'سجّل أول فاتورة توريد لمتابعة المشتريات ومستحقات الموردين',
-                    'Record your first supply invoice to track purchases and supplier dues',
-                  ),
-                  action: FilledButton.icon(
-                    icon: const Icon(AppIcons.cart),
-                    label: Text(context.tr('تسجيل أول فاتورة مشتريات', 'Record First Purchase Invoice')),
-                    onPressed: () => _pushAndReload(context, '/purchases/new'),
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  itemCount: state.purchases.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final purchase = state.purchases[index];
-                    return StaggeredEntrance(
-                      index: index,
-                      child: _buildPurchaseCard(context, purchase),
-                    );
-                  },
-                ),
-        ),
       ],
+      body: state.purchases.isEmpty
+          ? EmptyStateView(
+              icon: AppIcons.purchases,
+              title: context.tr('لا توجد فواتير مشتريات مسجلة', 'No purchase invoices recorded'),
+              hint: context.tr(
+                'سجّل أول فاتورة توريد لمتابعة المشتريات ومستحقات الموردين',
+                'Record your first supply invoice to track purchases and supplier dues',
+              ),
+              action: FilledButton.icon(
+                icon: const Icon(AppIcons.cart),
+                label: Text(context.tr('تسجيل أول فاتورة مشتريات', 'Record First Purchase Invoice')),
+                onPressed: () => _pushAndReload(context, '/purchases/new'),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              itemCount: state.purchases.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final purchase = state.purchases[index];
+                return StaggeredEntrance(index: index, child: _buildPurchaseCard(context, purchase));
+              },
+            ),
     );
   }
 
   Widget _buildFilterChip(String label, int index) {
     final isSelected = _selectedDateFilterIndex == index;
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      onSelected: (_) => _applyDateFilter(index),
-    );
-  }
-
-  Widget _buildMetricCard(BuildContext context, String label, String value, Color accent) {
-    final semantic = AppSemanticColors.of(context);
-    return AppCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: semantic.textSecondary),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 16,
-                fontFeatures: AppTypography.tabularFigures,
-                color: accent,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return ChoiceChip(label: Text(label), selected: isSelected, onSelected: (_) => _applyDateFilter(index));
   }
 
   Widget _buildPurchaseCard(BuildContext context, PurchaseInvoice purchase) {
@@ -395,49 +330,23 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Tooltip(
-                        message: purchase.invoiceNumber,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: semantic.infoContainer,
-                            borderRadius: AppRadius.pill,
-                          ),
-                          child: Text(
-                            purchase.displayReference,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: semantic.info,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (purchase.supplierInvoiceNumber != null) ...[
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          '(${purchase.supplierInvoiceNumber})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, color: semantic.textSecondary),
-                        ),
-                      ),
-                    ],
-                  ],
+              Tooltip(
+                message: purchase.invoiceNumber,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: semantic.infoContainer, borderRadius: AppRadius.pill),
+                  child: Text(
+                    purchase.displayReference,
+                    style: TextStyle(fontWeight: FontWeight.w700, color: semantic.info, fontSize: 12.5),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
               StatusPill(
                 label: purchase.paymentStatus.localizedName(context.isEnglish),
                 tone: statusTone,
@@ -445,38 +354,44 @@ class _PurchasesListScreenViewState extends State<_PurchasesListScreenView>
               ),
             ],
           ),
+          if (purchase.supplierInvoiceNumber != null)
+            Text(
+              purchase.supplierInvoiceNumber!,
+              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+            ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(AppIcons.purchases, size: 16, color: semantic.textSecondary),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  purchase.supplierName ?? context.tr('مورد غير محدد', 'Unspecified Supplier'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14.5,
-                    color: semantic.textPrimary,
+          AdaptiveDetails(
+            details: Row(
+              children: [
+                Icon(AppIcons.purchases, size: 16, color: semantic.textSecondary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    purchase.supplierName ?? context.tr('مورد غير محدد', 'Unspecified Supplier'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
+                      color: semantic.textPrimary,
+                    ),
                   ),
                 ),
+              ],
+            ),
+            trailing: Text(
+              context.formatMoney(purchase.totalAmount),
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                fontFeatures: AppTypography.tabularFigures,
+                color: semantic.info,
               ),
-              const SizedBox(width: 8),
-              Text(
-                context.formatMoney(purchase.totalAmount),
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                  fontFeatures: AppTypography.tabularFigures,
-                  color: semantic.info,
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(dateStr, style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
               if (purchase.remainingAmount.isPositive)

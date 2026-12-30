@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../../core/money/money.dart';
 import '../../../../core/quantity/quantity.dart';
+import '../../../inventory/domain/models/stock_movement.dart';
 
 class StockMovementSummary extends Equatable {
   const StockMovementSummary({
@@ -9,12 +10,23 @@ class StockMovementSummary extends Equatable {
     required this.count,
     required this.totalQuantity,
     required this.totalValue,
+    this.unitName,
   });
 
   final String movementType;
   final int count;
   final Quantity totalQuantity;
   final Money totalValue;
+  final String? unitName;
+
+  String get quantityLabel => totalQuantity.formatEnglish(unitName: unitName ?? '');
+
+  String _movementLabel(bool english) {
+    final type = StockMovementType.fromString(movementType);
+    return type.toDbString() == movementType
+        ? type.localizedName(english)
+        : movementType;
+  }
 
   String get arabicLabel => switch (movementType) {
     'sale' => 'مبيعات',
@@ -26,7 +38,7 @@ class StockMovementSummary extends Equatable {
     'damaged' || 'damage' => 'تالف',
     'stock_count' => 'جرد فعلي',
     'cancellation' => 'إلغاء فاتورة',
-    _ => movementType,
+    _ => _movementLabel(false),
   };
 
   String get englishLabel => switch (movementType) {
@@ -39,13 +51,13 @@ class StockMovementSummary extends Equatable {
     'damaged' || 'damage' => 'Damaged',
     'stock_count' => 'Stock Count',
     'cancellation' => 'Cancellation',
-    _ => movementType,
+    _ => _movementLabel(true),
   };
 
   String localizedLabel(bool isEnglish) => isEnglish ? englishLabel : arabicLabel;
 
   @override
-  List<Object?> get props => [movementType, count, totalQuantity, totalValue];
+  List<Object?> get props => [movementType, count, totalQuantity, totalValue, unitName];
 }
 
 class AccountBalanceSnapshot extends Equatable {

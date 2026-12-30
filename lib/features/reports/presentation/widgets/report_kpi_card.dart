@@ -17,11 +17,13 @@ class ReportKpiGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(1);
-        final columns = constraints.maxWidth >= 760
-            ? desktopColumns
-            : (constraints.maxWidth >= 340 && textScale <= 1.3 ? 2 : 1);
         const gap = AppSpacing.md;
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final minWidth = 185 * scale.clamp(1.0, double.infinity);
+        final capacity = ((constraints.maxWidth + gap) / (minWidth + gap)).floor();
+        final columns = capacity >= desktopColumns
+            ? desktopColumns
+            : (capacity >= 2 ? 2 : 1);
         final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
         return Wrap(
           spacing: gap,
@@ -85,8 +87,6 @@ class ReportKpiCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     color: semantic.textSecondary,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
@@ -111,8 +111,6 @@ class ReportKpiCard extends StatelessWidget {
               height: 1.2,
               fontFeatures: AppTypography.tabularFigures,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 2),
@@ -122,8 +120,6 @@ class ReportKpiCard extends StatelessWidget {
                 fontSize: 11.5,
                 color: semantic.textSecondary,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
           ],
         ],

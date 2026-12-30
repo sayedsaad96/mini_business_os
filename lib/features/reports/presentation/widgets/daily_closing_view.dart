@@ -132,9 +132,11 @@ class DailyClosingView extends StatelessWidget {
                   children: [
                     Icon(AppIcons.wallet, color: semantic.textPrimary, size: 20),
                     const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      context.tr('التحصيل ودفعات البيع', 'Collections & Sales Payments'),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    Flexible(
+                      child: Text(
+                        context.tr('التحصيل ودفعات البيع', 'Collections & Sales Payments'),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
                     ),
                   ],
                 ),
@@ -166,39 +168,30 @@ class DailyClosingView extends StatelessWidget {
                   children: [
                     Icon(AppIcons.inventory, color: semantic.textPrimary, size: 20),
                     const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      context.tr('مطابقة الخزينة والورديات التشغيلية', 'Cash Drawer & Shift Reconciliation'),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    Flexible(
+                      child: Text(
+                        context.tr('مطابقة الخزينة والورديات التشغيلية', 'Cash Drawer & Shift Reconciliation'),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
                     ),
                   ],
                 ),
                 const Divider(height: 20),
-                Row(
+                ReportKpiGrid(
                   children: [
-                    Expanded(
-                      child: _buildShiftBox(context, context.tr('عهدة البداية (افتتاح)', 'Opening Float'), context.formatMoney(summary.openingCash), semantic.innerTile, semantic.textPrimary),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildShiftBox(context, context.tr('النقدية المتوقعة', 'Expected Cash'), context.formatMoney(summary.expectedCash), semantic.infoContainer, semantic.infoOnContainer),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildShiftBox(context, context.tr('النقدية الفعلية', 'Actual Cash'), context.formatMoney(summary.actualCash), semantic.successContainer, semantic.successOnContainer),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildShiftBox(
-                        context,
-                        context.tr('عجز / زيادة', 'Shortage / Overage'),
-                        context.formatMoney(summary.cashVariance),
-                        summary.cashVariance.isNegative
-                            ? semantic.dangerContainer
-                            : (summary.cashVariance.isPositive ? semantic.warningContainer : semantic.innerTile),
-                        summary.cashVariance.isNegative
-                            ? semantic.dangerOnContainer
-                            : (summary.cashVariance.isPositive ? semantic.warningOnContainer : semantic.textPrimary),
-                      ),
+                    _buildShiftBox(context, context.tr('عهدة البداية (افتتاح)', 'Opening Float'), context.formatMoney(summary.openingCash), semantic.innerTile, semantic.textPrimary),
+                    _buildShiftBox(context, context.tr('النقدية المتوقعة', 'Expected Cash'), context.formatMoney(summary.expectedCash), semantic.infoContainer, semantic.infoOnContainer),
+                    _buildShiftBox(context, context.tr('النقدية الفعلية', 'Actual Cash'), context.formatMoney(summary.actualCash), semantic.successContainer, semantic.successOnContainer),
+                    _buildShiftBox(
+                      context,
+                      context.tr('عجز / زيادة', 'Shortage / Overage'),
+                      context.formatMoney(summary.cashVariance),
+                      summary.cashVariance.isNegative
+                          ? semantic.dangerContainer
+                          : (summary.cashVariance.isPositive ? semantic.warningContainer : semantic.innerTile),
+                      summary.cashVariance.isNegative
+                          ? semantic.dangerOnContainer
+                          : (summary.cashVariance.isPositive ? semantic.warningOnContainer : semantic.textPrimary),
                     ),
                   ],
                 ),
@@ -245,7 +238,7 @@ class DailyClosingView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(fontSize: 11, color: semantic.textSecondary), overflow: TextOverflow.ellipsis),
+          Text(title, style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
           const SizedBox(height: 6),
           Text(
             value,
@@ -255,7 +248,6 @@ class DailyClosingView extends StatelessWidget {
               fontFeatures: AppTypography.tabularFigures,
               color: textColor,
             ),
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),

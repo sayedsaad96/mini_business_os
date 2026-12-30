@@ -621,31 +621,34 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                 : null,
                           ),
                           const SizedBox(height: 16),
-                          Row(
+                          AdaptiveFormRow(
                             children: [
-                              Expanded(
-                                flex: 2,
-                                child: TextFormField(
-                                  controller: _barcodeController,
-                                  decoration: InputDecoration(
-                                    labelText: context.tr('الباركود', 'Barcode'),
-                                    hintText: context.tr(
-                                      'امسح بالباركود أو اتركه فارغاً',
-                                      'Scan barcode or leave blank',
-                                    ),
-                                    prefixIcon: const Icon(AppIcons.qrCode),
+                              TextFormField(
+                                controller: _barcodeController,
+                                decoration: InputDecoration(
+                                  labelText: context.tr('الباركود', 'Barcode'),
+                                  hintText: context.tr(
+                                    'امسح بالباركود أو اتركه فارغاً',
+                                    'Scan barcode or leave blank',
                                   ),
+                                  prefixIcon: const Icon(AppIcons.qrCode),
                                 ),
                               ),
-                              const SizedBox(width: 8),
+
                               OutlinedButton.icon(
                                 onPressed: _generateBarcode,
-                                icon: const Icon(AppIcons.autoAwesome, size: 18),
+                                icon: const Icon(
+                                  AppIcons.autoAwesome,
+                                  size: 18,
+                                ),
                                 label: Text(
                                   context.tr('توليد تلقائي', 'Auto-generate'),
                                 ),
                                 style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 16,
+                                  ),
                                 ),
                               ),
                             ],
@@ -856,71 +859,76 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          Row(
+                          AdaptiveFormRow(
                             children: [
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _sellingPriceController,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  style: const TextStyle(
-                                    fontFeatures: AppTypography.tabularFigures,
-                                  ),
-                                  decoration: InputDecoration(
-                                    labelText: context.tr(
-                                      'سعر البيع الافتراضي *',
-                                      'Default Selling Price *',
+                              TextFormField(
+                                controller: _sellingPriceController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
                                     ),
-                                    hintText: '0.00',
-                                    prefixIcon: const Icon(AppIcons.credit),
-                                  ),
-                                  validator: (v) => (v == null || v.trim().isEmpty)
-                                      ? context.tr(
-                                          'يرجى إدخال سعر البيع',
-                                          'Please enter the selling price',
-                                        )
-                                      : null,
+                                style: const TextStyle(
+                                  fontFeatures: AppTypography.tabularFigures,
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _costPriceController,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  style: const TextStyle(
-                                    fontFeatures: AppTypography.tabularFigures,
+                                decoration: InputDecoration(
+                                  labelText: context.tr(
+                                    'سعر البيع الافتراضي *',
+                                    'Default Selling Price *',
                                   ),
-                                  decoration: InputDecoration(
-                                    labelText: context.tr(
-                                      'سعر التكلفة والشراء *',
-                                      'Purchase / Cost Price *',
-                                    ),
-                                    hintText: '0.00',
-                                    prefixIcon: const Icon(AppIcons.cart),
-                                  ),
-                                  validator: (v) => (v == null || v.trim().isEmpty)
-                                      ? context.tr(
-                                          'يرجى إدخال التكلفة',
-                                          'Please enter the cost price',
-                                        )
-                                      : null,
+                                  hintText: '0.00',
+                                  prefixIcon: const Icon(AppIcons.credit),
                                 ),
+                                validator: (v) =>
+                                    (v == null || v.trim().isEmpty)
+                                    ? context.tr(
+                                        'يرجى إدخال سعر البيع',
+                                        'Please enter the selling price',
+                                      )
+                                    : null,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: TextFormField(
-                                  controller: _minPriceController,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  style: const TextStyle(
-                                    fontFeatures: AppTypography.tabularFigures,
-                                  ),
-                                  decoration: InputDecoration(
-                                    labelText: context.tr(
-                                      'أقل سعر بيع مسموح (اختياري)',
-                                      'Minimum Selling Price (optional)',
+
+                              TextFormField(
+                                controller: _costPriceController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
                                     ),
-                                    hintText: '0.00',
-                                    prefixIcon: const Icon(AppIcons.price),
+                                style: const TextStyle(
+                                  fontFeatures: AppTypography.tabularFigures,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: context.tr(
+                                    'سعر التكلفة والشراء *',
+                                    'Purchase / Cost Price *',
                                   ),
+                                  hintText: '0.00',
+                                  prefixIcon: const Icon(AppIcons.cart),
+                                ),
+                                validator: (v) =>
+                                    (v == null || v.trim().isEmpty)
+                                    ? context.tr(
+                                        'يرجى إدخال التكلفة',
+                                        'Please enter the cost price',
+                                      )
+                                    : null,
+                              ),
+
+                              TextFormField(
+                                controller: _minPriceController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                style: const TextStyle(
+                                  fontFeatures: AppTypography.tabularFigures,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: context.tr(
+                                    'أقل سعر بيع مسموح (اختياري)',
+                                    'Minimum Selling Price (optional)',
+                                  ),
+                                  hintText: '0.00',
+                                  prefixIcon: const Icon(AppIcons.price),
                                 ),
                               ),
                             ],

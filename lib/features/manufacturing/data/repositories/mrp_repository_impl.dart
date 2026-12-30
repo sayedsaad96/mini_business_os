@@ -197,14 +197,14 @@ class MrpRepositoryImpl implements MrpRepository {
         await (_db.select(_db.products)..where(
               (p) =>
                   p.merchantId.equals(merchantId) &
-                  (p.branchId.equals(branchId) | p.branchId.isNull()) &
+                  p.branchId.equals(branchId) &
                   p.isActive.equals(true) &
                   p.trackStock.equals(true),
             ))
             .get();
     final unitRows = await (_db.select(
       _db.units,
-    )..where((u) => u.merchantId.equals(merchantId))).get();
+    )..where((u) => u.merchantId.equals(merchantId) & u.branchId.equals(branchId))).get();
     final unitsById = {for (final u in unitRows) u.id: u};
 
     final stockRows =

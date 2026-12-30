@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/database/warehouse_issue.dart';
 import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
@@ -219,6 +220,9 @@ class InventoryRepositoryImpl implements InventoryRepository {
     await _db.transaction(() async {
       if (movement.movementType == StockMovementType.productionIssue ||
           movement.movementType == StockMovementType.productionReceipt ||
+          movement.movementType == StockMovementType.productionReturn ||
+          movement.movementType == StockMovementType.productionScrap ||
+          movement.referenceType == 'work_order' ||
           movement.referenceType == 'production_order' ||
           movement.quantity.isNegative ||
           (!movement.movementType.isIncrement &&
@@ -243,6 +247,9 @@ class InventoryRepositoryImpl implements InventoryRepository {
       final signed = movement.movementType.isDecrement ? -quantity : quantity;
       final change = _valueMovement(stock, signed, movement);
       final newQty = change.quantityRaw;
+      final warehouseId = signed.isNegative
+          ? await issueWarehouseStock(_db, stock, newQty, warehouseId: movement.warehouseId)
+          : null;
       final oldAvg = currentLevel?.averageCost ?? movement.costPrice.minorUnits;
       var newAvg = change.averageCost(quantity.scale);
       if (newAvg == null &&
@@ -298,6 +305,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
           .insert(
             StockMovementsCompanion.insert(
               id: movementId,
+              warehouseId: Value(warehouseId),
               merchantId: movement.merchantId,
               branchId: movement.branchId,
               productId: movement.productId,
@@ -391,6 +399,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       _db.branches,
     )..where((b) => b.id.equals(branchId))).getSingle()).merchantId;
     return _postStockChange(
+      sessionId: session?.id,
       kind: 'stock.adjustment',
       merchantId: merchantId,
       branchId: branchId,
@@ -465,6 +474,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
   /// movement, its audit entry and the sync event commit together and a retry
   /// replays the receipt instead of moving stock twice.
   Future<StockMovement> _postStockChange({
+    required String? sessionId,
     required String kind,
     required String merchantId,
     required String branchId,
@@ -483,6 +493,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
     await gateway.post(
       PostingRequest(
         transactionId: movementId,
+        sessionId: sessionId,
         action: stockMovementAction,
         payloadHash: contentHash([kind, ...terms]),
         merchantId: merchantId,
@@ -561,6 +572,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       _db.branches,
     )..where((b) => b.id.equals(branchId))).getSingle()).merchantId;
     return _postStockChange(
+      sessionId: session?.id,
       kind: 'stock.damage',
       merchantId: merchantId,
       branchId: branchId,

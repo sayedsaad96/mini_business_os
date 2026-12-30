@@ -32,12 +32,10 @@ class InvoicePriceCorrectionDialog extends StatefulWidget {
   final Future<String?> Function(PostingApprovalRequired) requestApproval;
 
   @override
-  State<InvoicePriceCorrectionDialog> createState() =>
-      _InvoicePriceCorrectionDialogState();
+  State<InvoicePriceCorrectionDialog> createState() => _InvoicePriceCorrectionDialogState();
 }
 
-class _InvoicePriceCorrectionDialogState
-    extends State<InvoicePriceCorrectionDialog> {
+class _InvoicePriceCorrectionDialogState extends State<InvoicePriceCorrectionDialog> {
   final _price = TextEditingController();
   final _reason = TextEditingController();
   InvoicePriceCorrectionQuote? _quote;
@@ -81,8 +79,7 @@ class _InvoicePriceCorrectionDialogState
                   account.isActive &&
                   account.merchantId == widget.target.merchantId &&
                   account.branchId == widget.target.branchId &&
-                  (account.type == MoneyAccountType.cash ||
-                      account.type == MoneyAccountType.bank),
+                  (account.type == MoneyAccountType.cash || account.type == MoneyAccountType.bank),
             )
             .toList();
         if (_accounts.isEmpty) {
@@ -94,12 +91,7 @@ class _InvoicePriceCorrectionDialogState
       });
     } catch (e) {
       if (mounted) {
-        setState(
-          () => _error = (s) => s.tr(
-            'تعذر تحميل الحسابات: $e',
-            'Failed to load accounts: $e',
-          ),
-        );
+        setState(() => _error = (s) => s.tr('تعذر تحميل الحسابات: $e', 'Failed to load accounts: $e'));
       }
     } finally {
       if (mounted) setState(() => _loadingAccounts = false);
@@ -110,10 +102,8 @@ class _InvoicePriceCorrectionDialogState
     if (_busy || !widget.canSubmit()) return;
     if (_refundExcess && _refundAccountId == null) {
       setState(
-        () => _error = (s) => s.tr(
-          'اختر حساباً لاسترداد الفرق',
-          'Select an account to refund the difference',
-        ),
+        () =>
+            _error = (s) => s.tr('اختر حساباً لاسترداد الفرق', 'Select an account to refund the difference'),
       );
       return;
     }
@@ -163,9 +153,7 @@ class _InvoicePriceCorrectionDialogState
       if (mounted && widget.canSubmit()) setState(() => _quote = quote);
     } catch (e) {
       if (mounted) {
-        setState(
-          () => _error = (s) => s.tr('تعذرت المعاينة: $e', 'Preview failed: $e'),
-        );
+        setState(() => _error = (s) => s.tr('تعذرت المعاينة: $e', 'Preview failed: $e'));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -177,12 +165,7 @@ class _InvoicePriceCorrectionDialogState
     if (_busy || quote == null || !widget.canSubmit()) return;
     final reason = _reason.text.trim();
     if (reason.isEmpty) {
-      setState(
-        () => _error = (s) => s.tr(
-          'يرجى إدخال سبب التخفيض',
-          'Please enter the reduction reason',
-        ),
-      );
+      setState(() => _error = (s) => s.tr('يرجى إدخال سبب التخفيض', 'Please enter the reduction reason'));
       return;
     }
     _pending ??= InvoicePriceCorrection(
@@ -222,12 +205,7 @@ class _InvoicePriceCorrectionDialogState
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
-        setState(
-          () => _error = (s) => s.tr(
-            'تعذر حفظ التخفيض: $e',
-            'Failed to save reduction: $e',
-          ),
-        );
+        setState(() => _error = (s) => s.tr('تعذر حفظ التخفيض: $e', 'Failed to save reduction: $e'));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -242,314 +220,246 @@ class _InvoicePriceCorrectionDialogState
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
-          title: Text(
-            strings.tr(
-              'تخفيض سعر ${widget.productName}',
-              'Reduce Price: ${widget.productName}',
-            ),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: _price,
-                  enabled: !_busy,
-                  maxLength: 24,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: strings.tr('سعر الوحدة الجديد', 'New Unit Price'),
-                  ),
-                  onChanged: (_) => setState(() {
-                    _quote = null;
-                    _pending = null;
-                    _approvalId = null;
-                    _error = null;
-                  }),
+        title: Text(strings.tr('تخفيض سعر الوحدة', 'Reduce Unit Price')),
+        scrollable: true,
+        content: SizedBox(
+          width: 460,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.productName, style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _price,
+                enabled: !_busy,
+                maxLength: 24,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: strings.tr('سعر الوحدة الجديد', 'New Unit Price')),
+                onChanged: (_) => setState(() {
+                  _quote = null;
+                  _pending = null;
+                  _approvalId = null;
+                  _error = null;
+                }),
+              ),
+              TextField(
+                controller: _reason,
+                enabled: !_busy,
+                maxLength: 300,
+                decoration: InputDecoration(
+                  labelText: strings.tr('سبب التخفيض (مطلوب)', 'Reduction Reason (Required)'),
                 ),
-                TextField(
-                  controller: _reason,
-                  enabled: !_busy,
-                  maxLength: 300,
-                  decoration: InputDecoration(
-                    labelText: strings.tr(
-                      'سبب التخفيض (مطلوب)',
-                      'Reduction Reason (Required)',
-                    ),
-                  ),
-                  onChanged: (_) {
-                    _pending = null;
-                    _approvalId = null;
-                  },
-                ),
-                if (widget.target.kind == InvoiceKind.sale) ...[
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      strings.tr(
-                        'إضافة الفرق إلى حساب العميل',
-                        'Credit difference to customer account',
-                      ),
-                    ),
-                    value: _creditCustomerBalance,
-                    onChanged: _busy
-                        ? null
-                        : (value) {
-                            setState(() {
-                              _creditCustomerBalance = value ?? false;
-                              if (_creditCustomerBalance) {
-                                _refundExcess = false;
-                                _refundAccountId = null;
-                              }
-                              _clearPreview();
-                            });
-                          },
-                  ),
-                ],
-                if (widget.target.kind == InvoiceKind.purchase)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      strings.tr(
-                        'إضافة الفرق إلى حساب المورد',
-                        'Credit difference to supplier account',
-                      ),
-                    ),
-                    value: _creditSupplierBalance,
-                    onChanged: _busy
-                        ? null
-                        : (value) {
-                            setState(() {
-                              _creditSupplierBalance = value ?? false;
-                              if (_creditSupplierBalance) {
-                                _refundExcess = false;
-                                _refundAccountId = null;
-                              }
-                              _clearPreview();
-                            });
-                          },
-                  ),
+                onChanged: (_) {
+                  _pending = null;
+                  _approvalId = null;
+                },
+              ),
+              if (widget.target.kind == InvoiceKind.sale) ...[
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    widget.target.kind == InvoiceKind.sale
-                        ? strings.tr(
-                            'استرداد الفرق من حساب نقدي أو بنكي',
-                            'Refund difference from cash or bank account',
-                          )
-                        : strings.tr(
-                            'استرداد الفرق من المورد',
-                            'Receive refund from supplier',
-                          ),
+                    strings.tr('إضافة الفرق إلى حساب العميل', 'Credit difference to customer account'),
                   ),
-                  value: _refundExcess,
-                  onChanged: _busy || _loadingAccounts
+                  value: _creditCustomerBalance,
+                  onChanged: _busy
                       ? null
-                      : (value) async {
+                      : (value) {
                           setState(() {
-                            _refundExcess = value ?? false;
-                            if (_refundExcess) _creditCustomerBalance = false;
-                            if (_refundExcess) _creditSupplierBalance = false;
-                            if (!_refundExcess) _refundAccountId = null;
+                            _creditCustomerBalance = value ?? false;
+                            if (_creditCustomerBalance) {
+                              _refundExcess = false;
+                              _refundAccountId = null;
+                            }
                             _clearPreview();
                           });
-                          if (_refundExcess) {
-                            await _loadAccounts();
-                          }
                         },
                 ),
-                if (_refundExcess)
-                  _loadingAccounts
-                      ? const Center(child: CircularProgressIndicator())
-                      : DropdownButtonFormField<String>(
-                          initialValue: _refundAccountId,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: widget.target.kind == InvoiceKind.sale
-                                ? strings.tr('حساب الاسترداد', 'Refund Account')
-                                : strings.tr('حساب الاستلام', 'Receiving Account'),
-                          ),
-                          items: _accounts
-                              .map(
-                                (account) => DropdownMenuItem(
-                                  value: account.id,
-                                  child: Text(
-                                    '${account.name} (${account.type.localizedName(strings.isEnglish)})',
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: _busy
-                              ? null
-                              : (value) {
-                                  setState(() {
-                                    _refundAccountId = value;
-                                    _clearPreview();
-                                  });
-                                },
-                        ),
-                TextButton(
-                  onPressed: _busy || _loadingAccounts ? null : _preview,
-                  child: Text(strings.tr('معاينة التخفيض', 'Preview Reduction')),
+              ],
+              if (widget.target.kind == InvoiceKind.purchase)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    strings.tr('إضافة الفرق إلى حساب المورد', 'Credit difference to supplier account'),
+                  ),
+                  value: _creditSupplierBalance,
+                  onChanged: _busy
+                      ? null
+                      : (value) {
+                          setState(() {
+                            _creditSupplierBalance = value ?? false;
+                            if (_creditSupplierBalance) {
+                              _refundExcess = false;
+                              _refundAccountId = null;
+                            }
+                            _clearPreview();
+                          });
+                        },
                 ),
-                if (quote != null) ...[
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  widget.target.kind == InvoiceKind.sale
+                      ? strings.tr(
+                          'استرداد الفرق من حساب نقدي أو بنكي',
+                          'Refund difference from cash or bank account',
+                        )
+                      : strings.tr('استرداد الفرق من المورد', 'Receive refund from supplier'),
+                ),
+                value: _refundExcess,
+                onChanged: _busy || _loadingAccounts
+                    ? null
+                    : (value) async {
+                        setState(() {
+                          _refundExcess = value ?? false;
+                          if (_refundExcess) _creditCustomerBalance = false;
+                          if (_refundExcess) _creditSupplierBalance = false;
+                          if (!_refundExcess) _refundAccountId = null;
+                          _clearPreview();
+                        });
+                        if (_refundExcess) {
+                          await _loadAccounts();
+                        }
+                      },
+              ),
+              if (_refundExcess)
+                _loadingAccounts
+                    ? const Center(child: CircularProgressIndicator())
+                    : DropdownButtonFormField<String>(
+                        initialValue: _refundAccountId,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: widget.target.kind == InvoiceKind.sale
+                              ? strings.tr('حساب الاسترداد', 'Refund Account')
+                              : strings.tr('حساب الاستلام', 'Receiving Account'),
+                        ),
+                        items: _accounts
+                            .map(
+                              (account) => DropdownMenuItem(
+                                value: account.id,
+                                child: Text(
+                                  '${account.name} (${account.type.localizedName(strings.isEnglish)})',
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _busy
+                            ? null
+                            : (value) {
+                                setState(() {
+                                  _refundAccountId = value;
+                                  _clearPreview();
+                                });
+                              },
+                      ),
+              TextButton(
+                onPressed: _busy || _loadingAccounts ? null : _preview,
+                child: Text(strings.tr('معاينة التخفيض', 'Preview Reduction')),
+              ),
+              if (quote != null) ...[
+                _amount(strings, strings.tr('السعر قبل', 'Price Before'), quote.originalUnitPrice),
+                _amount(strings, strings.tr('السعر بعد', 'Price After'), quote.newUnitPrice),
+                _amount(strings, strings.tr('تخفيض الصافي', 'Net Reduction'), quote.netCredit),
+                _amount(strings, strings.tr('تخفيض الضريبة', 'Tax Reduction'), quote.taxCredit),
+                _amount(strings, strings.tr('إجمالي التخفيض', 'Total Reduction'), quote.creditAmount),
+                if (widget.target.kind == InvoiceKind.sale) ...[
                   _amount(
                     strings,
-                    strings.tr('السعر قبل', 'Price Before'),
-                    quote.originalUnitPrice,
+                    strings.tr('تخفيض المبلغ المتبقي', 'Remaining Balance Reduction'),
+                    quote.creditAmount - quote.customerBalanceCredit - quote.refundAmount,
                   ),
-                  _amount(
-                    strings,
-                    strings.tr('السعر بعد', 'Price After'),
-                    quote.newUnitPrice,
-                  ),
-                  _amount(
-                    strings,
-                    strings.tr('تخفيض الصافي', 'Net Reduction'),
-                    quote.netCredit,
-                  ),
-                  _amount(
-                    strings,
-                    strings.tr('تخفيض الضريبة', 'Tax Reduction'),
-                    quote.taxCredit,
-                  ),
-                  _amount(
-                    strings,
-                    strings.tr('إجمالي التخفيض', 'Total Reduction'),
-                    quote.creditAmount,
-                  ),
-                  if (widget.target.kind == InvoiceKind.sale) ...[
+                  if (_refundExcess)
                     _amount(
                       strings,
                       strings.tr(
-                        'تخفيض المبلغ المتبقي',
-                        'Remaining Balance Reduction',
+                        'المسترد من ${quote.refundAccountName ?? 'الحساب المختار'}',
+                        'Refunded from ${quote.refundAccountName ?? 'selected account'}',
                       ),
-                      quote.creditAmount -
-                          quote.customerBalanceCredit -
-                          quote.refundAmount,
+                      quote.refundAmount,
                     ),
-                    if (_refundExcess)
-                      _amount(
-                        strings,
-                        strings.tr(
-                          'المسترد من ${quote.refundAccountName ?? 'الحساب المختار'}',
-                          'Refunded from ${quote.refundAccountName ?? 'selected account'}',
-                        ),
-                        quote.refundAmount,
-                      ),
-                    if (quote.customerBalanceCredit.isPositive)
-                      _amount(
-                        strings,
-                        strings.tr(
-                          'المضاف إلى حساب العميل',
-                          'Credited to customer account',
-                        ),
-                        quote.customerBalanceCredit,
-                      ),
-                  ],
-                  if (widget.target.kind == InvoiceKind.purchase) ...[
+                  if (quote.customerBalanceCredit.isPositive)
                     _amount(
                       strings,
-                      strings.tr(
-                        'تخفيض المبلغ المتبقي',
-                        'Remaining Balance Reduction',
-                      ),
-                      quote.creditAmount -
-                          quote.supplierBalanceCredit -
-                          quote.refundAmount,
+                      strings.tr('المضاف إلى حساب العميل', 'Credited to customer account'),
+                      quote.customerBalanceCredit,
                     ),
-                    if (_refundExcess)
-                      _amount(
-                        strings,
-                        strings.tr(
-                          'المستلم في ${quote.refundAccountName ?? 'الحساب المختار'}',
-                          'Received in ${quote.refundAccountName ?? 'selected account'}',
-                        ),
-                        quote.refundAmount,
-                      ),
-                    if (quote.supplierBalanceCredit.isPositive)
-                      _amount(
-                        strings,
-                        strings.tr(
-                          'المضاف إلى حساب المورد',
-                          'Credited to supplier account',
-                        ),
-                        quote.supplierBalanceCredit,
-                      ),
-                  ],
+                ],
+                if (widget.target.kind == InvoiceKind.purchase) ...[
                   _amount(
                     strings,
-                    strings.tr('المتبقي بعد التخفيض', 'Remaining After Reduction'),
-                    quote.remainingAfter,
+                    strings.tr('تخفيض المبلغ المتبقي', 'Remaining Balance Reduction'),
+                    quote.creditAmount - quote.supplierBalanceCredit - quote.refundAmount,
                   ),
-                  if (quote.soldCostPriceCredit case final soldCost?
-                      when soldCost.isPositive) ...[
+                  if (_refundExcess)
                     _amount(
                       strings,
                       strings.tr(
-                        'تخفيض قيمة المخزون المتبقي',
-                        'Remaining Inventory Value Reduction',
+                        'المستلم في ${quote.refundAccountName ?? 'الحساب المختار'}',
+                        'Received in ${quote.refundAccountName ?? 'selected account'}',
                       ),
-                      quote.inventoryPriceCredit!,
+                      quote.refundAmount,
+                    ),
+                  if (quote.supplierBalanceCredit.isPositive)
+                    _amount(
+                      strings,
+                      strings.tr('المضاف إلى حساب المورد', 'Credited to supplier account'),
+                      quote.supplierBalanceCredit,
+                    ),
+                ],
+                _amount(
+                  strings,
+                  strings.tr('المتبقي بعد التخفيض', 'Remaining After Reduction'),
+                  quote.remainingAfter,
+                ),
+                if (quote.soldCostPriceCredit case final soldCost? when soldCost.isPositive) ...[
+                  _amount(
+                    strings,
+                    strings.tr('تخفيض قيمة المخزون المتبقي', 'Remaining Inventory Value Reduction'),
+                    quote.inventoryPriceCredit!,
+                  ),
+                  _amount(strings, strings.tr('تخفيض تكلفة البضاعة المباعة', 'COGS Reduction'), soldCost),
+                ],
+                if (quote.installmentAdjustments.isNotEmpty) ...[
+                  const Divider(),
+                  Text(
+                    strings.tr('الأقساط المتأثرة', 'Affected Installments'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  for (final installment in quote.installmentAdjustments) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        strings.tr(
+                          'استحقاق ${strings.formatDate(installment.dueDate)}',
+                          'Due ${strings.formatDate(installment.dueDate)}',
+                        ),
+                      ),
                     ),
                     _amount(
                       strings,
-                      strings.tr('تخفيض تكلفة البضاعة المباعة', 'COGS Reduction'),
-                      soldCost,
+                      strings.tr('المتبقي قبل', 'Remaining Before'),
+                      installment.previousOutstanding,
                     ),
-                  ],
-                  if (quote.installmentAdjustments.isNotEmpty) ...[
-                    const Divider(),
-                    Text(
-                      strings.tr('الأقساط المتأثرة', 'Affected Installments'),
-                      style: Theme.of(context).textTheme.titleSmall,
+                    _amount(
+                      strings,
+                      strings.tr('المتبقي بعد', 'Remaining After'),
+                      installment.remainingAfter,
                     ),
-                    for (final installment in quote.installmentAdjustments) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          strings.tr(
-                            'استحقاق ${strings.formatDate(installment.dueDate)}',
-                            'Due ${strings.formatDate(installment.dueDate)}',
-                          ),
-                        ),
-                      ),
-                      _amount(
-                        strings,
-                        strings.tr('المتبقي قبل', 'Remaining Before'),
-                        installment.previousOutstanding,
-                      ),
-                      _amount(
-                        strings,
-                        strings.tr('المتبقي بعد', 'Remaining After'),
-                        installment.remainingAfter,
-                      ),
-                    ],
                   ],
                 ],
-                if (_error != null)
-                  Text(
-                    _error!(strings),
-                    style: TextStyle(color: semantic.danger),
-                  ),
-                if (_busy) const Center(child: CircularProgressIndicator()),
               ],
-            ),
+              if (_error != null) Text(_error!(strings), style: TextStyle(color: semantic.danger)),
+              if (_busy) const Center(child: CircularProgressIndicator()),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: _busy ? null : () => Navigator.pop(context),
-              child: Text(strings.cancel),
-            ),
-            FilledButton(
-              onPressed: _busy || quote == null ? null : _submit,
-              child: Text(strings.tr('تأكيد التخفيض', 'Confirm Reduction')),
-            ),
-          ],
+        ),
+        actions: [
+          TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(strings.cancel)),
+          FilledButton(
+            onPressed: _busy || quote == null ? null : _submit,
+            child: Text(strings.tr('تأكيد التخفيض', 'Confirm Reduction')),
+          ),
+        ],
       ),
     );
   }

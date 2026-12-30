@@ -29,7 +29,7 @@ import '../../domain/repositories/bom_repository.dart';
 import '../../domain/repositories/work_order_repository.dart';
 
 class _ManualMatDraft {
-  _ManualMatDraft({this.product, String qty = '1'})
+  _ManualMatDraft({String qty = '1'})
     : qtyController = TextEditingController(text: qty);
   Product? product;
   final TextEditingController qtyController;
@@ -428,84 +428,78 @@ class _WorkOrderFormScreenState extends State<WorkOrderFormScreen> {
                           ),
                           if (_warehouses.isNotEmpty) ...[
                             const SizedBox(height: 12),
-                            Row(
+                            AdaptiveFormRow(
                               children: [
-                                Expanded(
-                                  child: DropdownButtonFormField<Warehouse?>(
-                                    initialValue: _sourceWarehouse,
-                                    isExpanded: true,
-                                    decoration: InputDecoration(
-                                      labelText: context.tr(
-                                        'مخزن صرف الخامات',
-                                        'Source Warehouse',
+                                DropdownButtonFormField<Warehouse?>(
+                                  initialValue: _sourceWarehouse,
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'مخزن صرف الخامات',
+                                      'Source Warehouse',
+                                    ),
+                                  ),
+                                  items: [
+                                    DropdownMenuItem<Warehouse?>(
+                                      value: null,
+                                      child: Text(
+                                        context.tr('غير محدد', 'Unassigned'),
                                       ),
                                     ),
-                                    items: [
-                                      DropdownMenuItem<Warehouse?>(
-                                        value: null,
-                                        child: Text(
-                                          context.tr('غير محدد', 'Unassigned'),
-                                        ),
+                                    ..._warehouses.map(
+                                      (w) => DropdownMenuItem<Warehouse?>(
+                                        value: w,
+                                        child: Text(w.name),
                                       ),
-                                      ..._warehouses.map(
-                                        (w) => DropdownMenuItem<Warehouse?>(
-                                          value: w,
-                                          child: Text(w.name),
-                                        ),
-                                      ),
-                                    ],
-                                    onChanged: (w) =>
-                                        setState(() => _sourceWarehouse = w),
-                                  ),
+                                    ),
+                                  ],
+                                  onChanged: (w) =>
+                                      setState(() => _sourceWarehouse = w),
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: DropdownButtonFormField<Warehouse?>(
-                                    initialValue: _targetWarehouse,
-                                    isExpanded: true,
-                                    decoration: InputDecoration(
-                                      labelText: context.tr(
-                                        'مخزن استلام المنتج',
-                                        'Target Warehouse',
+
+                                DropdownButtonFormField<Warehouse?>(
+                                  initialValue: _targetWarehouse,
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'مخزن استلام المنتج',
+                                      'Target Warehouse',
+                                    ),
+                                  ),
+                                  items: [
+                                    DropdownMenuItem<Warehouse?>(
+                                      value: null,
+                                      child: Text(
+                                        context.tr('غير محدد', 'Unassigned'),
                                       ),
                                     ),
-                                    items: [
-                                      DropdownMenuItem<Warehouse?>(
-                                        value: null,
-                                        child: Text(
-                                          context.tr('غير محدد', 'Unassigned'),
-                                        ),
+                                    ..._warehouses.map(
+                                      (w) => DropdownMenuItem<Warehouse?>(
+                                        value: w,
+                                        child: Text(w.name),
                                       ),
-                                      ..._warehouses.map(
-                                        (w) => DropdownMenuItem<Warehouse?>(
-                                          value: w,
-                                          child: Text(w.name),
-                                        ),
-                                      ),
-                                    ],
-                                    onChanged: (w) =>
-                                        setState(() => _targetWarehouse = w),
-                                  ),
+                                    ),
+                                  ],
+                                  onChanged: (w) =>
+                                      setState(() => _targetWarehouse = w),
                                 ),
                               ],
                             ),
                           ],
                           const SizedBox(height: 12),
-                          Row(
+                          AdaptiveFormRow(
                             children: [
-                              Expanded(
-                                child: TextField(
-                                  key: const Key('wo-batch-field'),
-                                  controller: _batchController,
-                                  decoration: InputDecoration(
-                                    labelText: context.tr(
-                                      'رقم التشغيلة / Lot (اختياري)',
-                                      'Batch / Lot # (optional)',
-                                    ),
+                              TextField(
+                                key: const Key('wo-batch-field'),
+                                controller: _batchController,
+                                decoration: InputDecoration(
+                                  labelText: context.tr(
+                                    'رقم التشغيلة / Lot (اختياري)',
+                                    'Batch / Lot # (optional)',
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 8),
+
                               OutlinedButton.icon(
                                 onPressed: () async {
                                   final picked = await showDatePicker(
@@ -568,12 +562,13 @@ class _WorkOrderFormScreenState extends State<WorkOrderFormScreen> {
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 4,
                                 ),
-                                child: Row(
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  spacing: 8,
+                                  runSpacing: 4,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${r.name}: ${r.required.toDisplayString()} ${r.unit}',
-                                      ),
+                                    Text(
+                                      '${r.name}: ${r.required.toDisplayString()} ${r.unit}',
                                     ),
                                     StatusPill(
                                       label:
@@ -605,8 +600,10 @@ class _WorkOrderFormScreenState extends State<WorkOrderFormScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 12,
+                              runSpacing: 4,
                               children: [
                                 Text(
                                   context.tr(
@@ -620,9 +617,8 @@ class _WorkOrderFormScreenState extends State<WorkOrderFormScreen> {
                                 ),
                                 TextButton.icon(
                                   onPressed: () => setState(
-                                    () => _manualMaterials.add(
-                                      _ManualMatDraft(),
-                                    ),
+                                    () =>
+                                        _manualMaterials.add(_ManualMatDraft()),
                                   ),
                                   icon: const Icon(AppIcons.add, size: 18),
                                   label: Text(context.tr('إضافة', 'Add')),
@@ -632,63 +628,69 @@ class _WorkOrderFormScreenState extends State<WorkOrderFormScreen> {
                             for (var i = 0; i < _manualMaterials.length; i++)
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
-                                child: Row(
+                                child: AdaptiveFormRow(
                                   children: [
-                                    Expanded(
-                                      flex: 2,
-                                      child: DropdownButtonFormField<Product>(
-                                        initialValue:
-                                            _manualMaterials[i].product,
-                                        isExpanded: true,
-                                        decoration: InputDecoration(
-                                          labelText: context.tr(
-                                            'الخامة',
-                                            'Material',
+                                    DropdownButtonFormField<Product>(
+                                      initialValue: _manualMaterials[i].product,
+                                      isExpanded: true,
+                                      decoration: InputDecoration(
+                                        labelText: context.tr(
+                                          'الخامة',
+                                          'Material',
+                                        ),
+                                      ),
+                                      items: _products
+                                          .where(
+                                            (p) => p.id != _selectedOutput?.id,
+                                          )
+                                          .map(
+                                            (p) => DropdownMenuItem(
+                                              value: p,
+                                              child: Text(p.name),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: (p) => setState(
+                                        () => _manualMaterials[i].product = p,
+                                      ),
+                                    ),
+
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: TextField(
+                                            controller: _manualMaterials[i]
+                                                .qtyController,
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
+                                            decoration: InputDecoration(
+                                              labelText: context.tr(
+                                                'الكمية',
+                                                'Qty',
+                                              ),
+                                            ),
                                           ),
                                         ),
-                                        items: _products
-                                            .where(
-                                              (p) => p.id != _selectedOutput?.id,
-                                            )
-                                            .map(
-                                              (p) => DropdownMenuItem(
-                                                value: p,
-                                                child: Text(p.name),
-                                              ),
-                                            )
-                                            .toList(),
-                                        onChanged: (p) => setState(
-                                          () => _manualMaterials[i].product = p,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: TextField(
-                                        controller:
-                                            _manualMaterials[i].qtyController,
-                                        keyboardType:
-                                            const TextInputType.numberWithOptions(
-                                              decimal: true,
+                                        if (_manualMaterials.length > 1)
+                                          IconButton(
+                                            tooltip: context.tr(
+                                              'حذف الخامة',
+                                              'Remove material',
                                             ),
-                                        decoration: InputDecoration(
-                                          labelText: context.tr('الكمية', 'Qty'),
-                                        ),
-                                      ),
+                                            icon: Icon(
+                                              AppIcons.delete,
+                                              color: semantic.danger,
+                                            ),
+                                            onPressed: () => setState(() {
+                                              final d = _manualMaterials
+                                                  .removeAt(i);
+                                              d.dispose();
+                                            }),
+                                          ),
+                                      ],
                                     ),
-                                    if (_manualMaterials.length > 1)
-                                      IconButton(
-                                        icon: Icon(
-                                          AppIcons.delete,
-                                          color: semantic.danger,
-                                        ),
-                                        onPressed: () => setState(() {
-                                          final d = _manualMaterials.removeAt(
-                                            i,
-                                          );
-                                          d.dispose();
-                                        }),
-                                      ),
                                   ],
                                 ),
                               ),

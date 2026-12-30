@@ -81,6 +81,44 @@ void main() {
   });
 
   group('Purchases Screen & Flow Widget Tests', () {
+    testWidgets('compact invoice keeps item fields and actions reachable above keyboard', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.reset);
+      resetAppRouter(initialLocation: '/purchases/new');
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+
+      final add = find.text('إضافة صنف');
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      expect(fields, findsNWidgets(3));
+      expect(tester.getTopLeft(fields.at(1)).dy,
+          greaterThan(tester.getBottomLeft(fields.first).dy));
+      await tester.enterText(fields.first, '2');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(fields.last);
+      await tester.pumpAndSettle();
+      expect(fields.last.hitTestable(), findsOneWidget);
+      final confirm = find.widgetWithText(FilledButton, 'إضافة');
+      expect(confirm.hitTestable(), findsOneWidget);
+      await tester.tap(confirm);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('أصناف الفاتورة (1)'), findsOneWidget);
+      expect(find.text('64.00 ج.م'), findsWidgets);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('tap "اشتريت" on Home navigates to /purchases/new and displays form', (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;

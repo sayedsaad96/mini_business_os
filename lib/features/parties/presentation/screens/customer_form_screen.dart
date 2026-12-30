@@ -221,13 +221,13 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                 ),
               )
             : SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: PageContainer(
             maxWidth: 800,
             child: Form(
               key: _formKey,
               child: AppCard(
-                padding: const EdgeInsets.all(AppSpacing.xl),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -250,46 +250,42 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                             ? strings.tr('يرجى إدخال اسم العميل', 'Please enter customer name')
                             : null,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
 
-                      Row(
+                      AdaptiveFormRow(
+                        minFieldWidth: 280,
                         children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _phoneController,
-                              keyboardType: TextInputType.phone,
-                              decoration: InputDecoration(
-                                labelText: strings.tr(
-                                  'رقم الهاتف / واتساب (اختياري)',
-                                  'Phone / WhatsApp (Optional)',
-                                ),
-                                hintText: '010XXXXXXXX',
-                                prefixIcon: const Icon(AppIcons.phone),
+                          TextFormField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: InputDecoration(
+                              labelText: strings.tr(
+                                'رقم الهاتف / واتساب (اختياري)',
+                                'Phone / WhatsApp (Optional)',
                               ),
+                              hintText: '010XXXXXXXX',
+                              prefixIcon: const Icon(AppIcons.phone),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _creditLimitController,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              validator: (v) => validateOptionalNonNegativeMoney(
-                                v,
-                                isEnglish: strings.isEnglish,
+                          TextFormField(
+                            controller: _creditLimitController,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            validator: (v) => validateOptionalNonNegativeMoney(
+                              v,
+                              isEnglish: strings.isEnglish,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: strings.tr(
+                                'سقف حد الائتمان ($currencySymbol) (اختياري)',
+                                'Credit Limit ($currencySymbol) (Optional)',
                               ),
-                              decoration: InputDecoration(
-                                labelText: strings.tr(
-                                  'سقف حد الائتمان ($currencySymbol) (اختياري)',
-                                  'Credit Limit ($currencySymbol) (Optional)',
-                                ),
-                                hintText: '0.00 $currencySymbol',
-                                prefixIcon: const Icon(AppIcons.credit),
-                              ),
+                              hintText: '0.00 $currencySymbol',
+                              prefixIcon: const Icon(AppIcons.credit),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
 
                       TextFormField(
                         controller: _addressController,
@@ -305,7 +301,7 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                           prefixIcon: const Icon(AppIcons.location),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
 
                       TextFormField(
                         controller: _notesController,
@@ -331,51 +327,45 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
                           style: TextStyle(fontSize: 13, color: semantic.textSecondary),
                         ),
                         const SizedBox(height: 12),
-                        Row(
+                        AdaptiveFormRow(
+                          minFieldWidth: 260,
                           children: [
-                            Expanded(
-                              flex: 2,
-                              child: TextFormField(
-                                controller: _openingBalanceController,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                validator: (v) => validateOptionalNonNegativeMoney(
-                                  v,
-                                  isEnglish: strings.isEnglish,
+                            TextFormField(
+                              controller: _openingBalanceController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              validator: (v) => validateOptionalNonNegativeMoney(
+                                v,
+                                isEnglish: strings.isEnglish,
+                              ),
+                              decoration: InputDecoration(
+                                labelText: strings.tr(
+                                  'مبلغ الرصيد الافتتاحي ($currencySymbol)',
+                                  'Opening Balance ($currencySymbol)',
                                 ),
-                                decoration: InputDecoration(
-                                  labelText: strings.tr(
-                                    'مبلغ الرصيد الافتتاحي ($currencySymbol)',
-                                    'Opening Balance ($currencySymbol)',
-                                  ),
-                                  hintText: '0.00',
-                                  prefixIcon: const Icon(AppIcons.wallet),
-                                  suffixText: currencySymbol,
-                                ),
+                                hintText: '0.00',
+                                prefixIcon: const Icon(AppIcons.wallet),
+                                suffixText: currencySymbol,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 3,
-                              child: DropdownButtonFormField<TransactionDirection>(
-                                initialValue: _openingDirection,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: strings.tr('طبيعة الرصيد', 'Balance Type'),
-                                ),
-                                items: [
-                                  DropdownMenuItem(
-                                    value: TransactionDirection.debit,
-                                    child: Text(strings.tr('مدين (عليه فلوس للمحل)', 'Debit (owes the store)')),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TransactionDirection.credit,
-                                    child: Text(strings.tr('دائن (له رصيد مقدم للمحل)', 'Credit (advance credit)')),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val != null) setState(() => _openingDirection = val);
-                                },
+                            DropdownButtonFormField<TransactionDirection>(
+                              initialValue: _openingDirection,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: strings.tr('طبيعة الرصيد', 'Balance Type'),
                               ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: TransactionDirection.debit,
+                                  child: Text(strings.tr('مدين (عليه فلوس للمحل)', 'Debit (owes the store)')),
+                                ),
+                                DropdownMenuItem(
+                                  value: TransactionDirection.credit,
+                                  child: Text(strings.tr('دائن (له رصيد مقدم للمحل)', 'Credit (advance credit)')),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) setState(() => _openingDirection = val);
+                              },
                             ),
                           ],
                         ),

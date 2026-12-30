@@ -70,8 +70,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
 
   Future<void> _ensureDocumentHeaderLoaded(SaleInvoice sale) async {
     final key = '${sale.merchantId}:${sale.branchId}';
-    if (_loadedSettingsKey == key ||
-        !getIt.isRegistered<SettingsRepository>()) {
+    if (_loadedSettingsKey == key || !getIt.isRegistered<SettingsRepository>()) {
       return;
     }
     _loadedSettingsKey = key;
@@ -118,20 +117,14 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
       if (!mounted) return false;
       return await showDialog<bool>(
             context: context,
-            builder: (_) => ThermalPrinterSettingsDialog(
-              settings: printer.settings,
-              initial: initial,
-            ),
+            builder: (_) => ThermalPrinterSettingsDialog(settings: printer.settings, initial: initial),
           ) ??
           false;
     } catch (_) {
       if (mounted) {
         showAppSnackBar(
           context,
-          context.tr(
-            'تعذر تحميل إعدادات الطابعة.',
-            'Could not load printer settings.',
-          ),
+          context.tr('تعذر تحميل إعدادات الطابعة.', 'Could not load printer settings.'),
           type: AppSnackBarType.error,
         );
       }
@@ -147,19 +140,13 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
     if (_printingReceipt) return;
     _printingReceipt = true;
     final strings = context.l10n;
-    final docLanguage = strings.isEnglish
-        ? DocumentLanguage.english
-        : DocumentLanguage.arabic;
-    final fallbackBusinessName = strings.tr(
-      'محل التجارة الذكية',
-      'Smart Trade Store',
-    );
+    final docLanguage = strings.isEnglish ? DocumentLanguage.english : DocumentLanguage.arabic;
+    final fallbackBusinessName = strings.tr('محل التجارة الذكية', 'Smart Trade Store');
     try {
       final printer = getIt.isRegistered<ReceiptPrinterService>()
           ? getIt<ReceiptPrinterService>()
           : const TcpReceiptPrinterService();
-      if (printer is TcpReceiptPrinterService &&
-          await printer.settings.load() == null) {
+      if (printer is TcpReceiptPrinterService && await printer.settings.load() == null) {
         if (!await _configurePrinter(printer)) return;
       }
       if (!mounted) return;
@@ -199,13 +186,8 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
     DocumentPaperFormat format,
   ) async {
     final strings = context.l10n;
-    final docLanguage = strings.isEnglish
-        ? DocumentLanguage.english
-        : DocumentLanguage.arabic;
-    final fallbackBusinessName = strings.tr(
-      'محل التجارة الذكية',
-      'Smart Trade Store',
-    );
+    final docLanguage = strings.isEnglish ? DocumentLanguage.english : DocumentLanguage.arabic;
+    final fallbackBusinessName = strings.tr('محل التجارة الذكية', 'Smart Trade Store');
     try {
       await _ensureDocumentHeaderLoaded(sale);
       final service = getIt.isRegistered<BusinessDocumentService>()
@@ -221,11 +203,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
         language: docLanguage,
         fallbackBusinessName: fallbackBusinessName,
       );
-      final bytes = await service.buildPdf(
-        snapshot,
-        format: format,
-        language: docLanguage,
-      );
+      final bytes = await service.buildPdf(snapshot, format: format, language: docLanguage);
       final suffix = format == DocumentPaperFormat.thermal80mm ? '80mm' : 'A4';
       final result = await destination.deliver(
         name: '${sale.invoiceNumber}-$suffix.pdf',
@@ -274,17 +252,13 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           final route = ModalRoute.of(dialogContext);
           _approvalRoute = route;
           void dismissIfSessionChanged() {
-            if (auth.activeSession?.id != sessionId &&
-                route != null &&
-                route.isActive) {
+            if (auth.activeSession?.id != sessionId && route != null && route.isActive) {
               route.navigator?.removeRoute(route);
             }
           }
 
           if (auth.activeSession?.id != sessionId) {
-            WidgetsBinding.instance.addPostFrameCallback(
-              (_) => dismissIfSessionChanged(),
-            );
+            WidgetsBinding.instance.addPostFrameCallback((_) => dismissIfSessionChanged());
             return const SizedBox.shrink();
           }
           return BlocListener<StaffAuthCubit, StaffAuthState>(
@@ -317,9 +291,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
       builder: (context, state) {
         final sale = state.selectedSale;
         if (sale != null) {
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _ensureDocumentHeaderLoaded(sale),
-          );
+          WidgetsBinding.instance.addPostFrameCallback((_) => _ensureDocumentHeaderLoaded(sale));
         }
 
         return Scaffold(
@@ -327,10 +299,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
             title: AppBarTitle(
               icon: AppIcons.sales,
               title: sale != null
-                  ? context.tr(
-                      'فاتورة رقم: ${sale.invoiceNumber}',
-                      'Invoice #${sale.invoiceNumber}',
-                    )
+                  ? context.tr('فاتورة رقم: ${sale.invoiceNumber}', 'Invoice #${sale.invoiceNumber}')
                   : context.tr('تفاصيل الفاتورة', 'Invoice Details'),
               tone: AppTone.success,
             ),
@@ -356,36 +325,24 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                         DocumentPaperFormat.thermal80mm,
                       );
                     } else if (value == 'printer_settings') {
-                      final printer =
-                          getIt.isRegistered<ReceiptPrinterService>()
+                      final printer = getIt.isRegistered<ReceiptPrinterService>()
                           ? getIt<ReceiptPrinterService>()
                           : const TcpReceiptPrinterService();
                       if (printer is TcpReceiptPrinterService) {
                         _configurePrinter(printer);
                       }
                     } else if (value == 'thermal_print') {
-                      _printThermalReceipt(
-                        sale,
-                        state.selectedSaleItems,
-                        state.selectedSalePayments,
-                      );
+                      _printThermalReceipt(sale, state.selectedSaleItems, state.selectedSalePayments);
                     }
                   },
                   itemBuilder: (ctx) => [
                     PopupMenuItem(
                       value: 'pdf_a4',
-                      child: Text(
-                        ctx.tr('تصدير ومشاركة PDF A4', 'Export / Share PDF A4'),
-                      ),
+                      child: Text(ctx.tr('تصدير ومشاركة PDF A4', 'Export / Share PDF A4')),
                     ),
                     PopupMenuItem(
                       value: 'pdf_80mm',
-                      child: Text(
-                        ctx.tr(
-                          'تصدير ومشاركة إيصال PDF 80مم',
-                          'Export / Share 80mm PDF Receipt',
-                        ),
-                      ),
+                      child: Text(ctx.tr('تصدير ومشاركة إيصال PDF 80مم', 'Export / Share 80mm PDF Receipt')),
                     ),
                     PopupMenuItem(
                       value: 'printer_settings',
@@ -401,19 +358,13 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           ),
           body: AppSwitcher(
             child: state.status == SalesStatus.loading
-                ? const LoadingView(
-                    items: 6,
-                    key: ValueKey('sale-detail-loading'),
-                  )
+                ? const LoadingView(items: 6, key: ValueKey('sale-detail-loading'))
                 : sale == null
                 ? KeyedSubtree(
                     key: const ValueKey('sale-detail-missing'),
                     child: EmptyStateView(
                       icon: AppIcons.sales,
-                      title: context.tr(
-                        'لم يتم العثور على الفاتورة',
-                        'Invoice not found',
-                      ),
+                      title: context.tr('لم يتم العثور على الفاتورة', 'Invoice not found'),
                     ),
                   )
                 : KeyedSubtree(
@@ -473,16 +424,11 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                       const SizedBox(width: 8),
                       Text(
                         context.tr('فاتورة ملغاة', 'Voided Invoice'),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: semantic.danger,
-                        ),
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.danger),
                       ),
                     ],
                   ),
-                  if (sale.cancellationReason != null &&
-                      sale.cancellationReason!.isNotEmpty) ...[
+                  if (sale.cancellationReason != null && sale.cancellationReason!.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
                       context.tr(
@@ -518,47 +464,23 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                     color: semantic.successContainer,
                     borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
-                  child: Icon(
-                    AppIcons.store,
-                    size: 28,
-                    color: semantic.success,
-                  ),
+                  child: Icon(AppIcons.store, size: 28, color: semantic.success),
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  _businessName ??
-                      context.tr('محل التجارة الذكية', 'Smart Trade Store'),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
-                    color: semantic.textPrimary,
-                  ),
+                  _businessName ?? context.tr('محل التجارة الذكية', 'Smart Trade Store'),
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: semantic.textPrimary),
                 ),
                 if (_branchName != null && _branchName!.isNotEmpty)
-                  Text(
-                    _branchName!,
-                    style: TextStyle(
-                      color: semantic.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
+                  Text(_branchName!, style: TextStyle(color: semantic.textSecondary, fontSize: 12)),
                 if (_taxNumber != null && _taxNumber!.isNotEmpty)
                   Text(
-                    context.tr(
-                      'الرقم الضريبي: $_taxNumber',
-                      'Tax ID: $_taxNumber',
-                    ),
-                    style: TextStyle(
-                      color: semantic.textSecondary,
-                      fontSize: 11,
-                    ),
+                    context.tr('الرقم الضريبي: $_taxNumber', 'Tax ID: $_taxNumber'),
+                    style: TextStyle(color: semantic.textSecondary, fontSize: 11),
                   ),
                 const SizedBox(height: 4),
                 StatusPill(
-                  label: context.tr(
-                    'فاتورة بيع إلكترونية مبسطة',
-                    'Simplified Sale Receipt',
-                  ),
+                  label: context.tr('فاتورة بيع إلكترونية مبسطة', 'Simplified Sale Receipt'),
                   tone: AppTone.neutral,
                 ),
               ],
@@ -569,61 +491,49 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           const SizedBox(height: 12),
 
           // Metadata: Invoice No, Date, Customer
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 context.tr('رقم الفاتورة:', 'Invoice No:'),
                 style: TextStyle(color: semantic.textSecondary, fontSize: 13),
               ),
-              Flexible(
-                child: Text(
-                  sale.invoiceNumber,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                    color: semantic.textPrimary,
-                  ),
-                ),
+              Text(
+                sale.invoiceNumber,
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 context.tr('التاريخ والوقت:', 'Date & Time:'),
                 style: TextStyle(color: semantic.textSecondary, fontSize: 13),
               ),
-              Flexible(
-                child: Text(
-                  dateStr,
-                  style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                ),
-              ),
+              Text(dateStr, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
             ],
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 context.tr('العميل:', 'Customer:'),
                 style: TextStyle(color: semantic.textSecondary, fontSize: 13),
               ),
-              Flexible(
-                child: Text(
-                  sale.customerIsWalkIn && context.isEnglish
-                      ? 'Walk-in Customer'
-                      : (sale.customerName ??
-                            context.tr('عميل نقدي عام', 'Walk-in Customer')),
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: semantic.textPrimary,
-                  ),
-                ),
+              Text(
+                sale.customerIsWalkIn && context.isEnglish
+                    ? 'Walk-in Customer'
+                    : (sale.customerName ?? context.tr('عميل نقدي عام', 'Walk-in Customer')),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: semantic.textPrimary),
               ),
             ],
           ),
@@ -631,110 +541,37 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           _buildDashedLine(),
           const SizedBox(height: 10),
 
-          // Line Items Table
-          Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: Text(
-                  context.tr('الصنف والوحدة', 'Item & Unit'),
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                    color: semantic.textSecondary,
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 2,
-                child: Center(
-                  child: Text(
-                    context.tr('الكمية', 'Qty'),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: semantic.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 3,
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Text(
-                    context.tr('الإجمالي', 'Total'),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                      color: semantic.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          const Divider(height: 1),
-          const SizedBox(height: 6),
-
           ...items.map((item) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.productName,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: semantic.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          '${context.formatMoney(item.unitPrice)} × ${item.unitName}',
-                          style: TextStyle(
-                            color: semantic.textSecondary,
-                            fontSize: 11,
-                          ),
-                        ),
-                        if (item.unitPrice.isPositive && _canCorrectPrice(sale))
-                          TextButton(
-                            onPressed: () => _correctPrice(sale, item),
-                            child: Text(
-                              context.tr(
-                                'تخفيض سعر الوحدة',
-                                'Reduce Unit Price',
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: Center(
-                      child: Text(
-                        item.quantity.toDouble().toStringAsFixed(
-                          item.quantity.scale > 1 ? 2 : 0,
-                        ),
+            final quantity = item.quantity.toDouble().toStringAsFixed(item.quantity.scale > 1 ? 2 : 0);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AdaptiveDetails(
+                  details: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.productName,
                         style: TextStyle(
+                          fontWeight: FontWeight.bold,
                           fontSize: 13,
                           color: semantic.textPrimary,
                         ),
                       ),
-                    ),
+                      Text(
+                        '$quantity ${item.unitName} × ${context.formatMoney(item.unitPrice)}',
+                        style: TextStyle(color: semantic.textSecondary, fontSize: 11),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    flex: 3,
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Text(
+                  trailing: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        context.tr('الإجمالي', 'Total'),
+                        style: TextStyle(color: semantic.textSecondary, fontSize: 12),
+                      ),
+                      Text(
                         context.formatMoney(item.totalPrice),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
@@ -742,10 +579,16 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                           color: semantic.textPrimary,
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                if (item.unitPrice.isPositive && _canCorrectPrice(sale))
+                  TextButton(
+                    onPressed: () => _correctPrice(sale, item),
+                    child: Text(context.tr('تخفيض سعر الوحدة', 'Reduce Unit Price')),
+                  ),
+                const Divider(height: 16),
+              ],
             );
           }),
 
@@ -754,8 +597,10 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           const SizedBox(height: 10),
 
           // Financial Summary
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 context.tr('المجموع الفرعي:', 'Subtotal:'),
@@ -763,18 +608,16 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
               ),
               Text(
                 context.formatMoney(sale.subtotal),
-                style: TextStyle(
-                  fontSize: 13,
-                  color: semantic.textPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: TextStyle(fontSize: 13, color: semantic.textPrimary, fontWeight: FontWeight.w700),
               ),
             ],
           ),
           if (sale.discountAmount.isPositive) ...[
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
                   context.tr('الخصم الممنوح:', 'Discount:'),
@@ -789,41 +632,31 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           ],
           if (sale.taxAmount.isPositive) ...[
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Expanded(
-                  child: Text(
-                    context.tr('الضريبة', 'Tax'),
-                    style: TextStyle(
-                      color: semantic.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
+                Text(
+                  context.tr('الضريبة', 'Tax'),
+                  style: TextStyle(color: semantic.textSecondary, fontSize: 13),
                 ),
-                const SizedBox(width: 8),
                 Text(
                   context.formatMoney(sale.taxAmount),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: semantic.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: TextStyle(fontSize: 13, color: semantic.textPrimary, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
           ],
           const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 context.tr('الصافي المطلوب:', 'Net Total:'),
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                  color: semantic.textPrimary,
-                ),
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: semantic.textPrimary),
               ),
               Text(
                 context.formatMoney(sale.totalAmount),
@@ -837,23 +670,17 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
             ],
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
-                (sale.customerBalanceCredit.isPositive ||
-                            sale.priceRefundAmount.isPositive) &&
+                (sale.customerBalanceCredit.isPositive || sale.priceRefundAmount.isPositive) &&
                         sale.paidAmount > sale.totalAmount
-                    ? context.tr(
-                        'المدفوع قبل التخفيض:',
-                        'Paid before adjustment:',
-                      )
+                    ? context.tr('المدفوع قبل التخفيض:', 'Paid before adjustment:')
                     : context.tr('المبلغ المدفوع:', 'Amount Paid:'),
-                style: TextStyle(
-                  color: semantic.success,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
+                style: TextStyle(color: semantic.success, fontWeight: FontWeight.w700, fontSize: 14),
               ),
               Text(
                 context.formatMoney(sale.paidAmount),
@@ -868,14 +695,13 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           ),
           if (sale.customerBalanceCredit.isPositive) ...[
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
-                  context.tr(
-                    'المضاف إلى حساب العميل:',
-                    'Credited to customer account:',
-                  ),
+                  context.tr('المضاف إلى حساب العميل:', 'Credited to customer account:'),
                   style: TextStyle(color: semantic.success, fontSize: 13),
                 ),
                 Text(
@@ -887,14 +713,13 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           ],
           if (sale.priceRefundAmount.isPositive) ...[
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
-                  context.tr(
-                    'المسترد بعد تخفيض السعر:',
-                    'Refunded after price adjustment:',
-                  ),
+                  context.tr('المسترد بعد تخفيض السعر:', 'Refunded after price adjustment:'),
                   style: TextStyle(color: semantic.success, fontSize: 13),
                 ),
                 Text(
@@ -906,24 +731,18 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           ],
           if (sale.remainingAmount.isPositive) ...[
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
                   context.tr('المتبقي بالآجل:', 'Balance Due:'),
-                  style: TextStyle(
-                    color: semantic.danger,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
+                  style: TextStyle(color: semantic.danger, fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 Text(
                   context.formatMoney(sale.remainingAmount),
-                  style: TextStyle(
-                    color: semantic.danger,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
+                  style: TextStyle(color: semantic.danger, fontWeight: FontWeight.bold, fontSize: 14),
                 ),
               ],
             ),
@@ -936,25 +755,20 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
             const SizedBox(height: 8),
             Text(
               context.tr('التحصيل عند إصدار الفاتورة', 'Payments at checkout'),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                color: semantic.textSecondary,
-              ),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: semantic.textSecondary),
             ),
             const SizedBox(height: 4),
             ...payments.map((p) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Text(
                       '${p.paymentMethod.localizedName(context.isEnglish)} (${p.moneyAccountName ?? context.tr('الخزينة', 'Treasury')})',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: semantic.textSecondary,
-                      ),
+                      style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                     ),
                     Text(
                       context.formatMoney(p.amount),
@@ -1004,10 +818,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                     'البضاعة المباعة ترد وتستبدل خلال 14 يوماً وفق القانون',
                     'Goods may be returned or exchanged within 14 days per policy',
                   ),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: semantic.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 11.5, color: semantic.textSecondary),
                 ),
               ],
             ),
@@ -1015,54 +826,39 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           const SizedBox(height: 20),
 
           // Bottom Actions
-          Row(
+          AdaptiveFormRow(
             children: [
-              Expanded(
-                child: FilledButton.icon(
-                  icon: const Icon(AppIcons.print),
-                  label: Text(
-                    context.tr('طباعة إيصال حراري', 'Print Thermal Receipt'),
-                  ),
-                  onPressed: () => _printThermalReceipt(sale, items, payments),
-                ),
+              FilledButton.icon(
+                icon: const Icon(AppIcons.print),
+                label: Text(context.tr('طباعة إيصال حراري', 'Print Thermal Receipt')),
+                onPressed: () => _printThermalReceipt(sale, items, payments),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 icon: const Icon(AppIcons.share, size: 18),
                 label: Text(context.tr('تصدير PDF A4', 'PDF A4')),
-                onPressed: () =>
-                    _exportPdf(sale, items, payments, DocumentPaperFormat.a4),
+                onPressed: () => _exportPdf(sale, items, payments, DocumentPaperFormat.a4),
               ),
             ],
           ),
           if (sale.status != SaleStatus.cancelled) ...[
             const SizedBox(height: 12),
-            Row(
+            AdaptiveFormRow(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(AppIcons.returns, size: 18),
-                    label: Text(context.tr('إرجاع أصناف', 'Return Items')),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    onPressed: () {
-                      context.push('/returns/new?saleId=${sale.id}');
-                    },
-                  ),
+                OutlinedButton.icon(
+                  icon: const Icon(AppIcons.returns, size: 18),
+                  label: Text(context.tr('إرجاع أصناف', 'Return Items')),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+                  onPressed: () {
+                    context.push('/returns/new?saleId=${sale.id}');
+                  },
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(AppIcons.exchange, size: 18),
-                    label: Text(context.tr('استبدال', 'Exchange')),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                    onPressed: () {
-                      context.push('/exchanges/new?saleId=${sale.id}');
-                    },
-                  ),
+                OutlinedButton.icon(
+                  icon: const Icon(AppIcons.exchange, size: 18),
+                  label: Text(context.tr('استبدال', 'Exchange')),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+                  onPressed: () {
+                    context.push('/exchanges/new?saleId=${sale.id}');
+                  },
                 ),
               ],
             ),
@@ -1071,11 +867,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
               icon: Icon(AppIcons.blocked, color: semantic.danger, size: 18),
               label: Text(
                 context.tr('إلغاء الفاتورة بالكامل', 'Void Entire Invoice'),
-                style: TextStyle(
-                  color: semantic.danger,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: semantic.danger, fontWeight: FontWeight.bold, fontSize: 13),
               ),
               onPressed: () => _confirmCancelSale(context, sale),
             ),
@@ -1126,9 +918,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
           unitPrice: item.unitPrice,
           requestApproval: _requestApproval,
           canSubmit: () =>
-              mounted &&
-              _canCorrectPrice(sale) &&
-              getIt<StaffAuthService>().activeSession?.id == sessionId,
+              mounted && _canCorrectPrice(sale) && getIt<StaffAuthService>().activeSession?.id == sessionId,
         ),
       );
       if (changed == true && mounted) {
@@ -1151,10 +941,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
         final strings = dialogCtx.l10n;
         return AlertDialog(
           title: Text(
-            strings.tr(
-              'إلغاء الفاتورة #${sale.invoiceNumber}',
-              'Void Invoice #${sale.invoiceNumber}',
-            ),
+            strings.tr('إلغاء الفاتورة #${sale.invoiceNumber}', 'Void Invoice #${sale.invoiceNumber}'),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1171,42 +958,28 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
               TextField(
                 controller: reasonController,
                 decoration: InputDecoration(
-                  labelText: strings.tr(
-                    'سبب الإلغاء (مطلوب)',
-                    'Void reason (required)',
-                  ),
+                  labelText: strings.tr('سبب الإلغاء (مطلوب)', 'Void reason (required)'),
                   hintText: strings.tr(
                     'مثال: خطأ في الأصناف، إلغاء بأمر العميل...',
                     'e.g., Wrong items, cancelled by customer...',
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 maxLines: 2,
               ),
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: Text(strings.tr('تراجع', 'Back')),
-            ),
+            TextButton(onPressed: () => Navigator.pop(dialogCtx), child: Text(strings.tr('تراجع', 'Back'))),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: semantic.danger,
-                foregroundColor: Colors.white,
-              ),
+              style: FilledButton.styleFrom(backgroundColor: semantic.danger, foregroundColor: Colors.white),
               onPressed: () async {
                 if (_cancelInProgress) return;
                 final reason = reasonController.text.trim();
                 if (reason.isEmpty) {
                   showAppSnackBar(
                     context,
-                    strings.tr(
-                      'يرجى إدخال سبب الإلغاء',
-                      'Please enter a void reason',
-                    ),
+                    strings.tr('يرجى إدخال سبب الإلغاء', 'Please enter a void reason'),
                     type: AppSnackBarType.error,
                   );
                   return;
@@ -1215,14 +988,13 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                 Navigator.pop(dialogCtx);
                 try {
                   final returnRepo = getIt<ReturnRepository>();
-                  Future<void> post([String? approvalId]) =>
-                      returnRepo.cancelSaleInvoice(
-                        saleId: sale.id,
-                        merchantId: sale.merchantId,
-                        branchId: sale.branchId,
-                        reason: reason,
-                        approvalId: approvalId,
-                      );
+                  Future<void> post([String? approvalId]) => returnRepo.cancelSaleInvoice(
+                    saleId: sale.id,
+                    merchantId: sale.merchantId,
+                    branchId: sale.branchId,
+                    reason: reason,
+                    approvalId: approvalId,
+                  );
                   try {
                     await post();
                   } on PostingApprovalRequired catch (review) {
@@ -1245,10 +1017,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
                   if (context.mounted) {
                     showAppSnackBar(
                       context,
-                      strings.tr(
-                        'فشل إلغاء الفاتورة: $e',
-                        'Failed to void invoice: $e',
-                      ),
+                      strings.tr('فشل إلغاء الفاتورة: $e', 'Failed to void invoice: $e'),
                       type: AppSnackBarType.error,
                     );
                   }
@@ -1279,9 +1048,7 @@ class _SaleDetailScreenViewState extends State<_SaleDetailScreenView> {
             return SizedBox(
               width: dashWidth,
               height: dashHeight,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: semantic.textFaint),
-              ),
+              child: DecoratedBox(decoration: BoxDecoration(color: semantic.textFaint)),
             );
           }),
         );

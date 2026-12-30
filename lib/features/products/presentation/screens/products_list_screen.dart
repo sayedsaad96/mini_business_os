@@ -72,9 +72,7 @@ class _ProductsListViewState extends State<_ProductsListView> {
             TextButton.icon(
               key: const Key('products-catalog-setup-button'),
               icon: const Icon(AppIcons.category, size: 18),
-              label: Text(
-                context.tr('التصنيفات والوحدات', 'Categories & Units'),
-              ),
+              label: Text(context.tr('التصنيفات والوحدات', 'Categories & Units')),
               onPressed: () async {
                 await context.push('/products/catalog-setup');
                 if (context.mounted) {
@@ -101,7 +99,7 @@ class _ProductsListViewState extends State<_ProductsListView> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      bottomNavigationBar: ListPageAction(
         onPressed: () async {
           await context.push('/products/new');
           if (context.mounted) {
@@ -117,93 +115,80 @@ class _ProductsListViewState extends State<_ProductsListView> {
           children: [
             _buildSearchAndFilters(context),
             Expanded(
-            child: BlocBuilder<ProductsCubit, ProductsState>(
-              builder: (context, state) {
-                Widget content;
-                if (state is ProductsLoading) {
-                  content = const KeyedSubtree(
-                    key: ValueKey('loading'),
-                    child: LoadingView(items: 6),
-                  );
-                } else if (state is ProductsError) {
-                  content = KeyedSubtree(
-                    key: const ValueKey('error'),
-                    child: ErrorStateView(
-                      message: state.message,
-                      onRetry: () => context.read<ProductsCubit>().loadProducts(),
-                    ),
-                  );
-                } else if (state is ProductsLoaded) {
-                  final visibleProducts = state.products.where((p) {
-                    if (_onlyInactive && p.isActive) return false;
-                    if (_selectedItemType != null &&
-                        p.itemType != _selectedItemType) {
-                      return false;
-                    }
-                    return true;
-                  }).toList();
-                  if (visibleProducts.isEmpty && state.reviewProducts.isEmpty) {
-                    final hasActiveFilter = state.selectedCategoryId != null ||
-                        state.searchQuery.trim().isNotEmpty ||
-                        _onlyInactive ||
-                        _selectedItemType != null;
+              child: BlocBuilder<ProductsCubit, ProductsState>(
+                builder: (context, state) {
+                  Widget content;
+                  if (state is ProductsLoading) {
+                    content = const KeyedSubtree(key: ValueKey('loading'), child: LoadingView(items: 6));
+                  } else if (state is ProductsError) {
                     content = KeyedSubtree(
-                      key: ValueKey(hasActiveFilter ? 'empty-filtered' : 'empty'),
-                      child: _buildEmptyState(
-                        context,
-                        hasActiveFilter: hasActiveFilter,
+                      key: const ValueKey('error'),
+                      child: ErrorStateView(
+                        message: state.message,
+                        onRetry: () => context.read<ProductsCubit>().loadProducts(),
                       ),
                     );
-                  } else {
-                    content = KeyedSubtree(
-                      key: const ValueKey('content'),
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.lg,
-                          AppSpacing.lg,
-                          AppSpacing.lg,
-                          88,
-                        ),
-                        itemCount: visibleProducts.length +
-                            (state.reviewProducts.isEmpty ? 0 : state.reviewProducts.length + 1),
-                        separatorBuilder: (context, index) => const SizedBox(height: 10),
-                        itemBuilder: (context, index) {
-                          if (index < visibleProducts.length) {
+                  } else if (state is ProductsLoaded) {
+                    final visibleProducts = state.products.where((p) {
+                      if (_onlyInactive && p.isActive) return false;
+                      if (_selectedItemType != null && p.itemType != _selectedItemType) {
+                        return false;
+                      }
+                      return true;
+                    }).toList();
+                    if (visibleProducts.isEmpty && state.reviewProducts.isEmpty) {
+                      final hasActiveFilter =
+                          state.selectedCategoryId != null ||
+                          state.searchQuery.trim().isNotEmpty ||
+                          _onlyInactive ||
+                          _selectedItemType != null;
+                      content = KeyedSubtree(
+                        key: ValueKey(hasActiveFilter ? 'empty-filtered' : 'empty'),
+                        child: _buildEmptyState(context, hasActiveFilter: hasActiveFilter),
+                      );
+                    } else {
+                      content = KeyedSubtree(
+                        key: const ValueKey('content'),
+                        child: ListView.separated(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          itemCount:
+                              visibleProducts.length +
+                              (state.reviewProducts.isEmpty ? 0 : state.reviewProducts.length + 1),
+                          separatorBuilder: (context, index) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            if (index < visibleProducts.length) {
+                              return StaggeredEntrance(
+                                index: index,
+                                child: _buildProductCard(context, visibleProducts[index]),
+                              );
+                            }
+                            if (index == visibleProducts.length) {
+                              return SectionHeader(
+                                title: context.tr(
+                                  'أصناف تحتاج إلى مراجعة الفرع (للقراءة فقط)',
+                                  'Products needing branch review (read-only)',
+                                ),
+                              );
+                            }
                             return StaggeredEntrance(
                               index: index,
                               child: _buildProductCard(
                                 context,
-                                visibleProducts[index],
+                                state.reviewProducts[index - visibleProducts.length - 1],
+                                isReadOnly: true,
                               ),
                             );
-                          }
-                          if (index == visibleProducts.length) {
-                            return SectionHeader(
-                              title: context.tr(
-                                'أصناف تحتاج إلى مراجعة الفرع (للقراءة فقط)',
-                                'Products needing branch review (read-only)',
-                              ),
-                            );
-                          }
-                          return StaggeredEntrance(
-                            index: index,
-                            child: _buildProductCard(
-                              context,
-                              state.reviewProducts[index - visibleProducts.length - 1],
-                              isReadOnly: true,
-                            ),
-                          );
-                        },
-                      ),
-                    );
+                          },
+                        ),
+                      );
+                    }
+                  } else {
+                    content = const SizedBox.shrink();
                   }
-                } else {
-                  content = const SizedBox.shrink();
-                }
-                return AppSwitcher(child: content);
-              },
+                  return AppSwitcher(child: content);
+                },
+              ),
             ),
-          ),
           ],
         ),
       ),
@@ -217,10 +202,7 @@ class _ProductsListViewState extends State<_ProductsListView> {
         children: [
           SearchField(
             controller: _searchController,
-            hintText: context.tr(
-              'ابحث بالاسم أو الباركود...',
-              'Search by name or barcode...',
-            ),
+            hintText: context.tr('ابحث بالاسم أو الباركود...', 'Search by name or barcode...'),
             onChanged: (val) => context.read<ProductsCubit>().search(val),
           ),
           const SizedBox(height: 10),
@@ -229,25 +211,16 @@ class _ProductsListViewState extends State<_ProductsListView> {
               if (state is! ProductsLoaded) {
                 return const SizedBox.shrink();
               }
-              final inactiveCount =
-                  state.products.where((p) => !p.isActive).length;
+              final inactiveCount = state.products.where((p) => !p.isActive).length;
               final showInactiveChip = inactiveCount > 0 || _onlyInactive;
-              final presentItemTypes = state.products
-                  .map((p) => p.itemType)
-                  .toSet();
+              final presentItemTypes = state.products.map((p) => p.itemType).toSet();
               final showItemTypeChips =
-                  presentItemTypes.any((t) => t != ProductItemType.finishedGood) ||
-                  _selectedItemType != null;
-              if (state.categories.isEmpty &&
-                  !showInactiveChip &&
-                  !showItemTypeChips) {
+                  presentItemTypes.any((t) => t != ProductItemType.finishedGood) || _selectedItemType != null;
+              if (state.categories.isEmpty && !showInactiveChip && !showItemTypeChips) {
                 return const SizedBox.shrink();
               }
 
-              final isAll =
-                  state.selectedCategoryId == null &&
-                  !_onlyInactive &&
-                  _selectedItemType == null;
+              final isAll = state.selectedCategoryId == null && !_onlyInactive && _selectedItemType == null;
 
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -266,18 +239,15 @@ class _ProductsListViewState extends State<_ProductsListView> {
                     ),
                     if (showItemTypeChips) ...[
                       for (final type in ProductItemType.values.where(
-                        (t) =>
-                            presentItemTypes.contains(t) ||
-                            t == _selectedItemType,
+                        (t) => presentItemTypes.contains(t) || t == _selectedItemType,
                       )) ...[
                         const SizedBox(width: 8),
                         FilterChip(
                           key: Key('products-filter-type-${type.dbValue}'),
                           label: Text(type.localizedName(context.isEnglish)),
                           selected: _selectedItemType == type,
-                          onSelected: (selected) => setState(
-                            () => _selectedItemType = selected ? type : null,
-                          ),
+                          onSelected: (selected) =>
+                              setState(() => _selectedItemType = selected ? type : null),
                         ),
                       ],
                     ],
@@ -285,15 +255,9 @@ class _ProductsListViewState extends State<_ProductsListView> {
                       const SizedBox(width: 8),
                       FilterChip(
                         key: const Key('products-filter-inactive'),
-                        label: Text(
-                          context.tr(
-                            'الموقوفة ($inactiveCount)',
-                            'Inactive ($inactiveCount)',
-                          ),
-                        ),
+                        label: Text(context.tr('الموقوفة ($inactiveCount)', 'Inactive ($inactiveCount)')),
                         selected: _onlyInactive,
-                        onSelected: (selected) =>
-                            setState(() => _onlyInactive = selected),
+                        onSelected: (selected) => setState(() => _onlyInactive = selected),
                       ),
                     ],
                     const SizedBox(width: 8),
@@ -319,11 +283,7 @@ class _ProductsListViewState extends State<_ProductsListView> {
     );
   }
 
-  Widget _buildProductCard(
-    BuildContext context,
-    Product product, {
-    bool isReadOnly = false,
-  }) {
+  Widget _buildProductCard(BuildContext context, Product product, {bool isReadOnly = false}) {
     final semantic = AppSemanticColors.of(context);
     final (accent, container) = AppTone.success.resolveColors(context);
 
@@ -333,80 +293,80 @@ class _ProductsListViewState extends State<_ProductsListView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: container,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Icon(AppIcons.products, color: accent, size: 21),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      product.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15.5,
-                        color: semantic.textPrimary,
-                      ),
+          AdaptiveDetails(
+            details: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (MediaQuery.sizeOf(context).width >= 480) ...[
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: container,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
-                    if (product.categoryName != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        product.categoryName!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    context.formatMoney(product.defaultSellingPrice),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      fontFeatures: AppTypography.tabularFigures,
-                      color: semantic.success,
-                    ),
+                    child: Icon(AppIcons.products, color: accent, size: 21),
                   ),
-                  Text(
-                    context.tr(
-                      'التكلفة: ${context.formatMoney(product.purchaseCost)}',
-                      'Cost: ${context.formatMoney(product.purchaseCost)}',
-                    ),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontFeatures: AppTypography.tabularFigures,
-                      color: semantic.textSecondary,
-                    ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        product.name,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15.5,
+                          color: semantic.textPrimary,
+                        ),
+                      ),
+                      if (product.categoryName != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          product.categoryName!,
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!isReadOnly) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    key: ValueKey('edit-product-${product.id}'),
+                    icon: const Icon(AppIcons.edit, size: 20),
+                    tooltip: context.tr('تعديل الصنف', 'Edit Product'),
+                    onPressed: () => _openEditProduct(context, product),
                   ),
                 ],
-              ),
-              if (!isReadOnly) ...[
-                const SizedBox(width: 4),
-                IconButton(
-                  key: ValueKey('edit-product-${product.id}'),
-                  icon: const Icon(AppIcons.edit, size: 20),
-                  tooltip: context.tr('تعديل الصنف', 'Edit Product'),
-                  onPressed: () => _openEditProduct(context, product),
+              ],
+            ),
+            trailing: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  context.formatMoney(product.defaultSellingPrice),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    fontFeatures: AppTypography.tabularFigures,
+                    color: semantic.success,
+                  ),
+                ),
+                Text(
+                  context.tr(
+                    'التكلفة: ${context.formatMoney(product.purchaseCost)}',
+                    'Cost: ${context.formatMoney(product.purchaseCost)}',
+                  ),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontFeatures: AppTypography.tabularFigures,
+                    color: semantic.textSecondary,
+                  ),
                 ),
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 10),
           Divider(height: 1, color: semantic.gridDivider),
@@ -417,47 +377,21 @@ class _ProductsListViewState extends State<_ProductsListView> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (!product.isActive)
-                StatusPill(
-                  label: context.tr('موقوف', 'Inactive'),
-                  tone: AppTone.warning,
-                ),
+                StatusPill(label: context.tr('موقوف', 'Inactive'), tone: AppTone.warning),
               if (product.itemType != ProductItemType.finishedGood)
-                StatusPill(
-                  label: product.itemType.localizedName(context.isEnglish),
-                  tone: AppTone.info,
-                ),
+                StatusPill(label: product.itemType.localizedName(context.isEnglish), tone: AppTone.info),
               if (!product.isSellable)
-                StatusPill(
-                  label: context.tr('غير مخصص للبيع', 'Not for sale'),
-                  tone: AppTone.neutral,
-                ),
+                StatusPill(label: context.tr('غير مخصص للبيع', 'Not for sale'), tone: AppTone.neutral),
               if (!product.trackStock)
-                StatusPill(
-                  label: context.tr(
-                    'خدمة بدون مخزون',
-                    'Service (no stock)',
-                  ),
-                  tone: AppTone.info,
-                ),
+                StatusPill(label: context.tr('خدمة بدون مخزون', 'Service (no stock)'), tone: AppTone.info),
               StatusPill(
-                label: context.tr(
-                  'الوحدة: ${product.baseUnit.name}',
-                  'Unit: ${product.baseUnit.name}',
-                ),
+                label: context.tr('الوحدة: ${product.baseUnit.name}', 'Unit: ${product.baseUnit.name}'),
                 tone: AppTone.neutral,
               ),
               if (product.sku != null && product.sku!.isNotEmpty)
-                StatusPill(
-                  label: 'SKU: ${product.sku}',
-                  icon: AppIcons.tag,
-                  tone: AppTone.neutral,
-                ),
+                StatusPill(label: 'SKU: ${product.sku}', icon: AppIcons.tag, tone: AppTone.neutral),
               if (product.barcode != null)
-                StatusPill(
-                  label: product.barcode!,
-                  icon: AppIcons.qrCode,
-                  tone: AppTone.neutral,
-                ),
+                StatusPill(label: product.barcode!, icon: AppIcons.qrCode, tone: AppTone.neutral),
               for (final pack in product.packagingUnits)
                 StatusPill(
                   label: context.tr(
@@ -471,20 +405,14 @@ class _ProductsListViewState extends State<_ProductsListView> {
         ],
       ),
     );
-    return Opacity(
-      opacity: product.isActive ? 1.0 : 0.72,
-      child: card,
-    );
+    return Opacity(opacity: product.isActive ? 1.0 : 0.72, child: card);
   }
 
   Widget _buildEmptyState(BuildContext context, {bool hasActiveFilter = false}) {
     if (hasActiveFilter) {
       return EmptyStateView(
         icon: AppIcons.search,
-        title: context.tr(
-          'لا توجد أصناف مطابقة للفلتر أو البحث',
-          'No matching products',
-        ),
+        title: context.tr('لا توجد أصناف مطابقة للفلتر أو البحث', 'No matching products'),
         hint: context.tr(
           'جرّب تغيير كلمة البحث أو إعادة ضبط الفلتر لعرض كل الأصناف',
           'Try a different search term or reset filters to view all products',
@@ -507,10 +435,7 @@ class _ProductsListViewState extends State<_ProductsListView> {
     }
     return EmptyStateView(
       icon: AppIcons.products,
-      title: context.tr(
-        'لا توجد أصناف مسجلة حتى الآن',
-        'No products added yet',
-      ),
+      title: context.tr('لا توجد أصناف مسجلة حتى الآن', 'No products added yet'),
       hint: context.tr(
         'اضغط على زر "إضافة صنف جديد" لبدء بناء كتالوج الأصناف',
         'Tap "Add New Product" to start building your catalog',

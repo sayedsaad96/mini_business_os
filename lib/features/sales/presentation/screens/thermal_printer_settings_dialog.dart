@@ -68,6 +68,7 @@ class _ThermalPrinterSettingsDialogState
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(
       context.tr('إعداد الطابعة الحرارية', 'Thermal printer settings'),
     ),

@@ -65,10 +65,7 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
         _branchId = branch?.id;
       });
 
-      context.read<ExpensesListCubit>().loadExpenses(
-            merchantId: merchant.id,
-            branchId: branch?.id,
-          );
+      context.read<ExpensesListCubit>().loadExpenses(merchantId: merchant.id, branchId: branch?.id);
     }
   }
 
@@ -87,10 +84,7 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
             tooltip: context.tr('تحديث', 'Refresh'),
             onPressed: () {
               if (_merchantId != null) {
-                context.read<ExpensesListCubit>().loadExpenses(
-                      merchantId: _merchantId,
-                      branchId: _branchId,
-                    );
+                context.read<ExpensesListCubit>().loadExpenses(merchantId: _merchantId, branchId: _branchId);
               }
             },
           ),
@@ -100,10 +94,7 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
         onPressed: () async {
           await context.push('/expenses/new');
           if (context.mounted && _merchantId != null) {
-            context.read<ExpensesListCubit>().loadExpenses(
-                  merchantId: _merchantId,
-                  branchId: _branchId,
-                );
+            context.read<ExpensesListCubit>().loadExpenses(merchantId: _merchantId, branchId: _branchId);
           }
         },
         icon: const Icon(AppIcons.add),
@@ -115,15 +106,9 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
           builder: (context, state) {
             Widget content;
             if (state.isLoading) {
-              content = const KeyedSubtree(
-                key: ValueKey('loading'),
-                child: LoadingView(items: 6),
-              );
+              content = const KeyedSubtree(key: ValueKey('loading'), child: LoadingView(items: 6));
             } else {
-              content = KeyedSubtree(
-                key: const ValueKey('content'),
-                child: _buildContent(context, state),
-              );
+              content = KeyedSubtree(key: const ValueKey('content'), child: _buildContent(context, state));
             }
             return AppSwitcher(child: content);
           },
@@ -135,165 +120,148 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
   Widget _buildContent(BuildContext context, ExpensesListState state) {
     final semantic = AppSemanticColors.of(context);
 
-    return Column(
-      children: [
-        // Metrics summary card
-        Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
-          child: AppCard(
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+            child: AppCard(
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: semantic.dangerContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Icon(AppIcons.expenses, color: semantic.danger, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: AdaptiveDetails(
+                      details: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.tr('إجمالي المصروفات', 'Total Expenses'),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: semantic.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            context.tr('تكاليف التشغيل في الفترة', 'Operating costs in period'),
+                            style: TextStyle(fontSize: 11.5, color: semantic.textSecondary),
+                          ),
+                        ],
+                      ),
+                      trailing: Text(
+                        context.formatMoney(state.totalAmount),
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: AppTypography.tabularFigures,
+                          color: semantic.danger,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 10),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: semantic.dangerContainer,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Icon(AppIcons.expenses, color: semantic.danger, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.tr('إجمالي المصروفات', 'Total Expenses'),
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: semantic.textSecondary),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        context.tr(
-                          'تكاليف التشغيل في الفترة',
-                          'Operating costs in period',
-                        ),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: semantic.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
+                FilterChip(
+                  label: Text(context.tr('الكل', 'All')),
+                  selected: state.selectedCategoryId == null,
+                  onSelected: (_) => context.read<ExpensesListCubit>().filterByCategory(null),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  context.formatMoney(state.totalAmount),
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: AppTypography.tabularFigures,
-                    color: semantic.danger,
-                  ),
-                ),
+                ...ExpenseCategory.standardCategories.map((cat) {
+                  final isSelected = state.selectedCategoryId == cat.id;
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: FilterChip(
+                      label: Text(cat.localizedName(context.isEnglish)),
+                      selected: isSelected,
+                      onSelected: (_) =>
+                          context.read<ExpensesListCubit>().filterByCategory(isSelected ? null : cat.id),
+                    ),
+                  );
+                }),
+                ...state.customCategories.map((cat) {
+                  final isSelected = state.selectedCategoryId == cat.id;
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: FilterChip(
+                      key: ValueKey('expense-filter-${cat.id}'),
+                      label: Text(cat.nameArabic),
+                      selected: isSelected,
+                      onSelected: (_) =>
+                          context.read<ExpensesListCubit>().filterByCategory(isSelected ? null : cat.id),
+                    ),
+                  );
+                }),
               ],
             ),
           ),
         ),
-
-        // Category filter chips
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 10),
-          child: Row(
-            children: [
-              FilterChip(
-                label: Text(context.tr('الكل', 'All')),
-                selected: state.selectedCategoryId == null,
-                onSelected: (_) => context.read<ExpensesListCubit>().filterByCategory(null),
-              ),
-              const SizedBox(width: 8),
-              ...ExpenseCategory.standardCategories.map((cat) {
-                final isSelected = state.selectedCategoryId == cat.id;
-                return Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: FilterChip(
-                    label: Text(cat.localizedName(context.isEnglish)),
-                    selected: isSelected,
-                    onSelected: (_) =>
-                        context.read<ExpensesListCubit>().filterByCategory(isSelected ? null : cat.id),
-                  ),
-                );
-              }),
-              ...state.customCategories.map((cat) {
-                final isSelected = state.selectedCategoryId == cat.id;
-                return Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: FilterChip(
-                    key: ValueKey('expense-filter-${cat.id}'),
-                    label: Text(cat.nameArabic),
-                    selected: isSelected,
-                    onSelected: (_) =>
-                        context.read<ExpensesListCubit>().filterByCategory(isSelected ? null : cat.id),
-                  ),
-                );
-              }),
-            ],
-          ),
-        ),
-
-        const Divider(height: 1),
-
-        // List of expenses
-        Expanded(
-          child: state.expenses.isEmpty
-              ? EmptyStateView(
-                  icon: AppIcons.expenses,
-                  title: context.tr(
-                    'لا توجد مصروفات مسجلة في هذه الفترة',
-                    'No expenses recorded in this period',
-                  ),
-                  hint: context.tr(
-                    'سجّل أول مصروف تشغيلي لمتابعة تكاليف النشاط',
-                    'Record your first operating expense to track business costs',
-                  ),
-                  action: FilledButton.icon(
-                    onPressed: () async {
-                      await context.push('/expenses/new');
-                      if (context.mounted && _merchantId != null) {
-                        context.read<ExpensesListCubit>().loadExpenses(
-                              merchantId: _merchantId,
-                              branchId: _branchId,
-                            );
-                      }
-                    },
-                    icon: const Icon(AppIcons.add),
-                    label: Text(
-                      context.tr('تسجيل أول مصروف', 'Record First Expense'),
-                    ),
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
-                    88,
-                  ),
-                  itemCount: state.expenses.length,
-                  separatorBuilder: (context, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final exp = state.expenses[index];
-                    final cat = ExpenseCategory.findById(exp.categoryId);
-
-                    return StaggeredEntrance(
-                      index: index,
-                      child: _buildExpenseCard(context, exp, cat),
-                    );
-                  },
+        const SliverToBoxAdapter(child: Divider(height: 1)),
+        if (state.expenses.isEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 88),
+            sliver: SliverToBoxAdapter(
+              child: EmptyStateView(
+                icon: AppIcons.expenses,
+                title: context.tr('لا توجد مصروفات مسجلة في هذه الفترة', 'No expenses recorded in this period'),
+                hint: context.tr(
+                  'سجّل أول مصروف تشغيلي لمتابعة تكاليف النشاط',
+                  'Record your first operating expense to track business costs',
                 ),
-        ),
+                action: FilledButton.icon(
+                  onPressed: () async {
+                    await context.push('/expenses/new');
+                    if (context.mounted && _merchantId != null) {
+                      context.read<ExpensesListCubit>().loadExpenses(merchantId: _merchantId, branchId: _branchId);
+                    }
+                  },
+                  icon: const Icon(AppIcons.add),
+                  label: Text(context.tr('تسجيل أول مصروف', 'Record First Expense')),
+                ),
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 88),
+            sliver: SliverList.separated(
+              itemCount: state.expenses.length,
+              separatorBuilder: (context, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final exp = state.expenses[index];
+                final cat = ExpenseCategory.findById(exp.categoryId);
+
+                return StaggeredEntrance(index: index, child: _buildExpenseCard(context, exp, cat));
+              },
+            ),
+          ),
       ],
     );
   }
 
   Widget _buildExpenseCard(BuildContext context, Expense exp, ExpenseCategory cat) {
     final semantic = AppSemanticColors.of(context);
-    final isStandardCategory = ExpenseCategory.standardCategories.any(
-      (c) => c.id == exp.categoryId,
-    );
-    final categoryLabel = isStandardCategory
-        ? cat.localizedName(context.isEnglish)
-        : exp.categoryName;
+    final isStandardCategory = ExpenseCategory.standardCategories.any((c) => c.id == exp.categoryId);
+    final categoryLabel = isStandardCategory ? cat.localizedName(context.isEnglish) : exp.categoryName;
 
     return AppCard(
       child: Row(
@@ -309,106 +277,101 @@ class _ExpensesListContentState extends State<_ExpensesListContent> {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      categoryLabel,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                        color: semantic.textPrimary,
+            child: AdaptiveDetails(
+              details: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        categoryLabel,
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                       ),
-                    ),
-                    if (exp.moneyAccountName != null) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: semantic.innerTile,
-                          borderRadius: BorderRadius.circular(4),
+                      if (exp.moneyAccountName != null) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: semantic.innerTile,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            exp.moneyAccountName!,
+                            style: TextStyle(fontSize: 10, color: semantic.textSecondary),
+                          ),
                         ),
-                        child: Text(
-                          exp.moneyAccountName!,
-                          style: TextStyle(fontSize: 10, color: semantic.textSecondary),
-                        ),
-                      ),
+                      ],
                     ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                if (exp.recipientName != null && exp.recipientName!.isNotEmpty)
-                  Text(
-                    context.tr(
-                      'المستلم: ${exp.recipientName}',
-                      'Recipient: ${exp.recipientName}',
-                    ),
-                    style: TextStyle(fontSize: 12, color: semantic.textSecondary),
                   ),
-                if (exp.notes != null && exp.notes!.isNotEmpty)
-                  Text(exp.notes!, style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
-              ],
+                  const SizedBox(height: 2),
+                  if (exp.recipientName != null && exp.recipientName!.isNotEmpty)
+                    Text(
+                      context.tr('المستلم: ${exp.recipientName}', 'Recipient: ${exp.recipientName}'),
+                      style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                    ),
+                  if (exp.notes != null && exp.notes!.isNotEmpty)
+                    Text(exp.notes!, style: TextStyle(fontSize: 11, color: semantic.textSecondary)),
+                ],
+              ),
+              trailing: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    context.formatMoney(exp.amount),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      fontFeatures: AppTypography.tabularFigures,
+                      color: semantic.danger,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    context.l10n.formatDate(exp.expenseDate),
+                    style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                  ),
+                ],
+              ),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                context.formatMoney(exp.amount),
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                  fontFeatures: AppTypography.tabularFigures,
-                  color: semantic.danger,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                context.l10n.formatDate(exp.expenseDate),
-                style: TextStyle(fontSize: 11, color: semantic.textSecondary),
-              ),
-            ],
-          ),
-          if (widget.reversalSessionId case final sessionId?) IconButton(
-            icon: Icon(AppIcons.delete, size: 20, color: semantic.textSecondary),
-            tooltip: context.tr('حذف واسترداد', 'Delete & refund'),
-            onPressed: () async {
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text(context.tr('حذف المصروف؟', 'Delete expense?')),
-                  content: Text(
-                    context.tr(
-                      'هل أنت متأكد من حذف هذا المصروف بقيمة ${context.formatMoney(exp.amount)}؟ سيتم استرداد المبلغ إلى الخزينة.',
-                      'Are you sure you want to delete this expense of ${context.formatMoney(exp.amount)}? The amount will be refunded to the account.',
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: Text(context.l10n.cancel),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: semantic.danger,
-                        foregroundColor: semantic.dangerContainer,
+          if (widget.reversalSessionId case final sessionId?)
+            IconButton(
+              icon: Icon(AppIcons.delete, size: 20, color: semantic.textSecondary),
+              tooltip: context.tr('حذف واسترداد', 'Delete & refund'),
+              onPressed: () async {
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(context.tr('حذف المصروف؟', 'Delete expense?')),
+                    content: Text(
+                      context.tr(
+                        'هل أنت متأكد من حذف هذا المصروف بقيمة ${context.formatMoney(exp.amount)}؟ سيتم استرداد المبلغ إلى الخزينة.',
+                        'Are you sure you want to delete this expense of ${context.formatMoney(exp.amount)}? The amount will be refunded to the account.',
                       ),
-                      child: Text(context.tr('تأكيد الحذف', 'Confirm Delete')),
                     ),
-                  ],
-                ),
-              );
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.l10n.cancel)),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: semantic.danger,
+                          foregroundColor: semantic.dangerContainer,
+                        ),
+                        child: Text(context.tr('تأكيد الحذف', 'Confirm Delete')),
+                      ),
+                    ],
+                  ),
+                );
 
-              if (confirm == true &&
-                  context.mounted &&
-                  getIt<StaffAuthService>().activeSession?.id == sessionId) {
-                await context.read<ExpensesListCubit>().deleteExpense(exp.id);
-              }
-            },
-          ),
+                if (confirm == true &&
+                    context.mounted &&
+                    getIt<StaffAuthService>().activeSession?.id == sessionId) {
+                  await context.read<ExpensesListCubit>().deleteExpense(exp.id);
+                }
+              },
+            ),
         ],
       ),
     );

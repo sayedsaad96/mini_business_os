@@ -333,6 +333,45 @@ void main() {
     },
   );
 
+  test('rejects mismatched recipes, warehouse overrides and foreign costs before posting', () async {
+    final f = await bootFactoryInSar();
+    final repo = getIt<WorkOrderRepository>();
+    await expectLater(() => repo.createWorkOrder(
+      merchantId: f.merchantId,
+      branchId: f.branchId,
+      bomId: f.bom.id,
+      outputProductId: f.raw.id,
+      outputUnitId: f.kg.id,
+      plannedQuantity: const Quantity(1000, scale: 1000),
+    ), throwsStateError);
+    final draft = await repo.createWorkOrder(
+      merchantId: f.merchantId,
+      branchId: f.branchId,
+      bomId: f.bom.id,
+      outputProductId: f.finished.id,
+      outputUnitId: f.piece.id,
+      plannedQuantity: const Quantity(1),
+    );
+    await expectLater(() => repo.startAndIssueMaterials(
+      merchantId: f.merchantId,
+      branchId: f.branchId,
+      orderId: draft.id,
+      warehouseId: 'unavailable-warehouse',
+    ), throwsStateError);
+    await expectLater(() => repo.addCost(
+      merchantId: f.merchantId,
+      branchId: f.branchId,
+      orderId: draft.id,
+      costType: WorkOrderCostType.labor,
+      description: 'Labor',
+      amount: const Money(100, currency: Currency.egp),
+    ), throwsArgumentError);
+    expect((await db.select(db.productionOrders).getSingle()).status, 'draft');
+    expect(await db.select(db.productionOrderCosts).get(), isEmpty);
+    expect(await (db.select(db.stockMovements)
+        ..where((m) => m.referenceId.equals(draft.id))).get(), isEmpty);
+  });
+
   test(
     'cancelling an in-progress work order returns net-issued materials and enforces RBAC',
     () async {

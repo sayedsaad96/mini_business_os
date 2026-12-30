@@ -76,21 +76,31 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
     final sessionId = review.context.sessionId;
     if (auth.activeSession?.id != sessionId) return null;
     try {
-      final result = await showDialog<String>(context: context, barrierDismissible: false, builder: (dialogContext) {
-        final route = ModalRoute.of(dialogContext);
-        _approvalRoute = route;
-        void dismiss() {
-          if (auth.activeSession?.id != sessionId && route != null && route.isActive) route.navigator?.removeRoute(route);
-        }
-        if (auth.activeSession?.id != sessionId) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
-          return const SizedBox.shrink();
-        }
-        return BlocListener<StaffAuthCubit, StaffAuthState>(
-          bloc: getIt<StaffAuthCubit>(), listener: (_, _) => dismiss(),
-          child: checkout ? ManagerOverrideDialog.forCheckout(review as CheckoutApprovalRequired) : ManagerOverrideDialog.forReturn(review),
-        );
-      });
+      final result = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          final route = ModalRoute.of(dialogContext);
+          _approvalRoute = route;
+          void dismiss() {
+            if (auth.activeSession?.id != sessionId && route != null && route.isActive) {
+              route.navigator?.removeRoute(route);
+            }
+          }
+
+          if (auth.activeSession?.id != sessionId) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+            return const SizedBox.shrink();
+          }
+          return BlocListener<StaffAuthCubit, StaffAuthState>(
+            bloc: getIt<StaffAuthCubit>(),
+            listener: (_, _) => dismiss(),
+            child: checkout
+                ? ManagerOverrideDialog.forCheckout(review as CheckoutApprovalRequired)
+                : ManagerOverrideDialog.forReturn(review),
+          );
+        },
+      );
       return mounted && auth.activeSession?.id == sessionId ? result : null;
     } finally {
       _approvalRoute = null;
@@ -116,11 +126,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
     });
 
     final cubit = context.read<ExchangeCubit>();
-    await cubit.loadPrerequisites(
-      merchantId: merchantId,
-      branchId: branchId,
-      sourceSaleId: widget.saleId,
-    );
+    await cubit.loadPrerequisites(merchantId: merchantId, branchId: branchId, sourceSaleId: widget.saleId);
   }
 
   void _showAddProductSheet(BuildContext context) {
@@ -266,12 +272,15 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                   children: [
                     Icon(AppIcons.returns, color: semantic.danger, size: 20),
                     const SizedBox(width: 6),
-                    Text(
-                      context.tr(
-                        '١. الأصناف المرتجعة المستلمة',
-                        '1. Returned Items Received',
+                    Flexible(
+                      child: Text(
+                        context.tr('١. الأصناف المرتجعة المستلمة', '1. Returned Items Received'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: semantic.textPrimary,
+                        ),
                       ),
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                     ),
                   ],
                 ),
@@ -298,10 +307,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: EmptyStateView(
                   icon: AppIcons.returns,
-                  title: context.tr(
-                    'لا توجد أصناف مرتجعة محددة',
-                    'No returned items selected',
-                  ),
+                  title: context.tr('لا توجد أصناف مرتجعة محددة', 'No returned items selected'),
                 ),
               )
             else
@@ -314,70 +320,83 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                   final item = returnedItems[index];
                   final isDamaged = item.condition == ReturnCondition.damaged;
 
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  return AdaptiveDetails(
+                    details: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.productName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: semantic.textPrimary,
+                          ),
+                        ),
+                        if (item.sourceInvoiceItemId != null)
+                          ReturnQuantityButton(
+                            quantity: item.quantity,
+                            unitName: item.unitName,
+                            onChanged: state.isSubmitting
+                                ? null
+                                : (quantity) => cubit.updateReturnedQuantity(item.id, quantity),
+                          )
+                        else
+                          Text(
+                            '${item.quantity.toDisplayString()} ${item.unitName} × ${context.formatMoney(item.unitPrice)}',
+                            style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                          ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
                           children: [
-                            Text(item.productName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
-                            if (item.sourceInvoiceItemId != null)
-                              ReturnQuantityButton(
-                                quantity: item.quantity,
-                                unitName: item.unitName,
-                                onChanged: state.isSubmitting
-                                    ? null
-                                    : (quantity) => cubit.updateReturnedQuantity(item.id, quantity),
-                              )
-                            else
-                              Text(
-                                '${item.quantity.toDisplayString()} ${item.unitName} × ${context.formatMoney(item.unitPrice)}',
-                                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                            ChoiceChip(
+                              label: Text(
+                                ReturnCondition.resaleable.localizedName(context.isEnglish),
+                                style: const TextStyle(fontSize: 10),
                               ),
-                            const SizedBox(height: 4),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                ChoiceChip(
-                                  label: Text(
-                                    ReturnCondition.resaleable.localizedName(context.isEnglish),
-                                    style: const TextStyle(fontSize: 10),
-                                  ),
-                                  selected: !isDamaged,
-                                  selectedColor: semantic.successContainer,
-                                  visualDensity: VisualDensity.compact,
-                                  onSelected: (_) {
-                                    cubit.toggleReturnedItemCondition(index, ReturnCondition.resaleable);
-                                  },
-                                ),
-                                ChoiceChip(
-                                  label: Text(
-                                    ReturnCondition.damaged.localizedName(context.isEnglish),
-                                    style: const TextStyle(fontSize: 10),
-                                  ),
-                                  selected: isDamaged,
-                                  selectedColor: semantic.dangerContainer,
-                                  visualDensity: VisualDensity.compact,
-                                  onSelected: (_) {
-                                    cubit.toggleReturnedItemCondition(index, ReturnCondition.damaged);
-                                  },
-                                ),
-                              ],
+                              selected: !isDamaged,
+                              selectedColor: semantic.successContainer,
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) {
+                                cubit.toggleReturnedItemCondition(index, ReturnCondition.resaleable);
+                              },
+                            ),
+                            ChoiceChip(
+                              label: Text(
+                                ReturnCondition.damaged.localizedName(context.isEnglish),
+                                style: const TextStyle(fontSize: 10),
+                              ),
+                              selected: isDamaged,
+                              selectedColor: semantic.dangerContainer,
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) {
+                                cubit.toggleReturnedItemCondition(index, ReturnCondition.damaged);
+                              },
                             ),
                           ],
                         ),
-                      ),
-                      Text(
-                        context.formatMoney(item.totalAmount),
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: Icon(AppIcons.delete, color: semantic.danger, size: 20),
-                        onPressed: () => cubit.removeReturnedItem(index),
-                      ),
-                    ],
+                      ],
+                    ),
+                    trailing: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            context.formatMoney(item.totalAmount),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: semantic.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          icon: Icon(AppIcons.delete, color: semantic.danger, size: 20),
+                          onPressed: () => cubit.removeReturnedItem(index),
+                        ),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -409,12 +428,15 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                   children: [
                     Icon(AppIcons.cart, color: semantic.success, size: 20),
                     const SizedBox(width: 6),
-                    Text(
-                      context.tr(
-                        '٢. الأصناف البديلة الجديدة',
-                        '2. New Replacement Items',
+                    Flexible(
+                      child: Text(
+                        context.tr('٢. الأصناف البديلة الجديدة', '2. New Replacement Items'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: semantic.textPrimary,
+                        ),
                       ),
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                     ),
                   ],
                 ),
@@ -448,108 +470,126 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                 itemBuilder: (context, index) {
                   final item = replacementItems[index];
 
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(item.productName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
-                            RollCutPicker(
-                              productId: item.productId,
-                              length: item.totalBaseQuantity,
-                              editable: item.baseUnitMultiplier == 1,
-                              selected: item.rollSelection,
-                              reserved: {
-                                for (final other in replacementItems)
-                                  if (other.id != item.id && other.rollSelection != null)
-                                    other.rollSelection!.rollId,
-                              },
-                              onSelect: (choice) => cubit.updateReplacementQuantity(
-                                index,
-                                item.baseUnitMultiplier == 1
-                                    ? Quantity(choice.lengthRaw, scale: choice.scale)
-                                    : item.quantity,
-                                roll: choice,
-                                expected: item,
-                              ),
-                            ),
-                            Text(
-                              context.tr(
-                                'سعر البيع: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
-                                'Sale Price: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
-                              ),
-                              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
-                            ),
-                          ],
+                  return AdaptiveDetails(
+                    details: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.productName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: semantic.textPrimary,
+                          ),
                         ),
-                      ),
-                      // Qty controls
-                      Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: semantic.cardBorder),
-                          borderRadius: BorderRadius.circular(6),
+                        RollCutPicker(
+                          productId: item.productId,
+                          length: item.totalBaseQuantity,
+                          editable: item.baseUnitMultiplier == 1,
+                          selected: item.rollSelection,
+                          reserved: {
+                            for (final other in replacementItems)
+                              if (other.id != item.id && other.rollSelection != null)
+                                other.rollSelection!.rollId,
+                          },
+                          onSelect: (choice) => cubit.updateReplacementQuantity(
+                            index,
+                            item.baseUnitMultiplier == 1
+                                ? Quantity(choice.lengthRaw, scale: choice.scale)
+                                : item.quantity,
+                            roll: choice,
+                            expected: item,
+                          ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                        Text(
+                          context.tr(
+                            'سعر البيع: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
+                            'Sale Price: ${context.formatMoney(item.unitPrice)} • ${item.unitName}',
+                          ),
+                          style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                        ),
+                      ],
+                    ),
+                    trailing: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Qty controls
+                        Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(color: semantic.cardBorder),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: Icon(AppIcons.remove, size: 14, color: semantic.textSecondary),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: item.quantity.toDouble() > 1
+                                    ? () {
+                                        final newRaw = item.quantity.rawValue - (1 * item.quantity.scale);
+                                        cubit.updateReplacementQuantity(
+                                          index,
+                                          Quantity(newRaw, scale: item.quantity.scale),
+                                        );
+                                      }
+                                    : null,
+                              ),
+                              Flexible(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                  child: Text(
+                                    item.quantity.toDisplayString(),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                      color: semantic.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                icon: Icon(AppIcons.add, size: 14, color: semantic.textSecondary),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () {
+                                  final newRaw = item.quantity.rawValue + (1 * item.quantity.scale);
+                                  cubit.updateReplacementQuantity(
+                                    index,
+                                    Quantity(newRaw, scale: item.quantity.scale),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        Row(
                           children: [
-                            IconButton(
-                              icon: Icon(AppIcons.remove, size: 14, color: semantic.textSecondary),
-                              visualDensity: VisualDensity.compact,
-                              onPressed: item.quantity.toDouble() > 1
-                                  ? () {
-                                      final newRaw = item.quantity.rawValue - (1 * item.quantity.scale);
-                                      cubit.updateReplacementQuantity(
-                                        index,
-                                        Quantity(newRaw, scale: item.quantity.scale),
-                                      );
-                                    }
-                                  : null,
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                            Expanded(
                               child: Text(
-                                item.quantity.toDisplayString(),
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: semantic.textPrimary),
+                                context.formatMoney(item.totalPrice),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: semantic.success,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 6),
                             IconButton(
-                              icon: Icon(AppIcons.add, size: 14, color: semantic.textSecondary),
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () {
-                                final newRaw = item.quantity.rawValue + (1 * item.quantity.scale);
-                                cubit.updateReplacementQuantity(
-                                  index,
-                                  Quantity(newRaw, scale: item.quantity.scale),
-                                );
-                              },
+                              icon: Icon(AppIcons.delete, color: semantic.danger, size: 20),
+                              onPressed: () => cubit.removeReplacementItem(index),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        context.formatMoney(item.totalPrice),
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.success),
-                      ),
-                      const SizedBox(width: 6),
-                      IconButton(
-                        icon: Icon(AppIcons.delete, color: semantic.danger, size: 20),
-                        onPressed: () => cubit.removeReplacementItem(index),
-                      ),
-                    ],
+                      ],
+                    ),
                   );
                 },
               ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(AppIcons.add, size: 18),
-              label: Text(
-                context.tr(
-                  'إضافة صنف بديل من الكتالوج',
-                  'Add Replacement Item from Catalog',
-                ),
-              ),
+              label: Text(context.tr('إضافة صنف بديل من الكتالوج', 'Add Replacement Item from Catalog')),
               style: OutlinedButton.styleFrom(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
@@ -567,33 +607,26 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
     final netDiff = state.cart.netDifference; // replacementTotal - returnTotal
     final isCustomerPays = netDiff.minorUnits > 0;
     final isRefundToCustomer = netDiff.minorUnits < 0;
-    final hasSelectedAccount = state.moneyAccounts.any((account) => account.id == state.selectedMoneyAccountId);
+    final hasSelectedAccount = state.moneyAccounts.any(
+      (account) => account.id == state.selectedMoneyAccountId,
+    );
 
     Color cardBg = semantic.cardBackground;
     Color borderColor = semantic.cardBorder;
-    String titleText = context.tr(
-      'استبدال متكافئ (بدون فارق نقدي)',
-      'Even Exchange (No cash difference)',
-    );
+    String titleText = context.tr('استبدال متكافئ (بدون فارق نقدي)', 'Even Exchange (No cash difference)');
     String valueText = context.formatMoney(netDiff);
     Color valueColor = semantic.textPrimary;
 
     if (isCustomerPays) {
       cardBg = semantic.successContainer;
       borderColor = semantic.success;
-      titleText = context.tr(
-        'مبلغ مطلوب تحصيله من العميل (فارق)',
-        'Amount due from customer (difference)',
-      );
+      titleText = context.tr('مبلغ مطلوب تحصيله من العميل (فارق)', 'Amount due from customer (difference)');
       valueText = '+${context.formatMoney(netDiff)}';
       valueColor = semantic.success;
     } else if (isRefundToCustomer) {
       cardBg = semantic.warningContainer;
       borderColor = semantic.warning;
-      titleText = context.tr(
-        'مبلغ مسترد للعميل من المحل (فارق)',
-        'Amount refunded to customer (difference)',
-      );
+      titleText = context.tr('مبلغ مسترد للعميل من المحل (فارق)', 'Amount refunded to customer (difference)');
       valueText = '-${context.formatMoney(netDiff.abs())}';
       valueColor = semantic.warning;
     }
@@ -620,11 +653,12 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      context.tr(
-                        '٣. صافي الفارق المالي',
-                        '3. Net Financial Difference',
+                      context.tr('٣. صافي الفارق المالي', '3. Net Financial Difference'),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: semantic.textPrimary,
                       ),
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: semantic.textPrimary),
                     ),
                     const SizedBox(height: 2),
                     Text(titleText, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
@@ -668,9 +702,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                     onSelected: (_) => cubit.setPaymentMethod(PaymentMethod.card),
                   ),
                   ChoiceChip(
-                    label: Text(
-                      PaymentMethod.instapay.localizedName(context.isEnglish),
-                    ),
+                    label: Text(PaymentMethod.instapay.localizedName(context.isEnglish)),
                     selected: state.paymentMethod == PaymentMethod.instapay,
                     onSelected: (_) => cubit.setPaymentMethod(PaymentMethod.instapay),
                   ),
@@ -680,6 +712,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
             if ((isCustomerPays || isRefundToCustomer) && state.moneyAccounts.isNotEmpty) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: hasSelectedAccount ? state.selectedMoneyAccountId : null,
                 decoration: InputDecoration(
                   labelText: isCustomerPays
@@ -696,6 +729,7 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
                         '${acc.name} (رصيد: ${context.formatMoney(acc.currentBalance)})',
                         '${acc.name} (Balance: ${context.formatMoney(acc.currentBalance)})',
                       ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   );
                 }).toList(),
@@ -719,9 +753,11 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
   }
 
   Widget _buildSubmitButton(BuildContext context, ExchangeState state) {
-    final hasSettlementAccount = state.cart.netDifference.isZero ||
+    final hasSettlementAccount =
+        state.cart.netDifference.isZero ||
         state.moneyAccounts.any((account) => account.id == state.selectedMoneyAccountId);
-    final canSubmit = hasSettlementAccount &&
+    final canSubmit =
+        hasSettlementAccount &&
         state.cart.returnedItems.isNotEmpty &&
         state.cart.replacementItems.isNotEmpty &&
         !state.isSubmitting &&
@@ -735,29 +771,27 @@ class _ExchangeScreenViewState extends State<_ExchangeScreenView> {
             ? SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(color: Theme.of(context).colorScheme.onPrimary, strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  color: Theme.of(context).colorScheme.onPrimary,
+                  strokeWidth: 2,
+                ),
               )
             : const Icon(AppIcons.exchange),
         label: Text(
           state.isSubmitting
               ? context.tr('جاري تنفيذ الاستبدال...', 'Processing exchange...')
-              : context.tr(
-                  'إتمام عملية الاستبدال وتحديث المخزون',
-                  'Complete Exchange & Update Stock',
-                ),
+              : context.tr('إتمام عملية الاستبدال وتحديث المخزون', 'Complete Exchange & Update Stock'),
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
         ),
-        style: FilledButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
+        style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
         onPressed: canSubmit
             ? () {
                 context.read<ExchangeCubit>().submitExchange(
-                      merchantId: _merchantId!,
-                      branchId: _branchId!,
-                      requestApproval: _requestApproval,
-                      requestCheckoutApproval: (review) => _requestApproval(review, checkout: true),
-                    );
+                  merchantId: _merchantId!,
+                  branchId: _branchId!,
+                  requestApproval: _requestApproval,
+                  requestCheckoutApproval: (review) => _requestApproval(review, checkout: true),
+                );
               }
             : null,
       ),
@@ -770,7 +804,11 @@ class _ProductSearchSheet extends StatefulWidget {
 
   final String merchantId;
   final String branchId;
-  const _ProductSearchSheet({required this.onProductSelected, required this.merchantId, required this.branchId});
+  const _ProductSearchSheet({
+    required this.onProductSelected,
+    required this.merchantId,
+    required this.branchId,
+  });
 
   @override
   State<_ProductSearchSheet> createState() => _ProductSearchSheetState();
@@ -790,7 +828,11 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
   Future<void> _loadProducts([String? query]) async {
     setState(() => _isLoading = true);
     final repo = getIt<ProductRepository>();
-    final list = await repo.getProducts(query: query, merchantId: widget.merchantId, branchId: widget.branchId);
+    final list = await repo.getProducts(
+      query: query,
+      merchantId: widget.merchantId,
+      branchId: widget.branchId,
+    );
     if (mounted) {
       setState(() {
         _products = list;
@@ -808,60 +850,61 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                context.tr(
-                  'اختيار صنف بديل من الكتالوج',
-                  'Select Replacement Item from Catalog',
+      height: MediaQuery.sizeOf(context).height * 0.85,
+      padding: EdgeInsets.fromLTRB(16, 8, 16, MediaQuery.viewInsetsOf(context).bottom + 16),
+      child: NestedScrollView(
+        headerSliverBuilder: (context, _) => [
+          SliverToBoxAdapter(
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        context.tr('اختيار صنف بديل من الكتالوج', 'Select Replacement Item from Catalog'),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                      icon: const Icon(AppIcons.close),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
                 ),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              IconButton(icon: const Icon(AppIcons.close), onPressed: () => Navigator.pop(context)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _searchController,
-            decoration: InputDecoration(
-              hintText: context.tr(
-                'ابحث باسم المنتج أو الباركود...',
-                'Search by product name or barcode...',
-              ),
-              prefixIcon: const Icon(AppIcons.search),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            onChanged: (val) => _loadProducts(val),
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: AppSwitcher(
-              child: _isLoading
-                  ? const LoadingView(items: 6, key: ValueKey('exchange-sheet-loading'))
-                  : _products.isEmpty
-                      ? KeyedSubtree(
-                          key: const ValueKey('exchange-sheet-empty'),
-                          child: EmptyStateView(
-                            icon: AppIcons.search,
-                            title: context.tr(
-                              'لا توجد أصناف مطابقة',
-                              'No matching items found',
-                            ),
-                          ),
-                        )
-                      : KeyedSubtree(
-                          key: const ValueKey('exchange-sheet-list'),
-                          child: _buildProductList(),
-                        ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: context.tr(
+                      'ابحث باسم المنتج أو الباركود...',
+                      'Search by product name or barcode...',
+                    ),
+                    prefixIcon: const Icon(AppIcons.search),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  onChanged: (val) => _loadProducts(val),
+                ),
+                const SizedBox(height: 12),
+              ],
             ),
           ),
         ],
+        body: AppSwitcher(
+          child: _isLoading
+              ? const LoadingView(items: 6, key: ValueKey('exchange-sheet-loading'))
+              : _products.isEmpty
+              ? KeyedSubtree(
+                  key: const ValueKey('exchange-sheet-empty'),
+                  child: EmptyStateView(
+                    icon: AppIcons.search,
+                    title: context.tr('لا توجد أصناف مطابقة', 'No matching items found'),
+                  ),
+                )
+              : KeyedSubtree(key: const ValueKey('exchange-sheet-list'), child: _buildProductList()),
+        ),
       ),
     );
   }
@@ -883,21 +926,25 @@ class _ProductSearchSheetState extends State<_ProductSearchSheet> {
             ),
             child: Icon(AppIcons.products, color: semantic.textSecondary, size: 20),
           ),
-          title: Text(product.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary)),
-          subtitle: Text(
-            context.tr(
-              '${product.barcode ?? ''} • وحدة: ${product.baseUnit.name}',
-              '${product.barcode ?? ''} • Unit: ${product.baseUnit.name}',
-            ),
-            style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+          title: Text(
+            product.name,
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.textPrimary),
           ),
-          trailing: Text(
-            context.formatMoney(product.defaultSellingPrice),
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-              color: semantic.success,
-            ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.tr(
+                  '${product.barcode ?? ''} • وحدة: ${product.baseUnit.name}',
+                  '${product.barcode ?? ''} • Unit: ${product.baseUnit.name}',
+                ),
+                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+              ),
+              Text(
+                context.formatMoney(product.defaultSellingPrice),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: semantic.success),
+              ),
+            ],
           ),
           onTap: () => widget.onProductSelected(product),
         );

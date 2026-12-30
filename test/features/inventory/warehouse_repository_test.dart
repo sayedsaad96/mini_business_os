@@ -140,6 +140,12 @@ void main() {
         branchId: ctx.branchId,
       );
       expect(all.where((w) => w.isDefault).single.id, 'wh-raw');
+      await whRepo.saveWarehouse(raw.copyWith(isActive: false));
+      final remaining = await whRepo.getWarehouses(
+        merchantId: ctx.merchantId,
+        branchId: ctx.branchId,
+      );
+      expect(remaining.single.isDefault, isTrue);
     },
   );
 
@@ -196,6 +202,16 @@ void main() {
         ),
       );
 
+      await expectLater(
+        () => whRepo.adjustWarehouseStock(
+          merchantId: ctx.merchantId,
+          branchId: ctx.branchId,
+          warehouseId: rawWh.id,
+          productId: resin.id,
+          delta: const Quantity(10),
+        ),
+        throwsArgumentError,
+      );
       await whRepo.adjustWarehouseStock(
         merchantId: ctx.merchantId,
         branchId: ctx.branchId,
@@ -246,6 +262,21 @@ void main() {
       );
       expect(transfers.length, 1);
       expect(transfers.single.notes, 'صرف للتشغيلة الأولى');
+    },
+  );
+
+  test(
+    'factory manufacturing stays enabled while warehouse tracking remains optional',
+    () async {
+      final ctx = await bootMerchant(preset: BusinessPreset.factoryOperations);
+      final repo = getIt<SettingsRepository>();
+      final current = await repo.getSettings(ctx.merchantId, branchId: ctx.branchId);
+      final saved = await repo.saveSettings(
+        current.copyWith(manufacturingEnabled: false, multiWarehouseEnabled: false),
+        branchId: ctx.branchId,
+      );
+      expect(saved.manufacturingEnabled, isTrue);
+      expect(saved.multiWarehouseEnabled, isFalse);
     },
   );
 

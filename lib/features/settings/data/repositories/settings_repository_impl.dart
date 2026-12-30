@@ -66,7 +66,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
       pricesIncludeTax: row?.pricesIncludeTax ?? false,
       defaultProductTaxable: row?.defaultProductTaxable ?? true,
       allowNegativeStock: row?.allowNegativeStock ?? false,
-      manufacturingEnabled: row?.manufacturingEnabled ?? isFactoryPreset,
+      manufacturingEnabled: isFactoryPreset || (row?.manufacturingEnabled ?? false),
       multiWarehouseEnabled: row?.multiWarehouseEnabled ?? isFactoryPreset,
       defaultCreditLimit: row?.defaultCreditLimit,
       updatedAt: row?.updatedAt,
@@ -110,6 +110,9 @@ class SettingsRepositoryImpl implements SettingsRepository {
             ..where((m) => m.id.equals(settings.merchantId)))
           .getSingle();
 
+      final manufacturingEnabled =
+          settings.businessPreset == BusinessPreset.factoryOperations.code ||
+          settings.manufacturingEnabled;
       if (nextCurrency != merchant.currency.toUpperCase()) {
         final hasPosted = await _hasPostedTransactions(settings.merchantId);
         if (hasPosted) {
@@ -168,7 +171,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
               pricesIncludeTax: Value(settings.pricesIncludeTax),
               defaultProductTaxable: Value(settings.defaultProductTaxable),
               allowNegativeStock: Value(settings.allowNegativeStock),
-              manufacturingEnabled: Value(settings.manufacturingEnabled),
+              manufacturingEnabled: Value(manufacturingEnabled),
               multiWarehouseEnabled: Value(settings.multiWarehouseEnabled),
               defaultCreditLimit: Value(settings.defaultCreditLimit),
               updatedAt: Value(now),
@@ -193,7 +196,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
                       settings.defaultTaxRateBasisPoints,
                   'pricesIncludeTax': settings.pricesIncludeTax,
                   'defaultProductTaxable': settings.defaultProductTaxable,
-                  'manufacturingEnabled': settings.manufacturingEnabled,
+                  'manufacturingEnabled': manufacturingEnabled,
                   'multiWarehouseEnabled': settings.multiWarehouseEnabled,
                 }),
               ),

@@ -133,7 +133,7 @@ class OperationsReportView extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                m.totalQuantity.toDisplayString(),
+                                m.quantityLabel,
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
                               Text(

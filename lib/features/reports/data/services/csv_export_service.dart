@@ -359,7 +359,7 @@ class CsvExportService {
       buffer.write(_toCsvLine([
         m.localizedLabel(en),
         m.count,
-        m.totalQuantity.toDisplayString(),
+        m.quantityLabel,
         m.totalValue.formatted,
       ]));
     }

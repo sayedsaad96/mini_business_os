@@ -32,11 +32,7 @@ class PartyDetailScreen extends StatefulWidget {
   final String partyId;
   final PartyType partyType;
 
-  const PartyDetailScreen({
-    super.key,
-    required this.partyId,
-    required this.partyType,
-  });
+  const PartyDetailScreen({super.key, required this.partyId, required this.partyType});
 
   @override
   State<PartyDetailScreen> createState() => _PartyDetailScreenState();
@@ -84,14 +80,8 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       );
     }
 
-    _moneyAccounts = await partyRepo.getMoneyAccounts(
-      merchantId: _merchantId,
-      branchId: _branchId,
-    );
-    await _partiesCubit.loadParties(
-      merchantId: _merchantId,
-      branchId: _branchId,
-    );
+    _moneyAccounts = await partyRepo.getMoneyAccounts(merchantId: _merchantId, branchId: _branchId);
+    await _partiesCubit.loadParties(merchantId: _merchantId, branchId: _branchId);
     await _partiesCubit.loadPartyTransactions(widget.partyId, widget.partyType);
 
     if (mounted) setState(() => _isLoading = false);
@@ -153,13 +143,8 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     final merchantId = _merchantId;
     final isCustomer = widget.partyType == PartyType.customer;
     final partyName = isCustomer ? _customer?.name : _supplier?.name;
-    final balance = isCustomer
-        ? _customer?.currentBalance
-        : _supplier?.currentBalance;
-    if (branchId == null ||
-        merchantId == null ||
-        partyName == null ||
-        balance == null) {
+    final balance = isCustomer ? _customer?.currentBalance : _supplier?.currentBalance;
+    if (branchId == null || merchantId == null || partyName == null || balance == null) {
       return;
     }
     final cubitState = _partiesCubit.state;
@@ -171,10 +156,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       var businessName = 'Mini Business OS';
       if (getIt.isRegistered<SettingsRepository>()) {
         try {
-          final settings = await getIt<SettingsRepository>().getSettings(
-            merchantId,
-            branchId: branchId,
-          );
+          final settings = await getIt<SettingsRepository>().getSettings(merchantId, branchId: branchId);
           businessName = settings.businessName;
         } catch (_) {
           // Keep fallback business name.
@@ -193,9 +175,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
         partyId: widget.partyId,
         currentBalance: balance,
         transactions: txs,
-        language: isEnglish
-            ? DocumentLanguage.english
-            : DocumentLanguage.arabic,
+        language: isEnglish ? DocumentLanguage.english : DocumentLanguage.arabic,
       );
       final result = await destination.deliver(
         name: 'statement-${widget.partyId}.pdf',
@@ -206,24 +186,15 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       showAppSnackBar(
         context,
         result == ExportResult.saved
-            ? context.tr(
-                'تم حفظ كشف الحساب PDF بنجاح',
-                'Statement PDF saved successfully',
-              )
-            : context.tr(
-                'تم تجهيز كشف الحساب للمشاركة',
-                'Statement PDF is ready to share',
-              ),
+            ? context.tr('تم حفظ كشف الحساب PDF بنجاح', 'Statement PDF saved successfully')
+            : context.tr('تم تجهيز كشف الحساب للمشاركة', 'Statement PDF is ready to share'),
         type: AppSnackBarType.success,
       );
     } catch (e) {
       if (!mounted) return;
       showAppSnackBar(
         context,
-        context.tr(
-          'تعذر تصدير كشف الحساب: $e',
-          'Failed to export statement: $e',
-        ),
+        context.tr('تعذر تصدير كشف الحساب: $e', 'Failed to export statement: $e'),
         type: AppSnackBarType.error,
       );
     }
@@ -233,9 +204,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final isCustomer = widget.partyType == PartyType.customer;
-    final partyName = isCustomer
-        ? (_customer?.name ?? '')
-        : (_supplier?.name ?? '');
+    final partyName = isCustomer ? (_customer?.name ?? '') : (_supplier?.name ?? '');
 
     return BlocProvider.value(
       value: _partiesCubit,
@@ -244,24 +213,13 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
           title: AppBarTitle(
             icon: isCustomer ? AppIcons.person : AppIcons.store,
             title: isCustomer
-                ? strings.tr(
-                    'كشف حساب عميل: $partyName',
-                    'Customer Statement: $partyName',
-                  )
-                : strings.tr(
-                    'كشف حساب مورد: $partyName',
-                    'Supplier Statement: $partyName',
-                  ),
+                ? strings.tr('كشف حساب عميل: $partyName', 'Customer Statement: $partyName')
+                : strings.tr('كشف حساب مورد: $partyName', 'Supplier Statement: $partyName'),
             tone: isCustomer ? AppTone.success : AppTone.warning,
           ),
           actions: [
-            if ((isCustomer &&
-                    _customer != null &&
-                    !_customer!.isWalkIn &&
-                    _customer!.branchId != null) ||
-                (!isCustomer &&
-                    _supplier != null &&
-                    _supplier!.branchId != null))
+            if ((isCustomer && _customer != null && !_customer!.isWalkIn && _customer!.branchId != null) ||
+                (!isCustomer && _supplier != null && _supplier!.branchId != null))
               IconButton(
                 key: const Key('party-detail-edit-button'),
                 icon: const Icon(AppIcons.edit),
@@ -293,35 +251,32 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
           child: _isLoading
               ? const LoadingView(items: 6, key: ValueKey('party-detail-loading'))
               : (_customer == null && _supplier == null)
-                  ? KeyedSubtree(
-                      key: const ValueKey('party-detail-missing'),
-                      child: EmptyStateView(
-                        icon: AppIcons.person,
-                        title: strings.tr(
-                          'الطرف غير متاح في هذا الفرع',
-                          'Party is not available in this branch',
-                        ),
-                      ),
-                    )
-                  : KeyedSubtree(
-                      key: const ValueKey('party-detail-content'),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: PageContainer(
-                          maxWidth: 960,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              StaggeredEntrance(index: 0, child: _buildCommercialMemoryHeader(isCustomer)),
-                              const SizedBox(height: 24),
-                              _buildStatementOfAccountHeader(),
-                              const SizedBox(height: 12),
-                              StaggeredEntrance(index: 1, child: _buildTransactionList()),
-                            ],
-                          ),
-                        ),
+              ? KeyedSubtree(
+                  key: const ValueKey('party-detail-missing'),
+                  child: EmptyStateView(
+                    icon: AppIcons.person,
+                    title: strings.tr('الطرف غير متاح في هذا الفرع', 'Party is not available in this branch'),
+                  ),
+                )
+              : KeyedSubtree(
+                  key: const ValueKey('party-detail-content'),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: PageContainer(
+                      maxWidth: 960,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          StaggeredEntrance(index: 0, child: _buildCommercialMemoryHeader(isCustomer)),
+                          const SizedBox(height: 24),
+                          _buildStatementOfAccountHeader(),
+                          const SizedBox(height: 12),
+                          StaggeredEntrance(index: 1, child: _buildTransactionList()),
+                        ],
                       ),
                     ),
+                  ),
+                ),
         ),
       ),
     );
@@ -330,9 +285,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
   Widget _buildCommercialMemoryHeader(bool isCustomer) {
     final semantic = AppSemanticColors.of(context);
     final strings = context.l10n;
-    final balance = isCustomer
-        ? _customer!.currentBalance
-        : _supplier!.currentBalance;
+    final balance = isCustomer ? _customer!.currentBalance : _supplier!.currentBalance;
     final phone = isCustomer ? _customer!.phone : _supplier!.phone;
     final address = isCustomer ? _customer!.address : _supplier!.address;
     final notes = isCustomer ? _customer!.notes : _supplier!.notes;
@@ -373,123 +326,100 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: isCustomer ? semantic.successContainer : semantic.warningContainer,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
+          AdaptiveDetails(
+            details: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: isCustomer ? semantic.successContainer : semantic.warningContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Icon(
+                    isCustomer ? AppIcons.person : AppIcons.store,
+                    color: isCustomer ? semantic.success : semantic.warning,
+                    size: 28,
+                  ),
                 ),
-                child: Icon(
-                  isCustomer ? AppIcons.person : AppIcons.store,
-                  color: isCustomer ? semantic.success : semantic.warning,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isCustomer ? _customer!.name : _supplier!.name,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: semantic.textPrimary,
-                      ),
-                    ),
-                    if (contactPerson != null && contactPerson.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        strings.tr('مسؤول التواصل: $contactPerson', 'Contact: $contactPerson'),
+                        isCustomer ? _customer!.name : _supplier!.name,
                         style: TextStyle(
-                          fontSize: 13,
-                          color: semantic.textSecondary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: semantic.textPrimary,
                         ),
                       ),
-                    ],
-                    if (phone != null && phone.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            AppIcons.phone,
-                            size: 14,
-                            color: semantic.textSecondary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            phone,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: semantic.textSecondary,
+                      if (contactPerson != null && contactPerson.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          strings.tr('مسؤول التواصل: $contactPerson', 'Contact: $contactPerson'),
+                          style: TextStyle(fontSize: 13, color: semantic.textSecondary),
+                        ),
+                      ],
+                      if (phone != null && phone.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(AppIcons.phone, size: 14, color: semantic.textSecondary),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                phone,
+                                style: TextStyle(fontSize: 13, color: semantic.textSecondary),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (address != null && address.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            AppIcons.location,
-                            size: 14,
-                            color: semantic.textSecondary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            address,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: semantic.textSecondary,
+                          ],
+                        ),
+                      ],
+                      if (address != null && address.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(AppIcons.location, size: 14, color: semantic.textSecondary),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                address,
+                                style: TextStyle(fontSize: 12, color: semantic.textSecondary),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
+              ],
+            ),
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: statusContainer,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: statusColor.withValues(alpha: 0.3)),
               ),
-              // Balance summary card
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: statusContainer,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      statusLabel,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: statusColor,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      strings.formatMoney(balance),
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: statusColor,
-                      ),
-                    ),
-                  ],
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    statusLabel,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: statusColor),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    strings.formatMoney(balance),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: statusColor),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
           if (notes != null && notes.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -497,10 +427,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
             const SizedBox(height: 8),
             Text(
               strings.tr('ملاحظات: $notes', 'Notes: $notes'),
-              style: TextStyle(
-                fontSize: 12,
-                color: semantic.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12, color: semantic.textSecondary),
             ),
           ],
           const SizedBox(height: 16),
@@ -509,9 +436,7 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
           if (_customer?.isWalkIn != true)
             FilledButton.icon(
               onPressed: _openPaymentDialog,
-              icon: Icon(
-                isCustomer ? AppIcons.moneyIn : AppIcons.moneyOut,
-              ),
+              icon: Icon(isCustomer ? AppIcons.moneyIn : AppIcons.moneyOut),
               label: Text(
                 isCustomer
                     ? strings.tr('سجل تحصيل / قبض من العميل', 'Record Customer Receipt')
@@ -539,18 +464,12 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
     final strings = context.l10n;
     return Row(
       children: [
-        Icon(
-          AppIcons.sales,
-          color: semantic.textPrimary,
-          size: 22,
-        ),
+        Icon(AppIcons.sales, color: semantic.textPrimary, size: 22),
         const SizedBox(width: 8),
-        Text(
-          strings.tr('كشف الحساب وسجل الحركات', 'Statement of Account'),
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
-            color: semantic.textPrimary,
+        Expanded(
+          child: Text(
+            strings.tr('كشف الحساب وسجل الحركات', 'Statement of Account'),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: semantic.textPrimary),
           ),
         ),
       ],
@@ -607,81 +526,67 @@ class _PartyDetailScreenState extends State<PartyDetailScreen> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              tx.transactionType.localizedName(strings.isEnglish),
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                                color: semantic.textPrimary,
+                    child: AdaptiveDetails(
+                      details: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                tx.transactionType.localizedName(strings.isEnglish),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: semantic.textPrimary,
+                                ),
                               ),
-                            ),
-                            if (tx.moneyAccountName != null) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: semantic.innerTile,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  tx.moneyAccountName!,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: semantic.textSecondary,
+                              if (tx.moneyAccountName != null) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: semantic.innerTile,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    tx.moneyAccountName!,
+                                    style: TextStyle(fontSize: 10, color: semantic.textSecondary),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          strings.formatDateTime(tx.createdAt),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: semantic.textSecondary,
                           ),
-                        ),
-                        if (tx.notes != null && tx.notes!.isNotEmpty) ...[
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 4),
                           Text(
-                            tx.notes!,
+                            strings.formatDateTime(tx.createdAt),
+                            style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                          ),
+                          if (tx.notes != null && tx.notes!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(tx.notes!, style: TextStyle(fontSize: 12, color: semantic.textSecondary)),
+                          ],
+                        ],
+                      ),
+                      trailing: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${isCredit ? '-' : '+'}${strings.formatMoney(tx.amount)}',
                             style: TextStyle(
-                              fontSize: 12,
-                              color: semantic.textSecondary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: isCredit ? semantic.success : semantic.danger,
                             ),
                           ),
+                          Text(
+                            tx.direction.localizedName(strings.isEnglish),
+                            style: TextStyle(fontSize: 11, color: semantic.textSecondary),
+                          ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${isCredit ? '-' : '+'}${strings.formatMoney(tx.amount)}',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: isCredit ? semantic.success : semantic.danger,
-                        ),
-                      ),
-                      Text(
-                        tx.direction.localizedName(strings.isEnglish),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: semantic.textSecondary,
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),

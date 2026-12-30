@@ -37,6 +37,7 @@ class ReturnQuantityButton extends StatelessWidget {
       builder: (dialogContext) {
         final strings = dialogContext.l10n;
         return AlertDialog(
+          scrollable: true,
           title: Text(strings.tr('تعديل الكمية المرتجعة', 'Edit Return Quantity')),
           content: Form(
             key: formKey,

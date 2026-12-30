@@ -40,11 +40,11 @@ enum BusinessPreset {
   ),
   factoryOperations(
     code: 'factory',
-    nameArabic: 'مبيعات ومشتريات المصانع',
-    nameEnglish: 'Factory Sales & Purchasing',
+    nameArabic: 'المصانع والإنتاج',
+    nameEnglish: 'Factories & Production',
     descriptionArabic:
-        'مخزون المواد الخام ومستلزمات التعبئة والمنتجات التامة، وبيع نقدي وآجل',
-    descriptionEnglish: 'Raw materials, packaging and finished goods, with cash and credit sales',
+        'وصفات التصنيع وأوامر التشغيل وتكلفة الإنتاج، والمخزون والمشتريات والمبيعات',
+    descriptionEnglish: 'Bills of materials, work orders, production costs, inventory, purchasing and sales',
     defaultUnits: ['قطعة', 'كرتونة', 'كجم', 'طن', 'متر', 'لتر'],
     defaultUnitsEnglish: ['Piece', 'Carton', 'Kg', 'Tonne', 'Meter', 'Liter'],
     isFractionalEnabled: true,

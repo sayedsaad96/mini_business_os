@@ -92,9 +92,11 @@ class ProfitLossView extends StatelessWidget {
                   children: [
                     Icon(AppIcons.sales, color: semantic.textPrimary, size: 20),
                     const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      context.tr('قائمة الدخل المبسطة (الأرباح والخسائر)', 'Simplified Income Statement (P&L)'),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    Flexible(
+                      child: Text(
+                        context.tr('قائمة الدخل المبسطة (الأرباح والخسائر)', 'Simplified Income Statement (P&L)'),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
                     ),
                   ],
                 ),
@@ -166,10 +168,14 @@ class ProfitLossView extends StatelessWidget {
                           : semantic.danger.withValues(alpha: 0.3),
                     ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             isNetProfitable ? AppIcons.success : AppIcons.error,
@@ -177,12 +183,14 @@ class ProfitLossView extends StatelessWidget {
                             size: 22,
                           ),
                           const SizedBox(width: AppSpacing.sm),
-                          Text(
-                            context.tr('(=) صافي الربح / الخسارة الفعلي', '(=) Actual Net Profit / Loss'),
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: isNetProfitable ? semantic.successOnContainer : semantic.dangerOnContainer,
+                          Flexible(
+                            child: Text(
+                              context.tr('(=) صافي الربح / الخسارة الفعلي', '(=) Actual Net Profit / Loss'),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: isNetProfitable ? semantic.successOnContainer : semantic.dangerOnContainer,
+                              ),
                             ),
                           ),
                         ],
@@ -217,8 +225,11 @@ class ProfitLossView extends StatelessWidget {
     bool isBold = false,
   }) {
     final semantic = AppSemanticColors.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.xs,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
           label,

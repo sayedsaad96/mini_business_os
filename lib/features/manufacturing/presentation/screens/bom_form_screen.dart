@@ -50,11 +50,7 @@ class _BomMaterialDraft {
 }
 
 class BomFormScreen extends StatefulWidget {
-  const BomFormScreen({
-    super.key,
-    this.bomId,
-    this.createNewVersion = false,
-  });
+  const BomFormScreen({super.key, this.bomId, this.createNewVersion = false});
 
   final String? bomId;
   final bool createNewVersion;
@@ -243,7 +239,8 @@ class _BomFormScreenState extends State<BomFormScreen> {
           scale: mat.baseUnit.scale,
         );
         if (!qty.isPositive) continue;
-        final matWastePct = double.tryParse(draft.wasteController.text.trim()) ?? 0;
+        final matWastePct =
+            double.tryParse(draft.wasteController.text.trim()) ?? 0;
         items.add(
           BomItem(
             id: draft.id,
@@ -562,42 +559,38 @@ class _BomFormScreenState extends State<BomFormScreen> {
                                   : null,
                             ),
                             const SizedBox(height: 12),
-                            Row(
+                            AdaptiveFormRow(
                               children: [
-                                Expanded(
-                                  child: TextFormField(
-                                    key: const Key('bom-output-qty-field'),
-                                    controller: _outputQtyController,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                        ),
-                                    decoration: InputDecoration(
-                                      labelText: context.tr(
-                                        'كمية الدفعة المنتجة',
-                                        'Batch Yield Qty',
+                                TextFormField(
+                                  key: const Key('bom-output-qty-field'),
+                                  controller: _outputQtyController,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
                                       ),
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'كمية الدفعة المنتجة',
+                                      'Batch Yield Qty',
                                     ),
-                                    onChanged: (_) => setState(() {}),
                                   ),
+                                  onChanged: (_) => setState(() {}),
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: TextFormField(
-                                    key: const Key('bom-waste-field'),
-                                    controller: _wastePercentController,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                        ),
-                                    decoration: InputDecoration(
-                                      labelText: context.tr(
-                                        'الهالك المتوقع (%)',
-                                        'Expected Waste (%)',
+
+                                TextFormField(
+                                  key: const Key('bom-waste-field'),
+                                  controller: _wastePercentController,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
                                       ),
+                                  decoration: InputDecoration(
+                                    labelText: context.tr(
+                                      'الهالك المتوقع (%)',
+                                      'Expected Waste (%)',
                                     ),
-                                    onChanged: (_) => setState(() {}),
                                   ),
+                                  onChanged: (_) => setState(() {}),
                                 ),
                               ],
                             ),
@@ -637,8 +630,10 @@ class _BomFormScreenState extends State<BomFormScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 12,
+                              runSpacing: 4,
                               children: [
                                 Text(
                                   context.tr(
@@ -823,39 +818,35 @@ class _BomFormScreenState extends State<BomFormScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        Row(
+        AdaptiveFormRow(
           children: [
-            Expanded(
-              child: TextFormField(
-                key: Key('bom-material-qty-$index'),
-                controller: draft.qtyController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: draft.product == null
-                      ? context.tr('الكمية', 'Quantity')
-                      : context.tr(
-                          'الكمية (${draft.product!.baseUnit.symbol})',
-                          'Quantity (${draft.product!.baseUnit.symbol})',
-                        ),
-                ),
-                onChanged: (_) => setState(() {}),
+            TextFormField(
+              key: Key('bom-material-qty-$index'),
+              controller: draft.qtyController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
               ),
+              decoration: InputDecoration(
+                labelText: draft.product == null
+                    ? context.tr('الكمية', 'Quantity')
+                    : context.tr(
+                        'الكمية (${draft.product!.baseUnit.symbol})',
+                        'Quantity (${draft.product!.baseUnit.symbol})',
+                      ),
+              ),
+              onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextFormField(
-                key: Key('bom-material-waste-$index'),
-                controller: draft.wasteController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: context.tr('هالك البند (%)', 'Line Waste (%)'),
-                ),
-                onChanged: (_) => setState(() {}),
+
+            TextFormField(
+              key: Key('bom-material-waste-$index'),
+              controller: draft.wasteController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
               ),
+              decoration: InputDecoration(
+                labelText: context.tr('هالك البند (%)', 'Line Waste (%)'),
+              ),
+              onChanged: (_) => setState(() {}),
             ),
           ],
         ),
@@ -870,8 +861,10 @@ class _BomFormScreenState extends State<BomFormScreen> {
     Color? valueColor,
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      alignment: WrapAlignment.spaceBetween,
       children: [
         Text(label),
         Text(

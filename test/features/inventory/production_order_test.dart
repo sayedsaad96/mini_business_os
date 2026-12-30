@@ -20,8 +20,12 @@ import 'package:mini_business_os/features/backup/domain/repositories/backup_repo
 import 'package:mini_business_os/features/inventory/domain/repositories/inventory_repository.dart';
 import 'package:mini_business_os/features/inventory/domain/repositories/production_repository.dart';
 import 'package:mini_business_os/features/inventory/domain/repositories/stock_count_repository.dart';
+import 'package:mini_business_os/features/manufacturing/domain/models/work_order.dart';
+import 'package:mini_business_os/features/manufacturing/domain/repositories/work_order_repository.dart';
 import 'package:mini_business_os/features/products/domain/models/product.dart';
 import 'package:mini_business_os/features/products/domain/repositories/product_repository.dart';
+import 'package:mini_business_os/features/reports/data/services/csv_export_service.dart';
+import 'package:mini_business_os/features/reports/domain/repositories/report_repository.dart';
 
 import '../../support/staff_pin_fixture.dart';
 
@@ -107,6 +111,60 @@ void main() {
   Future<StockLevelEntry> balance(String id) => (db.select(
     db.stockLevels,
   )..where((s) => s.productId.equals(id))).getSingle();
+
+  test('work orders conserve sub-minor costs on partial returns, cancellation and completion', () async {
+    final repo = getIt<WorkOrderRepository>();
+    final products = {
+      for (final p in await db.select(db.products).get()) p.id: p,
+    };
+    Future<WorkOrder> startBatch() async {
+      final draft = await repo.createWorkOrder(
+        merchantId: merchant,
+        branchId: branch,
+        outputProductId: 'Panel',
+        outputUnitId: products['Panel']!.baseUnitId,
+        plannedQuantity: const Quantity(3),
+        customMaterials: [
+          WorkOrderMaterialDraft(
+            materialProductId: 'Resin',
+            unitId: products['Resin']!.baseUnitId,
+            plannedQuantity: const Quantity(1250, scale: 1000),
+          ),
+        ],
+      );
+      return repo.startAndIssueMaterials(
+        orderId: draft.id,
+        merchantId: merchant,
+        branchId: branch,
+      );
+    }
+
+    final first = await startBatch();
+    await repo.returnMaterial(
+      orderId: first.id,
+      merchantId: merchant,
+      branchId: branch,
+      materialProductId: 'Resin',
+      quantity: const Quantity(500, scale: 1000),
+    );
+    expect((await balance('Resin')).inventoryValue, BigInt.from(32825));
+    await repo.cancelWorkOrder(
+      orderId: first.id,
+      merchantId: merchant,
+      branchId: branch,
+      reason: 'Cancelled batch',
+    );
+    expect((await balance('Resin')).inventoryValue, BigInt.from(40400));
+    final second = await startBatch();
+    await repo.completeWorkOrder(
+      orderId: second.id,
+      merchantId: merchant,
+      branchId: branch,
+      producedQuantity: const Quantity(3),
+    );
+    expect((await balance('Panel')).inventoryValue, BigInt.from(12625));
+    expect((await balance('Resin')).inventoryValue, BigInt.from(27775));
+  });
 
   test('one atomic order preserves exact value, posts once and survives backup serialization', () async {
     final draft = order();
@@ -295,6 +353,30 @@ void main() {
         await inventory.getTotalInventoryValuation(branch),
         const Money(454, currency: Currency.sar),
       );
+      final now = DateTime.now();
+      final report = await getIt<ReportRepository>().getOperationsReport(
+        merchantId: merchant,
+        branchId: branch,
+        startDate: now.subtract(const Duration(days: 1)),
+        endDate: now.add(const Duration(days: 1)),
+      );
+      final issues = report.stockMovements.where(
+        (m) => m.movementType == 'production_issue',
+      );
+      expect(
+        issues.map((m) => m.quantityLabel),
+        unorderedEquals(['-1.25 كيلو', '-2 قطعة']),
+      );
+      expect(issues.first.arabicLabel, 'صرف خامات');
+      final receipt = report.stockMovements.singleWhere(
+        (m) => m.movementType == 'production_receipt',
+      );
+      expect(receipt.englishLabel, 'Production receipt');
+      expect(receipt.totalValue, quote.totalCost);
+      expect(report.totalShiftVariance.currency, Currency.sar);
+      final csv = CsvExportService().exportOperationsReport(report);
+      expect(csv, contains('-1.25 كيلو'));
+      expect(csv, contains('3 قطعة'));
     },
   );
 
@@ -375,9 +457,17 @@ void main() {
       await tap(field('production-confirm'));
       expect((await balance('Panel')).inventoryValue, BigInt.from(14625));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Panel'), 140,
-          scrollable: find.descendant(of:field('inventory-balances'),matching:find.byType(Scrollable)).first,
-          maxScrolls: 5);
+      await tester.scrollUntilVisible(
+        find.text('Panel'),
+        140,
+        scrollable: find
+            .descendant(
+              of: field('inventory-balances'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+        maxScrolls: 5,
+      );
       await tester.pumpAndSettle();
       expect(find.text('Panel'), findsOneWidget);
       await tap(find.text('سجل حركات المخزون'));

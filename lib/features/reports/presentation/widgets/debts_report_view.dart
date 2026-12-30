@@ -117,49 +117,44 @@ class DebtsReportView extends StatelessWidget {
                   children: [
                     Icon(AppIcons.shifts, color: semantic.textPrimary, size: 20),
                     const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      context.tr('أعمار ديون العملاء (مخاطر التحصيل)', 'Customer Receivables Aging'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
+                    Flexible(
+                      child: Text(
+                        context.tr('أعمار ديون العملاء (مخاطر التحصيل)', 'Customer Receivables Aging'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const Divider(height: 20),
-                Row(
+                ReportKpiGrid(
+                  desktopColumns: 3,
                   children: [
-                    Expanded(
-                      child: _buildAgingBucketCard(
-                        context,
-                        title: context.tr('0 - 30 يوم', '0 - 30 days'),
-                        subtitle: context.tr('مستحقة أو متأخرة', 'Due or overdue'),
-                        amount: report.receivables0To30,
-                        color: semantic.success,
-                        backgroundColor: semantic.successContainer,
-                      ),
+                    _buildAgingBucketCard(
+                      context,
+                      title: context.tr('0 - 30 يوم', '0 - 30 days'),
+                      subtitle: context.tr('مستحقة أو متأخرة', 'Due or overdue'),
+                      amount: report.receivables0To30,
+                      color: semantic.success,
+                      backgroundColor: semantic.successContainer,
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: _buildAgingBucketCard(
-                        context,
-                        title: context.tr('31 - 60 يوم', '31 - 60 days'),
-                        subtitle: context.tr('ديون متأخرة', 'Overdue'),
-                        amount: report.receivables31To60,
-                        color: semantic.warning,
-                        backgroundColor: semantic.warningContainer,
-                      ),
+                    _buildAgingBucketCard(
+                      context,
+                      title: context.tr('31 - 60 يوم', '31 - 60 days'),
+                      subtitle: context.tr('ديون متأخرة', 'Overdue'),
+                      amount: report.receivables31To60,
+                      color: semantic.warning,
+                      backgroundColor: semantic.warningContainer,
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: _buildAgingBucketCard(
-                        context,
-                        title: context.tr('+60 يوم', '60+ days'),
-                        subtitle: context.tr('ديون متأخرة', 'Overdue'),
-                        amount: report.receivables60Plus,
-                        color: semantic.danger,
-                        backgroundColor: semantic.dangerContainer,
-                      ),
+                    _buildAgingBucketCard(
+                      context,
+                      title: context.tr('+60 يوم', '60+ days'),
+                      subtitle: context.tr('ديون متأخرة', 'Overdue'),
+                      amount: report.receivables60Plus,
+                      color: semantic.danger,
+                      backgroundColor: semantic.dangerContainer,
                     ),
                   ],
                 ),
@@ -286,9 +281,11 @@ class DebtsReportView extends StatelessWidget {
             children: [
               Icon(AppIcons.customers, color: semantic.textPrimary, size: 20),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                context.tr('أعلى العملاء مديونية', 'Top Debtor Customers'),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              Flexible(
+                child: Text(
+                  context.tr('أعلى العملاء مديونية', 'Top Debtor Customers'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
               ),
             ],
           ),
@@ -384,9 +381,11 @@ class DebtsReportView extends StatelessWidget {
             children: [
               Icon(AppIcons.inventory, color: semantic.textPrimary, size: 20),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                context.tr('أعلى مستحقات الموردين', 'Top Creditor Suppliers'),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              Flexible(
+                child: Text(
+                  context.tr('أعلى مستحقات الموردين', 'Top Creditor Suppliers'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
               ),
             ],
           ),

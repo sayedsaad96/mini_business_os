@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/stock_quantity.dart';
+import '../../../../core/database/warehouse_issue.dart';
 import '../../../../core/l10n/app_locale_state.dart';
 import '../../../../core/money/currency.dart';
 import '../../../../core/money/money.dart';
@@ -75,6 +76,9 @@ class ProductionRepositoryImpl implements ProductionRepository {
           final change = line.change;
           final delta = line.delta;
           final output = delta.isPositive;
+          final warehouseId = output
+              ? null
+              : await issueWarehouseStock(_db, stock, change.quantityRaw);
           final type = output
               ? StockMovementType.productionReceipt
               : StockMovementType.productionIssue;
@@ -110,6 +114,7 @@ class ProductionRepositoryImpl implements ProductionRepository {
               inventoryValueDelta: change.valueDelta,
               costPrice: unitCost,
               referenceType: 'production_order',
+              warehouseId: warehouseId,
               referenceId: order.id,
               createdAt: now,
               createdByUserId: context.actorId,

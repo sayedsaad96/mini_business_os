@@ -14,6 +14,7 @@ import '../../../../core/ui/loading_view.dart';
 import '../../../../core/ui/page_layout.dart';
 import '../../../../core/ui/section_header.dart';
 import '../../../activation/domain/repositories/activation_repository.dart';
+import '../../../activation/domain/models/business_preset.dart';
 import '../../../activation/data/services/commercial_client.dart';
 import '../../data/services/profile_sync.dart';
 import '../../domain/models/merchant_settings.dart';
@@ -517,25 +518,34 @@ class _MerchantSettingsScreenState extends State<MerchantSettingsScreen> {
                             'Manufacturing & Multi-Warehouse',
                           ),
                         ),
-                        SwitchListTile(
-                          key: const Key('settings-manufacturing-enabled'),
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            strings.tr(
-                              'تفعيل وحدة التصنيع وأوامر الإنتاج',
-                              'Enable manufacturing & production orders',
+                        if (_loaded?.businessPreset == BusinessPreset.factoryOperations.code)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(strings.tr(
+                              'التصنيع وأوامر الإنتاج مفعّلة لنشاط المصنع',
+                              'Manufacturing and production orders are included in the factory profile',
+                            )),
+                          )
+                        else
+                          SwitchListTile(
+                            key: const Key('settings-manufacturing-enabled'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              strings.tr(
+                                'تفعيل وحدة التصنيع وأوامر الإنتاج',
+                                'Enable manufacturing & production orders',
+                              ),
                             ),
-                          ),
-                          subtitle: Text(
-                            strings.tr(
-                              'تتيح تصنيع المنتجات التامة من الخامات وحساب التكلفة الفعلية',
-                              'Convert raw materials into finished goods with real costing',
+                            subtitle: Text(
+                              strings.tr(
+                                'تتيح تصنيع المنتجات التامة من الخامات وحساب التكلفة الفعلية',
+                                'Convert raw materials into finished goods with real costing',
+                              ),
                             ),
+                            value: _manufacturingEnabled,
+                            onChanged: (v) =>
+                                setState(() => _manufacturingEnabled = v),
                           ),
-                          value: _manufacturingEnabled,
-                          onChanged: (v) =>
-                              setState(() => _manufacturingEnabled = v),
-                        ),
                         SwitchListTile(
                           key: const Key('settings-multi-warehouse-enabled'),
                           contentPadding: EdgeInsets.zero,

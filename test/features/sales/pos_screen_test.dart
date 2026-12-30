@@ -67,6 +67,30 @@ void main() {
   });
 
   group('POS Screen & Checkout Dialog Widget Tests', () {
+    testWidgets('checkout actions remain reachable when the window shrinks', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 900);
+      addTearDown(tester.view.reset);
+      resetAppRouter(initialLocation: '/pos');
+      await tester.pumpWidget(const MiniBusinessOSApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('خيط تطريز حرير'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('دفع وإنهاء الفاتورة'));
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+      await tester.pumpAndSettle();
+      final confirm = find.text('إتمام الدفع وتسجيل الفاتورة');
+      await tester.ensureVisible(confirm);
+      await tester.pumpAndSettle();
+      expect(confirm.hitTestable(), findsOneWidget);
+      expect(tester.getBottomLeft(confirm).dy, lessThanOrEqualTo(348));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('navigate to POS, add product to cart, and checkout with cash', (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1.0;

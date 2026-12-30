@@ -215,13 +215,13 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                 ),
               )
             : SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: PageContainer(
             maxWidth: 800,
             child: Form(
               key: _formKey,
               child: AppCard(
-                padding: const EdgeInsets.all(AppSpacing.xl),
+                padding: const EdgeInsets.all(AppSpacing.lg),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -244,38 +244,34 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                             ? strings.tr('يرجى إدخال اسم المورد', 'Please enter supplier name')
                             : null,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
 
-                      Row(
+                      AdaptiveFormRow(
+                        minFieldWidth: 280,
                         children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _contactPersonController,
-                              decoration: InputDecoration(
-                                labelText: strings.tr(
-                                  'اسم مسؤول المبيعات / الموزع (اختياري)',
-                                  'Sales Rep / Contact Person (Optional)',
-                                ),
-                                hintText: strings.tr('أ / إبراهيم كمال', 'Mr. Ibrahim Kamal'),
-                                prefixIcon: const Icon(AppIcons.person),
+                          TextFormField(
+                            controller: _contactPersonController,
+                            decoration: InputDecoration(
+                              labelText: strings.tr(
+                                'اسم مسؤول المبيعات / الموزع (اختياري)',
+                                'Sales Rep / Contact Person (Optional)',
                               ),
+                              hintText: strings.tr('أ / إبراهيم كمال', 'Mr. Ibrahim Kamal'),
+                              prefixIcon: const Icon(AppIcons.person),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _phoneController,
-                              keyboardType: TextInputType.phone,
-                              decoration: InputDecoration(
-                                labelText: strings.tr('رقم الهاتف / واتساب', 'Phone / WhatsApp'),
-                                hintText: '01XXXXXXXXX',
-                                prefixIcon: const Icon(AppIcons.phone),
-                              ),
+                          TextFormField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: InputDecoration(
+                              labelText: strings.tr('رقم الهاتف / واتساب', 'Phone / WhatsApp'),
+                              hintText: '01XXXXXXXXX',
+                              prefixIcon: const Icon(AppIcons.phone),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
 
                       TextFormField(
                         controller: _addressController,
@@ -291,7 +287,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                           prefixIcon: const Icon(AppIcons.location),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.lg),
 
                       TextFormField(
                         controller: _notesController,
@@ -317,51 +313,45 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
                           style: TextStyle(fontSize: 13, color: semantic.textSecondary),
                         ),
                         const SizedBox(height: 12),
-                        Row(
+                        AdaptiveFormRow(
+                          minFieldWidth: 260,
                           children: [
-                            Expanded(
-                              flex: 2,
-                              child: TextFormField(
-                                controller: _openingBalanceController,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                validator: (v) => validateOptionalNonNegativeMoney(
-                                  v,
-                                  isEnglish: strings.isEnglish,
+                            TextFormField(
+                              controller: _openingBalanceController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              validator: (v) => validateOptionalNonNegativeMoney(
+                                v,
+                                isEnglish: strings.isEnglish,
+                              ),
+                              decoration: InputDecoration(
+                                labelText: strings.tr(
+                                  'مبلغ الرصيد الافتتاحي ($currencySymbol)',
+                                  'Opening Balance ($currencySymbol)',
                                 ),
-                                decoration: InputDecoration(
-                                  labelText: strings.tr(
-                                    'مبلغ الرصيد الافتتاحي ($currencySymbol)',
-                                    'Opening Balance ($currencySymbol)',
-                                  ),
-                                  hintText: '0.00',
-                                  prefixIcon: const Icon(AppIcons.wallet),
-                                  suffixText: currencySymbol,
-                                ),
+                                hintText: '0.00',
+                                prefixIcon: const Icon(AppIcons.wallet),
+                                suffixText: currencySymbol,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 3,
-                              child: DropdownButtonFormField<TransactionDirection>(
-                                initialValue: _openingDirection,
-                                isExpanded: true,
-                                decoration: InputDecoration(
-                                  labelText: strings.tr('طبيعة الرصيد', 'Balance Type'),
-                                ),
-                                items: [
-                                  DropdownMenuItem(
-                                    value: TransactionDirection.credit,
-                                    child: Text(strings.tr('مستحق للمورد (مديونية علينا له)', 'Payable to Supplier (we owe)')),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: TransactionDirection.debit,
-                                    child: Text(strings.tr('رصيد مقدم (لنا فلوس عنده)', 'Advance Balance (owed to us)')),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val != null) setState(() => _openingDirection = val);
-                                },
+                            DropdownButtonFormField<TransactionDirection>(
+                              initialValue: _openingDirection,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: strings.tr('طبيعة الرصيد', 'Balance Type'),
                               ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: TransactionDirection.credit,
+                                  child: Text(strings.tr('مستحق للمورد (مديونية علينا له)', 'Payable to Supplier (we owe)')),
+                                ),
+                                DropdownMenuItem(
+                                  value: TransactionDirection.debit,
+                                  child: Text(strings.tr('رصيد مقدم (لنا فلوس عنده)', 'Advance Balance (owed to us)')),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) setState(() => _openingDirection = val);
+                              },
                             ),
                           ],
                         ),
