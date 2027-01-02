@@ -1,6 +1,7 @@
 import 'opportunities_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../app/app_strings.dart';
 import '../../../../app/locale_cubit.dart';
@@ -296,6 +297,18 @@ class _OwnerShellViewState extends State<_OwnerShellView> {
               },
             ),
           if (textScale <= 1.3) languageToggle(),
+          if (!isMobile)
+            IconButton(
+              key: const Key('owner-user-guide-button'),
+              tooltip: strings.tr('دليل الاستخدام', 'User Guide'),
+              icon: const Icon(AppIcons.help, size: 20),
+              onPressed: () {
+                final router = GoRouter.maybeOf(context);
+                if (router != null) {
+                  router.push('/help');
+                }
+              },
+            ),
           if (widget.merchantId != null &&
               getIt.isRegistered<StaffAuthCubit>()) ...[
             if (showFullStaffBadge)

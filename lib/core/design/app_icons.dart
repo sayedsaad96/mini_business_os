@@ -125,4 +125,5 @@ class AppIcons {
   static const IconData maintenance = Symbols.home_repair_service_rounded;
   static const IconData cafe = Symbols.local_cafe_rounded;
   static const IconData gavel = Symbols.gavel_rounded;
+  static const IconData help = Symbols.menu_book_rounded;
 }

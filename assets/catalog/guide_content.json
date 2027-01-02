@@ -1,0 +1,1123 @@
+{
+  "appName": "Mini Business OS",
+  "version": "1.0.0",
+  "updatedAt": "2026-12-31",
+  "titleAr": "دليل استخدام Mini Business OS",
+  "titleEn": "Mini Business OS User Guide",
+  "subtitleAr": "كتالوج عملي ومبسّط بصور حقيقية من التطبيق يغطي كل شاشة وكل عملية يومية من التفعيل وحتى التقارير والتصنيع ولوحة المالك.",
+  "subtitleEn": "A practical visual catalog with real screenshots covering every screen and daily workflow from activation to reports, manufacturing, and owner control.",
+  "chapters": [
+    {
+      "id": "getting-started",
+      "number": 1,
+      "titleAr": "البداية السريعة وتفعيل التطبيق",
+      "titleEn": "Quick Start & Activation",
+      "summaryAr": "كيف تفعّل جهازك لأول مرة، وتفهم الصفحة الرئيسية، وتصل لكل أجزاء التطبيق في ثوانٍ على الكمبيوتر أو الموبايل.",
+      "summaryEn": "Activate your device for the first time, understand the home dashboard, and navigate quickly on desktop or mobile.",
+      "audienceAr": "الجميع",
+      "icon": "home",
+      "sections": [
+        {
+          "id": "activation",
+          "titleAr": "تفعيل الجهاز واختيار النشاط",
+          "titleEn": "Device Activation & Business Setup",
+          "summaryAr": "أول خطوة عند تشغيل التطبيق: أدخل كود التفعيل (أو امسح رمز QR) واكتب رمز PIN الخاص بالمالك لتجهيز بيانات منشأتك.",
+          "summaryEn": "First step when launching the app: enter your activation code (or scan QR) and set the owner PIN to initialize your business.",
+          "deviceFrame": "mobile",
+          "screenshot": "01_activation_mobile.png",
+          "route": "/activation",
+          "capability": null,
+          "stepsAr": [
+            "اكتب كود التفعيل الذي وصلك بعد الشراء، أو اضغط على أيقونة مسح QR لقراءته بالكاميرا.",
+            "في النسخة التجريبية يمكنك اختيار نوع نشاطك مباشرة (مصانع، مستلزمات خياطة، سوبرماركت، ملابس وأحذية، أو تجارة عامة).",
+            "أدخل اسماً واضحاً للجهاز (مثلاً: كاشير الرئيسي) ثم اختر رمز PIN من 4 إلى 6 أرقام للمالك.",
+            "اضغط «تفعيل الجهاز والبدء في التشغيل» ليتم تجهيز قاعدة البيانات والدخول إلى الرئيسية تلقائياً."
+          ],
+          "stepsEn": [
+            "Enter your activation code or scan its QR code with the camera.",
+            "In demo mode, pick a business preset (Factory, Garment, Supermarket, Clothing, or General).",
+            "Give the device a clear name and choose an Owner PIN (4–6 digits).",
+            "Tap Activate to initialize your database and open Home."
+          ],
+          "tipAr": "احتفظ برمز PIN للمالك في مكان آمن — هو المفتاح الكامل لإدارة الموظفين والسياسات والنسخ الاحتياطي.",
+          "tipEn": "Keep the Owner PIN safe — it unlocks staff management, policies, and encrypted backups.",
+          "keywords": ["تفعيل", "كود", "بداية", "نشاط", "QR", "PIN", "activation", "start", "setup"]
+        },
+        {
+          "id": "home-desktop",
+          "titleAr": "الصفحة الرئيسية (نسخة الكمبيوتر)",
+          "titleEn": "Home Dashboard (Desktop)",
+          "summaryAr": "لوحة التحكم اليومية: تعرض أرقام اليوم الأربعة، والإجراءات الخمسة السريعة، والتنبيهات المهمة، والقائمة الجانبية لكل الشاشات.",
+          "summaryEn": "Your daily control center showing today's four key numbers, five quick actions, alerts, and the navigation sidebar.",
+          "deviceFrame": "desktop",
+          "screenshot": "02_home_desktop.png",
+          "route": "/home",
+          "capability": "viewHome",
+          "stepsAr": [
+            "تابع «نبض النشاط اليوم» في الأعلى: مبيعات اليوم، المقبوض اليوم، ليا عند العملاء، وعليا للموردين.",
+            "استخدم «العمليات الأساسية» للوصول الفوري: بعت، اشتريت، قبضت، دفعت، صرفت.",
+            "راجع شريط التنبيهات لمعرفة الأصناف التي نفدت أو قاربت على النفاد والديون المتأخرة أو عجز الخامات.",
+            "من القائمة الجانبية (أو زر إخفاء القائمة بالأعلى) افتح أي قسم: المنتجات، المخزون، الحسابات، التصنيع، أو التقارير."
+          ],
+          "stepsEn": [
+            "Monitor today's pulse at the top: sales, collections, receivables, and payables.",
+            "Use the five quick action buttons: Sell, Buy, Collect, Pay, and Spend.",
+            "Check the attention bar for out-of-stock, low-stock, overdue debts, or material shortages.",
+            "Use the sidebar to jump directly to Products, Inventory, Accounts, Manufacturing, or Reports."
+          ],
+          "tipAr": "يمكنك التبديل بين العربية والإنجليزية أو بين الوضع الفاتح والداكن أو فتح «وضع المالك» من الشريط العلوي مباشرة.",
+          "tipEn": "Switch language (AR/EN), light/dark theme, or Owner Mode right from the top bar.",
+          "keywords": ["رئيسية", "لوحة", "ملخص", "نبض", "بعت", "اشتريت", "قبضت", "دفعت", "صرفت", "home", "dashboard"]
+        },
+        {
+          "id": "home-mobile",
+          "titleAr": "الصفحة الرئيسية (نسخة الموبايل)",
+          "titleEn": "Home Dashboard (Mobile)",
+          "summaryAr": "تصميم خفيف ومريح بيد واحدة للعمل اليومي من الهاتف، مع شريط تنقل سفلي وزر سريع «+ عملية».",
+          "summaryEn": "Thumb-friendly mobile layout with a bottom navigation bar and quick '+ Action' button.",
+          "deviceFrame": "mobile",
+          "screenshot": "03_home_mobile.png",
+          "route": "/home",
+          "capability": "viewHome",
+          "stepsAr": [
+            "اسحب الشاشة للأسفل في أي وقت لتحديث أرقام اليوم والتنبيهات.",
+            "اضغط على زر «+ عملية» في الأسفل لفتح قائمة العمليات السريعة (بيع، شراء، قبض، صرف، مصروف).",
+            "تنقّل بين الرئيسية والمبيعات والحسابات من الشريط السفلي.",
+            "اضغط «المزيد» للوصول لباقي الأقسام: المخزون، التصنيع، التقارير، الموظفين، النسخ الاحتياطي، والإعدادات."
+          ],
+          "stepsEn": [
+            "Pull down to refresh today's totals and alerts.",
+            "Tap '+ Action' to open quick operations (Sell, Buy, Collect, Pay, Spend).",
+            "Switch between Home, Sales, and Accounts from the bottom bar.",
+            "Tap More to reach Inventory, Manufacturing, Reports, Staff, Backup, and Settings."
+          ],
+          "tipAr": "من أيقونة الكتاب في الشريط العلوي يمكنك فتح هذا الدليل داخل التطبيق في أي لحظة.",
+          "tipEn": "Tap the book icon in the top bar anytime to open this guide inside the app.",
+          "keywords": ["موبايل", "هاتف", "شريط", "المزيد", "سريع", "mobile", "bottom nav", "home"]
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "number": 2,
+      "titleAr": "إعداد المنشأة والضرائب واللغة",
+      "titleEn": "Business Settings, Tax & Language",
+      "summaryAr": "اضبط اسم المحل أو المصنع، الفرع، العملة، الضرائب، تفعيل التصنيع أو تعدد المخازن، ولغة العرض.",
+      "summaryEn": "Configure business profile, branch, currency, tax defaults, manufacturing/multi-warehouse toggles, and app language.",
+      "audienceAr": "المالك",
+      "icon": "settings",
+      "sections": [
+        {
+          "id": "merchant-settings",
+          "titleAr": "إعدادات النشاط والضرائب والتشغيل",
+          "titleEn": "Business, Tax & Feature Settings",
+          "summaryAr": "كل الإعدادات الأساسية التي تظهر على فواتيرك وتتحكم في شكل التشغيل (الضرائب، البيع بالسالب، التصنيع، وتعدد المخازن).",
+          "summaryEn": "Central settings printed on invoices and controlling tax defaults, negative stock, manufacturing, and multi-warehouse.",
+          "deviceFrame": "mobile",
+          "screenshot": "04_settings_mobile.png",
+          "route": "/settings",
+          "capability": "manageSettings",
+          "stepsAr": [
+            "افتح «الإعدادات» من القائمة الجانبية أو زر «المزيد» بحساب المالك.",
+            "راجع بيانات المنشأة (الاسم، الفرع، رقم الهاتف، العنوان، والعملة) لتظهر بشكل صحيح في الفواتير والـ PDF.",
+            "فعّل خيار الضرائب إذا كنت تخضع للضريبة وحدّد النسبة الافتراضية (مثل 14%) وهل الأسعار شاملة الضريبة أم لا.",
+            "فعّل «التصنيع وأوامر التشغيل» أو «تعدد المخازن» حسب احتياج نشاطك، ثم اضغط «حفظ»."
+          ],
+          "stepsEn": [
+            "Open Settings as the Owner from the sidebar or More sheet.",
+            "Review business name, branch, phone, address, and currency for invoices and PDFs.",
+            "Enable taxes if needed and set the default rate and inclusive/exclusive pricing.",
+            "Toggle Manufacturing or Multi-Warehouse as needed, then tap Save."
+          ],
+          "tipAr": "إذا كان نشاطك «مصانع وإنتاج»، يتم تفعيل التصنيع وتعدد المخازن تلقائياً، ويمكن لأي تاجر آخر تفعيلهما متى احتاج.",
+          "tipEn": "Factory preset enables manufacturing and multi-warehouse automatically; any merchant can toggle them anytime.",
+          "keywords": ["اعدادات", "إعدادات", "ضريبة", "ضرائب", "عملة", "لغة", "انجليزي", "تصنيع", "مخازن", "settings", "tax", "language"]
+        }
+      ]
+    },
+    {
+      "id": "products",
+      "number": 3,
+      "titleAr": "الأصناف والتصنيفات والباركود والتسعير",
+      "titleEn": "Products, Categories, Barcode & Pricing",
+      "summaryAr": "أضف منتجاتك أو خاماتك، نظّمها بتصنيفات ووحدات تعبئة متعددة، وتابع سعر التعويض لحماية ربحك.",
+      "summaryEn": "Create products or raw materials, organize categories and multi-units, generate barcodes, and track replacement pricing.",
+      "audienceAr": "الجميع (التعديل للمدير والمالك)",
+      "icon": "products",
+      "sections": [
+        {
+          "id": "products-list",
+          "titleAr": "قائمة المنتجات والأصناف",
+          "titleEn": "Products & Catalog List",
+          "summaryAr": "اعرض كل الأصناف بأسعار البيع والتكلفة والرصيد، وابحث بالاسم أو الباركود أو فلتر حسب التصنيف.",
+          "summaryEn": "Browse all products with sale price, cost, and stock; search by name or barcode or filter by category.",
+          "deviceFrame": "desktop",
+          "screenshot": "05_products_desktop.png",
+          "route": "/products",
+          "capability": "viewProducts",
+          "stepsAr": [
+            "اكتب اسم الصنف أو امسح الباركود في خانة البحث للوصول إليه فوراً.",
+            "استخدم شرائح التصنيفات بالأعلى لتصفية العرض (مثلاً: منتجات تامة، مواد خام، أقمشة).",
+            "اضغط على أي صنف لتعديل سعره أو وحداته أو حد الطلب الأدنى.",
+            "اضغط «التصنيفات والوحدات» لتجهيز القوائم الأساسية، أو زر «+ إضافة صنف» لإنشاء منتج جديد."
+          ],
+          "stepsEn": [
+            "Type a product name or scan its barcode to locate it immediately.",
+            "Use category chips to filter the list.",
+            "Tap any product to edit price, units, or minimum stock level.",
+            "Use Categories & Units setup or tap Add Product to create a new item."
+          ],
+          "tipAr": "إذا لم تظهر نتائج بعد البحث، اضغط «إعادة تعيين الفلاتر» لعرض كل الأصناف مرة أخرى.",
+          "tipEn": "If no results match a filter, tap Reset Filters to show the full catalog.",
+          "keywords": ["منتج", "منتجات", "اصناف", "أصناف", "كتالوج", "باركود", "بحث", "products", "catalog", "barcode"]
+        },
+        {
+          "id": "product-form",
+          "titleAr": "إضافة أو تعديل صنف ووحدات التعبئة",
+          "titleEn": "Add / Edit Product & Multi-Units",
+          "summaryAr": "أنشئ صنفاً كاملاً في دقيقة: الاسم، نوع الصنف (سلعة/خامة/خدمة)، سعر البيع، التكلفة، الباركود، ووحدات إضافية مثل الكرتونة أو الدستة.",
+          "summaryEn": "Create a product with type, sale price, cost, barcode, stock tracking, and extra packaging units (box, dozen, carton).",
+          "deviceFrame": "mobile",
+          "screenshot": "06_product_form_mobile.png",
+          "route": "/products/new",
+          "capability": "manageProducts",
+          "stepsAr": [
+            "أدخل اسم الصنف واختر التصنيف والوحدة الأساسية (مثلاً: قطعة أو كيلو أو متر).",
+            "حدّد نوع الصنف (منتج للبيع، خامة للتصنيع، منتج تام، أو خدمة) وسعر البيع والتكلفة.",
+            "اكتب الباركود يدوياً أو اضغط زر توليد باركود تلقائي إن لم يكن للصنف باركود.",
+            "فعّل «تتبع المخزون» وأضف حد الطلب الأدنى لتصلك تنبيهات قبل النفاد، ثم أضف أي وحدات تعبئة إضافية بمعامل التحويل واحفظ."
+          ],
+          "stepsEn": [
+            "Enter the product name, category, and base unit (piece, kg, meter).",
+            "Choose item type, sale price, and cost.",
+            "Enter a barcode or generate one automatically.",
+            "Enable stock tracking, set minimum stock alert, add packaging units if needed, and save."
+          ],
+          "tipAr": "إذا كنت تشتري بالكرتونة وتبيع بالقطعة، أضف وحدة «كرتونة» بمعامل تحويل (مثلاً 12) ليخصم المخزون بدقة.",
+          "tipEn": "Buy by carton and sell by piece by adding a carton unit with its conversion factor (e.g. 12).",
+          "keywords": ["اضافة صنف", "إضافة صنف", "تعديل سعر", "وحدة", "كرتونة", "توليد باركود", "new product", "units"]
+        },
+        {
+          "id": "catalog-setup",
+          "titleAr": "التصنيفات ووحدات القياس",
+          "titleEn": "Categories & Measurement Units",
+          "summaryAr": "نظّم التصنيفات والوحدات الخاصة بنشاطك (مثل قطعة، كيلو، جرام، متر، لتر، طن، بكرة، لفة).",
+          "summaryEn": "Manage custom categories and measurement units tailored to your business.",
+          "deviceFrame": "mobile",
+          "screenshot": "07_catalog_setup_mobile.png",
+          "route": "/products/catalog-setup",
+          "capability": "manageProducts",
+          "stepsAr": [
+            "يجهّز التطبيق تلقائياً التصنيفات والوحدات المناسبة لنوع نشاطك عند البداية.",
+            "لإضافة تصنيف جديد اكتب اسمه واضغط حفظ ليظهر فوراً في نموذج الأصناف والتقارير.",
+            "لإضافة وحدة قياس حدّد الاسم وعدد الكسور المسموح بها (مثلاً الكيلو يقبل حتى 3 أرقام عشرية)."
+          ],
+          "stepsEn": [
+            "The app pre-seeds categories and units matching your business type.",
+            "Add new categories so they appear in product forms and reports.",
+            "Add measurement units with their decimal precision scale."
+          ],
+          "tipAr": "ضبط دقة الوحدات بشكل صحيح يمنع أي فروق كسرية عند بيع القماش بالمتر أو السكر بالكيلو.",
+          "tipEn": "Setting proper unit scale keeps fractional quantities exact for meters and kilograms.",
+          "keywords": ["تصنيفات", "وحدات", "كيلو", "متر", "طن", "قطعة", "categories", "units"]
+        },
+        {
+          "id": "replacement-pricing",
+          "titleAr": "حاسبة تكلفة التعويض والتسعير",
+          "titleEn": "Replacement Cost & Pricing Tool",
+          "summaryAr": "احمِ أرباحك عند تغيّر أسعار السوق: أدخل آخر سعر توريد متوقع واحصل على سعر بيع مقترح قبل أن تبيع بالخسارة.",
+          "summaryEn": "Protect margins when supplier prices shift by comparing replacement quotes against your current sale prices.",
+          "deviceFrame": "mobile",
+          "screenshot": "08_replacement_pricing_mobile.png",
+          "route": null,
+          "capability": "manageProducts",
+          "stepsAr": [
+            "افتح «تكلفة التعويض» من أدوات التجارة في الصفحة الرئيسية.",
+            "اختر الصنف والمورد وأدخل سعر التوريد الجديد وهامش الربح المستهدف وتكلفة الشحن.",
+            "راجع السعر المقترح وقارنه بسعرك الحالي لتقرر تعديل السعر في الوقت المناسب."
+          ],
+          "stepsEn": [
+            "Open Replacement Cost from Commercial Tools on Home.",
+            "Select the product and supplier, then enter the new quote, target margin, and freight.",
+            "Compare the suggested selling price against your current price."
+          ],
+          "tipAr": "استخدم هذه الأداة دائماً عند ارتفاع أسعار الخامات أو الدولار لتفادي بيع البضاعة بأقل من تكلفة إعادة شرائها.",
+          "tipEn": "Use this whenever market prices rise so you never sell below restocking cost.",
+          "keywords": ["تكلفة التعويض", "تسعير", "هامش ربح", "اسعار", "replacement cost", "pricing", "margin"]
+        }
+      ]
+    },
+    {
+      "id": "sales-pos",
+      "number": 4,
+      "titleAr": "نقطة البيع (POS) والمبيعات والطباعة",
+      "titleEn": "Point of Sale, Sales & Printing",
+      "summaryAr": "أسرع شاشة لإتمام البيع اليومي: بحث وباركود بالكاميرا، دفع نقدي أو آجل أو مقسّم، طباعة حرارية، وتصدير PDF مع QR.",
+      "summaryEn": "Fast checkout with barcode/camera scan, cash/credit/split payments, thermal printing, and PDF invoices with QR.",
+      "audienceAr": "الكاشير والمدير والمالك",
+      "icon": "pointOfSale",
+      "sections": [
+        {
+          "id": "pos",
+          "titleAr": "شاشة نقطة البيع (الكاشير)",
+          "titleEn": "Point of Sale (POS) Screen",
+          "summaryAr": "أضف الأصناف بضغطة واحدة أو بالباركود، عدّل الكمية أو الخصم ضمن صلاحياتك، وأتمم البيع في ثوانٍ.",
+          "summaryEn": "Tap products or scan barcodes, adjust quantities or permitted discounts, and complete checkout in seconds.",
+          "deviceFrame": "desktop",
+          "screenshot": "09_pos_desktop.png",
+          "route": "/pos",
+          "capability": "createSale",
+          "stepsAr": [
+            "ابحث عن الصنف بالاسم أو امسحه بقارئ الباركود USB أو زر الكاميرا لإضافته للسلة.",
+            "من السلة عدّل الكمية، الوحدة (قطعة/كرتونة)، السعر، أو أضف خصماً (يظهر طلب موافقة المدير تلقائياً عند تجاوز حدك).",
+            "اختر «عميل نقدي» أو حدّد عميلاً محفوظاً إذا كان البيع آجلاً أو تريد تسجيله في كشف حسابه.",
+            "اضغط «إتمام البيع / الدفع» واختر طريقة الدفع (نقدي، محفظة، بنك، أو تقسيم الدفع على أكثر من طريقة) ثم أكّد الفاتورة."
+          ],
+          "stepsEn": [
+            "Search by name, use a USB scanner, or scan with the camera to add items.",
+            "Adjust quantity, unit, price, or discount in the cart (manager override triggers above policy limits).",
+            "Keep Walk-in Customer or pick a saved customer for credit/history.",
+            "Tap Checkout, choose cash/wallet/bank/split payment, and confirm."
+          ],
+          "tipAr": "إذا طلب العميل صنفاً غير متوفر حالياً، سجّله فوراً في «المبيعات الضائعة» من شريط الكاشير حتى تطلبه في التوريدة القادمة.",
+          "tipEn": "If a customer asks for an out-of-stock item, log it in Missed Demand so you can restock it.",
+          "keywords": ["بيع", "كاشير", "نقطة البيع", "فاتورة", "خصم", "سلة", "باركود", "دفع", "pos", "checkout", "sale"]
+        },
+        {
+          "id": "sales-list",
+          "titleAr": "سجل فواتير المبيعات",
+          "titleEn": "Sales Invoices History",
+          "summaryAr": "راجع جميع الفواتير السابقة وحالة كل فاتورة (مدفوعة، جزئية، آجلة، أو ملغاة) وافتح أي فاتورة للطباعة أو المرتجع.",
+          "summaryEn": "Review all posted sales, payment statuses, and open any invoice for printing, revision, or return.",
+          "deviceFrame": "mobile",
+          "screenshot": "10_sales_list_mobile.png",
+          "route": "/sales",
+          "capability": "viewSales",
+          "stepsAr": [
+            "افتح «سجل المبيعات» من القائمة الجانبية أو الشريط السفلي.",
+            "ابحث برقم الفاتورة أو اسم العميل للوصول السريع.",
+            "تظهر علامة ملوّنة توضّح حالة الدفع (مدفوعة، متبقٍ، أو ملغاة).",
+            "اضغط على أي فاتورة لفتح تفاصيلها الكاملة."
+          ],
+          "stepsEn": [
+            "Open Sales from the sidebar or bottom bar.",
+            "Search by invoice number or customer name.",
+            "Color-coded badges show Paid, Partial/Due, or Voided status.",
+            "Tap any invoice to view full details."
+          ],
+          "tipAr": "يمكنك الدخول مباشرة لتسجيل مرتجع أو استبدال من داخل تفاصيل أي فاتورة.",
+          "tipEn": "You can launch returns or exchanges right from any invoice detail screen.",
+          "keywords": ["فواتير", "سجل المبيعات", "مبيعات", "حالة فاتورة", "sales", "invoices", "history"]
+        },
+        {
+          "id": "sale-detail",
+          "titleAr": "تفاصيل الفاتورة والطباعة الحرارية وPDF",
+          "titleEn": "Invoice Details, Printing & PDF",
+          "summaryAr": "اعرض بنود الفاتورة والضريبة والمدفوع والمتبقي، واطبع على طابعة حرارية 80mm أو شارك PDF مع رمز QR مرجعي.",
+          "summaryEn": "View line items, tax, payments, print to an 80mm thermal printer, or share A4/80mm PDF with QR reference.",
+          "deviceFrame": "mobile",
+          "screenshot": "11_sale_detail_mobile.png",
+          "route": null,
+          "capability": "viewSales",
+          "stepsAr": [
+            "راجع البنود والخصم والضريبة والمبلغ المدفوع والمتبقي على العميل.",
+            "اضغط «طباعة إيصال حراري» لإرسال الإيصال لطابعة الشبكة 80mm (يمكن ضبط عنوان IP الطابعة من إعدادات الطابعة).",
+            "أو اختر تصدير / مشاركة PDF بمقاس A4 أو 80mm لإرسال الفاتورة للعميل عبر واتساب.",
+            "للتعديل المحاسبي الآمن، استخدم «تصحيح سعر» (يسجّل كمراجعة رسمية) أو «مرتجع» أو «استبدال»."
+          ],
+          "stepsEn": [
+            "Check items, discounts, tax, paid, and remaining amounts.",
+            "Tap Print Thermal Receipt for 80mm network ESC/POS printers.",
+            "Export or share A4 or 80mm PDF invoices with QR reference.",
+            "Use Price Revision, Return, or Exchange for non-destructive corrections."
+          ],
+          "tipAr": "الفواتير المرحّلة لا تُحذف ولا تُعدّل بشكل مخفي؛ كل تصحيح يُحفظ في سجل مراجعات لضمان سلامة حساباتك.",
+          "tipEn": "Posted invoices are never silently altered; revisions preserve a full audit trail.",
+          "keywords": ["طباعة", "حراري", "ايصال", "إيصال", "PDF", "مشاركة", "QR", "تصحيح", "تفاصيل فاتورة", "print", "receipt"]
+        },
+        {
+          "id": "missed-demand",
+          "titleAr": "المبيعات الضائعة (الطلبات غير المتوفرة)",
+          "titleEn": "Missed Demand Tracker",
+          "summaryAr": "سجّل كل صنف طلبه العملاء ولم يكن متوفراً، واعرف أي الأصناف تستحق الشراء أولاً.",
+          "summaryEn": "Log requested items that were out of stock so you know what to reorder first.",
+          "deviceFrame": "mobile",
+          "screenshot": "12_missed_demand_mobile.png",
+          "route": null,
+          "capability": "viewReports",
+          "stepsAr": [
+            "أضف أي صنف طلبه العميل ولم تجده في المحل مع الكمية التقريبية.",
+            "اعرض ملخص آخر 30 يوماً لمعرفة أكثر الطلبات تكراراً.",
+            "عند توفر الصنف في المخزن يظهر لك تنبيه لتتواصل مع العميل أو تغلق الطلب."
+          ],
+          "stepsEn": [
+            "Log any out-of-stock item a customer requests.",
+            "Review the 30-day summary to see the highest-demand gaps.",
+            "Close or follow up on requests as soon as stock arrives."
+          ],
+          "tipAr": "متابعة المبيعات الضائعة تمنع فقدان العملاء وتساعدك في توجيه ميزانية الشراء للأصناف المطلوبة فعلاً.",
+          "tipEn": "Tracking missed demand directs your purchasing budget to what customers actually ask for.",
+          "keywords": ["مبيعات ضائعة", "نواقص", "طلبات عملاء", "missed demand", "lost sales"]
+        }
+      ]
+    },
+    {
+      "id": "shifts-expenses",
+      "number": 5,
+      "titleAr": "الورديات والمصروفات اليومية",
+      "titleEn": "Cash Shifts & Daily Expenses",
+      "summaryAr": "اضبط حساب درج الكاشير من أول اليوم لآخره، وسجّل كل مصروف تشغيلي (كهرباء، إيجار، شحن) بسهولة.",
+      "summaryEn": "Reconcile the cash drawer from open to close and log every operating expense cleanly.",
+      "audienceAr": "الكاشير والمدير والمالك",
+      "icon": "shifts",
+      "sections": [
+        {
+          "id": "shifts",
+          "titleAr": "فتح وإغلاق الوردية (تقفيل الدرج)",
+          "titleEn": "Cash Shift Open & Close",
+          "summaryAr": "ابدأ الوردية برصيد العُهدة الافتتاحي، وتابع المبيعات النقدية والمصروفات، ثم أغلق الوردية وقارن الفعلي بالمتوقع.",
+          "summaryEn": "Start with opening float, track live cash inflows/outflows, and close by counting actual cash against expected.",
+          "deviceFrame": "mobile",
+          "screenshot": "13_shifts_mobile.png",
+          "route": "/shifts",
+          "capability": "manageShifts",
+          "stepsAr": [
+            "في بداية اليوم أدخل النقدية الافتتاحية (العُهدة) في الدرج واضغط «فتح وردية».",
+            "أثناء العمل تُسجَّل المبيعات النقدية والتحصيلات والمصروفات تلقائياً داخل الوردية.",
+            "عند نهاية الوردية عدّ النقود الفعلية في الدرج وأدخل المبلغ واضغط «إغلاق الوردية».",
+            "يعرض التطبيق فوراً إذا كان هناك عجز أو زيادة، ويطلب موافقة المالك إذا تجاوز الفرق الحد المسموح."
+          ],
+          "stepsEn": [
+            "Enter the opening drawer float and tap Open Shift.",
+            "All cash sales, collections, and expenses track automatically.",
+            "Count physical cash at close and enter the actual amount.",
+            "Any variance displays immediately and requests approval if over policy."
+          ],
+          "tipAr": "إغلاق الوردية يومياً يمنع تداخل حسابات الأيام ويكشف أي فرق في الدرج في لحظتها.",
+          "tipEn": "Closing shifts daily catches cash discrepancies the same day.",
+          "keywords": ["وردية", "ورديات", "درج", "تقفيل", "عهدة", "فرق", "عجز", "shift", "drawer", "cash"]
+        },
+        {
+          "id": "expenses",
+          "titleAr": "سجل المصروفات اليومية",
+          "titleEn": "Operating Expenses",
+          "summaryAr": "سجّل كل مصروف (مواصلات، كهرباء، صيانة، رواتب، شحن) واربطه بالخزينة أو الدرج ليظهر في صافي الربح.",
+          "summaryEn": "Record every operating cost linked to a money account or shift so net profit stays accurate.",
+          "deviceFrame": "mobile",
+          "screenshot": "14_expenses_mobile.png",
+          "route": "/expenses",
+          "capability": "viewExpenses",
+          "stepsAr": [
+            "اضغط «مصروف جديد» (أو «صرفت» من الرئيسية).",
+            "أدخل المبلغ، الوصف، التصنيف، واختر الحساب الذي دُفع منه (الخزينة، البنك، أو المحفظة).",
+            "اضغط حفظ ليُخصم المبلغ تلقائياً من رصيد الحساب ومن صافي الربح اليومي.",
+            "في حالة الخطأ يمكن للمالك عكس المصروف بسجل تدقيق واضح."
+          ],
+          "stepsEn": [
+            "Tap New Expense (or Spend on Home).",
+            "Enter amount, description, category, and source money account.",
+            "Save to deduct immediately from account balance and net profit.",
+            "Owners can safely reverse mistaken expenses with an audit trail."
+          ],
+          "tipAr": "تسجيل حتى المصروفات الصغيرة يجعل رقم «صافي الربح» في التقارير حقيقياً 100%.",
+          "tipEn": "Logging even small expenses keeps your net profit report genuinely accurate.",
+          "keywords": ["مصروف", "مصروفات", "صرفت", "كهرباء", "ايجار", "شحن", "عكس", "expense", "spend"]
+        }
+      ]
+    },
+    {
+      "id": "parties-treasury",
+      "number": 6,
+      "titleAr": "العملاء والموردون والخزائن والشيكات",
+      "titleEn": "Customers, Suppliers, Treasury & Cheques",
+      "summaryAr": "اعرف بالظبط ليك كام عند كل عميل وعليك كام لكل مورد، وتابع خزائنك ومحافظك والشيكات ومواعيد التحصيل.",
+      "summaryEn": "Track receivables, payables, money accounts, transfers, cheques, and overdue collection follow-ups.",
+      "audienceAr": "المحاسب والمدير والمالك (والتحصيل للكاشير)",
+      "icon": "customers",
+      "sections": [
+        {
+          "id": "parties-list",
+          "titleAr": "العملاء والموردون والخزائن",
+          "titleEn": "Parties & Money Accounts Hub",
+          "summaryAr": "شاشة واحدة منظمة فيها تبويب العملاء (ليا عندهم)، الموردين (عليا ليهم)، والخزائن والحسابات المالية والتحويلات الداخلية.",
+          "summaryEn": "One organized hub with Customers, Suppliers, and Money Accounts (cash, bank, wallets) plus transfers.",
+          "deviceFrame": "desktop",
+          "screenshot": "15_parties_desktop.png",
+          "route": "/parties",
+          "capability": "viewParties",
+          "stepsAr": [
+            "تنقّل بين تبويبات: العملاء، الموردون، والخزائن والحسابات.",
+            "اضغط على أي عميل أو مورد لفتح كشف حسابه التفصيلي أو تعديل حد الائتمان أو تسجيل دفعة.",
+            "من تبويب الخزائن تابع رصيد الدرج والبنك والمحافظ، ونفّذ تحويلاً داخلياً بين أي حسابين.",
+            "اضغط «+ عميل جديد» أو «+ مورد جديد» للإضافة السريعة مع إمكانية إدخال رصيد افتتاحي."
+          ],
+          "stepsEn": [
+            "Switch between Customers, Suppliers, and Money Accounts tabs.",
+            "Tap any party to view their ledger statement or record a payment.",
+            "Monitor cash, bank, and wallet balances and execute internal transfers.",
+            "Add new customers or suppliers with optional opening balances."
+          ],
+          "tipAr": "حد الائتمان يحميك من تجاوز أي عميل للمبلغ الآجل المسموح به قبل تسديد جزء من حسابه.",
+          "tipEn": "Credit limits stop credit sales from exceeding what a customer is approved to owe.",
+          "keywords": ["عميل", "عملاء", "مورد", "موردين", "ديون", "خزينة", "بنك", "محفظة", "تحويل", "كشف حساب", "customers", "suppliers", "treasury"]
+        },
+        {
+          "id": "receipt-voucher",
+          "titleAr": "سند قبض (تحصيل من عميل)",
+          "titleEn": "Receipt Voucher (Collect Payment)",
+          "summaryAr": "سجّل أي مبلغ تستلمه من عميل نقداً أو إنستاباي أو محفظة أو بنك أو شيك، ويُخصم تلقائياً من مديونيته.",
+          "summaryEn": "Record cash, InstaPay, wallet, bank, or cheque collections and reduce customer debt automatically.",
+          "deviceFrame": "mobile",
+          "screenshot": "16_receipt_voucher_mobile.png",
+          "route": "/receipts/new",
+          "capability": "recordReceipt",
+          "stepsAr": [
+            "افتح «قبضت» من الرئيسية أو «سند قبض» من حساب العميل.",
+            "اختر العميل ليعرض التطبيق رصيده المستحق الحالي فوراً.",
+            "أدخل المبلغ المستلم وطريقة الدفع والحساب الذي دخل فيه المال (أو بيانات الشيك).",
+            "اضغط حفظ ليتم تحديث رصيد العميل والخزينة وتخصيص الدفعة على الفواتير المستحقة."
+          ],
+          "stepsEn": [
+            "Open Collect from Home or from a customer's statement.",
+            "Pick the customer to inspect their current due balance.",
+            "Enter the collected amount, payment method, and destination account (or cheque details).",
+            "Save to update both customer balance and treasury."
+          ],
+          "tipAr": "لسداد مورد استخدم «دفعت» (سند صرف) بنفس البساطة والخطوات.",
+          "tipEn": "Use Pay (Disbursement Voucher) with the exact same flow for supplier payments.",
+          "keywords": ["قبض", "قبضت", "سند قبض", "تحصيل", "دفع", "صرف", "سند صرف", "انستاباي", "receipt", "voucher", "collect"]
+        },
+        {
+          "id": "cheques",
+          "titleAr": "إدارة الشيكات المعلقة والمحصّلة",
+          "titleEn": "Cheques Management",
+          "summaryAr": "تابع جميع شيكات العملاء والموردين حسب تاريخ الاستحقاق، وغيّر حالتها (تحصيل، ارتداد، أو إلغاء) بأمان.",
+          "summaryEn": "Track pending incoming and outgoing cheques by due date and settle, bounce, or cancel cleanly.",
+          "deviceFrame": "mobile",
+          "screenshot": "17_cheques_mobile.png",
+          "route": "/cheques",
+          "capability": "viewParties",
+          "stepsAr": [
+            "افتح شاشة الشيكات من قسم الحسابات لمشاهدة الشيكات المعلقة وتواريخ استحقاقها.",
+            "عند صرف الشيك في البنك اضغط «تحصيل» ليُضاف أو يُخصم تلقائياً من الحساب البنكي.",
+            "إذا ارتد الشيك أو أُلغي، اضغط «ارتداد/إلغاء» لتعود المديونية للعميل أو المورد كما كانت."
+          ],
+          "stepsEn": [
+            "Open Cheques to monitor pending instruments and due dates.",
+            "Mark a cheque Cleared to post the amount to your bank account.",
+            "Mark Bounced/Cancelled to reverse and restore the party balance."
+          ],
+          "tipAr": "لا تُحسب الشيكات المعلقة ضمن السيولة الجاهزة حتى تؤكد تحصيلها، مما يحميك من أرقام مضللة.",
+          "tipEn": "Pending cheques never inflate available cash until you mark them cleared.",
+          "keywords": ["شيك", "شيكات", "معلق", "تحصيل شيك", "مرتد", "cheque", "cheques"]
+        },
+        {
+          "id": "collection-followup",
+          "titleAr": "متابعة التحصيل والديون المتأخرة",
+          "titleEn": "Collection Follow-up",
+          "summaryAr": "رتّب العملاء المتأخرين حسب الأولوية، وسجّل وعود الدفع ومواعيد المتابعة وجهّز كشف مطالبة سريع.",
+          "summaryEn": "Prioritize overdue accounts, log payment promises, assign follow-ups, and preview collection statements.",
+          "deviceFrame": "mobile",
+          "screenshot": "18_collection_followup_mobile.png",
+          "route": null,
+          "capability": "viewParties",
+          "stepsAr": [
+            "افتح «متابعة التحصيل» من أدوات الرئيسية.",
+            "راجع قائمة الديون المتأخرة وأعمارها وملاحظات التواصل السابقة.",
+            "سجّل موعد وعد السداد أو خصّص المتابعة لأحد الموظفين وصدّر كشف مطالبة للعميل."
+          ],
+          "stepsEn": [
+            "Open Collection Follow-up from Home tools.",
+            "Review prioritized overdue balances and contact history.",
+            "Log promised payment dates, assign staff, or export a statement."
+          ],
+          "tipAr": "متابعة الديون أسبوعياً ترفع السيولة النقدية دون الحاجة للاقتراض أو تأخير دفع الموردين.",
+          "tipEn": "Weekly follow-ups keep cash flowing smoothly without delaying suppliers.",
+          "keywords": ["تحصيل", "متابعة", "ديون متاخرة", "مطالبة", "وعد دفع", "collection", "overdue"]
+        }
+      ]
+    },
+    {
+      "id": "purchases-returns",
+      "number": 7,
+      "titleAr": "المشتريات والمرتجعات والاستبدال",
+      "titleEn": "Purchases, Returns & Exchanges",
+      "summaryAr": "استلم بضاعة أو خامات من الموردين، خطّط مشترياتك حسب ميزانيتك، ونفّذ مرتجعاً أو استبدالاً بدقة محاسبية كاملة.",
+      "summaryEn": "Receive goods from suppliers, plan purchases within your budget, and handle returns or exchanges accurately.",
+      "audienceAr": "المدير والمحاسب والمالك",
+      "icon": "purchases",
+      "sections": [
+        {
+          "id": "purchases-list",
+          "titleAr": "سجل المشتريات وفواتير الموردين",
+          "titleEn": "Purchases List & Receiving",
+          "summaryAr": "كل فواتير الشراء الواردة وحالتها المالية (مدفوعة، آجلة، جزئية، أو مسوّاة بمرتجع) مع زر سريع لتسجيل شراء جديد.",
+          "summaryEn": "Track every incoming supplier invoice and payment status with quick access to record new purchases.",
+          "deviceFrame": "desktop",
+          "screenshot": "19_purchases_desktop.png",
+          "route": "/purchases",
+          "capability": "viewPurchases",
+          "stepsAr": [
+            "اضغط «فاتورة شراء جديدة» (أو «اشتريت» من الرئيسية).",
+            "اختر المورد (أو أضف مورداً جديداً مباشرة من نفس الشاشة دون فقدان الأصناف التي أدخلتها).",
+            "أضف الأصناف أو الخامات والكميات وسعر الشراء والضريبة.",
+            "أدخل المبلغ المدفوع (نقداً أو من البنك) ليُسجَّل الباقي على حساب المورد وتدخل البضاعة المخزون فوراً."
+          ],
+          "stepsEn": [
+            "Tap New Purchase (or Buy on Home).",
+            "Pick a supplier or create one inline without losing your draft lines.",
+            "Add products or raw materials, quantities, cost prices, and taxes.",
+            "Record paid amount; stock increases and any remainder posts to payables."
+          ],
+          "tipAr": "إذا أرجعت فاتورة شراء كاملة غير مدفوعة، تتغير حالتها تلقائياً إلى «مسوّاة بمرتجع» ويصبح المتبقي صفراً.",
+          "tipEn": "Returning a full unpaid purchase automatically marks it Settled by Return with zero due.",
+          "keywords": ["شراء", "مشتريات", "اشتريت", "مورد", "فاتورة شراء", "استلام بضاعة", "purchase", "purchases"]
+        },
+        {
+          "id": "purchase-planner",
+          "titleAr": "سلة الشراء وميزانية التوريد",
+          "titleEn": "Purchase Planner (Budget Basket)",
+          "summaryAr": "أدخل ميزانيتك المتاحة والالتزامات والاحتياطي، وسيحسب لك التطبيق أولويات الشراء المقترحة دون تجاوز السيولة.",
+          "summaryEn": "Enter your available budget, reserve, and obligations to build a prioritized restock basket.",
+          "deviceFrame": "mobile",
+          "screenshot": "20_purchase_planner_mobile.png",
+          "route": null,
+          "capability": "createPurchase",
+          "stepsAr": [
+            "افتح «سلة الشراء» من أدوات الرئيسية.",
+            "أدخل الميزانية المتاحة والمبلغ الاحتياطي وأي التزامات قادمة.",
+            "اضغط حساب ليرتّب التطبيق الأصناف الناقصة والأكثر طلباً ضمن ميزانيتك."
+          ],
+          "stepsEn": [
+            "Open Purchase Planner from Home tools.",
+            "Enter available budget, safety reserve, and upcoming obligations.",
+            "Calculate a prioritized purchase basket within your cash limit."
+          ],
+          "tipAr": "ممتازة قبل النزول للسوق أو الاتصال بالمورد حتى تشتري المهم فقط.",
+          "tipEn": "Ideal before calling suppliers so cash goes strictly to priority stock.",
+          "keywords": ["سلة الشراء", "خطة شراء", "ميزانية", "توريد", "purchase planner", "budget"]
+        },
+        {
+          "id": "returns",
+          "titleAr": "المرتجعات والاستبدال",
+          "titleEn": "Returns & Exchanges",
+          "summaryAr": "سجّل مرتجع بيع أو شراء (كامل أو جزئي) أو بدّل صنفاً بصنف مع احتساب فرق السعر والضريبة وتحديث المخزون تلقائياً.",
+          "summaryEn": "Process full/partial sale or purchase returns and item exchanges with automatic stock and tax adjustments.",
+          "deviceFrame": "mobile",
+          "screenshot": "21_returns_mobile.png",
+          "route": "/returns",
+          "capability": "viewReturns",
+          "stepsAr": [
+            "افتح «المرتجعات» لعرض سجل كل المرتجعات والاستبدالات السابقة.",
+            "لتسجيل مرتجع جديد اختر نوعه (مرتجع بيع أو شراء) وحدّد الفاتورة الأصلية أو سجّل مرتجعاً مباشراً عند الصلاحية.",
+            "حدّد الكمية المرتجعة (لا يسمح التطبيق بإرجاع كمية أكبر من المبيعة الأصلية) واختر طريقة التسوية (نقداً أو في الحساب).",
+            "للاستبدال اضغط «استبدال» واختر الصنف المرتجع والصنف البديل ليعرض الفرق المطلوب دفعه أو رده."
+          ],
+          "stepsEn": [
+            "Open Returns to view past returns and exchanges.",
+            "Start a sale/purchase return from an original invoice or direct return if permitted.",
+            "Select quantities (capped at returnable balance) and refund/credit method.",
+            "Use Exchange to swap items and settle the exact price difference."
+          ],
+          "tipAr": "كل مرتجع بيع يعكس الضريبة والتكلفة تلقائياً ويعيد الصنف للمخزون دون أي تعديل يدوي.",
+          "tipEn": "Every sale return automatically reverses tax and cost and updates stock.",
+          "keywords": ["مرتجع", "مرتجعات", "استرجاع", "استبدال", "تبديل", "return", "returns", "exchange"]
+        }
+      ]
+    },
+    {
+      "id": "inventory-warehouses",
+      "number": 8,
+      "titleAr": "المخزون والجرد وتعدد المخازن",
+      "titleEn": "Inventory, Stock Counts & Warehouses",
+      "summaryAr": "راقب أرصدة كل صنف وحركاته بالتفصيل، نفّذ جرداً فعلياً أو أمراً لإنتاج بسيط، ووزّع البضاعة بين عدة مخازن.",
+      "summaryEn": "Monitor stock levels and movements, run physical counts, manage multiple warehouses, and identify slow stock.",
+      "audienceAr": "الجميع (التسويات والتحويل للمدير والمالك)",
+      "icon": "inventory",
+      "sections": [
+        {
+          "id": "inventory",
+          "titleAr": "أرصدة المخزون وسجل الحركات",
+          "titleEn": "Stock Levels & Movements",
+          "summaryAr": "تابع الكمية الحالية وقيمة المخزون بالتكلفة، وسجل كل حركة (بيع، شراء، مرتجع، جرد، هالك، أو تحويل) باسم الصنف والمستخدم.",
+          "summaryEn": "Track current quantities, valuation, and every movement (sale, purchase, return, adjustment, transfer) with clear product names.",
+          "deviceFrame": "desktop",
+          "screenshot": "22_inventory_desktop.png",
+          "route": "/inventory",
+          "capability": "viewInventory",
+          "stepsAr": [
+            "استعرض تبويب «الأرصدة» لمشاهدة الكمية المتوفرة وحالة كل صنف (متوفر، منخفض، أو نافد).",
+            "انتقل لتبويب «سجل الحركات» لمراجعة كل دخول وخروج وسبب الحركة والتاريخ.",
+            "استخدم أزرار «جرد فعلي» لتسوية الفروق، أو «تسجيل هالك/تسوية»، أو «أمر إنتاج جديد» لتصنيع دفعة سريعة بسيطة."
+          ],
+          "stepsEn": [
+            "View the Levels tab for live quantities and low/out-of-stock status.",
+            "Open Movements to audit every stock inflow and outflow.",
+            "Launch Physical Count, Adjustment, or Quick Production Order directly."
+          ],
+          "tipAr": "إذا كنت مصنعاً وتستخدم أوامر التشغيل والوصفات، استخدم مساراً واحداً فقط لكل دفعة لتجنب خصم الخامات مرتين.",
+          "tipEn": "Use either Quick Production Order OR full Work Orders per batch—never both—to avoid double deduction.",
+          "keywords": ["مخزون", "رصيد", "جرد", "حركات", "هالك", "توالف", "انتاج بسيط", "inventory", "stock", "count"]
+        },
+        {
+          "id": "warehouses",
+          "titleAr": "المخازن والتحويلات الداخلية",
+          "titleEn": "Warehouses & Internal Transfers",
+          "summaryAr": "أنشئ مخازن مستقلة داخل الفرع (مثل: مخزن خامات، مخزن إنتاج تام، مخزن رئيسي) وحوّل الكميات بينها بضغطة زر.",
+          "summaryEn": "Organize multiple warehouses per branch (raw materials, finished goods, main store) and transfer stock cleanly.",
+          "deviceFrame": "desktop",
+          "screenshot": "23_warehouses_desktop.png",
+          "route": "/inventory/warehouses",
+          "capability": "viewInventory",
+          "stepsAr": [
+            "فعّل «تعدد المخازن» من إعدادات المنشأة ليظهر هذا القسم.",
+            "اضغط «مخزن جديد» لإضافة مخازنك وتحديد المخزن الافتراضي.",
+            "لتحويل خامة أو بضاعة، اضغط «تحويل بين المخازن» واختر المخزن المُرسِل والمستقبِل والصنف والكمية."
+          ],
+          "stepsEn": [
+            "Enable Multi-Warehouse in Business Settings.",
+            "Create warehouses and choose your default warehouse.",
+            "Transfer stock between warehouses by selecting source, destination, product, and quantity."
+          ],
+          "tipAr": "إذا كان رصيد الصنف موزعاً على أكثر من مخزن ولا يكفي مخزن واحد لإتمام البيع أو الصرف، حوّله أولاً من هنا.",
+          "tipEn": "When stock is split across warehouses and one isn't enough for a sale/issue, transfer it here first.",
+          "keywords": ["مخازن", "مخزن", "تحويل مخزني", "تعدد المخازن", "warehouse", "warehouses", "transfer"]
+        },
+        {
+          "id": "slow-stock",
+          "titleAr": "البضاعة الراكدة (تسييل المخزون)",
+          "titleEn": "Slow-Moving Stock Tool",
+          "summaryAr": "اكتشف الأصناف التي لم تتحرك منذ فترة وقيمة رأس المال المجمد فيها، وخطّط لتصريفها بعروض أو إيقاف شرائها مؤقتاً.",
+          "summaryEn": "Identify stagnant products tying up working capital and pause reorders or run clearance actions.",
+          "deviceFrame": "mobile",
+          "screenshot": "24_slow_stock_mobile.png",
+          "route": null,
+          "capability": "viewInventory",
+          "stepsAr": [
+            "افتح «البضاعة الراكدة» من أدوات الرئيسية.",
+            "راجع ترتيب الأصناف الأبطأ حركة وإجمالي قيمتها المجمدة.",
+            "سجّل إجراءً (عرض تصفية أو إيقاف إعادة الشراء مؤقتاً) وتابع أثره في المبيعات."
+          ],
+          "stepsEn": [
+            "Open Slow Stock from Home tools.",
+            "Review ranked slow-moving items and tied-up value.",
+            "Apply clearance actions or pause reorders and track results."
+          ],
+          "tipAr": "تحويل البضاعة الراكدة إلى نقدية يوفّر لك رأس مال جديد للأصناف السريعة والأكثر ربحية.",
+          "tipEn": "Clearing slow items frees up cash for your fastest-moving bestsellers.",
+          "keywords": ["راكد", "بضاعة راكدة", "تسييل", "تصفية", "slow stock"]
+        }
+      ]
+    },
+    {
+      "id": "manufacturing",
+      "number": 9,
+      "titleAr": "التصنيع والإنتاج (للمصانع والورش)",
+      "titleEn": "Manufacturing & Production (Factories)",
+      "summaryAr": "نظام تصنيع متكامل: قوائم خامات ووصفات (BOM)، أوامر تشغيل مع تكلفة العمالة والهالك وبطاقة تشغيل PDF، وتخطيط احتياجات الخامات (MRP).",
+      "summaryEn": "Complete manufacturing flow: Bills of Materials (BOM), work orders with labor/scrap costing and job card PDF, plus Mini-MRP.",
+      "audienceAr": "المصانع والورش",
+      "icon": "manufacturing",
+      "sections": [
+        {
+          "id": "boms",
+          "titleAr": "الوصفات وقوائم الخامات (BOM)",
+          "titleEn": "Bills of Materials (Recipes / BOM)",
+          "summaryAr": "حدّد لكل منتج تام ما يحتاجه من خامات ومستلزمات وتكلفة عمالة ومصنعية قياسية مع دعم تعدد الإصدارات.",
+          "summaryEn": "Define raw materials, packaging, and standard labor/overhead per finished product with version control.",
+          "deviceFrame": "desktop",
+          "screenshot": "25_boms_desktop.png",
+          "route": "/manufacturing/boms",
+          "capability": "viewManufacturing",
+          "stepsAr": [
+            "اضغط «وصفة جديدة» واختر المنتج التام والكمية القياسية الناتجة.",
+            "أضف كل خامة مطلوبة مع الكمية الدقيقة والوحدة (مثل 1.5 متر قماش، 6 أزرار، علبة تغليف).",
+            "أضف تكلفة العمالة والمصروفات الصناعية المعيارية لحساب تكلفة الوحدة التقديرية تلقائياً.",
+            "احفظ الوصفة كإصدار معتمد لاستخدامها في أوامر التشغيل وMRP."
+          ],
+          "stepsEn": [
+            "Create a new recipe and pick the finished product and batch output quantity.",
+            "Add required raw materials with exact quantities and units.",
+            "Include standard labor and overhead costs for automatic unit cost estimates.",
+            "Save and activate the version for Work Orders and MRP."
+          ],
+          "tipAr": "إذا تغيّرت مكونات المنتج لاحقاً، أنشئ «إصداراً جديداً» من الوصفة ليظل تاريخ أوامر التشغيل القديمة دقيقاً.",
+          "tipEn": "Create a new BOM version when recipes change so historical orders remain exact.",
+          "keywords": ["وصفة", "وصفات", "BOM", "خامات", "تصنيع", "مصنع", "تكلفة معيارية", "recipe"]
+        },
+        {
+          "id": "work-orders",
+          "titleAr": "قائمة أوامر التشغيل والإنتاج",
+          "titleEn": "Work Orders List",
+          "summaryAr": "تابع حالة كل دفعة إنتاج (مسودة، قيد التنفيذ، مكتمل، أو ملغى) وقيمة الإنتاج تحت التشغيل (WIP).",
+          "summaryEn": "Track every production batch status (Draft, In Progress, Completed, Cancelled) and live WIP value.",
+          "deviceFrame": "desktop",
+          "screenshot": "26_work_orders_desktop.png",
+          "route": "/manufacturing/orders",
+          "capability": "viewManufacturing",
+          "stepsAr": [
+            "اضغط «أمر تشغيل جديد» واختر الوصفة (BOM) والكمية المطلوب إنتاجها.",
+            "حدّد مخزن سحب الخامات ومخزن استلام المنتج التام.",
+            "راجع ملخص الخامات والتكلفة التقديرية واضغط إنشاء ليُحفظ الأمر في حالة «مسودة» جاهز للبدء."
+          ],
+          "stepsEn": [
+            "Tap New Work Order and choose the BOM and target quantity.",
+            "Select the source raw-material warehouse and destination finished-goods warehouse.",
+            "Review estimated materials and cost, then create the order."
+          ],
+          "tipAr": "يمكنك متابعة عدد الأوامر الجارية وعجز الخامات مباشرة من شريط التصنيع في الصفحة الرئيسية.",
+          "tipEn": "Track active work orders and shortages directly from the Manufacturing strip on Home.",
+          "keywords": ["امر تشغيل", "أمر تشغيل", "اوامر تشغيل", "انتاج", "WIP", "مصنع", "work order", "production"]
+        },
+        {
+          "id": "work-order-detail",
+          "titleAr": "تنفيذ أمر التشغيل وبطاقة التشغيل PDF",
+          "titleEn": "Work Order Execution & Job Card PDF",
+          "summaryAr": "اصرف الخامات من المخزن، سجّل أي صرف إضافي أو رد فائض وتكاليف عمالة فعلية، أغلق الدفعة بالسليم والهالك، وصدّر بطاقة التشغيل.",
+          "summaryEn": "Issue materials, record extra issues or returns, add actual labor/overhead, close with good & scrap qty, and export job card PDF.",
+          "deviceFrame": "desktop",
+          "screenshot": "27_work_order_detail_desktop.png",
+          "route": null,
+          "capability": "viewManufacturing",
+          "stepsAr": [
+            "اضغط «بدء التشغيل وصرف الخامات» ليتم سحب الخامات تلقائياً من المخزن المحدد.",
+            "أثناء الإنتاج يمكنك تسجيل «صرف إضافي»، أو «رد فائض خامات»، أو إضافة تكلفة عمالة ومصروفات فعلية.",
+            "عند الانتهاء اضغط «إقفال الأمر» وأدخل الكمية السليمة والهالك ليُضاف المنتج التام بتكلفة الوحدة الحقيقية.",
+            "اضغط «بطاقة التشغيل PDF» لطباعة أمر العمل وتوزيعه على المشرف أو العمال."
+          ],
+          "stepsEn": [
+            "Start the order to issue required materials from the selected warehouse.",
+            "Record extra issues, material returns, or actual labor/overhead during execution.",
+            "Close the order with good output and scrap quantities to calculate actual unit cost.",
+            "Export the Job Card PDF for the shop floor."
+          ],
+          "tipAr": "التكلفة الفعلية للوحدة تشمل الخامات المصروفة الصافية + العمالة + المصاريف الصناعية، وتُحفظ بدقة حتى 4 خانات عشرية.",
+          "tipEn": "Actual unit cost sums net issued materials plus labor and overhead with high decimal precision.",
+          "keywords": ["بطاقة تشغيل", "صرف خامات", "هالك", "اقفال", "رد فائض", "عمالة", "job card", "scrap", "close order"]
+        },
+        {
+          "id": "mrp",
+          "titleAr": "تخطيط احتياجات الخامات (Mini-MRP)",
+          "titleEn": "Material Requirements Planning (MRP)",
+          "summaryAr": "يجمع كل أوامر التشغيل المفتوحة ويقارنها برصيدك الحالي في المخازن ليخبرك بالضبط ما ينقصك ويجهّز طلب الشراء فوراً.",
+          "summaryEn": "Aggregates open work orders against current stock to expose shortages and prefill purchase orders in one tap.",
+          "deviceFrame": "desktop",
+          "screenshot": "28_mrp_desktop.png",
+          "route": "/manufacturing/mrp",
+          "capability": "viewManufacturing",
+          "stepsAr": [
+            "افتح «تخطيط الخامات (MRP)» لمراجعة كل الخامات المطلوبة للأوامر الجارية والمسودات.",
+            "يعرض التطبيق الكمية المطلوبة، الرصيد المتاح، ومقدار العجز باللون الواضح.",
+            "اضغط «تجهيز طلب شراء» بجانب النواقص لتنتقل مباشرة إلى فاتورة شراء معبّأة بالكميات المطلوبة."
+          ],
+          "stepsEn": [
+            "Open MRP Planner to compare all open order requirements against stock.",
+            "See required quantity, available balance, and exact shortage for each material.",
+            "Tap Prepare Purchase Order to jump straight into a prefilled purchase form."
+          ],
+          "tipAr": "مراجعة شاشة MRP صباح كل يوم تمنع توقف خط الإنتاج بسبب نقص خامة صغيرة مثل الأزرار أو الكراتين.",
+          "tipEn": "Checking MRP daily prevents production stops caused by missing minor supplies.",
+          "keywords": ["MRP", "تخطيط", "نواقص خامات", "عجز خامات", "طلب شراء", "material planning"]
+        }
+      ]
+    },
+    {
+      "id": "reports",
+      "number": 10,
+      "titleAr": "التقارير والتحليلات وتصدير الملفات",
+      "titleEn": "Reports, Analytics & Export",
+      "summaryAr": "7 تقارير متكاملة تشمل الإغلاق اليومي، المبيعات، الأرباح، المخزون، الديون، العمليات، والتصنيع — مع فلاتر وتصدير CSV وPDF.",
+      "summaryEn": "7 comprehensive report tabs: Daily Closing, Sales, Profit, Inventory, Debts, Operations, and Manufacturing with CSV/PDF export.",
+      "audienceAr": "المدير والمحاسب والمالك",
+      "icon": "reports",
+      "sections": [
+        {
+          "id": "reports-daily",
+          "titleAr": "الإغلاق اليومي وملخص المبيعات",
+          "titleEn": "Daily Closing & Sales Summary",
+          "summaryAr": "خلاصة يومك الكاملة: المبيعات، الخصومات، المرتجعات، الضريبة، المتحصلات حسب طريقة الدفع، والمصروفات.",
+          "summaryEn": "Your complete daily snapshot: sales, discounts, returns, taxes, collections by method, and expenses.",
+          "deviceFrame": "desktop",
+          "screenshot": "29_reports_daily_desktop.png",
+          "route": "/reports",
+          "capability": "viewReports",
+          "stepsAr": [
+            "اختر الفترة الزمنية من الأعلى (اليوم، أمس، الأسبوع، الشهر، أو تاريخ مخصص).",
+            "افتح أي تبويب: الإغلاق اليومي، المبيعات، الأرباح، المخزون، الديون، العمليات، أو التصنيع.",
+            "استخدم الفلاتر المتقدمة للبحث حسب موظف، عميل، مورد، تصنيف، أو طريقة دفع.",
+            "اضغط «تصدير PDF» أو «تصدير CSV» لحفظ التقرير أو إرساله للمحاسب."
+          ],
+          "stepsEn": [
+            "Choose a date range (Today, Yesterday, Week, Month, or Custom).",
+            "Switch across all 7 report tabs including Operations and Manufacturing.",
+            "Narrow results using filters (staff, customer, supplier, category, payment method).",
+            "Export the current tab as PDF or CSV."
+          ],
+          "tipAr": "تبويب «العمليات» يفصل الكميات حسب الوحدة (مثلاً الكيلو منفصل عن القطعة) لضمان دقة الحسابات.",
+          "tipEn": "The Operations tab keeps different measurement units separate for exact accuracy.",
+          "keywords": ["تقارير", "تقرير", "اغلاق يومي", "إغلاق يومي", "PDF", "CSV", "اكسل", "reports", "daily closing", "export"]
+        },
+        {
+          "id": "reports-profit",
+          "titleAr": "تقرير الأرباح والخسائر",
+          "titleEn": "Profit & Loss Report",
+          "summaryAr": "اعرف بالظبط كم كسبت بعد خصم تكلفة البضاعة المباعة والمرتجعات والمصروفات التشغيلية (متاح حسب الصلاحية).",
+          "summaryEn": "Measure true gross and net profit after COGS, returns, and operating expenses (permission-gated).",
+          "deviceFrame": "desktop",
+          "screenshot": "30_reports_profit_desktop.png",
+          "route": "/reports",
+          "capability": "viewProfitReports",
+          "stepsAr": [
+            "اضغط على تبويب «الأرباح» داخل شاشة التقارير.",
+            "راجع صافي المبيعات، تكلفة البضاعة المباعة (COGS)، مجمل الربح، المصروفات، وصافي الربح.",
+            "قارن ربحية الفترات المختلفة لتعرف أفضل شهورك وتضبط مصاريفك."
+          ],
+          "stepsEn": [
+            "Open the Profit tab inside Reports.",
+            "Review net sales, COGS, gross profit, expenses, and net profit.",
+            "Compare periods to spot trends and control expenses."
+          ],
+          "tipAr": "لا يظهر تبويب الأرباح للكاشير افتراضياً لحماية سرية أرباح النشاط.",
+          "tipEn": "Cashiers cannot see the Profit tab by default, protecting sensitive margin data.",
+          "keywords": ["ارباح", "أرباح", "ربح", "خسارة", "تكلفة", "صافي الربح", "profit", "loss", "cogs"]
+        }
+      ]
+    },
+    {
+      "id": "staff-backup",
+      "number": 11,
+      "titleAr": "الموظفون والصلاحيات والنسخ الاحتياطي",
+      "titleEn": "Staff, Policies & Encrypted Backup",
+      "summaryAr": "تحكم في من يرى أو يعدّل كل جزء، ضع حدوداً للخصم والمرتجع والمصروف، واحمِ بياناتك بنسخ احتياطية مشفّرة.",
+      "summaryEn": "Manage staff roles and PINs, enforce discount/refund/expense limits, and protect data with encrypted backups.",
+      "audienceAr": "المالك فقط",
+      "icon": "staff",
+      "sections": [
+        {
+          "id": "staff",
+          "titleAr": "إدارة الموظفين ورموز PIN",
+          "titleEn": "Staff Accounts & PINs",
+          "summaryAr": "أضف موظفيك (مدير، كاشير، محاسب، أو مشاهد)، أعد ضبط رمز PIN، أو عطّل أي موظف فوراً.",
+          "summaryEn": "Add staff (Manager, Cashier, Accountant, Viewer), reset PINs, or revoke access immediately.",
+          "deviceFrame": "mobile",
+          "screenshot": "31_staff_mobile.png",
+          "route": "/staff",
+          "capability": "manageStaff",
+          "stepsAr": [
+            "اضغط «إضافة موظف» واكتب اسمه واختر دوره الوظيفي (كاشير، مدير، محاسب، أو مشاهد).",
+            "عيّن له رمز PIN مؤقتاً ليغيّره عند أول دخول.",
+            "للتبديل السريع بين الموظفين على نفس الجهاز اضغط على شارة الموظف في الشريط العلوي.",
+            "عند مغادرة موظف للعمل، اضغط «تعطيل» ليُمنع فوراً من تسجيل أي عمليات جديدة."
+          ],
+          "stepsEn": [
+            "Add a staff member and pick a role (Cashier, Manager, Accountant, Viewer).",
+            "Assign a PIN (supports forced change on first login).",
+            "Switch active user anytime from the top bar badge.",
+            "Disable departing staff immediately to stop new postings."
+          ],
+          "tipAr": "كل فاتورة ومرتجع وحركة مخزون مسجل فيها اسم الموظف الذي نفّذها بالثانية والدقيقة.",
+          "tipEn": "Every sale, return, and stock movement records the exact staff member and timestamp.",
+          "keywords": ["موظف", "موظفين", "كاشير", "مدير", "محاسب", "PIN", "صلاحيات", "تعطيل", "staff", "roles"]
+        },
+        {
+          "id": "policies",
+          "titleAr": "سياسات وحدود الصلاحيات والموافقات",
+          "titleEn": "Role Policy Limits & Approvals",
+          "summaryAr": "حدّد أقصى نسبة خصم أو مبلغ مرتجع أو مصروف مسموح للكاشير والمدير، وأي تجاوز يُرفع كموافقة فورية.",
+          "summaryEn": "Set maximum discount %, refund, expense, and shift variance limits per role before approval is required.",
+          "deviceFrame": "mobile",
+          "screenshot": "32_policies_mobile.png",
+          "route": "/staff/policies",
+          "capability": "managePolicies",
+          "stepsAr": [
+            "افتح «السياسات والحدود» من شاشة الموظفين.",
+            "اضبط نسبة الخصم القصوى (0–100%)، حد المرتجع، حد المصروف، وحد فرق الوردية لكل دور.",
+            "اضغط «حفظ السياسات» ليتم تطبيقها فوراً على كل عمليات الكاشير والمدير."
+          ],
+          "stepsEn": [
+            "Open Policies from Staff Management.",
+            "Set max discount %, refund, expense, and shift variance caps per role.",
+            "Save atomically to enforce limits immediately."
+          ],
+          "tipAr": "يمكنك أيضاً مراجعة «سجل التدقيق والموافقات» لرؤية كل طلب تمت الموافقة عليه أو رفضه.",
+          "tipEn": "Check Approval Audit anytime to see every approved or rejected override.",
+          "keywords": ["سياسات", "حدود", "خصم", "موافقة", "تدقيق", "policies", "limits", "approval"]
+        },
+        {
+          "id": "backup",
+          "titleAr": "النسخ الاحتياطي المشفّر والاستعادة",
+          "titleEn": "Encrypted Backup & Recovery",
+          "summaryAr": "احفظ نسخة كاملة ومشفّرة من بيانات منشأتك بكلمة مرور، واستعدها بأمان في أي وقت دون فقدان قيود الأمان.",
+          "summaryEn": "Create passphrase-encrypted local backups and restore safely while preserving access restrictions.",
+          "deviceFrame": "mobile",
+          "screenshot": "33_backup_mobile.png",
+          "route": "/backup",
+          "capability": "manageBackupRestore",
+          "stepsAr": [
+            "اضغط «إنشاء نسخة احتياطية مشفّرة» واكتب كلمة مرور قوية (12 حرفاً على الأقل).",
+            "احفظ ملف النسخة في مكان خارج الجهاز (فلاشة، هارد خارجي، أو Google Drive).",
+            "للاستعادة، اختر ملف النسخة وأدخل كلمة المرور وراجع تقرير الفحص قبل التأكيد.",
+            "يأخذ التطبيق تلقائياً «لقطة أمان» قبل الاستعادة لحمايتك من أي خطأ."
+          ],
+          "stepsEn": [
+            "Tap Create Encrypted Backup with a passphrase (12+ chars).",
+            "Store the backup file off-device (USB drive or cloud storage).",
+            "To restore, select the file, enter the passphrase, and review the inspection summary.",
+            "An automatic safety snapshot is taken before any data is replaced."
+          ],
+          "tipAr": "لا تضِع كلمة مرور النسخة الاحتياطية — التشفير قوي جداً ولا يمكن فتح الملف بدونها.",
+          "tipEn": "Never lose your backup passphrase — strong encryption makes files unrecoverable without it.",
+          "keywords": ["نسخة احتياطية", "باك اب", "استعادة", "تشفير", "كلمة مرور", "backup", "restore", "encryption"]
+        }
+      ]
+    },
+    {
+      "id": "owner-control",
+      "number": 12,
+      "titleAr": "لوحة المالك والمتابعة عن بُعد",
+      "titleEn": "Owner Control & Remote Pulse",
+      "summaryAr": "تابع نشاطك وأرباحك وفروعك ووافق على الاستثناءات في ثوانٍ دون الحاجة لتعديل أي بيانات تشغيلية.",
+      "summaryEn": "Monitor sales, branches, cash in drawers, opportunities, and approve exceptions without altering operations.",
+      "audienceAr": "المالك فقط",
+      "icon": "owner",
+      "sections": [
+        {
+          "id": "owner-pulse",
+          "titleAr": "نبض المالك ومراقبة الفروع",
+          "titleEn": "Owner Pulse & Branches Overview",
+          "summaryAr": "شاشة تنفيذية سريعة: إجمالي المبيعات، المقبوضات، النقدية المتوقعة في الأدراج، الديون، التصنيع، وفرص زيادة الربح.",
+          "summaryEn": "Executive overview showing sales, collections, expected drawer cash, debts, manufacturing, and opportunities.",
+          "deviceFrame": "desktop",
+          "screenshot": "34_owner_pulse_desktop.png",
+          "route": "/owner",
+          "capability": "viewOwnerControl",
+          "stepsAr": [
+            "اضغط «وضع المالك» من الشريط العلوي (متاح بحساب المالك فقط).",
+            "راجع الأرقام المجمّعة اليومية والنقدية الفعلية المتوقعة في كل وردية مفتوحة.",
+            "تابع حالة الفروع وآخر وقت تحديث بيانات (حالة الاتصال والمزامنة).",
+            "افتح قسم «فرص الربح وتقليل الخسائر» لاكتشاف أهم قرار يمكنك اتخاذه اليوم."
+          ],
+          "stepsEn": [
+            "Switch to Owner Mode from the top bar.",
+            "Check aggregated daily totals and expected cash in open drawers.",
+            "Monitor branch status and data freshness badges.",
+            "Explore profit opportunities to prioritize today's actions."
+          ],
+          "tipAr": "وضع المالك للقراءة واتخاذ القرار فقط — لا يمكن منه التلاعب بالفواتير أو المخزون بالخطأ.",
+          "tipEn": "Owner Mode is strictly read + decision only, preventing accidental edits to operations.",
+          "keywords": ["مالك", "وضع المالك", "نبض", "فروع", "متابعة", "owner", "pulse", "branches"]
+        },
+        {
+          "id": "owner-decisions",
+          "titleAr": "صندوق قرارات وموافقات المالك",
+          "titleEn": "Owner Decision Inbox",
+          "summaryAr": "كل طلبات الموافقة المعلقة (خصم أعلى من الحد، مرتجع استثنائي، مصروف كبير، فرق وردية) تصل هنا لتقبلها أو ترفضها بضغطة.",
+          "summaryEn": "Approve or reject pending exception requests (high discount, special return, large expense, shift variance).",
+          "deviceFrame": "mobile",
+          "screenshot": "35_owner_decisions_mobile.png",
+          "route": "/owner/decisions",
+          "capability": "viewOwnerControl",
+          "stepsAr": [
+            "افتح تبويب «القرارات» داخل وضع المالك.",
+            "راجع تفاصيل الطلب: اسم الموظف، السبب، القيمة، والتاريخ.",
+            "اضغط «موافقة» (مع تأكيد رمز PIN للعمليات المهمة) أو «رفض» مع كتابة سبب واضح."
+          ],
+          "stepsEn": [
+            "Open the Decisions tab inside Owner Mode.",
+            "Inspect who requested the exception, the reason, and the amount.",
+            "Approve (with PIN for high-value actions) or Reject with a clear note."
+          ],
+          "tipAr": "يمكن مراجعة القرارات المحسومة سابقاً في أي وقت من قائمة «المحلولة».",
+          "tipEn": "Past decisions stay searchable under the resolved section for full accountability.",
+          "keywords": ["قرارات", "موافقات", "موافقة", "رفض", "استثناء", "decisions", "inbox", "approve"]
+        },
+        {
+          "id": "daily-digest",
+          "titleAr": "ملخص المالك اليومي",
+          "titleEn": "Daily Owner Digest",
+          "summaryAr": "تقرير مختصر وأنيق جاهز للنسخ أو المشاركة على واتساب يضم أهم أرقام اليوم وأولويات الغد.",
+          "summaryEn": "A crisp daily summary ready to copy or share on WhatsApp with today's highlights and next actions.",
+          "deviceFrame": "mobile",
+          "screenshot": "36_daily_digest_mobile.png",
+          "route": null,
+          "capability": "viewOwnerControl",
+          "stepsAr": [
+            "افتح «ملخص المالك اليومي» من أدوات الرئيسية.",
+            "اختر الأرقام التي تريد تضمينها في الرسالة (المبيعات، التحصيل، المصروفات، فرق الدرج، أو الربح).",
+            "اضغط «نسخ» أو «مشاركة» لإرسال الملخص لنفسك أو لشريكك في ثوانٍ."
+          ],
+          "stepsEn": [
+            "Open Daily Digest from Home tools.",
+            "Choose which metrics to include (sales, collections, expenses, variance, profit).",
+            "Copy or share the formatted summary on WhatsApp in seconds."
+          ],
+          "tipAr": "الطريقة الأسرع لمتابعة ملخص يومك في 30 ثانية قبل النوم.",
+          "tipEn": "The fastest way to review your entire business day in 30 seconds.",
+          "keywords": ["ملخص يومي", "واتساب", "مشاركة", "تقرير يومي", "digest", "summary"]
+        }
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "questionAr": "هل يعمل التطبيق بدون إنترنت؟",
+      "answerAr": "نعم بالكامل! جميع عمليات البيع والشراء والمخزون والورديات والتقارير والتصنيع تعمل بسرعة على جهازك بدون إنترنت. وعند توفر الإنترنت تتم المزامنة السحابية تلقائياً دون تعطيل العمل.",
+      "questionEn": "Does the app work offline?",
+      "answerEn": "Yes, completely! All sales, purchases, inventory, shifts, reports, and manufacturing work offline. Sync happens automatically when internet returns."
+    },
+    {
+      "questionAr": "هل يمكن تعديل أو حذف فاتورة بعد حفظها؟",
+      "answerAr": "حفاظاً على سلامة حساباتك ومنع أي تلاعب، لا تُحذف الفواتير المرحّلة ولا تتغيّر سراً. يمكنك تنفيذ «مرتجع» أو «استبدال» أو «تصحيح سعر» (يُسجّل كمراجعة رسمية واضحة).",
+      "questionEn": "Can a posted invoice be edited or deleted?",
+      "answerEn": "For financial integrity, posted invoices cannot be silently changed or deleted. Use Return, Exchange, or Price Revision to record an audited correction."
+    },
+    {
+      "questionAr": "ماذا أفعل لو نسي الموظف رمز PIN؟",
+      "answerAr": "يدخل المالك إلى شاشة «الموظفون» ثم يختار الموظف ويضغط «إعادة ضبط PIN» لتعيين رمز جديد فوراً، ويمكن إلزام الموظف بتغييره عند أول دخول.",
+      "questionEn": "What if a staff member forgets their PIN?",
+      "answerEn": "The Owner opens Staff Management, selects the employee, and resets their PIN immediately."
+    },
+    {
+      "questionAr": "كيف أطبع الإيصالات على طابعة حرارية 80mm؟",
+      "answerAr": "من داخل تفاصيل أي فاتورة بيع اضغط «طباعة إيصال حراري». في أول مرة سيطلب التطبيق عنوان IP الخاص بطابعة الشبكة، أو يمكنك دائماً تصدير/مشاركة الفاتورة كملف PDF بمقاس 80mm أو A4 مع QR مرجعي.",
+      "questionEn": "How do I print receipts on an 80mm thermal printer?",
+      "answerEn": "Open any sale detail screen and tap Print Thermal Receipt. Configure your network printer IP once, or export/share an 80mm/A4 PDF with QR reference."
+    },
+    {
+      "questionAr": "ما الفرق بين «أمر الإنتاج البسيط» و«أوامر التشغيل (BOM)»؟",
+      "answerAr": "أمر الإنتاج البسيط داخل شاشة المخزون مناسب لتجميع دفعة سريعة بدون وصفة محفوظة أو عمالة. أما «أوامر التشغيل» فهي للمصانع التي تحتاج وصفات محفوظة، تكلفة عمالة وهالك، تعدد مخازن، بطاقة تشغيل PDF، وتخطيط خامات MRP. استخدم مساراً واحداً لكل دفعة.",
+      "questionEn": "What is the difference between Quick Production Order and Work Orders (BOM)?",
+      "answerEn": "Quick Production Order is for simple one-off batches without recipes or labor cost. Work Orders support versioned BOMs, labor/overhead, scrap, job card PDFs, and MRP. Use one workflow per batch."
+    },
+    {
+      "questionAr": "كيف أفعّل التصنيع أو تعدد المخازن لو نشاطي تجارة عامة؟",
+      "answerAr": "يدخل المالك إلى «الإعدادات» ويفعّل خيار «التصنيع وأوامر التشغيل» أو «تعدد المخازن» ثم يضغط حفظ. ستظهر الشاشات فوراً في القائمة الجانبية والرئيسية.",
+      "questionEn": "How do I enable Manufacturing or Multi-Warehouse on a retail setup?",
+      "answerEn": "As Owner, open Settings, toggle Manufacturing or Multi-Warehouse, and save. The screens appear immediately in the menu."
+    },
+    {
+      "questionAr": "كيف أحفظ بياناتي عند تغيير الجهاز أو الفورمات؟",
+      "answerAr": "أنشئ «نسخة احتياطية مشفّرة» من شاشة النسخ الاحتياطي واحفظ الملف على فلاشة أو حساب سحابي (وتذكّر كلمة المرور المكونة من 12 حرفاً على الأقل). يمكنك استعادتها بالكامل في دقائق.",
+      "questionEn": "How do I protect data before formatting or switching devices?",
+      "answerEn": "Create an Encrypted Backup, save the file off-device, and keep the passphrase safe (12+ characters). Restore takes minutes."
+    },
+    {
+      "questionAr": "هل أستطيع تحويل لغة التطبيق للإنجليزية؟",
+      "answerAr": "نعم، اضغط زر EN / عربي في الشريط العلوي للرئيسية أو من شاشة الإعدادات ليتحوّل التطبيق بالكامل بين العربية (RTL) والإنجليزية (LTR) فوراً.",
+      "questionEn": "Can I switch the app to English?",
+      "answerEn": "Yes! Tap the EN / AR toggle in the top bar or in Settings to switch instantly between Arabic (RTL) and English (LTR)."
+    },
+    {
+      "questionAr": "كيف يعمل مسح الباركود؟",
+      "answerAr": "يدعم التطبيق طريقتين: قارئ باركود USB مباشر (يعمل فوراً في نقطة البيع على الكمبيوتر)، ومسح الباركود بكاميرا الهاتف Android، مع إمكانية الإدخال اليدوي دائماً.",
+      "questionEn": "How does barcode scanning work?",
+      "answerEn": "The app supports USB keyboard-wedge scanners on desktop, Android camera scanning, and manual entry fallback."
+    },
+    {
+      "questionAr": "ماذا يحدث عند تحديث التطبيق أو إضافة ميزة جديدة؟",
+      "answerAr": "يتم تحديث هذا الكتالوج (ملف PDF والكتالوج التفاعلي HTML ودليل الاستخدام داخل التطبيق) تلقائياً بأمر واحد، ليحصل عملاؤك دائماً على أحدث شرح وصور حقيقية.",
+      "questionEn": "What happens when the app is updated with new features?",
+      "answerEn": "The entire catalog (PDF, interactive HTML, and in-app guide) regenerates from one source command with fresh real screenshots."
+    }
+  ]
+}

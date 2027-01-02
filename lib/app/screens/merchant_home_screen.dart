@@ -434,6 +434,13 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
           toolbarHeight: MediaQuery.textScalerOf(context).scale(60),
           actions: [
             if (textScale <= 1.3) languageToggle(),
+            if ((!isDesktop && width >= 360) || width >= 960)
+              IconButton(
+                key: const Key('home-user-guide-button'),
+                tooltip: strings.tr('دليل الاستخدام', 'User Guide'),
+                icon: const Icon(AppIcons.help, size: 20),
+                onPressed: () => context.push('/help'),
+              ),
             themeToggle(),
             if (isDesktop && textScale <= 1.3) ...[
               if (merchant != null) ...[
@@ -1128,6 +1135,18 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen>
         capability: AppCapability.manageSettings,
         icon: AppIcons.settings,
         tone: AppTone.neutral,
+      ),
+      HomeNavEntry(
+        title: strings.tr('دليل الاستخدام', 'User Guide'),
+        sidebarLabel: strings.tr('دليل الاستخدام', 'User Guide'),
+        subtitle: strings.tr(
+          'شرح عملي لكل شاشة بالصور والخطوات',
+          'Visual step-by-step guide for every screen',
+        ),
+        route: '/help',
+        capability: AppCapability.viewHome,
+        icon: AppIcons.help,
+        tone: AppTone.info,
       ),
     ];
     return unlocked

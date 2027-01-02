@@ -60,6 +60,7 @@ import '../features/auth/domain/models/staff_session.dart';
 import '../features/reports/presentation/screens/reports_dashboard_screen.dart';
 import '../features/backup/presentation/screens/backup_recovery_screen.dart';
 import '../features/settings/presentation/screens/merchant_settings_screen.dart';
+import '../features/help/presentation/screens/user_guide_screen.dart';
 import '../features/owner/presentation/widgets/owner_shell_screen.dart';
 import 'app_strings.dart';
 import 'screens/merchant_home_screen.dart';
@@ -575,6 +576,15 @@ GoRouter createAppRouter({
           promptAr: 'سجّل الدخول بحساب المالك لتعديل إعدادات النشاط',
           promptEn: 'Sign in with the owner account to edit business settings',
           builder: (_) => const MerchantSettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/help',
+        builder: (context, state) => _StaffAccessScreen(
+          capability: AppCapability.viewHome,
+          promptAr: 'سجّل الدخول لعرض دليل الاستخدام',
+          promptEn: 'Sign in to view user guide',
+          builder: (_) => const UserGuideScreen(),
         ),
       ),
       GoRoute(

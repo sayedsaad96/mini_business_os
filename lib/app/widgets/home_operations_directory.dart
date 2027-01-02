@@ -38,6 +38,7 @@ class HomeOperationsDirectory extends StatelessWidget {
     '/staff',
     '/backup',
     '/settings',
+    '/help',
   };
 
   final List<HomeNavEntry> entries;
